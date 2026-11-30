@@ -3,19 +3,20 @@
 Saldo is built in versions. Each version adds a set of **features** that you can use when it is done; each version is split into **phases**, one file per phase. Phase ids are `<version>-<n>` (for example **0.3-2**) and are used in the knowledge base ([`../analysis/`](../analysis/README.md)) to link concepts and screens to the work. Every phase has a **size**: S, M or L (below); there are no dates (decision of 3 Nov 2026).
 
 ## Order
-Set on 3 Nov 2026 (analysis 10 and 11):
+Set on 3 Nov 2026 (analysis 10 and 11), extended on 30 Nov 2026 with local receipts before investments:
 1. **Design first** (0.1): the mockup is frozen as the design reference (3 Nov 2026). No more screens in plain HTML/JS: everything else is built in the React app against the Go server.
 2. **The real bank connection first** (0.2): it is the base of the app. Saldo runs on the public domain from day one, so sign-in with trusted devices, hardening and a written security baseline come before the first real link, in the same version.
 3. **Daily bank sync** (0.3), then **categorisation** (0.4).
 4. **The Bilance import before planning** (0.5): the bank API gives about 90 days of history, the forecast needs 12+ months for quarterly and yearly items.
 5. **Shared accounts** (0.6), **overview** (0.7), **planning** (0.8), **notifications** (0.9).
-6. **Release gate** (1.0): export, full security review, backup and restore, documentation. Then investments (2.0).
+6. **Release gate** (1.0): export, full security review, backup and restore, documentation.
+7. **Local receipt intelligence** (1.1): private PDF storage, line-item extraction, learned mappings and local-model fallback. Then investments (2.0).
 
 ```mermaid
 flowchart LR
   v01[0.1 Mockup] --> v02[0.2 Foundation and first bank link]
   v02 --> v03[0.3 Bank sync] --> v04[0.4 Categorisation] --> v05[0.5 Bilance import]
-  v05 --> v06[0.6 Shared accounts] --> v07[0.7 Overview] --> v08[0.8 Planning] --> v09[0.9 Notifications] --> v10[1.0 Release] --> v20[2.0 Investments]
+  v05 --> v06[0.6 Shared accounts] --> v07[0.7 Overview] --> v08[0.8 Planning] --> v09[0.9 Notifications] --> v10[1.0 Release] --> v11[1.1 Local receipts] --> v20[2.0 Investments]
 ```
 
 ## Versions at a glance
@@ -35,6 +36,7 @@ flowchart LR
 | [0.9](v0.9-notifications/README.md) | Notifications | get push (Android and iPhone) and e-mail warnings before an account goes into its buffer or below zero, and about bank links, joins, contributions and new devices, and a week and month receipt | 4.4, 4.9 | 1 S · 5 M · 3 L | released (0.9.0, 25 Nov 2026), verifying (the real phones and mail clients are open, 0.9-5; refined 18 and 23 Nov 2026) |
 | [0.9.1](v0.9.1-improvements/README.md) | Improvements | open a subcategory of Overzicht in its own sheet, see the running month, quarter and year beside the complete ones, give recurring costs a category and set each budget as the total per month (Vast + Extra = Totaal), warned when it is below the fixed costs or the 6-month average | M4, M5 | 2 S · 4 M | planned (written 25 Nov 2026) |
 | [1.0](v1.0-release/README.md) | Release | run Saldo with a full security review, tested backups and an export | 13.4 | 3 S · 1 M | planned |
+| [1.1](v1.1-receipts/README.md) | Local receipts and line categorisation | attach a PDF receipt, extract and categorise its lines locally, learn corrections and apply a reviewed split to the transaction | – | 1 S · 4 M · 1 L | planned |
 | [2.0](v2.0-investments/README.md) | Investments | see net worth per platform | v2 | 1 S · 2 M | later |
 
 **Sizes** are relative effort, not dates: **S** = a few days of focused work, **M** = about a week, **L** = about two weeks or more. They help to pick the next phase and to see which versions are heavy (0.2 and 0.8).
@@ -217,6 +219,16 @@ Feature ids are stable; phase files list the features they deliver. **[S]** = sh
 | REL-1 | Backup, restore and migration routine | 1.0-3 |
 | REL-2 | Add-on release 1.0.0 with documentation | 1.0-4 |
 
+### 1.1 · Local receipts and line categorisation
+| Id | Feature | Phase |
+|---|---|---|
+| RECEIPT-1 | Private PDF receipt upload, storage, viewing and removal under an account/transaction | 1.1-2 |
+| RECEIPT-2 | Local selectable-text extraction and conservative line/amount parsing | 1.1-3 |
+| RECEIPT-3 | Explicit/confirmed transaction matching by amount, date and merchant | 1.1-4 |
+| RECEIPT-4 | User-specific fixed list that learns from confirmations and corrections | 1.1-4 |
+| RECEIPT-5 | Small local model fallback with constrained category IDs and calibrated confidence | 1.1-5 |
+| RECEIPT-6 | Reconciled category grouping and confirmed application as a normal transaction split | 1.1-5 |
+
 ### 2.0 · Investments
 | Id | Feature | Phase |
 |---|---|---|
@@ -228,30 +240,30 @@ Feature ids are stable; phase files list the features they deliver. **[S]** = sh
 Generated from the "Concepts" row of every phase file.
 
 <!-- concept-matrix -->
-| Concept | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 | 2.0 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| [account](../analysis/concepts/account.md) | ● | ● | ● |  |  | ● |  |  | ● | ● | ● |
-| [app-shell](../analysis/concepts/app-shell.md) | ● | ● |  |  |  |  |  |  | ● |  |  |
-| [authentication](../analysis/concepts/authentication.md) | ● | ● |  |  |  |  |  |  | ● | ● |  |
-| [bank-connection](../analysis/concepts/bank-connection.md) | ● | ● | ● |  |  | ● |  |  | ● | ● |  |
-| [budget](../analysis/concepts/budget.md) | ● |  |  |  |  |  |  | ● | ● |  |  |
-| [buffer-and-states](../analysis/concepts/buffer-and-states.md) | ● |  | ● |  |  | ● |  | ● | ● |  |  |
-| [categorisation-rule](../analysis/concepts/categorisation-rule.md) | ● |  |  | ● | ● | ● |  |  | ● |  |  |
-| [category](../analysis/concepts/category.md) | ● |  |  | ● | ● |  | ● | ● |  |  |  |
-| [demo-data](../analysis/concepts/demo-data.md) | ● | ● |  |  |  |  |  |  |  |  |  |
-| [design-system](../analysis/concepts/design-system.md) | ● | ● |  |  |  |  |  |  | ● |  |  |
-| [forecast](../analysis/concepts/forecast.md) | ● |  |  |  |  |  |  | ● | ● |  |  |
-| [import](../analysis/concepts/import.md) | ● |  | ● |  | ● |  |  |  |  |  |  |
-| [internal-transfer](../analysis/concepts/internal-transfer.md) | ● |  |  |  |  | ● | ● | ● |  |  |  |
-| [money-and-format](../analysis/concepts/money-and-format.md) | ● | ● |  |  |  |  |  |  |  |  |  |
-| [notification](../analysis/concepts/notification.md) | ● | ● | ● |  |  |  |  |  | ● |  |  |
-| [period-overview](../analysis/concepts/period-overview.md) | ● |  |  |  |  |  | ● | ● | ● |  |  |
-| [planned-item](../analysis/concepts/planned-item.md) | ● |  |  |  |  |  |  | ● |  |  |  |
-| [recurring-item](../analysis/concepts/recurring-item.md) | ● |  |  |  |  |  |  | ● |  |  |  |
-| [scope](../analysis/concepts/scope.md) | ● |  | ● |  |  | ● | ● | ● |  |  | ● |
-| [shared-account](../analysis/concepts/shared-account.md) | ● | ● |  |  |  | ● | ● | ● | ● |  |  |
-| [transaction](../analysis/concepts/transaction.md) | ● | ● | ● | ● | ● | ● |  |  |  |  |  |
-| [user-and-visibility](../analysis/concepts/user-and-visibility.md) | ● | ● |  |  |  | ● |  |  | ● | ● |  |
+| Concept | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 | 1.1 | 2.0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| [account](../analysis/concepts/account.md) | ● | ● | ● |  |  | ● |  |  | ● | ● | ● | ● |
+| [app-shell](../analysis/concepts/app-shell.md) | ● | ● |  |  |  |  |  |  | ● |  | ● |  |
+| [authentication](../analysis/concepts/authentication.md) | ● | ● |  |  |  |  |  |  | ● | ● | ● |  |
+| [bank-connection](../analysis/concepts/bank-connection.md) | ● | ● | ● |  |  | ● |  |  | ● | ● |  |  |
+| [budget](../analysis/concepts/budget.md) | ● |  |  |  |  |  |  | ● | ● |  |  |  |
+| [buffer-and-states](../analysis/concepts/buffer-and-states.md) | ● |  | ● |  |  | ● |  | ● | ● |  |  |  |
+| [categorisation-rule](../analysis/concepts/categorisation-rule.md) | ● |  |  | ● | ● | ● |  |  | ● |  | ● |  |
+| [category](../analysis/concepts/category.md) | ● |  |  | ● | ● |  | ● | ● |  |  | ● |  |
+| [demo-data](../analysis/concepts/demo-data.md) | ● | ● |  |  |  |  |  |  |  |  |  |  |
+| [design-system](../analysis/concepts/design-system.md) | ● | ● |  |  |  |  |  |  | ● |  | ● |  |
+| [forecast](../analysis/concepts/forecast.md) | ● |  |  |  |  |  |  | ● | ● |  |  |  |
+| [import](../analysis/concepts/import.md) | ● |  | ● |  | ● |  |  |  |  |  | ● |  |
+| [internal-transfer](../analysis/concepts/internal-transfer.md) | ● |  |  |  |  | ● | ● | ● |  |  |  |  |
+| [money-and-format](../analysis/concepts/money-and-format.md) | ● | ● |  |  |  |  |  |  |  |  | ● |  |
+| [notification](../analysis/concepts/notification.md) | ● | ● | ● |  |  |  |  |  | ● |  |  |  |
+| [period-overview](../analysis/concepts/period-overview.md) | ● |  |  |  |  |  | ● | ● | ● |  |  |  |
+| [planned-item](../analysis/concepts/planned-item.md) | ● |  |  |  |  |  |  | ● |  |  |  |  |
+| [recurring-item](../analysis/concepts/recurring-item.md) | ● |  |  |  |  |  |  | ● |  |  |  |  |
+| [scope](../analysis/concepts/scope.md) | ● |  | ● |  |  | ● | ● | ● |  |  | ● | ● |
+| [shared-account](../analysis/concepts/shared-account.md) | ● | ● |  |  |  | ● | ● | ● | ● |  | ● |  |
+| [transaction](../analysis/concepts/transaction.md) | ● | ● | ● | ● | ● | ● |  |  |  |  | ● |  |
+| [user-and-visibility](../analysis/concepts/user-and-visibility.md) | ● | ● |  |  |  | ● |  |  | ● | ● | ● |  |
 <!-- /concept-matrix -->
 
 ## Toolchain note

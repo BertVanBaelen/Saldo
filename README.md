@@ -48,6 +48,7 @@ Every concept and screen file starts with a header line: analysis sections, data
 | [0.9 Notifications](plan/v0.9-notifications/README.md) | get push (Android and iPhone) and e-mail warnings before the buffer or zero, and a week and month receipt | 1 S · 5 M · 3 L | released (0.9.0), verifying |
 | [0.9.1 Improvements](plan/v0.9.1-improvements/README.md) | open a subcategory in its own sheet, see the running month, quarter and year on Overzicht, give recurring costs a category and set each budget as the total per month (Vast + Extra), with a warning when it is too low | 2 S · 4 M | released as 0.9.1 |
 | [1.0 Release](plan/v1.0-release/README.md) | run it with a full security review, tested backups and an export | 3 S · 1 M | planned |
+| [1.1 Local receipts](plan/v1.1-receipts/README.md) | attach PDF receipts, categorise their lines locally and confirm them as transaction splits | 1 S · 4 M · 1 L | planned |
 | [2.0 Investments](plan/v2.0-investments/README.md) | see net worth per platform | 1 S · 2 M | later |
 
 S = a few days of focused work, M = about a week, L = two weeks or more. The order, the release policy and every feature are in [plan/README.md](plan/README.md).

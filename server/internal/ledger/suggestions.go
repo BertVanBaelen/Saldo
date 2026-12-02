@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
 	"github.com/BertVanBaelen/Saldo/server/internal/categorise"
@@ -70,7 +71,29 @@ func suggestions(ctx context.Context, q categorise.DB, viewer int64) ([]categori
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return categorise.Suggest(training, open, func(k string, c int64) bool { return decided[decision{k, c}] }), nil
+	archived := map[int64]bool{}
+	if err := eachID(ctx, q, `SELECT id FROM categories WHERE archived_at IS NOT NULL`, func(id int64) { archived[id] = true }); err != nil {
+		return nil, err
+	}
+	// An archived category is never offered (0.9.2-6); its rows still train, so a counterparty it holds gets no other guess.
+	return slices.DeleteFunc(categorise.Suggest(training, open, func(k string, c int64) bool { return decided[decision{k, c}] }),
+		func(sg categorise.Suggestion) bool { return archived[sg.CategoryID] }), nil
+}
+
+func eachID(ctx context.Context, q categorise.DB, query string, f func(int64)) error {
+	rows, err := q.QueryContext(ctx, query)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		f(id)
+	}
+	return rows.Err()
 }
 
 func groups(ctx context.Context, q categorise.DB, query string, viewer int64) ([]categorise.Group, error) {

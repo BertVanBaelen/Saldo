@@ -204,6 +204,15 @@ export const RULES_ALERT: Alert = {
   accountId: 4,
   noticeId: 8,
 };
+/** 0.9.2-9: Partner merged a category; its noticeId is a category notice's and equals MEMBER_ALERT's on purpose (other table). */
+export const CATEGORY_ALERT: Alert = {
+  kind: 'ok',
+  type: 'category',
+  title: 'Partner heeft Poes samengevoegd met Huisdieren',
+  note: 'Wat bij Poes stond, staat nu bij Huisdieren',
+  href: '/categorieen',
+  noticeId: 7,
+};
 
 /** 0.8-0b: what Bert (manager) sees of the people he can invite to his account, and what the invitee (Partner) gets as alert and account. */
 export const INVITABLE: InvitableUser[] = [
@@ -375,6 +384,8 @@ interface Stub {
   /** POST /api/transactions/{id}/similar; default a new rule, 14 others updated. */
   applied?: Partial<Omit<SimilarResult, 'transaction' | 'rule'>>;
   rules?: Rule[];
+  /** GET /api/rules?applied=1 (0.9.2-8): the `applied` count per rule id; default 0. */
+  ruleCounts?: Record<number, number>;
   suggestions?: Suggestion[];
   /** POST /api/rules/preview; default 14 matches, 3 changes. */
   preview?: Partial<RulePreview>;
@@ -452,7 +463,9 @@ export function stubApi(s: Stub = {}) {
     deletePlanningItem: vi.spyOn(api, 'deletePlanningItem').mockResolvedValue(null),
     planningSuggestions: vi.spyOn(api, 'planningSuggestions').mockImplementation(async () => ({ suggestions: structuredClone(s.planningSuggestions ?? []) })),
     categories: vi.spyOn(api, 'categories').mockImplementation(async () => structuredClone(s.categories ?? CATEGORIES)),
-    rules: vi.spyOn(api, 'rules').mockImplementation(async () => structuredClone(s.rules ?? RULES)),
+    rules: vi.spyOn(api, 'rules').mockImplementation(async (_signal, opts) =>
+      structuredClone(s.rules ?? RULES).map((r) => (opts?.applied ? { ...r, applied: s.ruleCounts?.[r.id] ?? 0 } : r)),
+    ),
     updateTransaction: vi.spyOn(api, 'updateTransaction').mockImplementation(async (id, patch) => {
       const t = rowOf(id);
       if (patch.categoryId !== undefined) Object.assign(t, { category: categoryOf(patch.categoryId), categoryOrigin: 'manual', ruleId: null });
@@ -563,6 +576,7 @@ export function stubApi(s: Stub = {}) {
     acceptInvitation: vi.spyOn(api, 'acceptInvitation').mockImplementation(async () => ({ ...asMember('edit'), id: 8, name: 'Vakantiepot' })),
     declineInvitation: vi.spyOn(api, 'declineInvitation').mockResolvedValue(null),
     readNotice: vi.spyOn(api, 'readNotice').mockResolvedValue(null),
+    readCategoryNotice: vi.spyOn(api, 'readCategoryNotice').mockResolvedValue(null),
     convertRules: vi.spyOn(api, 'convertRules').mockResolvedValue({ converted: 3 }),
     // Members and permissions (0.6-1b): answers the account with that member's permission changed.
     setMemberPermission: vi.spyOn(api, 'setMemberPermission').mockImplementation(async (id, userId, permission) => {
@@ -599,6 +613,20 @@ export function stubApi(s: Stub = {}) {
     }),
     updateCategory: vi.spyOn(api, 'updateCategory').mockImplementation(async (id, patch) => ({ ...(s.categories ?? CATEGORIES).find((c) => c.id === id)!, ...patch }) as TreeCategory),
     deleteCategory: vi.spyOn(api, 'deleteCategory').mockResolvedValue(null),
+    mergeCategory: vi.spyOn(api, 'mergeCategory').mockImplementation(async (_id, into) => structuredClone((s.categories ?? CATEGORIES).find((c) => c.id === into)!)),
+    // The tree with the set's live siblings in the order sent, in their places; the others stay put (the server puts archived ones last).
+    reorderCategories: vi.spyOn(api, 'reorderCategories').mockImplementation(async ({ parentId, ids }) => {
+      const list = structuredClone(s.categories ?? CATEGORIES);
+      const inPlace = (all: TreeCategory[]) => {
+        const queue = ids.map((id) => all.find((c) => c.id === id)!);
+        return all.map((c) => (ids.includes(c.id) ? queue.shift()! : c));
+      };
+      const tops = list.filter((c) => c.parentId === null);
+      return (parentId === null ? inPlace(tops) : tops).flatMap((t) => {
+        const subs = list.filter((c) => c.parentId === t.id);
+        return [t, ...(t.id === parentId ? inPlace(subs) : subs)];
+      });
+    }),
     createRule: vi.spyOn(api, 'createRule').mockImplementation(async (b) => ({ ...RULES[0], ...b, id: 30, priority: 0, categoryId: b.categoryId!, accountId: b.accountId ?? null, permission: 'edit' }) as Rule),
     updateRule: vi.spyOn(api, 'updateRule').mockImplementation(async (id, b) => ({ ...(s.rules ?? RULES).find((r) => r.id === id)!, ...b }) as Rule),
     deleteRule: vi.spyOn(api, 'deleteRule').mockResolvedValue(null),

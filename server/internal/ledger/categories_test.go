@@ -95,13 +95,19 @@ func TestCategorySaving(t *testing.T) {
 	if c := update(pot, ledger.CategoryInput{Type: ledger.Opt[string]{Set: true, V: "income"}}); c.Saving || budgets(pot) != 0 {
 		t.Errorf("to income: %+v, budgets %d", c, budgets(pot))
 	}
-	// Merges: into Sparen the budgets go, into Vervoer (4) they follow (the demo's own Vervoer budget stays: 2).
-	budget(21)
-	budget(22)
-	if err := s.RemoveCategory(ctx, 21, 26); err != nil || budgets(26) != 0 {
-		t.Errorf("merge into Sparen: %v, budgets %d", err, budgets(26))
+	// Merges (0.9.2-7): into Sparen Overig's budget goes and Sparen gets none; into Vervoer (4, the demo's
+	// 30000 from 2026-11 on account 1) a budget of 10000 from 2026-10 adds up from 2026-11 on (before it
+	// Vervoer ran on its average, so the merged category does too).
+	if _, _, err := s.MergeCategory(ctx, bert, 6, 26, demoNow); err != nil || budgets(26)+budgets(6) != 0 {
+		t.Errorf("merge into Sparen: %v, budgets %d %d", err, budgets(26), budgets(6))
 	}
-	if err := s.RemoveCategory(ctx, 22, 4); err != nil || budgets(4) != 2 {
+	taxi, err := s.CreateCategory(ctx, bert, ledger.CategoryInput{Name: ledger.Opt[string]{Set: true, V: "Taxi"}, Type: ledger.Opt[string]{Set: true, V: "expense"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	budget(taxi.ID)
+	if _, _, err := s.MergeCategory(ctx, bert, taxi.ID, 4, demoNow); err != nil || budgets(4) != 1 ||
+		count(`SELECT COUNT(*) FROM budgets WHERE category_id = 4 AND account_id = 1 AND from_month = '2026-11' AND monthly_amount = 40000`) != 1 {
 		t.Errorf("merge into Vervoer: %v, budgets %d", err, budgets(4))
 	}
 }

@@ -8,7 +8,7 @@ Set on 3 Nov 2026 (analysis 10 and 11), extended on 30 Nov 2026 with local recei
 2. **The real bank connection first** (0.2): it is the base of the app. Saldo runs on the public domain from day one, so sign-in with trusted devices, hardening and a written security baseline come before the first real link, in the same version.
 3. **Daily bank sync** (0.3), then **categorisation** (0.4).
 4. **The Bilance import before planning** (0.5): the bank API gives about 90 days of history, the forecast needs 12+ months for quarterly and yearly items.
-5. **Shared accounts** (0.6), **overview** (0.7), **planning** (0.8), **notifications** (0.9).
+5. **Shared accounts** (0.6), **overview** (0.7), **planning** (0.8), **notifications** (0.9), each followed where needed by an improvements version with what using it showed (0.5.1, 0.8.1, 0.9.1 and 0.9.2: budgets as totals, averages without spikes, one category picker, category management), before the release gate.
 6. **Release gate** (1.0): export, full security review, backup and restore, documentation.
 7. **Local receipt intelligence** (1.1): private PDF storage, line-item extraction, learned mappings and local-model fallback. Then investments (2.0).
 
@@ -34,7 +34,8 @@ flowchart LR
 | [0.8](v0.8-planning/README.md) | Planning | know how each coming month ends for each account, and how much is free to spend; savings categories, shared accounts by invitation, Overzicht sheets | M5 | 7 M · 3 L | released (0.8.0), verifying |
 | [0.8.1](v0.8.1-improvements/README.md) | Improvements | month result and lowest point, stacked uit bar, budgets and balance on Overzicht, breakdown sheets, one Planning instellen screen, contributors without Saldo | M5 | 3 S · 4 M · 2 L | released (0.8.1), verifying |
 | [0.9](v0.9-notifications/README.md) | Notifications | get push (Android and iPhone) and e-mail warnings before an account goes into its buffer or below zero, and about bank links, joins, contributions and new devices, and a week and month receipt | 4.4, 4.9 | 1 S · 5 M · 3 L | released (0.9.0, 25 Nov 2026), verifying (the real phones and mail clients are open, 0.9-5; refined 18 and 23 Nov 2026) |
-| [0.9.1](v0.9.1-improvements/README.md) | Improvements | open a subcategory of Overzicht in its own sheet, see the running month, quarter and year beside the complete ones, give recurring costs a category and set each budget as the total per month (Vast + Extra = Totaal), warned when it is below the fixed costs or the 6-month average | M4, M5 | 2 S · 4 M | planned (written 25 Nov 2026) |
+| [0.9.1](v0.9.1-improvements/README.md) | Improvements | open a subcategory of Overzicht in its own sheet, see the running month, quarter and year beside the complete ones, give recurring costs a category and set each budget as the total per month (Vast + Extra = Totaal), warned when it is below the fixed costs or the 6-month average | M4, M5 | 2 S · 4 M | released (0.9.1, 25 Nov 2026), verifying |
+| [0.9.2](v0.9.2-improvements/README.md) | Improvements | see on Start the lowest and highest balance of each coming month and how much to top up, be warned on Budgetten when a recurring cost is not counted in its budget, trust that one exceptional month no longer pulls up every average, pick a category with one field and a drawer or popover, and manage the category tree with a menu per category (move, copy, merge, archive, delete), archived categories as a filter, the rules on the category's own page and a notice to the others when you merge or delete | M4, M5 | 3 S · 9 M · 1 L | built, to verify (version `0.9.2-dev` until the user releases it) |
 | [1.0](v1.0-release/README.md) | Release | run Saldo with a full security review, tested backups and an export | 13.4 | 3 S · 1 M | planned |
 | [1.1](v1.1-receipts/README.md) | Local receipts and line categorisation | attach a PDF receipt, extract and categorise its lines locally, learn corrections and apply a reviewed split to the transaction | – | 1 S · 4 M · 1 L | planned |
 | [2.0](v2.0-investments/README.md) | Investments | see net worth per platform | v2 | 1 S · 2 M | later |
@@ -115,7 +116,7 @@ Small items, to do when the area is touched: `ValidIBAN` does not check the leng
 - 1.0.0 follows the full security review (1.0-2) and the restore test (1.0-3).
 
 ## Features per version
-Feature ids are stable; phase files list the features they deliver. **[S]** = should, **[C]** = could (analysis 4).
+Feature ids are stable; phase files list the features they deliver. **[S]** = should, **[C]** = could (analysis 4). The improvements versions (0.5.1, 0.8.1, 0.9.1, 0.9.2) keep their own feature table in their version README, with ids `IMP-1` and up that are per version (0.5's `IMP-1` to `IMP-5` below are the Bilance import), so they are not repeated here.
 
 ### 0.1 · Mockup
 | Id | Feature | Phase |

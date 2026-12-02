@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -48,10 +49,14 @@ type TreeCategory struct {
 	// Saving is the effective "Telt als gespaard" (0.8-0a): a subcategory
 	// shows its parent's value.
 	Saving bool `json:"saving"`
-	order  int
+	// Archived (0.9.2-6) is the one place anything learns that a category is
+	// archived: hidden from pickers, its rules and budget paused, its history kept.
+	Archived bool `json:"archived"`
+	order    int
 }
 
-// CategoryInput is the body of POST and PATCH /api/categories.
+// CategoryInput is the body of POST and PATCH /api/categories. Archived is
+// PATCH only and travels alone or, to restore under another name, with Name.
 type CategoryInput struct {
 	Name     Opt[string] `json:"name"`
 	Type     Opt[string] `json:"type"`
@@ -59,7 +64,10 @@ type CategoryInput struct {
 	ParentID Opt[int64]  `json:"parentId"`
 	Icon     Opt[string] `json:"icon"`
 	Saving   Opt[bool]   `json:"saving"`
+	Archived Opt[bool]   `json:"archived"`
 }
+
+const msgArchived = "Die categorie is gearchiveerd."
 
 const maxCategoryName = 60
 
@@ -116,7 +124,7 @@ func (s *Store) Categories(ctx context.Context, viewer int64) ([]TreeCategory, e
 		        JOIN transactions t ON t.id = s.transaction_id
 		        JOIN account_access me ON me.account_id = t.account_id AND me.user_id = ?1
 		        WHERE s.category_id = c.id),
-		       COALESCE((SELECT p.saving FROM categories p WHERE p.id = c.parent_id), c.saving)
+		       COALESCE((SELECT p.saving FROM categories p WHERE p.id = c.parent_id), c.saving), c.archived_at IS NOT NULL
 		FROM categories c`, viewer)
 	if err != nil {
 		return nil, err
@@ -125,7 +133,7 @@ func (s *Store) Categories(ctx context.Context, viewer int64) ([]TreeCategory, e
 	var all []TreeCategory
 	for rows.Next() {
 		var c TreeCategory
-		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.Colour, &c.ParentID, &c.order, &c.Icon, &c.Count, &c.Saving); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.Colour, &c.ParentID, &c.order, &c.Icon, &c.Count, &c.Saving, &c.Archived); err != nil {
 			return nil, err
 		}
 		all = append(all, c)
@@ -189,14 +197,15 @@ type stored struct {
 	colour   string
 	icon     *string
 	saving   bool // as stored: only a top expense category stores true
-	children int
+	children int  // live subcategories only: archived ones travel with their top
+	archived sql.NullString
 }
 
 func loadCategory(ctx context.Context, tx *sql.Tx, id int64) (stored, error) {
 	var c stored
 	err := tx.QueryRowContext(ctx, `SELECT id, name, parent_id, type, `+effectiveColour("c")+`, icon, saving,
-		(SELECT COUNT(*) FROM categories k WHERE k.parent_id = c.id) FROM categories c WHERE id = ?`, id).
-		Scan(&c.id, &c.name, &c.parent, &c.typ, &c.colour, &c.icon, &c.saving, &c.children)
+		(SELECT COUNT(*) FROM categories k WHERE k.parent_id = c.id AND k.archived_at IS NULL), archived_at FROM categories c WHERE id = ?`, id).
+		Scan(&c.id, &c.name, &c.parent, &c.typ, &c.colour, &c.icon, &c.saving, &c.children, &c.archived)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, apperr.ErrNotFound
 	}
@@ -218,15 +227,18 @@ func place(ctx context.Context, tx *sql.Tx, parentID, self int64) (stored, error
 	if p.parent != nil {
 		return p, apperr.Invalid("Saldo heeft twee niveaus: kies een hoofdcategorie als plaats.")
 	}
+	if p.archived.Valid {
+		return p, apperr.Invalid("Die hoofdcategorie is gearchiveerd.")
+	}
 	return p, nil
 }
 
-// unique refuses a name that its parent already has (case-insensitive, as
-// the unique index categories_name).
+// unique refuses a name that a live sibling already has (case-insensitive, as
+// the partial unique index categories_name).
 func unique(ctx context.Context, tx *sql.Tx, name string, parent *int64, self int64) error {
 	var taken bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM categories
-		WHERE COALESCE(parent_id, 0) = COALESCE(?, 0) AND name = ? COLLATE NOCASE AND id <> ?)`, parent, name, self).Scan(&taken); err != nil {
+		WHERE COALESCE(parent_id, 0) = COALESCE(?, 0) AND name = ? COLLATE NOCASE AND id <> ? AND archived_at IS NULL)`, parent, name, self).Scan(&taken); err != nil {
 		return err
 	}
 	if taken {
@@ -355,9 +367,10 @@ func createCategoryIn(ctx context.Context, tx *sql.Tx, in CategoryInput) (int64,
 // ("Telt als gespaard", 0.8-0a) a category. Moving under a parent adopts its
 // type, colour and saving flag (a subcategory stores no flag of its own);
 // recolouring a top category recolours its subcategories. A category with
-// subcategories cannot move under another one, nor change its type. A saving
-// or income category has no budget: moving a top category under another one,
-// turning it income or making it count as saved (itself or through a new
+// subcategories cannot move under another one, nor change its type. A top
+// category moved under another one adds its budget to the new top's
+// (addBudgets, 0.9.2-7). A saving or income category has no budget: turning a
+// category income or making it count as saved (itself or through a new
 // parent) deletes its budget rows, and its subcategories' when it is flagged.
 // Every change also clears the recurring items whose category no longer fits
 // (clearUnfitItemCategories); a subcategory moved under another top keeps its
@@ -371,6 +384,24 @@ func (s *Store) UpdateCategory(ctx context.Context, viewer, id int64, in Categor
 	c, err := loadCategory(ctx, tx, id)
 	if err != nil {
 		return TreeCategory{}, err
+	}
+	if in.Archived.Set {
+		if in.Archived.Null || in.Type.Set || in.Colour.Set || in.ParentID.Set || in.Icon.Set || in.Saving.Set || in.Name.Set && in.Archived.V {
+			return TreeCategory{}, apperr.Invalid("Archiveren kan niet samen met een andere wijziging.")
+		}
+		if in.Archived.V || c.archived.Valid {
+			if err := setArchived(ctx, tx, c, in); err != nil {
+				return TreeCategory{}, err
+			}
+			if err := tx.Commit(); err != nil {
+				return TreeCategory{}, err
+			}
+			return s.category(ctx, viewer, id)
+		}
+		// restoring a live category changes nothing; a name sent with it renames below
+	}
+	if c.archived.Valid {
+		return TreeCategory{}, apperr.Invalid("Zet de categorie eerst terug.")
 	}
 	name := c.name
 	if in.Name.Set {
@@ -440,7 +471,11 @@ func (s *Store) UpdateCategory(ctx context.Context, viewer, id int64, in Categor
 		return TreeCategory{}, err
 	}
 	flagged := saving && !c.saving
-	if c.parent == nil && parent != nil || typ == "income" && c.typ != "income" || flagged || parentSaving {
+	if c.parent == nil && parent != nil { // a top becomes a sub: its budget adds up in the new top (0.9.2-7)
+		if err := addBudgets(ctx, tx, c, *parent); err != nil {
+			return TreeCategory{}, err
+		}
+	} else if typ == "income" && c.typ != "income" || flagged || parentSaving {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM budgets WHERE category_id = ?1
 			OR (?2 AND category_id IN (SELECT id FROM categories WHERE parent_id = ?1))`, id, flagged); err != nil {
 			return TreeCategory{}, err
@@ -449,6 +484,11 @@ func (s *Store) UpdateCategory(ctx context.Context, viewer, id int64, in Categor
 	if _, err := tx.ExecContext(ctx, `UPDATE categories SET type = ?, colour = ?, tint = ? WHERE parent_id = ?`, typ, col, tint, id); err != nil {
 		return TreeCategory{}, err
 	}
+	if c.parent == nil && parent != nil { // only archived subs are left (live ones refuse the move): they travel with their top
+		if _, err := tx.ExecContext(ctx, `UPDATE categories SET parent_id = ? WHERE parent_id = ?`, parent, id); err != nil {
+			return TreeCategory{}, err
+		}
+	}
 	if err := clearUnfitItemCategories(ctx, tx); err != nil { // a new type, flag or parent changes what fits
 		return TreeCategory{}, err
 	}
@@ -456,6 +496,125 @@ func (s *Store) UpdateCategory(ctx context.Context, viewer, id int64, in Categor
 		return TreeCategory{}, err
 	}
 	return s.category(ctx, viewer, id)
+}
+
+// archiveStamp is the format of categories.archived_at: UTC with a fixed
+// nine-digit fraction, so stamps sort as text.
+const archiveStamp = "2006-01-02T15:04:05.000000000Z"
+
+// setArchived archives or restores a category (0.9.2-6). Archiving a top writes
+// one stamp on it and on its live subs, later than any stamp of its branch, so a
+// sub archived on its own (even in the same second) keeps a stamp of its own.
+// Restoring restores exactly the rows of the branch that carry the category's
+// stamp, under in.Name when it is sent; a sub whose top is archived, or a name a
+// live sibling has, is refused. Archiving an archived category changes nothing.
+func setArchived(ctx context.Context, tx *sql.Tx, c stored, in CategoryInput) error {
+	if in.Archived.V {
+		if c.archived.Valid {
+			return nil
+		}
+		stamp := time.Now().UTC()
+		var last sql.NullString
+		if err := tx.QueryRowContext(ctx, `SELECT MAX(archived_at) FROM categories WHERE id = ?1 OR parent_id = ?1`, c.id).Scan(&last); err != nil {
+			return err
+		}
+		if t, err := time.Parse(archiveStamp, last.String); last.Valid && err == nil && !stamp.After(t) {
+			stamp = t.Add(time.Nanosecond)
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE categories SET archived_at = ?2 WHERE (id = ?1 OR parent_id = ?1) AND archived_at IS NULL`,
+			c.id, stamp.Format(archiveStamp))
+		return err
+	}
+	if c.parent != nil {
+		var top string
+		var archived bool
+		if err := tx.QueryRowContext(ctx, `SELECT name, archived_at IS NOT NULL FROM categories WHERE id = ?`, *c.parent).Scan(&top, &archived); err != nil {
+			return err
+		}
+		if archived {
+			return apperr.Invalid("Zet eerst ‘" + top + "’ terug.")
+		}
+	}
+	name := c.name
+	if in.Name.Set {
+		var err error
+		if name, err = cleanName(in.Name.V); err != nil {
+			return err
+		}
+	}
+	if err := unique(ctx, tx, name, c.parent, c.id); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE categories SET archived_at = NULL, name = CASE WHEN id = ?1 THEN ?3 ELSE name END
+		WHERE (id = ?1 OR parent_id = ?1) AND archived_at = ?2`, c.id, c.archived.String, name)
+	return err
+}
+
+// CategoryOrder is the body of PUT /api/categories/order: the tops of Type
+// (ParentID null) or the live subcategories of ParentID, in the new order.
+type CategoryOrder struct {
+	ParentID *int64  `json:"parentId"`
+	Type     string  `json:"type"`
+	IDs      []int64 `json:"ids"`
+}
+
+// ReorderCategories (0.9.2-8) gives the live siblings of one set sort_order
+// 1..n in the order of in.IDs, which must be exactly them (a stale list is a
+// 400, like ReorderRules). Archived siblings follow in their old order, so a
+// restored category lands after the live ones. The tree is shared, so any user
+// may do it, for everyone. It answers the viewer's tree.
+func (s *Store) ReorderCategories(ctx context.Context, viewer int64, in CategoryOrder) ([]TreeCategory, error) {
+	if len(in.IDs) > 500 {
+		return nil, apperr.Invalid("Er zijn te veel categorieën om te ordenen.")
+	}
+	if in.ParentID == nil && validType(in.Type) != nil || in.ParentID != nil && in.Type != "" {
+		return nil, apperr.Invalid("De gegevens kloppen niet.")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if in.ParentID != nil {
+		if _, err := place(ctx, tx, *in.ParentID, 0); err != nil {
+			return nil, err
+		}
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, archived_at IS NOT NULL FROM categories
+		WHERE parent_id IS ?1 AND (?1 IS NOT NULL OR type = ?2) ORDER BY sort_order, id`, in.ParentID, in.Type)
+	if err != nil {
+		return nil, err
+	}
+	var live, archived []int64
+	for rows.Next() {
+		var id int64
+		var gone bool
+		if err := rows.Scan(&id, &gone); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if gone {
+			archived = append(archived, id)
+		} else {
+			live = append(live, id)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if !slices.Equal(slices.Sorted(slices.Values(in.IDs)), slices.Sorted(slices.Values(live))) {
+		return nil, apperr.Invalid("De lijst met categorieën is veranderd. Laad ze opnieuw.")
+	}
+	for i, id := range slices.Concat(in.IDs, archived) {
+		if _, err := tx.ExecContext(ctx, `UPDATE categories SET sort_order = ? WHERE id = ?`, i+1, id); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return s.Categories(ctx, viewer)
 }
 
 // clearUnfitItemCategories sets the category of every recurring item back to "Zonder categorie" (0.9.1-3) that no
@@ -468,86 +627,213 @@ func clearUnfitItemCategories(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// RemoveCategory removes a category without subcategories for everyone and
-// moves what used it, of every user, to moveTo (a category of the same
-// type), or with moveTo 0 leaves it uncategorised (analysis 4.2). This is
-// also the merge of two categories. One database transaction.
-//
-// With a target: transactions keep their origin and rule, and split parts,
-// rules, budgets (one per account, category and month: a clash keeps the
-// target's; only to a top expense category that is not saving, else they are
-// deleted), category mappings and suggestions follow, and so do recurring
-// items unless the target does not fit their kind (then they lose it).
-// Without one: transactions lose category, origin and rule; the category's
-// rules, budgets and suggestions are deleted, its recurring items lose it and
-// its mappings become "leave uncategorised"; refused when a split part uses it.
-func (s *Store) RemoveCategory(ctx context.Context, id, moveTo int64) error {
+// CategoryChange names what a merge or delete did, read inside its transaction,
+// for the audit (0.9.2-8) and the notice to the others (0.9.2-9). Into is ""
+// for a delete without a target.
+type CategoryChange struct{ Action, Name, Into string }
+
+// receiver loads the category that takes over what c held (a merge, or a delete
+// with a target): it exists, is live, is not c nor one of c's subcategories, and
+// has c's type.
+func receiver(ctx context.Context, tx *sql.Tx, c stored, into int64) (stored, error) {
+	t, err := loadCategory(ctx, tx, into)
+	switch {
+	case errors.Is(err, apperr.ErrNotFound):
+		return t, apperr.Invalid("Die categorie bestaat niet.")
+	case err != nil:
+		return t, err
+	case t.id == c.id:
+		return t, apperr.Invalid("Kies een andere categorie dan deze.")
+	case t.archived.Valid:
+		return t, apperr.Invalid(msgArchived)
+	case t.parent != nil && *t.parent == c.id:
+		return t, apperr.Invalid("Kies een categorie buiten deze hoofdcategorie.")
+	case t.typ != c.typ:
+		return t, apperr.Invalid("Kies een categorie van hetzelfde type.")
+	}
+	return t, nil
+}
+
+// mergeRows moves everything of every user that uses category from to category
+// to, then deletes from (which has no subcategories left). Transactions keep
+// their origin and rule; a suggestion the target already has stays the target's.
+// Budgets are addBudgets' (the caller's): here from's are only deleted.
+func mergeRows(ctx context.Context, tx *sql.Tx, from, to int64) error {
+	for _, q := range []string{
+		`UPDATE transactions SET category_id = ?2 WHERE category_id = ?1`,
+		`UPDATE transaction_splits SET category_id = ?2 WHERE category_id = ?1`,
+		`UPDATE rules SET category_id = ?2 WHERE category_id = ?1`,
+		`UPDATE recurring_items SET category_id = ?2 WHERE category_id = ?1`, // clearUnfitItemCategories drops the ones that do not fit
+		`UPDATE category_mappings SET category_id = ?2 WHERE category_id = ?1`,
+		`UPDATE OR IGNORE category_suggestions SET category_id = ?2 WHERE category_id = ?1`,
+		`DELETE FROM category_suggestions WHERE category_id = ?1`,
+		`DELETE FROM budgets WHERE category_id = ?1`,
+		`DELETE FROM categories WHERE id = ?1`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, from, to); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// MergeCategory merges category id into category into for everyone (0.9.2-7),
+// in one transaction, and answers into as the viewer sees it. The source may be
+// archived; into must be live, of the same type and not one of the source's
+// subcategories. A top with live subcategories merges only into another top: each
+// of its subcategories (live or archived) that meets a live subcategory of the
+// same name (case-insensitively) is merged into it, every other one moves under
+// into with its type and colour. A top with only archived subcategories merged
+// into a subcategory takes them along into it. Then the source's own rows go to
+// into (mergeRows), its budget adds up in into's top (addBudgets), and recurring
+// items that no longer fit become "Zonder categorie". Last, every other user gets
+// a notice (noteCategoryChange, 0.9.2-9).
+func (s *Store) MergeCategory(ctx context.Context, viewer, id, into int64, now time.Time) (TreeCategory, CategoryChange, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return TreeCategory{}, CategoryChange{}, err
 	}
 	defer tx.Rollback()
 	c, err := loadCategory(ctx, tx, id)
 	if err != nil {
-		return err
+		return TreeCategory{}, CategoryChange{}, err
 	}
-	if c.children > 0 {
-		return apperr.Invalid("Verwijderen kan pas als er geen subcategorieën meer onder hangen.")
+	t, err := receiver(ctx, tx, c, into)
+	if err != nil {
+		return TreeCategory{}, CategoryChange{}, err
 	}
+	if c.children > 0 && t.parent != nil {
+		return TreeCategory{}, CategoryChange{}, apperr.Invalid("Voeg een hoofdcategorie met subcategorieën samen met een andere hoofdcategorie.")
+	}
+	type sub struct {
+		id   int64
+		name string
+	}
+	var subs []sub
+	rows, err := tx.QueryContext(ctx, `SELECT id, name FROM categories WHERE parent_id = ? ORDER BY id`, id)
+	if err != nil {
+		return TreeCategory{}, CategoryChange{}, err
+	}
+	for rows.Next() {
+		var k sub
+		if err := rows.Scan(&k.id, &k.name); err != nil {
+			rows.Close()
+			return TreeCategory{}, CategoryChange{}, err
+		}
+		subs = append(subs, k)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return TreeCategory{}, CategoryChange{}, err
+	}
+	col, tint := colourColumns(t.colour)
+	for _, k := range subs { // before their parent: parent_id is ON DELETE SET NULL
+		to := t.id
+		if t.parent == nil {
+			var same sql.NullInt64
+			if err := tx.QueryRowContext(ctx, `SELECT MIN(id) FROM categories WHERE parent_id = ? AND name = ? COLLATE NOCASE AND archived_at IS NULL`,
+				t.id, k.name).Scan(&same); err != nil {
+				return TreeCategory{}, CategoryChange{}, err
+			}
+			if !same.Valid {
+				if _, err := tx.ExecContext(ctx, `UPDATE categories SET parent_id = ?2, type = ?3, colour = ?4, tint = ?5, saving = 0,
+					sort_order = (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories WHERE parent_id = ?2) WHERE id = ?1`,
+					k.id, t.id, t.typ, col, tint); err != nil {
+					return TreeCategory{}, CategoryChange{}, err
+				}
+				continue
+			}
+			to = same.Int64
+		}
+		if err := mergeRows(ctx, tx, k.id, to); err != nil {
+			return TreeCategory{}, CategoryChange{}, err
+		}
+	}
+	if err := addBudgets(ctx, tx, c, t.id); err != nil {
+		return TreeCategory{}, CategoryChange{}, err
+	}
+	if err := mergeRows(ctx, tx, id, t.id); err != nil {
+		return TreeCategory{}, CategoryChange{}, err
+	}
+	if err := clearUnfitItemCategories(ctx, tx); err != nil { // an expense item may have followed into a saving category
+		return TreeCategory{}, CategoryChange{}, err
+	}
+	change := CategoryChange{Action: "merge", Name: c.name, Into: t.name}
+	if err := noteCategoryChange(ctx, tx, viewer, change, now); err != nil {
+		return TreeCategory{}, CategoryChange{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return TreeCategory{}, CategoryChange{}, err
+	}
+	out, err := s.category(ctx, viewer, t.id)
+	return out, change, err
+}
+
+// RemoveCategory deletes a category for everyone (0.9.2-7), a top together
+// with its subcategories (the whole branch), in one transaction. With moveTo (a
+// live category of the same type outside the branch) the transactions of every
+// user (keeping their origin), split parts, saved import mappings and recurring
+// items go there; with moveTo 0 the transactions lose category, origin and rule,
+// the items become "Zonder categorie", the mappings "leave uncategorised", and it
+// is refused while a split part uses a category of the branch. Either way the
+// branch's rules (every user's), budgets and suggestions are deleted; a
+// transaction's rule_id follows its rule to NULL (the foreign key), its origin stays.
+// Last, every user but actor gets a notice (noteCategoryChange, 0.9.2-9).
+func (s *Store) RemoveCategory(ctx context.Context, actor, id, moveTo int64, now time.Time) (CategoryChange, error) {
+	const branch = `(SELECT id FROM categories WHERE id = ?1 OR parent_id = ?1)`
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return CategoryChange{}, err
+	}
+	defer tx.Rollback()
+	c, err := loadCategory(ctx, tx, id)
+	if err != nil {
+		return CategoryChange{}, err
+	}
+	change := CategoryChange{Action: "delete", Name: c.name}
 	var steps []string
 	if moveTo == 0 {
 		var split bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM transaction_splits WHERE category_id = ?)`, id).Scan(&split); err != nil {
-			return err
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM transaction_splits WHERE category_id IN `+branch+`)`, id).Scan(&split); err != nil {
+			return change, err
 		}
 		if split {
-			return apperr.Invalid("Een gesplitste transactie gebruikt deze categorie. Kies een andere categorie.")
+			return change, apperr.Invalid("Een gesplitste transactie gebruikt deze categorie. Kies een andere categorie.")
 		}
 		steps = []string{
 			`UPDATE transactions SET category_id = NULL, category_origin = NULL, rule_id = NULL WHERE category_id = ?1`,
-			`DELETE FROM rules WHERE category_id = ?1`,
-			`DELETE FROM budgets WHERE category_id = ?1`,
 			`UPDATE recurring_items SET category_id = NULL WHERE category_id = ?1`, // the foreign key does it too
 			`UPDATE category_mappings SET category_id = NULL WHERE category_id = ?1`,
-			`DELETE FROM category_suggestions WHERE category_id = ?1`,
 		}
 	} else {
-		t, err := loadCategory(ctx, tx, moveTo)
-		switch {
-		case errors.Is(err, apperr.ErrNotFound):
-			return apperr.Invalid("Die categorie bestaat niet.")
-		case err != nil:
-			return err
-		case t.id == id:
-			return apperr.Invalid("Kies een andere categorie dan de categorie die je verwijdert.")
-		case t.typ != c.typ:
-			return apperr.Invalid("Kies een categorie van hetzelfde type.")
+		t, err := receiver(ctx, tx, c, moveTo)
+		if err != nil {
+			return change, err
 		}
+		change.Into = t.name
 		steps = []string{
 			`UPDATE transactions SET category_id = ?2 WHERE category_id = ?1`,
 			`UPDATE transaction_splits SET category_id = ?2 WHERE category_id = ?1`,
-			`UPDATE rules SET category_id = ?2 WHERE category_id = ?1`,
 			`UPDATE recurring_items SET category_id = ?2 WHERE category_id = ?1`, // clearUnfitItemCategories below drops the ones that do not fit
-		}
-		// Budgets follow only to a top expense category that is not saving (0.8-0a); else they go.
-		if t.parent == nil && t.typ == "expense" && !t.saving {
-			steps = append(steps, `UPDATE OR IGNORE budgets SET category_id = ?2 WHERE category_id = ?1`)
-		}
-		steps = append(steps,
-			`DELETE FROM budgets WHERE category_id = ?1`,
 			`UPDATE category_mappings SET category_id = ?2 WHERE category_id = ?1`,
-			`UPDATE OR IGNORE category_suggestions SET category_id = ?2 WHERE category_id = ?1`,
-			`DELETE FROM category_suggestions WHERE category_id = ?1`,
-		)
+		}
 	}
-	steps = append(steps, `DELETE FROM categories WHERE id = ?1`)
+	steps = append(steps,
+		`DELETE FROM rules WHERE category_id = ?1`,
+		`DELETE FROM budgets WHERE category_id = ?1`,
+		`DELETE FROM category_suggestions WHERE category_id = ?1`,
+		`DELETE FROM categories WHERE parent_id = ?1`, // the subs first: parent_id is ON DELETE SET NULL
+		`DELETE FROM categories WHERE id = ?1`)
 	for _, q := range steps {
-		if _, err := tx.ExecContext(ctx, q, id, moveTo); err != nil {
-			return err
+		if _, err := tx.ExecContext(ctx, strings.ReplaceAll(q, "category_id = ?1", "category_id IN "+branch), id, moveTo); err != nil {
+			return change, err
 		}
 	}
 	if err := clearUnfitItemCategories(ctx, tx); err != nil { // an expense item may have followed into a saving category
-		return err
+		return change, err
 	}
-	return tx.Commit()
+	if err := noteCategoryChange(ctx, tx, actor, change, now); err != nil {
+		return change, err
+	}
+	return change, tx.Commit()
 }

@@ -1108,6 +1108,22 @@ describe('Overzicht · rows against budget', () => {
     // "Naar gedeelde rekening" has no reference.
     expect(d.getByText('geen budget')).toBeTruthy();
   });
+
+  it('a capped average says how many spikes it ignores: on the row, in its accessible name and in the account sheet; a row without `capped` reads as before (0.9.2-3)', async () => {
+    const capped: ReportBudgets = {
+      months: BUDGETS.months.map((m) => ({ ...m, accounts: m.accounts.map((a) => ({ ...a, categories: a.categories.map((c) => (a.id === 1 && c.categoryId === 3 && c.source === 'average' ? { ...c, capped: 1 } : c)) })) })),
+    };
+    stub({ budgets: capped });
+    renderAt('/overzicht');
+    await loaded();
+    pickOctober();
+    const row = await item('Vrije tijd');
+    expect(refLine(row)).toBe('€ 27,95 van € 40,28 · 69 % · gemiddelde · 1 uitschieter genegeerd');
+    expect(row.querySelector('.ov-cat')!.getAttribute('aria-label')).toContain('van € 40,28 gemiddelde, 1 uitschieter genegeerd');
+    expect(refLine(await item('Overig'))).toBe('€ 65,62 van € 71,47 · 92 % · gemiddelde');
+    fireEvent.click(screen.getByRole('button', { name: /^Zichtrekening: in/ }));
+    expect(within(dialog('Zichtrekening · oktober 2026')).getByText('€ 27,95 van € 40,28 · 69 % · gemiddelde · 1 uitschieter genegeerd')).toBeTruthy();
+  });
 });
 
 describe('Overzicht · subcategories in the list', () => {

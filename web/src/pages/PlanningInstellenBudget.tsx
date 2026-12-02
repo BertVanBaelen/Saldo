@@ -16,13 +16,14 @@
 // opening are kept: the card compares with the first, Terugzetten restores the second.
 import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
+import { CategoryDrawer } from '../components/CategoryDrawer';
 import { Icon } from '../components/Icon';
 import { accColour } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
-import { assignedItems, budgetWarnings, monthlyFixed, topOf, uncategorised } from '../lib/budgetTotal';
+import { assignedItems, budgetWarnings, misplaced, misplacedWarnings, monthlyFixed, topOf, uncategorised } from '../lib/budgetTotal';
 import { catColours, categoryLabel } from '../lib/categories';
 import { eur, eur0, MONTHS } from '../lib/format';
-import type { PlanBudget, Planning, SavedBudget } from '../lib/planning';
+import { spikeNote, type PlanBudget, type Planning, type SavedBudget } from '../lib/planning';
 import { diffText, impactMonth, impactOf, restoreSequence, type AssignChange, type BudgetChange, type Impact } from '../lib/planningImpact';
 import { categoryFits, itemRhythm, monthYear, type RecurringItem } from '../lib/planningItems';
 import { stateLabel } from '../lib/planningMonths';
@@ -59,6 +60,8 @@ export interface Addable {
   category: TreeCategory;
   /** The variable 6-month average of the forecast (`average`, or the plan of a category that runs on its average); `null` when the server sent none. */
   average: number | null;
+  /** The history months capped in `average` as a spike (the forecast's `capped`, 0.9.2-3); absent when none. */
+  capped?: number;
   /** What its monthly recurring items cost per month (`monthlyFixed`). */
   fixed: number;
   /** The month's recurring costs in view; above 0 the category is also listed under "Vaste kosten zonder budget". */
@@ -82,6 +85,10 @@ export interface BudgetEditor {
   addable: (accountId: number) => Addable[];
   /** The account's confirmed expense items assigned to the category (or a subcategory of it) that fall in the month in view. */
   assigned: (accountId: number, categoryId: number) => RecurringItem[];
+  /** The account's confirmed expense items whose payments say they belong to the category but that are not assigned to it (0.9.2-1). */
+  misplaced: (accountId: number, categoryId: number) => RecurringItem[];
+  /** All the account's confirmed expense items, whatever their category: the strip previews the assignment of any of them (0.9.2-1). */
+  expenses: (accountId: number) => RecurringItem[];
   /** Something was changed on the account since the screen opened. */
   changed: (accountId: number) => boolean;
   step: (accountId: number, categoryId: number, delta: number) => void;
@@ -141,8 +148,9 @@ export function useBudgetEditor({ planning, saved, tree, items, scope, fromMonth
   /** The month whose plans the rows show (the month a change counts from) and the running month (spent, the average of a category without a budget). */
   const planMonth = (id: number) => accountPlan(id)?.months.find((m) => m.month === fromMonth) ?? accountPlan(id)?.months[0];
   const runMonth = (id: number) => accountPlan(id)?.months.find((m) => m.month === running) ?? accountPlan(id)?.months[0];
+  const entryOf = (id: number, categoryId: number) => runMonth(id)?.budgets.find((b) => b.categoryId === categoryId) ?? planMonth(id)?.budgets.find((b) => b.categoryId === categoryId);
   const averageOf = (id: number, categoryId: number) => {
-    const e = runMonth(id)?.budgets.find((b) => b.categoryId === categoryId) ?? planMonth(id)?.budgets.find((b) => b.categoryId === categoryId);
+    const e = entryOf(id, categoryId);
     return e ? (e.average ?? (e.source === 'average' ? e.plan : null)) : null;
   };
 
@@ -318,15 +326,18 @@ export function useBudgetEditor({ planning, saved, tree, items, scope, fromMonth
     addable: (id) => {
       const have = new Set((linesOf(id) ?? []).map((l) => l.categoryId));
       return tree
-        .filter((c) => c.parentId === null && c.type === 'expense' && !c.saving && !have.has(c.id))
+        .filter((c) => c.parentId === null && c.type === 'expense' && !c.saving && !c.archived && !have.has(c.id))
         .map((category) => ({
           category,
           average: averageOf(id, category.id),
+          capped: entryOf(id, category.id)?.capped,
           fixed: monthlyFixed(items, id, category.id, tree, running),
           recurring: planMonth(id)?.budgets.find((b) => b.categoryId === category.id)?.recurring ?? 0,
         }));
     },
     assigned: (id, categoryId) => assignedItems(items, id, categoryId, tree, fromMonth),
+    misplaced: (id, categoryId) => misplaced(items, id, categoryId, tree),
+    expenses: (id) => items.filter((i) => i.accountId === id && i.state === 'confirmed' && i.kind === 'expense'),
     changed: (id) => [...touched].some((k) => k.startsWith(id + ':')),
     step,
     remove,
@@ -361,17 +372,30 @@ export function MonthStepper({ month, running, onMonth }: { month: string; runni
 /** What a new budget starts at: the monthly fixed costs plus the variable average, rounded up to whole euros (README decision 14; the same in every month in view). */
 const prefill = (a: Addable) => ceilEuro(a.fixed + (a.average ?? 0));
 
+/** The line under a tile of "Budget toevoegen": the fixed costs and the average, and the spike note (0.9.2-3). */
+const addNote = (a: Addable) =>
+  [
+    a.fixed > 0
+      ? 'Vast ' + eur0(a.fixed) + ' per maand' + (a.average === null ? '' : ' · gemiddeld ' + eur0(a.average))
+      : a.average === null
+        ? 'Nog geen gemiddelde'
+        : 'Gemiddeld ' + eur0(a.average) + ' per maand',
+    spikeNote(a.capped),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
 /** One account's Budgetten section. `editable`: the viewer may edit the account (without it no −/+, no menu, no buttons: the lists and the card still show). `tree` and `onItemSaved` serve the item sheet that opens from the items behind "Vast". */
 export function BudgetSection({ account, editor, editable, tree, onItemSaved }: { account: Account; editor: BudgetEditor; editable: boolean; tree: AsyncState<TreeCategory[]>; onItemSaved: () => void }) {
   const { online, scope, today, dataVersion, toast } = useApp();
   const uid = useId();
   const [addOpen, setAddOpen] = useState(false);
-  /** The item of "Zonder categorie" whose assignment the strip previews, and the one being saved. */
+  /** The item (of "Zonder categorie", or a budget row's warning) whose assignment the strip previews, and the one being saved. */
   const [preview, setPreview] = useState<number | null>(null);
   const [assigning, setAssigning] = useState<number | null>(null);
-  /** The category whose row of the "Budget toevoegen" list takes focus (a tap on "Vaste kosten zonder budget"). */
+  /** The category whose tile the "Budget toevoegen" drawer opens on and focuses (a tap on "Vaste kosten zonder budget"). */
   const [pick, setPick] = useState<number | null>(null);
-  const addRows = useRef(new Map<number, HTMLButtonElement>());
+  const addBtn = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<number | null>(null);
   /** The categories whose "Vaste kosten" list is open. */
   const [shown, setShown] = useState<ReadonlySet<number>>(new Set());
@@ -379,11 +403,6 @@ export function BudgetSection({ account, editor, editable, tree, onItemSaved }: 
   const [form, setForm] = useState<{ item: RecurringItem; pick: boolean } | null>(null);
   // The full-amount 6-month average per category (the numbers of Overzicht) for "gemiddeld" and the average warning: while it loads or fails, both are left out.
   const reference = useAsync((signal) => api.reportBudgets({ scope, account: account.id, from: editor.running, to: editor.running, average: true }, signal), [scope, account.id, editor.running, dataVersion]);
-  useEffect(() => {
-    if (pick === null || !addOpen) return;
-    addRows.current.get(pick)?.focus();
-    setPick(null);
-  }, [pick, addOpen]);
   const lines = editor.linesOf(account.id);
   const byId = new Map((tree.data ?? []).map((c) => [c.id, c]));
   const todo = editor.uncategorised(account.id);
@@ -392,10 +411,11 @@ export function BudgetSection({ account, editor, editable, tree, onItemSaved }: 
     const c = i.suggestedCategoryId == null ? undefined : byId.get(i.suggestedCategoryId);
     return c && categoryFits(i.kind, c) ? c : undefined;
   };
-  // The strip: assigning from none to the TOP of the suggestion (the forecast's entries are per top category); the request sends the suggestion itself.
-  const previewed = todo.find((i) => i.id === preview);
+  // The strip: assigning an item (any confirmed expense item: one without a category, or one in another category) from its current top (none, or another) to the TOP of the suggestion (the forecast's entries are per top category); the request sends the suggestion itself.
+  const moveOf = (item: RecurringItem, to: TreeCategory): AssignChange => ({ item, from: topOf(item.categoryId, tree.data ?? []), to: topOf(to.id, tree.data ?? []) });
+  const previewed = editor.expenses(account.id).find((i) => i.id === preview);
   const target = previewed && suggestion(previewed);
-  const impact = editor.impactOf(account.id, previewed && target ? { item: previewed, from: null, to: topOf(target.id, tree.data ?? []) } : null);
+  const impact = editor.impactOf(account.id, previewed && target ? moveOf(previewed, target) : null);
   const forecast = lines !== null;
   const can = editable && online;
 
@@ -407,23 +427,33 @@ export function BudgetSection({ account, editor, editable, tree, onItemSaved }: 
     );
   }
 
-  const averages = new Map((reference.data?.months.flatMap((m) => m.accounts).find((a) => a.id === account.id)?.categories ?? []).map((c) => [c.categoryId, c.average ?? null]));
+  const references = new Map((reference.data?.months.flatMap((m) => m.accounts).find((a) => a.id === account.id)?.categories ?? []).map((c) => [c.categoryId, c]));
   const addable = editor.addable(account.id);
+  /** The tiles of "Budget toevoegen": the top categories without a budget, each with its note. */
+  const addNotes = new Map(addable.map((a) => [a.category.id, addNote(a)]));
   const fixedOnly = addable.filter((a) => a.recurring > 0);
   const total = editor.totalOf(account.id) ?? 0;
   const last = monthName(editor.lastMonthOf(account.id));
   const inRunning = editor.fromMonth === editor.running;
-  /** "Toewijzen": the item takes the suggested category; the preview goes at once (the reload that follows already counts the item there) and the strip then shows the engine's answer. */
-  const assign = (item: RecurringItem, category: TreeCategory) => {
+  /** "Toewijzen": the item takes the suggested category; the previews go at once, on failure too (the reload that follows already counts the item there) and the strip then shows the engine's answer. `effect`: "€ 700 meer", for the toast. */
+  const assign = (item: RecurringItem, category: TreeCategory, effect?: string) => {
     setAssigning(item.id);
     api.updatePlanningItem(item.id, { categoryId: category.id }).then(
       () => {
-        toast(item.description + ' telt nu bij ' + categoryLabel(category, byId));
-        setPreview(null);
+        toast(item.description + ' telt nu bij ' + categoryLabel(category, byId) + (effect ? ' · laagste maand ' + effect : ''));
         onItemSaved();
       },
       (e) => toast(errorMessage(e)),
-    ).finally(() => setAssigning(null));
+    ).finally(() => {
+      setAssigning(null);
+      setPreview(null);
+    });
+  };
+  /** The one tap of a budget row's warning (0.9.2-1): the strip previews the move while the request runs (`preview` is the item), and the toast says what it did to the lowest month. */
+  const fix = (item: RecurringItem, category: TreeCategory) => {
+    setPreview(item.id);
+    const effect = editor.impactOf(account.id, moveOf(item, category));
+    assign(item, category, effect ? diffText(effect.diff) : undefined);
   };
   return (
     <div className="pin-stack">
@@ -450,12 +480,14 @@ export function BudgetSection({ account, editor, editable, tree, onItemSaved }: 
       )}
       <div className="pin-card pin-rows">
         {lines.map((l) => {
-          const average = averages.get(l.categoryId) ?? null;
-          const warnings = budgetWarnings(l.total, l.recurring, average, editor.fromMonth);
+          const average = references.get(l.categoryId)?.average ?? null;
+          const spike = spikeNote(references.get(l.categoryId)?.capped);
+          const warnings = budgetWarnings(l.total, l.recurring, average, editor.fromMonth, spike);
+          const fixes = misplacedWarnings(editor.misplaced(account.id, l.categoryId), l.name, tree.data ?? []);
           // The bar is the running month's variable spending against the extra (Overzicht reads everything booked against the total).
           const over = l.spent > l.plan;
           const pct = over ? 100 : l.plan === 0 ? 0 : Math.round((l.spent / l.plan) * 100);
-          const note = [inRunning && eur0(l.spent) + ' besteed deze maand', average !== null && 'gemiddeld ' + eur0(average)].filter(Boolean).join(' · ');
+          const note = [inRunning && eur0(l.spent) + ' besteed deze maand', average !== null && 'gemiddeld ' + eur0(average), average !== null && spike].filter(Boolean).join(' · ');
           const items = editor.assigned(account.id, l.categoryId);
           const itemsId = uid + '-items-' + l.categoryId;
           const open = shown.has(l.categoryId);
@@ -484,6 +516,21 @@ export function BudgetSection({ account, editor, editable, tree, onItemSaved }: 
                   {w}
                 </p>
               ))}
+              {fixes.map(({ item, text }) => {
+                const suggested = item && suggestion(item);
+                return (
+                  <div className="pin-brow-fix" key={item?.id ?? 'more'}>
+                    <p className="pin-brow-warn" role="note">
+                      {text}
+                    </p>
+                    {editable && item && suggested && (
+                      <button type="button" className="btn btn--primary pl-btn-sm" aria-label={'Toewijzen: ' + item.description + ' aan ' + l.name} disabled={!can || assigning !== null} aria-busy={assigning === item.id || undefined} onClick={() => fix(item, suggested)}>
+                        Toewijzen
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
               {inRunning && (
                 <span className="pin-track" aria-hidden="true">
                   <span className="pin-fill" style={{ width: pct + '%', background: over ? 'var(--neg)' : l.colour }} />
@@ -673,43 +720,42 @@ export function BudgetSection({ account, editor, editable, tree, onItemSaved }: 
           </ul>
         </div>
       )}
-      {addOpen && editable && (
-        <div className="pin-card pin-add">
-          <span className="pin-add-title">Categorieën zonder budget</span>
-          {addable.map((a) => (
-            <button
-              type="button"
-              className="pin-add-row"
-              key={a.category.id}
-              ref={(el) => {
-                if (el) addRows.current.set(a.category.id, el);
-                else addRows.current.delete(a.category.id);
-              }}
-              disabled={!can}
-              onClick={() => {
-                setAddOpen(false);
-                editor.add(account.id, a.category.id, prefill(a));
-              }}
-            >
-              <span className="pin-add-text">
-                <span className="pin-add-name">{a.category.name}</span>
-                <span className="pin-brow-note">
-                  {a.fixed > 0
-                    ? 'Vast ' + eur0(a.fixed) + ' per maand' + (a.average === null ? '' : ' · gemiddeld ' + eur0(a.average))
-                    : a.average === null
-                      ? 'Nog geen gemiddelde'
-                      : 'Gemiddeld ' + eur0(a.average) + ' per maand'}
-                </span>
-              </span>
-              <Icon name="plus" size={16} stroke={2.6} />
-            </button>
-          ))}
-          {addable.length === 0 && <p className="pin-empty">Alle categorieën hebben een budget.</p>}
-        </div>
+      {editable && (
+        <CategoryDrawer
+          mode="budget"
+          open={addOpen}
+          onClose={() => setAddOpen(false)}
+          anchor={addBtn}
+          title="Budget voor een categorie"
+          tree={tree.data}
+          error={tree.error}
+          onRetry={tree.reload}
+          amount={-1}
+          value={null}
+          only={(c) => addNotes.has(c.id)}
+          meta={(c) => addNotes.get(c.id) ?? null}
+          initial={pick ?? undefined}
+          disabled={!can}
+          onPick={(id) => {
+            const a = addable.find((x) => x.category.id === id);
+            if (a && can) editor.add(account.id, id, prefill(a));
+          }}
+        />
       )}
       {editable && (
         <div className={'pin-actions' + (editor.changed(account.id) ? ' pin-actions--two' : '')}>
-          <button type="button" className="btn btn--dashed" aria-expanded={addOpen} disabled={!can} onClick={() => setAddOpen((v) => !v)}>
+          <button
+            ref={addBtn}
+            type="button"
+            className="btn btn--dashed"
+            aria-haspopup="dialog"
+            aria-expanded={addOpen}
+            disabled={!can}
+            onClick={() => {
+              setPick(null);
+              setAddOpen((v) => !v);
+            }}
+          >
             <Icon name="plus" size={16} stroke={2.6} />
             Budget toevoegen
           </button>

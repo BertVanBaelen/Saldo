@@ -1,10 +1,11 @@
-// The editable detail of Transacties (phase 0.4-3): picker, source strip, apply to similar, note, split,
-// read-only members, offline, loading and errors. Phone sheet by default (jsdom has no matchMedia).
+// The editable detail of Transacties (phase 0.4-3): category field and drawer (0.9.2-5), source strip, apply to similar, note, split,
+// read-only members, offline, loading and errors. Phone sheet by default (jsdom has no matchMedia): the drawer is a Sheet stacked above
+// the detail and closes after its 300 ms exit, so a test waits for it with `gone()`.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
-import type { Transaction } from '../lib/types';
-import { ACCOUNTS, GEDEELD, renderAt, RULES, stubApi, TRANSACTIONS } from '../test/helpers';
+import type { Suggestion, Transaction } from '../lib/types';
+import { ACCOUNTS, CATEGORIES, GEDEELD, renderAt, RULES, stubApi, TRANSACTIONS } from '../test/helpers';
 
 const toast = () => document.querySelector('.toast')?.textContent;
 const row = (name: string) => screen.getByText(name, { selector: '.tx-name' }).closest('.tx-row') as HTMLElement;
@@ -17,75 +18,106 @@ async function open(name: string) {
 /** The rows with one changed (by id). */
 const withRow = (id: number, patch: Partial<Transaction>) => TRANSACTIONS.map((t) => (t.id === id ? { ...t, ...patch } : t));
 
+/** The category field of a detail (its button reads "Categorie: <name>") and the pills ("Voorstel: …") under it. */
+const fieldOf = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: /^Categorie: / });
+const pillsOf = (dialog: HTMLElement) => within(dialog).queryAllByRole('button', { name: /^(Voorstel|Meestal): / }).map((b) => b.getAttribute('aria-label'));
+/** The drawer a field or a split part opens, its tabs and the tiles of the open tab. */
+const drawer = (title = 'Categorie kiezen') => screen.getByRole('dialog', { name: title });
+const tabIn = (name: string, title?: string) => within(drawer(title)).getByRole('tab', { name });
+const tileIn = (name: string, title?: string) => within(within(drawer(title)).getByRole('tabpanel')).getByRole('button', { name });
+const chipsOf = () => {
+  const group = within(drawer()).queryByRole('group', { name: 'Voorgesteld en recent' });
+  return group ? within(group).getAllByRole('button').map((b) => b.getAttribute('aria-label')) : [];
+};
+/** The drawer has closed: on the phone its exit plays first. */
+const gone = (title = 'Categorie kiezen') => waitFor(() => expect(screen.queryByRole('dialog', { name: title })).toBeNull());
+const desktop = () => vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+
+// The drawer's recents live in localStorage, per user.
+beforeEach(() => localStorage.clear());
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Transactie detail · category', () => {
-  it('saves a picked category at once, updates the row and shows "Zelf gekozen"', async () => {
+  it('saves a category picked in the drawer at once, updates the row, shows "Zelf gekozen" and gives focus back to the field', async () => {
     const api = stubApi();
     renderAt('/transacties');
     const dialog = await open('Bakkerij De Graankorrel');
-    const pills = within(dialog).getByRole('group', { name: 'Kies een categorie' });
-    // Expense row: the expense tops in server order (each with its emoji, the default tag for none), no income categories.
-    expect(within(pills).getAllByRole('button').map((b) => b.textContent)).toEqual(['🏠Wonen', '🏷️Boodschappen', '🏷️Vrije tijd', '🏷️Vervoer', '🏷️Abonnementen', '🏷️Overig']);
+    const field = fieldOf(dialog);
+    expect(field.textContent).toBe('Kies een categorieNog niet gecategoriseerdKies');
+    expect(field.getAttribute('data-key')).toBe('cat');
+    expect(field.getAttribute('aria-haspopup')).toBe('dialog');
+    // Expense row, nothing chosen: the drawer opens on the expense tops in server order (no income categories), focus on the selected tab.
+    fireEvent.click(field);
+    expect(within(drawer()).getAllByRole('tab').map((b) => b.textContent)).toEqual(['🏠Wonen', '🏷️Boodschappen', '🏷️Vrije tijd', '🏷️Vervoer', '🏷️Abonnementen', '🏷️Overig']);
+    expect(document.activeElement).toBe(tabIn('Wonen'));
     const counts = api.transactions.mock.calls.length;
 
-    // "Vrije tijd" has no subcategories: its tile picks at once (data-key pick-; a tile that opens step 2 uses open-).
-    expect(within(pills).getByRole('button', { name: 'Vrije tijd' }).getAttribute('data-key')).toBe('pick-3');
-    expect(within(pills).getByRole('button', { name: 'Wonen' }).getAttribute('data-key')).toBe('open-1');
-    fireEvent.click(within(pills).getByRole('button', { name: 'Vrije tijd' }));
-    await waitFor(() => expect(within(pills).getByRole('button', { name: 'Vrije tijd' }).getAttribute('aria-pressed')).toBe('true'));
-    expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 3 });
-    expect(within(dialog).getByText('Zelf gekozen')).toBeTruthy();
+    // "Vrije tijd" has no subcategories: its tile picks at once.
+    fireEvent.click(tabIn('Vrije tijd'));
+    expect(tileIn('Vrije tijd').getAttribute('data-key')).toBe('pick-3');
+    fireEvent.click(tileIn('Vrije tijd'));
+    await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 3 }));
+    expect(await within(dialog).findByText('Zelf gekozen')).toBeTruthy();
     expect(within(row('Bakkerij De Graankorrel')).getAllByText('Vrije tijd')).toHaveLength(2);
+    await gone();
+    expect(document.activeElement).toBe(field);
+    expect(field.getAttribute('aria-label')).toBe('Categorie: Vrije tijd');
     // The count chip and the shell badge are asked again.
     await waitFor(() => expect(api.transactions.mock.calls.slice(counts).filter(([q]) => q?.uncategorised && q.limit === 1).length).toBeGreaterThanOrEqual(2));
   });
 
-  it('reaches a subcategory in two taps and shows it as "Wonen › Energie"', async () => {
+  it('reaches a subcategory through its tab, shows it as "Wonen › Energie", and marks it with the pick under "recent" the next time', async () => {
     const api = stubApi();
     renderAt('/transacties');
     const dialog = await open('Colruyt Laagste Prijzen');
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Wonen' }));
-    // Step 2: the main category as header, "Alleen Wonen" first, then the subcategories.
-    const rows = within(dialog).getByRole('group', { name: 'Subcategorieën van Wonen' });
-    expect(within(rows).getAllByRole('button').map((b) => b.textContent)).toEqual(['🏠Alleen Wonen', '⚡Energie']);
+    expect(fieldOf(dialog).textContent).toBe('🏷️BoodschappenHoofdcategorieWijzig');
+    fireEvent.click(fieldOf(dialog));
+    // It opens on the tab and the tile of the current category, which has the focus.
+    expect(tabIn('Boodschappen').getAttribute('aria-selected')).toBe('true');
+    expect(tileIn('Boodschappen').getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(tileIn('Boodschappen'));
+    fireEvent.click(tabIn('Wonen'));
+    // The main category first, as "Geen subcategorie", then its subcategories.
+    expect(within(within(drawer()).getByRole('tabpanel')).getAllByRole('button').map((b) => b.textContent)).toEqual(['🏠Geen subcategorie', '⚡Energie']);
     expect(api.updateTransaction).not.toHaveBeenCalled();
-    fireEvent.click(within(rows).getByRole('button', { name: 'Energie' }));
+    fireEvent.click(tileIn('Energie'));
     await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(115, { categoryId: 10 }));
     expect(await within(dialog).findByText('Wonen › Energie', { selector: 'dd' })).toBeTruthy();
-    // The picker stays on step 2 and marks the new category.
-    await waitFor(() => expect(within(rows).getByRole('button', { name: 'Energie' }).getAttribute('aria-pressed')).toBe('true'));
-    expect(within(rows).getByRole('button', { name: 'Energie' }).querySelector('svg')).toBeTruthy();
-    expect(within(rows).getByRole('button', { name: 'Alleen Wonen' }).getAttribute('aria-pressed')).toBe('false');
-    // Back to step 1: the main tile is marked and the full name is shown under the grid.
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Terug' }));
-    expect(within(dialog).getByRole('button', { name: 'Wonen' }).getAttribute('aria-pressed')).toBe('true');
-    expect(within(dialog).getByRole('button', { name: 'Boodschappen' }).getAttribute('aria-pressed')).toBe('false');
-    expect(within(dialog).getByText('Wonen › Energie', { selector: '.cat-pick-cur' })).toBeTruthy();
+    await gone();
+    expect(fieldOf(dialog).textContent).toBe('⚡EnergieWonenWijzig');
+
+    // The next open: on that tab, the tile marked, and the pick first under "Voorgesteld en recent".
+    fireEvent.click(fieldOf(dialog));
+    expect(tabIn('Wonen').getAttribute('aria-selected')).toBe('true');
+    expect(tileIn('Energie').getAttribute('aria-pressed')).toBe('true');
+    expect(chipsOf()).toEqual(['Wonen › Energie']);
   });
 
-  it('picks a main category alone with the "Alleen Wonen" row', async () => {
+  it('picks a main category alone with its "Geen subcategorie" tile', async () => {
     const api = stubApi();
     renderAt('/transacties');
     const dialog = await open('Colruyt Laagste Prijzen');
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Wonen' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Alleen Wonen' }));
+    fireEvent.click(fieldOf(dialog));
+    fireEvent.click(tabIn('Wonen'));
+    fireEvent.click(tileIn('Wonen, geen subcategorie'));
     await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(115, { categoryId: 1 }));
     expect(await within(dialog).findByText('Wonen', { selector: 'dd' })).toBeTruthy();
-    expect(within(dialog).getByRole('button', { name: 'Alleen Wonen' }).getAttribute('aria-pressed')).toBe('true');
+    await gone();
+    expect(fieldOf(dialog).textContent).toBe('🏠WonenWonen · geen subcategorieWijzig');
   });
 
-  it('shows the other type with "Toon inkomsten" and picks an income category', async () => {
+  it('shows the other type with the "Soort" switch and picks an income category', async () => {
     const api = stubApi();
     renderAt('/transacties');
     const dialog = await open('Colruyt Laagste Prijzen');
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Toon inkomsten' }));
-    const pills = within(dialog).getByRole('group', { name: 'Kies een categorie' });
-    expect(within(pills).getAllByRole('button').map((b) => b.textContent)).toEqual(['🏷️Loon', '🏷️Terugbetaling', '🏷️Gespaard']);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Toon uitgaven' }));
-    expect(within(dialog).getByRole('button', { name: 'Boodschappen' })).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Toon inkomsten' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Loon' }));
+    fireEvent.click(fieldOf(dialog));
+    const kind = (name: string) => within(drawer()).getByRole('radio', { name });
+    fireEvent.click(kind('Inkomsten'));
+    expect(within(drawer()).getAllByRole('tab').map((b) => b.textContent)).toEqual(['🏷️Loon', '🏷️Terugbetaling', '🏷️Gespaard']);
+    fireEvent.click(kind('Uitgaven'));
+    expect(tabIn('Boodschappen')).toBeTruthy();
+    fireEvent.click(kind('Inkomsten'));
+    fireEvent.click(tileIn('Loon'));
     await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(115, { categoryId: 7 }));
   });
 
@@ -93,71 +125,81 @@ describe('Transactie detail · category', () => {
     const api = stubApi();
     renderAt('/transacties');
     let dialog = await open('Colruyt Laagste Prijzen');
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Boodschappen' }));
+    fireEvent.click(fieldOf(dialog));
+    fireEvent.click(tileIn('Boodschappen'));
     await within(dialog).findByText('Zelf gekozen');
     expect(api.updateTransaction).toHaveBeenCalledWith(115, { categoryId: 2 });
+    await gone();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sluiten' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
     dialog = await open('TotalEnergies');
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Vervoer' }));
+    fireEvent.click(fieldOf(dialog));
+    fireEvent.click(tileIn('Vervoer'));
+    await gone();
     expect(api.updateTransaction).toHaveBeenCalledTimes(1);
   });
 
-  it('toasts the server message when a pick fails and keeps the previous choice', async () => {
+  it('toasts the server message when a pick fails and gives the previous choice back', async () => {
     const api = stubApi();
     api.updateTransaction.mockRejectedValueOnce(new ApiError(400, 'invalid', 'Die categorie bestaat niet.'));
     renderAt('/transacties');
     const dialog = await open('TotalEnergies');
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Wonen' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Alleen Wonen' }));
+    fireEvent.click(fieldOf(dialog));
+    fireEvent.click(tabIn('Wonen'));
+    fireEvent.click(tileIn('Wonen, geen subcategorie'));
     await waitFor(() => expect(toast()).toBe('Die categorie bestaat niet.'));
-    // The picker stays on step 2 and gives the old choice back: nothing is marked there.
-    const alone = within(dialog).getByRole('button', { name: 'Alleen Wonen' });
-    expect(alone.getAttribute('aria-pressed')).toBe('false');
-    expect(alone.getAttribute('aria-disabled')).toBeNull();
-    expect(alone.getAttribute('aria-busy')).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Terug' }));
-    expect(within(dialog).getByRole('button', { name: 'Vervoer' }).getAttribute('aria-pressed')).toBe('true');
-    expect(within(dialog).getByRole('button', { name: 'Wonen' }).getAttribute('aria-pressed')).toBe('false');
+    await gone();
+    expect(fieldOf(dialog).getAttribute('aria-label')).toBe('Categorie: Vervoer');
+    expect(fieldOf(dialog).hasAttribute('aria-busy')).toBe(false);
+    expect(within(dialog).getByText('Zelf gekozen')).toBeTruthy();
   });
 
-  it('sends one request for a double press', async () => {
+  it('sends one request for a double press and shows the tapped category with aria-busy until the answer is there', async () => {
     const api = stubApi();
     let done: (t: Transaction) => void = () => {};
     api.updateTransaction.mockImplementation(() => new Promise((r) => (done = r)));
     renderAt('/transacties');
     const dialog = await open('TotalEnergies');
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Wonen' }));
-    const wonen = within(dialog).getByRole('button', { name: 'Alleen Wonen' });
+    fireEvent.click(fieldOf(dialog));
+    fireEvent.click(tabIn('Wonen'));
+    const wonen = tileIn('Wonen, geen subcategorie');
     fireEvent.click(wonen);
     fireEvent.click(wonen);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Opslaan' }));
     expect(api.updateTransaction).toHaveBeenCalledTimes(1);
-    expect(wonen.getAttribute('aria-disabled')).toBe('true');
-    expect(wonen.getAttribute('aria-busy')).toBe('true');
-    // The chosen row is marked while the save runs.
-    expect(wonen.getAttribute('aria-pressed')).toBe('true');
+    expect(fieldOf(dialog).getAttribute('aria-busy')).toBe('true');
+    expect(fieldOf(dialog).getAttribute('aria-label')).toBe('Categorie: Wonen');
     await act(async () => done({ ...TRANSACTIONS[2], category: { id: 1, name: 'Wonen', colour: 'c1' } }));
-    expect(wonen.getAttribute('aria-pressed')).toBe('true');
-    expect(wonen.getAttribute('aria-busy')).toBeNull();
+    expect(fieldOf(dialog).hasAttribute('aria-busy')).toBe(false);
+    expect(fieldOf(dialog).getAttribute('aria-label')).toBe('Categorie: Wonen');
   });
 
-  it('confirms a suggestion with the same category', async () => {
+  it('confirms a suggestion with the same category, and marks that category as a pressed chip in the drawer', async () => {
     const api = stubApi({ transactions: withRow(115, { categoryOrigin: 'suggestion', ruleId: null }) });
     renderAt('/transacties');
     const dialog = await open('Colruyt Laagste Prijzen');
     expect(within(dialog).getByText('Saldo leerde dit uit je eerdere keuzes')).toBeTruthy();
+    // It is the current category, so the field shows no pill; the drawer lists it first, pressed.
+    expect(pillsOf(dialog)).toEqual([]);
+    fireEvent.click(fieldOf(dialog));
+    expect(chipsOf()).toEqual(['Boodschappen']);
+    expect(within(within(drawer()).getByRole('group', { name: 'Voorgesteld en recent' })).getByRole('button', { name: 'Boodschappen' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(drawer()).getByRole('button', { name: 'Sluiten' }));
+    await gone();
+
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bevestigen' }));
     await waitFor(() => expect(toast()).toBe('Suggestie bevestigd · Boodschappen'));
     expect(api.updateTransaction).toHaveBeenCalledWith(115, { categoryId: 2 });
     expect(within(dialog).getByText('Zelf gekozen')).toBeTruthy();
   });
 
-  it('keeps the transfer note and no picker for a transfer without a category', async () => {
+  it('keeps the transfer note and no field for a transfer without a category', async () => {
     stubApi({ transactions: withRow(111, { category: null, categoryOrigin: null }) });
     renderAt('/transacties');
     const dialog = await open('Naar spaarrekening');
     expect(within(dialog).getByText('Overschrijving naar je spaarrekening. Telt als gespaard, niet als uitgave.')).toBeTruthy();
-    expect(within(dialog).queryByText('Kies een categorie')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: /^Categorie: / })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Is een overschrijving' })).toBeNull();
   });
 
@@ -167,9 +209,10 @@ describe('Transactie detail · category', () => {
     renderAt('/transacties');
     const dialog = await open('Bakkerij De Graankorrel');
     expect(await within(dialog).findByText('Saldo is niet bereikbaar.')).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: /^Categorie: / })).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Splitsen' }).getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Opnieuw proberen' }));
-    expect(await within(dialog).findByRole('button', { name: 'Wonen' })).toBeTruthy();
+    expect(await within(dialog).findByRole('button', { name: /^Categorie: / })).toBeTruthy();
   });
 
   it('shows the skeleton while the list loads and a link when there are no categories', async () => {
@@ -182,6 +225,170 @@ describe('Transactie detail · category', () => {
     await act(async () => done());
     expect(within(dialog).getByText(/Nog geen categorieën/)).toBeTruthy();
     expect(within(dialog).getByRole('link', { name: 'Categorieën maken' }).getAttribute('href')).toBe('/categorieen');
+  });
+
+  it('says on the field that the category is archived, and offers the live ones only', async () => {
+    stubApi({ categories: CATEGORIES.map((c) => (c.id === 2 ? { ...c, archived: true } : c)) });
+    renderAt('/transacties');
+    const dialog = await open('Colruyt Laagste Prijzen');
+    expect(fieldOf(dialog).textContent).toBe('🏷️BoodschappenGearchiveerd · kies een andereWijzig');
+    fireEvent.click(fieldOf(dialog));
+    // The archived value is not among the tabs, so the drawer opens on the first live one.
+    expect(within(drawer()).getAllByRole('tab').map((b) => b.textContent)).toEqual(['🏠Wonen', '🏷️Vrije tijd', '🏷️Vervoer', '🏷️Abonnementen', '🏷️Overig']);
+    expect(tabIn('Wonen').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('shows the server’s message and loads the categories again when a pick is refused because the category was archived meanwhile', async () => {
+    const api = stubApi();
+    renderAt('/transacties');
+    const dialog = await open('Bakkerij De Graankorrel');
+    const before = api.categories.mock.calls.length;
+    api.updateTransaction.mockRejectedValueOnce(new ApiError(400, 'invalid', 'Die categorie is gearchiveerd.'));
+    // The partner archived Vrije tijd: the next list has it flagged.
+    api.categories.mockImplementation(async () => structuredClone(CATEGORIES.map((c) => (c.id === 3 ? { ...c, archived: true } : c))));
+    fireEvent.click(fieldOf(dialog));
+    fireEvent.click(tabIn('Vrije tijd'));
+    fireEvent.click(tileIn('Vrije tijd'));
+    await waitFor(() => expect(toast()).toBe('Die categorie is gearchiveerd.'));
+    await waitFor(() => expect(api.categories.mock.calls.length).toBeGreaterThan(before));
+    await gone();
+    // Nothing was saved, and the reloaded tree no longer offers it.
+    expect(fieldOf(dialog).getAttribute('aria-label')).toBe('Categorie: Kies een categorie');
+    fireEvent.click(fieldOf(dialog));
+    expect(within(drawer()).getAllByRole('tab').map((b) => b.textContent)).toEqual(['🏠Wonen', '🏷️Boodschappen', '🏷️Vervoer', '🏷️Abonnementen', '🏷️Overig']);
+  });
+
+  it('keeps the categories as they are for any other refusal of a pick', async () => {
+    const api = stubApi();
+    renderAt('/transacties');
+    const dialog = await open('Bakkerij De Graankorrel');
+    const before = api.categories.mock.calls.length;
+    api.updateTransaction.mockRejectedValueOnce(new ApiError(400, 'invalid', 'Die categorie bestaat niet.'));
+    fireEvent.click(fieldOf(dialog));
+    fireEvent.click(tabIn('Vrije tijd'));
+    fireEvent.click(tileIn('Vrije tijd'));
+    await waitFor(() => expect(toast()).toBe('Die categorie bestaat niet.'));
+    await gone();
+    expect(api.categories.mock.calls.length).toBe(before);
+  });
+
+  it('opens a popover under the field on a desktop: a pick closes it at once and focus is on the field', async () => {
+    desktop();
+    const api = stubApi();
+    renderAt('/transacties');
+    await screen.findByText('Bol.com', { selector: '.tx-name' });
+    fireEvent.click(row('Bakkerij De Graankorrel'));
+    const panel = within(document.querySelector('.tx-panel') as HTMLElement);
+    const field = await panel.findByRole('button', { name: /^Categorie: / });
+    fireEvent.click(field);
+    const pop = drawer();
+    expect(pop.className).toContain('cat-pop');
+    expect(within(pop).getByRole('tablist', { name: 'Hoofdcategorieën' }).getAttribute('aria-orientation')).toBe('vertical');
+    fireEvent.click(tabIn('Vervoer'));
+    fireEvent.click(tileIn('Vervoer'));
+    await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 4 }));
+    expect(screen.queryByRole('dialog', { name: 'Categorie kiezen' })).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+});
+
+// The "Voorstel" pill of an uncategorised row (README decision 17): GET /api/suggestions is fetched once for the page and matched on the folded counterparty.
+describe('Transactie detail · suggestion pill', () => {
+  const sugg = (counterpartyKey: string, categoryId: number): Suggestion => ({ counterpartyKey, counterparty: counterpartyKey, categoryId, confidence: 80, level: 'high', seen: 5, open: 1 });
+
+  it('offers the suggestion of the row\'s counterparty, matched after case, diacritics and spacing; a tap is a plain pick', async () => {
+    const api = stubApi({ transactions: withRow(112, { counterparty: 'Bakkerij  DE Graankörrel' }), suggestions: [sugg('bakkerij de graankorrel', 2)] });
+    renderAt('/transacties');
+    const dialog = await open('Bakkerij DE Graankörrel');
+    const pill = await within(dialog).findByRole('button', { name: 'Voorstel: Boodschappen' });
+    expect(pill.textContent).toBe('🏷️Boodschappen');
+    expect(screen.getByText('Voorstel:')).toBeTruthy();
+
+    fireEvent.click(pill);
+    await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 2 }));
+    expect(await within(dialog).findByText('Zelf gekozen')).toBeTruthy();
+    // No suggestion confirmed, no rule made, nothing applied to other rows: the checkbox does that.
+    expect(api.confirmSuggestion).not.toHaveBeenCalled();
+    expect(api.createRule).not.toHaveBeenCalled();
+    expect(api.applySimilar).not.toHaveBeenCalled();
+    // It is the current category now: no pill.
+    expect(pillsOf(dialog)).toEqual([]);
+  });
+
+  it('shows a pill for a subcategory with its full path', async () => {
+    stubApi({ suggestions: [sugg('bakkerij de graankorrel', 10)] });
+    renderAt('/transacties');
+    const dialog = await open('Bakkerij De Graankorrel');
+    expect(await within(dialog).findByRole('button', { name: 'Voorstel: Wonen › Energie' })).toBeTruthy();
+  });
+
+  it('shows no pill without an entry for the counterparty, or for an entry whose category is not in the tree', async () => {
+    const api = stubApi({ suggestions: [sugg('andere winkel', 2), sugg('bakkerij de graankorrel', 999)] });
+    renderAt('/transacties');
+    const dialog = await open('Bakkerij De Graankorrel');
+    await waitFor(() => expect(api.suggestions).toHaveBeenCalled());
+    await within(dialog).findByRole('button', { name: /^Categorie: / });
+    await act(async () => {}); // the answer has been processed
+    expect(pillsOf(dialog)).toEqual([]);
+    // The field still works.
+    fireEvent.click(fieldOf(dialog));
+    expect(drawer()).toBeTruthy();
+  });
+
+  it('shows no pill and no error when the request fails, and the rest of the detail works', async () => {
+    const api = stubApi();
+    api.suggestions.mockRejectedValue(new ApiError(500, 'internal', 'Het ging mis met de voorstellen.'));
+    renderAt('/transacties');
+    const dialog = await open('Bakkerij De Graankorrel');
+    await waitFor(() => expect(api.suggestions).toHaveBeenCalled());
+    await within(dialog).findByRole('button', { name: /^Categorie: / });
+    await act(async () => {}); // the failure has been processed
+    expect(pillsOf(dialog)).toEqual([]);
+    expect(screen.queryByText('Het ging mis met de voorstellen.')).toBeNull();
+    fireEvent.click(fieldOf(dialog));
+    fireEvent.click(tabIn('Vrije tijd'));
+    fireEvent.click(tileIn('Vrije tijd'));
+    await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 3 }));
+  });
+
+  it('ignores the list for a categorised row', async () => {
+    stubApi({ suggestions: [sugg('colruyt laagste prijzen', 4), sugg('totalenergies', 1)] });
+    renderAt('/transacties');
+    let dialog = await open('Colruyt Laagste Prijzen');
+    await within(dialog).findByRole('button', { name: /^Categorie: / });
+    expect(pillsOf(dialog)).toEqual([]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sluiten' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    dialog = await open('TotalEnergies');
+    await within(dialog).findByRole('button', { name: /^Categorie: / });
+    expect(pillsOf(dialog)).toEqual([]);
+  });
+
+  it('is fetched once for the page, not once per opened row', async () => {
+    desktop();
+    const api = stubApi({ suggestions: [sugg('bakkerij de graankorrel', 2)] });
+    renderAt('/transacties');
+    await screen.findByText('Bol.com', { selector: '.tx-name' });
+    const panel = within(document.querySelector('.tx-panel') as HTMLElement);
+    fireEvent.click(row('Bakkerij De Graankorrel'));
+    expect(await panel.findByRole('button', { name: 'Voorstel: Boodschappen' })).toBeTruthy();
+    fireEvent.click(row('TotalEnergies'));
+    await panel.findByText('Zelf gekozen');
+    fireEvent.click(row('Bakkerij De Graankorrel'));
+    expect(await panel.findByRole('button', { name: 'Voorstel: Boodschappen' })).toBeTruthy();
+    expect(api.suggestions).toHaveBeenCalledTimes(1);
+  });
+
+  it('still calls the pick offline (the toast says why) and marks the pill', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const api = stubApi({ suggestions: [sugg('bakkerij de graankorrel', 2)] });
+    renderAt('/transacties');
+    const dialog = await open('Bakkerij De Graankorrel');
+    const pill = await within(dialog).findByRole('button', { name: 'Voorstel: Boodschappen' });
+    expect(pill.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(pill);
+    expect(toast()).toBe('Je bent offline · wijzigen kan weer zodra je verbinding hebt');
+    expect(api.updateTransaction).not.toHaveBeenCalled();
   });
 });
 
@@ -396,12 +603,14 @@ describe('Transactie detail · offline', () => {
     const save = within(dialog).getByRole('button', { name: 'Opslaan' });
     expect(save.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(save);
-    // Browsing the steps still works offline; picking toasts.
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Wonen' }));
-    const alone = within(dialog).getByRole('button', { name: 'Alleen Wonen' });
+    // Browsing the drawer still works offline; picking toasts and keeps the drawer open, so nobody loses their place.
+    fireEvent.click(await within(dialog).findByRole('button', { name: /^Categorie: / }));
+    fireEvent.click(tabIn('Wonen'));
+    const alone = tileIn('Wonen, geen subcategorie');
     expect(alone.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(alone);
     expect(toast()).toBe('Je bent offline · wijzigen kan weer zodra je verbinding hebt');
+    expect(drawer()).toBeTruthy();
     expect((within(dialog).getByRole('checkbox') as HTMLInputElement).disabled).toBe(true);
     expect(api.updateTransaction).not.toHaveBeenCalled();
     expect(api.applySimilar).not.toHaveBeenCalled();
@@ -435,11 +644,13 @@ describe('Transactie detail · split', () => {
     expect(api.splitTransaction).not.toHaveBeenCalled();
     const cat2 = within(dialog).getByRole('button', { name: 'Categorie van deel 2: Kies een categorie' });
     expect(cat2.getAttribute('aria-expanded')).toBe('false');
+    expect(cat2.getAttribute('aria-haspopup')).toBe('dialog');
     fireEvent.click(cat2);
     expect(cat2.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Vrije tijd' }));
-    // Choosing closes the picker and puts focus back on the part's button.
-    expect(within(dialog).queryByRole('group', { name: 'Categorie van deel 2' })).toBeNull();
+    fireEvent.click(tabIn('Vrije tijd', 'Categorie van deel 2'));
+    fireEvent.click(tileIn('Vrije tijd', 'Categorie van deel 2'));
+    // Choosing closes the drawer and puts focus back on the part's button.
+    await gone('Categorie van deel 2');
     expect(cat2.getAttribute('aria-expanded')).toBe('false');
     expect(cat2.textContent).toBe('🏷️Vrije tijd');
     expect(document.activeElement).toBe(cat2);
@@ -457,29 +668,33 @@ describe('Transactie detail · split', () => {
     expect(within(dialog).getByText('Gesplitst · 2 categorieën', { selector: 'dd' })).toBeTruthy();
     // Phone: the split chip in the sub line; desktop: the split chip in the category column.
     expect(within(row('Colruyt Laagste Prijzen')).getAllByText('Gesplitst · 2 categorieën').map((x) => x.className)).toEqual(['tx-splitchip only-phone', 'tx-cat tx-cat--split']);
-    expect(within(dialog).queryByRole('group', { name: 'Kies een categorie' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: /^Categorie: / })).toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Splitsing aanpassen' }));
     expect((within(dialog).getByLabelText('Bedrag van deel 2') as HTMLInputElement).value).toBe('21,50');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Splitsing ongedaan maken' }));
     await waitFor(() => expect(toast()).toBe('Splitsing ongedaan gemaakt'));
     expect(api.unsplitTransaction).toHaveBeenCalledWith(115);
-    expect(within(dialog).getByRole('group', { name: 'Kies een categorie' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: /^Categorie: / })).toBeTruthy();
     expect(document.activeElement?.textContent).toBe('Splitsen');
   });
 
-  it('picks a subcategory for a part with the same two-step picker and sends it', async () => {
+  it('picks a subcategory for a part in the drawer of its button and sends it', async () => {
     const api = stubApi();
     renderAt('/transacties');
     const dialog = await open('Bakkerij De Graankorrel');
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Splitsen' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Categorie van deel 1: Kies een categorie' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Wonen' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Energie' }));
+    fireEvent.click(tabIn('Wonen', 'Categorie van deel 1'));
+    fireEvent.click(tileIn('Energie', 'Categorie van deel 1'));
     const cat1 = within(dialog).getByRole('button', { name: 'Categorie van deel 1: Wonen › Energie' });
     expect(cat1.textContent).toBe('⚡Wonen › Energie');
+    await gone('Categorie van deel 1');
+    expect(document.activeElement).toBe(cat1);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Categorie van deel 2: Kies een categorie' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Overig' }));
+    fireEvent.click(tabIn('Overig', 'Categorie van deel 2'));
+    fireEvent.click(tileIn('Overig', 'Categorie van deel 2'));
+    await gone('Categorie van deel 2');
     fireEvent.change(within(dialog).getByLabelText('Bedrag van deel 1'), { target: { value: '5' } });
     fireEvent.change(within(dialog).getByLabelText('Bedrag van deel 2'), { target: { value: '3,40' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Opslaan' }));
@@ -504,7 +719,7 @@ describe('Transactie detail · split', () => {
     expect(within(dialog).getAllByLabelText(/^Bedrag van deel/)).toHaveLength(9);
     expect(add.hasAttribute('disabled')).toBe(false);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Annuleren' }));
-    expect(within(dialog).getByRole('group', { name: 'Kies een categorie' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: /^Categorie: / })).toBeTruthy();
     expect(document.activeElement?.textContent).toBe('Splitsen');
   });
 

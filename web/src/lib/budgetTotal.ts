@@ -1,6 +1,7 @@
 // A budget is the TOTAL per category and month (plan 0.9.1-5a, README decision 3): Vast (the month's recurring costs assigned to the category)
-// + Extra (what the plan spreads on top) = Totaal. The pure helpers of Planning instellen › Budgetten; amounts in cents. The two warnings
-// of a budget row are decided ONLY here (`budgetWarnings`).
+// + Extra (what the plan spreads on top) = Totaal. The pure helpers of Planning instellen › Budgetten; amounts in cents. The warnings of a
+// budget row are decided ONLY here: the two about its total (`budgetWarnings`) and the ones about a recurring cost that belongs to it but is
+// not counted in it (`misplaced`, `misplacedWarnings`, plan 0.9.2-1).
 import { eur0, MONTHS } from './format';
 import type { RecurringItem } from './planningItems';
 import type { TreeCategory } from './types';
@@ -42,12 +43,39 @@ export const monthlyFixed = (items: RecurringItem[], accountId: number, topId: n
     .reduce((s, i) => s - i.amount, 0);
 
 /**
+ * The account's confirmed expense items whose payments say they belong to the top category `topId` (their suggestion, a sub rolls up to its top)
+ * but that are not assigned to it: no category, or another top. Largest cost first, then by description. A suggestion the tree does not know
+ * gives none. The row's top is an expense category that is not saving, so the suggestion under it fits the item (no `categoryFits` here).
+ */
+export const misplaced = (items: RecurringItem[], accountId: number, topId: number, tree: Pick<TreeCategory, 'id' | 'parentId'>[]) =>
+  items
+    .filter((i) => i.accountId === accountId && i.state === 'confirmed' && i.kind === 'expense' && topOf(i.suggestedCategoryId, tree) === topId && topOf(i.categoryId, tree) !== topId)
+    .sort((a, b) => a.amount - b.amount || a.description.localeCompare(b.description));
+
+const PER = { monthly: 'per maand', quarterly: 'per kwartaal', yearly: 'per jaar' } as const;
+
+/**
+ * The lines a budget row shows for its `misplaced` items, at most two: "Huur valt in Wonen maar is niet toegewezen (€ 700 per maand)" or "… maar
+ * telt bij Overig (€ 684 per jaar)" (the item's current top; the amount is per occurrence, so the rhythm is named). More than two end in a line
+ * "+ n meer" without an item (no button).
+ */
+export function misplacedWarnings(items: RecurringItem[], topName: string, tree: Pick<TreeCategory, 'id' | 'parentId' | 'name'>[]): { item?: RecurringItem; text: string }[] {
+  const lines = items.slice(0, 2).map((item) => {
+    const at = topOf(item.categoryId, tree);
+    const where = at === null ? 'is niet toegewezen' : 'telt bij ' + tree.find((c) => c.id === at)!.name;
+    return { item, text: item.description + ' valt in ' + topName + ' maar ' + where + ' (' + eur0(-item.amount) + ' ' + PER[item.frequency] + ')' };
+  });
+  return items.length > 2 ? [...lines, { text: '+ ' + (items.length - 2) + ' meer' }] : lines;
+}
+
+/**
  * The warnings of a budget row, in the order shown: the total is below the month's recurring costs, and below the 6-month average
  * (`average` null while unknown: no such warning). Both can hold. There is no helper that raises the total (README decision 18).
+ * `spike` (`spikeNote` of the average's `capped`, 0.9.2-3) is added to the average's line: "(€ 412 · 1 uitschieter genegeerd)".
  */
-export function budgetWarnings(total: number, recurring: number, average: number | null, month: string): string[] {
+export function budgetWarnings(total: number, recurring: number, average: number | null, month: string, spike?: string | null): string[] {
   const out: string[] = [];
   if (total < recurring) out.push('Je budget ' + eur0(total) + ' is lager dan de vaste kosten van ' + MONTHS[Number(month.slice(5, 7)) - 1] + ' (' + eur0(recurring) + ')');
-  if (average !== null && total < average) out.push('Je budget is lager dan je gemiddelde (' + eur0(average) + ')');
+  if (average !== null && total < average) out.push('Je budget is lager dan je gemiddelde (' + eur0(average) + (spike ? ' · ' + spike : '') + ')');
   return out;
 }

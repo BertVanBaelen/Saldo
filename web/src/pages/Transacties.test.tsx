@@ -216,6 +216,16 @@ describe('Transacties · grouping by day', () => {
     await waitFor(() => expect(screen.queryByText('Colruyt Laagste Prijzen', { selector: '.tx-name' })).toBeNull());
   });
 
+  it('keeps an archived top category in the filter dropdown: the history still points at it (the pickers do not offer it)', async () => {
+    stubApi({ categories: CATEGORIES.map((c) => (c.id === 5 ? { ...c, archived: true } : c)) });
+    renderAt('/transacties');
+    await screen.findByText('Bol.com', { selector: '.tx-name' });
+    fireEvent.click(screen.getByRole('button', { name: 'Categorie: Categorie' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('button', { name: /^Boodschappen/ });
+    expect(within(dialog).getByRole('button', { name: /^Abonnementen/ })).toBeTruthy();
+  });
+
   it('opens a drill-down link: the category and the month are filters, in the URL and as chips', async () => {
     const api = stubApi();
     renderAt('/transacties?categorie=2&periode=2026-10');

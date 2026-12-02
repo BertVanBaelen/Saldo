@@ -238,10 +238,11 @@ func TestCategorySavingAPI(t *testing.T) {
 	}
 }
 
+// Delete (0.9.2-7): a target takes the transactions, split parts, mappings and
+// recurring items; the rules, budgets and suggestions go. The merge is TestMergeCategory.
 func TestRemoveCategory(t *testing.T) {
 	p := newPair(t)
 	from := p.created(p.bert("POST", "/api/categories", `{"name":"Weg","parentId":3}`))
-	// The target is a top expense category: budgets follow only there (0.8-0a), a merge into a sub or a saving category deletes them.
 	to := p.created(p.bert("POST", "/api/categories", `{"name":"Hier","type":"expense"}`))
 	f, g := from.ID, to.ID
 	// Bert's manual row, Partner's rule row, a split part, rules, budgets, a mapping, a suggestion.
@@ -261,8 +262,12 @@ func TestRemoveCategory(t *testing.T) {
 		"?moveTo=" + strconv.FormatInt(f, 10), "?moveTo=7", "?moveTo=999", "?moveTo=none"} {
 		expectError(t, p.bert("DELETE", path+q, ""), http.StatusBadRequest, "invalid")
 	}
-	expectError(t, p.bert("DELETE", "/api/categories/3?moveTo=6", ""), http.StatusBadRequest, "invalid") // has subcategories
+	if got := expectError(t, p.bert("DELETE", "/api/categories/3?moveTo=17", ""), http.StatusBadRequest, "invalid"); got != "Kies een categorie buiten deze hoofdcategorie." {
+		t.Errorf("a target inside the branch: %q", got)
+	}
 	expectError(t, p.bert("DELETE", "/api/categories/999?moveTo=none", ""), http.StatusNotFound, "not_found")
+	p.exec(`INSERT INTO recurring_items (account_id, counterparty, description, amount, amount_rule, frequency, expected_day, kind, state, category_id)
+		VALUES (1, 'Weg bv', 'Weg item', -1000, 'fixed', 'monthly', 5, 'expense', 'confirmed', ?)`, f)
 
 	// Atomic: a failure on the last step leaves everything as it was.
 	p.exec(`CREATE TRIGGER fail BEFORE DELETE ON categories BEGIN SELECT RAISE(ABORT, 'boom'); END`)
@@ -270,8 +275,9 @@ func TestRemoveCategory(t *testing.T) {
 		t.Fatalf("with the trigger: %d %s", r.status, r.body)
 	}
 	if p.count(`SELECT COUNT(*) FROM transactions WHERE category_id = ?`, f) != kine+lidl || p.count(`SELECT COUNT(*) FROM rules WHERE category_id = ?`, f) != 1 ||
-		p.count(`SELECT COUNT(*) FROM budgets WHERE category_id = ?`, f) != 2 || p.count(`SELECT COUNT(*) FROM transaction_splits WHERE category_id = ?`, f) != 1 {
-		t.Fatal("a failed removal changed data")
+		p.count(`SELECT COUNT(*) FROM budgets WHERE category_id = ?`, f) != 2 || p.count(`SELECT COUNT(*) FROM transaction_splits WHERE category_id = ?`, f) != 1 ||
+		p.count(`SELECT COUNT(*) FROM category_notices`) != 0 {
+		t.Fatal("a failed removal changed data or told someone")
 	}
 	p.exec(`DROP TRIGGER fail`)
 
@@ -286,14 +292,15 @@ func TestRemoveCategory(t *testing.T) {
 	}{
 		{"category gone", `SELECT COUNT(*) FROM categories WHERE id = ?1`, 0},
 		{"Bert's rows moved, still manual", `SELECT COUNT(*) FROM transactions WHERE counterparty_name = 'Kinepolis' AND category_id = ?2 AND category_origin = 'manual'`, kine},
-		{"Partner's rows moved, rule kept", `SELECT COUNT(*) FROM transactions WHERE counterparty_name = 'Lidl' AND category_id = ?2 AND category_origin = 'rule' AND rule_id = 900`, lidl},
+		{"Partner's rows moved, origin kept, the deleted rule let go", `SELECT COUNT(*) FROM transactions WHERE counterparty_name = 'Lidl' AND category_id = ?2 AND category_origin = 'rule' AND rule_id IS NULL`, lidl},
 		{"split part moved", `SELECT COUNT(*) FROM transaction_splits WHERE category_id = ?2`, 1},
-		{"rule moved", `SELECT COUNT(*) FROM rules WHERE id = 900 AND category_id = ?2`, 1},
-		{"budget of another month moved", `SELECT COUNT(*) FROM budgets WHERE category_id = ?2 AND from_month = '2026-01' AND monthly_amount = 1000`, 1},
-		{"budget clash keeps the target's", `SELECT COUNT(*) FROM budgets WHERE category_id = ?2 AND from_month = '2026-02' AND monthly_amount = 3000`, 1},
-		{"no budget left behind", `SELECT COUNT(*) FROM budgets WHERE category_id = ?1`, 0},
+		{"Partner's private rule deleted", `SELECT COUNT(*) FROM rules WHERE id = 900`, 0},
+		{"its budgets deleted", `SELECT COUNT(*) FROM budgets WHERE category_id = ?1`, 0},
+		{"the target's budget untouched", `SELECT COUNT(*) FROM budgets WHERE category_id = ?2 AND from_month = '2026-02' AND monthly_amount = 3000`, 1},
+		{"the target has no other budget", `SELECT COUNT(*) FROM budgets WHERE category_id = ?2`, 1},
 		{"mapping moved", `SELECT COUNT(*) FROM category_mappings WHERE category_id = ?2`, 1},
-		{"suggestion moved", `SELECT COUNT(*) FROM category_suggestions WHERE category_id = ?2`, 1},
+		{"suggestion deleted", `SELECT COUNT(*) FROM category_suggestions`, 0},
+		{"recurring item followed", `SELECT COUNT(*) FROM recurring_items WHERE description = 'Weg item' AND category_id = ?2`, 1},
 		{"audit, ids only", `SELECT COUNT(*) FROM audit_log WHERE event = 'category_removed' AND user_id = 2 AND detail = 'category=' || ?1 || ' moveTo=' || ?2`, 1},
 	}
 	for _, c := range checks {
@@ -320,9 +327,221 @@ func TestRemoveCategory(t *testing.T) {
 		{"its budgets deleted", `SELECT COUNT(*) FROM budgets WHERE category_id = ` + strconv.FormatInt(g, 10), 0},
 		{"its mapping left uncategorised", `SELECT COUNT(*) FROM category_mappings WHERE category_id IS NULL`, 1},
 		{"its suggestions dropped", `SELECT COUNT(*) FROM category_suggestions`, 0},
+		{"its recurring item without category", `SELECT COUNT(*) FROM recurring_items WHERE description = 'Weg item' AND category_id IS NULL`, 1},
 	} {
 		if got := p.count(c.q); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+
+	// A whole branch: a top with its subs goes with one target outside it; "none" is refused by a sub's split part.
+	tak := p.created(p.bert("POST", "/api/categories", `{"name":"Tak","type":"expense"}`))
+	een := p.created(p.bert("POST", "/api/categories", `{"name":"Een","parentId":`+strconv.FormatInt(tak.ID, 10)+`}`))
+	twee := p.created(p.bert("POST", "/api/categories", `{"name":"Twee","parentId":`+strconv.FormatInt(tak.ID, 10)+`}`))
+	p.exec(`UPDATE transactions SET category_id = ?, category_origin = 'manual' WHERE counterparty_name = 'Kinepolis'`, een.ID)
+	p.exec(`INSERT INTO transaction_splits (transaction_id, category_id, amount) VALUES (?, ?, -2000), (?, 6, -2290)`, split, twee.ID, split)
+	p.exec(`INSERT INTO rules (id, user_id, counterparty_match, category_id) VALUES (901, 1, 'Kinepolis', ?)`, twee.ID)
+	p.exec(`INSERT INTO budgets (account_id, category_id, monthly_amount, from_month) VALUES (1, ?, 5000, '2026-11')`, tak.ID)
+	tp := "/api/categories/" + strconv.FormatInt(tak.ID, 10)
+	if got := expectError(t, p.bert("DELETE", tp+"?moveTo=none", ""), http.StatusBadRequest, "invalid"); got != "Een gesplitste transactie gebruikt deze categorie. Kies een andere categorie." {
+		t.Errorf("none with a split part in a sub: %q", got)
+	}
+	expectError(t, p.bert("DELETE", tp+"?moveTo="+strconv.FormatInt(een.ID, 10), ""), http.StatusBadRequest, "invalid")
+	if r := p.bert("DELETE", tp+"?moveTo=4", ""); r.status != http.StatusNoContent {
+		t.Fatalf("branch to Vervoer: %d %s", r.status, r.body)
+	}
+	for _, c := range []struct {
+		name string
+		q    string
+		want int
+	}{
+		{"the branch is gone", `SELECT COUNT(*) FROM categories WHERE id IN (?1, ?2, ?3)`, 0},
+		{"its rows in Vervoer", `SELECT COUNT(*) FROM transactions WHERE counterparty_name = 'Kinepolis' AND category_id = 4 AND category_origin = 'manual'`, kine},
+		{"the split part in Vervoer", `SELECT COUNT(*) FROM transaction_splits WHERE category_id = 4`, 1},
+		{"the sub's rule deleted", `SELECT COUNT(*) FROM rules WHERE id = 901`, 0},
+		{"the top's budget deleted, Vervoer's own kept", `SELECT COUNT(*) FROM budgets WHERE category_id IN (?1, 4)`, 1},
+	} {
+		if got := p.count(c.q, tak.ID, een.ID, twee.ID); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+	tak2 := p.created(p.bert("POST", "/api/categories", `{"name":"Tak2","type":"expense"}`))
+	drie := p.created(p.bert("POST", "/api/categories", `{"name":"Drie","parentId":`+strconv.FormatInt(tak2.ID, 10)+`}`))
+	p.exec(`UPDATE transactions SET category_id = ?, category_origin = 'manual' WHERE counterparty_name = 'Lidl'`, drie.ID)
+	if r := p.partner("DELETE", "/api/categories/"+strconv.FormatInt(tak2.ID, 10)+"?moveTo=none", ""); r.status != http.StatusNoContent {
+		t.Fatalf("branch to none: %d %s", r.status, r.body)
+	}
+	if p.count(`SELECT COUNT(*) FROM categories WHERE id IN (?, ?)`, tak2.ID, drie.ID) != 0 ||
+		p.count(`SELECT COUNT(*) FROM transactions WHERE counterparty_name = 'Lidl' AND category_id IS NULL AND category_origin IS NULL`) != lidl {
+		t.Error("the branch to none left rows or categories")
+	}
+}
+
+// Merge (0.9.2-7): everything of every user moves, the budgets add up, a top
+// with subs merges its subs by name or re-parents them; the refusals; atomic.
+func TestMergeCategory(t *testing.T) {
+	p := newPair(t)
+	from := p.created(p.bert("POST", "/api/categories", `{"name":"Weg","parentId":3}`))
+	to := p.created(p.bert("POST", "/api/categories", `{"name":"Hier","type":"expense"}`))
+	f, g := from.ID, to.ID
+	// Bert's manual row, Partner's rule row and private user rule, a split part, an item, a mapping, two suggestions (one clashes).
+	p.exec(`INSERT INTO rules (id, user_id, counterparty_match, category_id) VALUES (900, 2, 'Lidl', ?)`, f)
+	p.exec(`UPDATE transactions SET category_id = ?, category_origin = 'manual' WHERE account_id = 1 AND counterparty_name = 'Kinepolis'`, f)
+	p.exec(`UPDATE transactions SET category_id = ?, category_origin = 'rule', rule_id = 900 WHERE account_id = 5 AND counterparty_name = 'Lidl'`, f)
+	split := p.count(`SELECT MIN(id) FROM transactions WHERE account_id = 1 AND counterparty_name = 'Decathlon'`)
+	p.exec(`INSERT INTO transaction_splits (transaction_id, category_id, amount) VALUES (?, ?, -2000), (?, 6, -2290)`, split, f, split)
+	p.exec(`INSERT INTO recurring_items (account_id, counterparty, description, amount, amount_rule, frequency, expected_day, kind, state, category_id)
+		VALUES (1, 'Weg bv', 'Weg item', -1000, 'fixed', 'monthly', 5, 'expense', 'confirmed', ?)`, f)
+	p.exec(`INSERT INTO category_mappings (user_id, source, source_category, source_subcategory, category_id) VALUES (1, 'bilance', 'Vrije tijd & entertainment', 'Weg', ?)`, f)
+	p.exec(`INSERT INTO category_suggestions (user_id, counterparty_key, category_id, confidence) VALUES (1, 'kinepolis', ?, 80), (1, 'kinepolis', ?, 90), (2, 'lidl', ?, 70)`, f, g, f)
+	kine := p.count(`SELECT COUNT(*) FROM transactions WHERE counterparty_name = 'Kinepolis'`)
+	lidl := p.count(`SELECT COUNT(*) FROM transactions WHERE counterparty_name = 'Lidl'`)
+	merge := func(as func(string, string, string) response, id, into int64) response {
+		return as("POST", "/api/categories/"+strconv.FormatInt(id, 10)+"/merge", `{"into":`+strconv.FormatInt(into, 10)+`}`)
+	}
+
+	// Refusals.
+	gone := p.created(p.bert("POST", "/api/categories", `{"name":"Oud","type":"expense"}`))
+	p.bert("PATCH", "/api/categories/"+strconv.FormatInt(gone.ID, 10), `{"archived":true}`)
+	for _, c := range []struct {
+		id, into int64
+		message  string
+	}{
+		{f, f, "Kies een andere categorie dan deze."},
+		{f, 7, "Kies een categorie van hetzelfde type."},
+		{3, 17, "Kies een categorie buiten deze hoofdcategorie."},
+		{f, gone.ID, "Die categorie is gearchiveerd."},
+		{3, 21, "Voeg een hoofdcategorie met subcategorieën samen met een andere hoofdcategorie."},
+		{f, 999, "Die categorie bestaat niet."},
+	} {
+		if got := expectError(t, merge(p.bert, c.id, c.into), http.StatusBadRequest, "invalid"); got != c.message {
+			t.Errorf("merge %d into %d: %q, want %q", c.id, c.into, got, c.message)
+		}
+	}
+	expectError(t, merge(p.bert, 999, g), http.StatusNotFound, "not_found")
+
+	// Atomic: a failure on the last step leaves everything as it was.
+	p.exec(`CREATE TRIGGER fail BEFORE DELETE ON categories BEGIN SELECT RAISE(ABORT, 'boom'); END`)
+	if r := merge(p.bert, f, g); r.status != http.StatusInternalServerError {
+		t.Fatalf("with the trigger: %d %s", r.status, r.body)
+	}
+	if p.count(`SELECT COUNT(*) FROM transactions WHERE category_id = ?`, f) != kine+lidl || p.count(`SELECT COUNT(*) FROM rules WHERE category_id = ?`, f) != 1 ||
+		p.count(`SELECT COUNT(*) FROM transaction_splits WHERE category_id = ?`, f) != 1 || p.count(`SELECT COUNT(*) FROM category_suggestions WHERE category_id = ?`, f) != 2 ||
+		p.count(`SELECT COUNT(*) FROM category_notices`) != 0 {
+		t.Fatal("a failed or refused merge changed data or told someone")
+	}
+	p.exec(`DROP TRIGGER fail`)
+
+	// Partner merges for everyone; the answer is the target with Partner's own count.
+	r := merge(p.partner, f, g)
+	if r.status != http.StatusOK {
+		t.Fatalf("merge: %d %s", r.status, r.body)
+	}
+	got := decode[ledger.TreeCategory](t, r.body)
+	own := p.count(`SELECT COUNT(*) FROM transactions t JOIN account_access a ON a.account_id = t.account_id AND a.user_id = 2
+		WHERE t.category_id = ? AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.id)`, g) +
+		p.count(`SELECT COUNT(DISTINCT s.transaction_id) FROM transaction_splits s JOIN transactions t ON t.id = s.transaction_id
+		JOIN account_access a ON a.account_id = t.account_id AND a.user_id = 2 WHERE s.category_id = ?`, g)
+	if got.ID != g || got.Count != own {
+		t.Errorf("answer %+v, want id %d with Partner's count %d", got, g, own)
+	}
+	for _, c := range []struct {
+		name string
+		q    string
+		want int
+	}{
+		{"source gone", `SELECT COUNT(*) FROM categories WHERE id = ?1`, 0},
+		{"Bert's rows moved, still manual", `SELECT COUNT(*) FROM transactions WHERE counterparty_name = 'Kinepolis' AND category_id = ?2 AND category_origin = 'manual'`, kine},
+		{"Partner's rows moved, rule kept", `SELECT COUNT(*) FROM transactions WHERE counterparty_name = 'Lidl' AND category_id = ?2 AND category_origin = 'rule' AND rule_id = 900`, lidl},
+		{"Partner's private rule moved", `SELECT COUNT(*) FROM rules WHERE id = 900 AND category_id = ?2`, 1},
+		{"split part moved", `SELECT COUNT(*) FROM transaction_splits WHERE category_id = ?2`, 1},
+		{"item moved", `SELECT COUNT(*) FROM recurring_items WHERE description = 'Weg item' AND category_id = ?2`, 1},
+		{"mapping moved", `SELECT COUNT(*) FROM category_mappings WHERE category_id = ?2`, 1},
+		{"suggestion clash keeps the target's", `SELECT COUNT(*) FROM category_suggestions WHERE user_id = 1 AND category_id = ?2 AND confidence = 90`, 1},
+		{"other suggestion moved", `SELECT COUNT(*) FROM category_suggestions WHERE user_id = 2 AND category_id = ?2`, 1},
+		{"no suggestion left behind", `SELECT COUNT(*) FROM category_suggestions WHERE category_id = ?1`, 0},
+	} {
+		if got := p.count(c.q, f, g); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+
+	// A top with three subs (one archived) into a top with one same-named live sub: the pair merges, the others
+	// move under the target with its colour and type, the archived one stays archived.
+	hobby := p.created(p.bert("POST", "/api/categories", `{"name":"Hobby","type":"expense","colour":"c2"}`))
+	vrij := p.created(p.bert("POST", "/api/categories", `{"name":"Vrij","type":"expense","colour":"c9"}`))
+	sub := func(parent int64, name string) int64 {
+		return p.created(p.bert("POST", "/api/categories", `{"name":"`+name+`","parentId":`+strconv.FormatInt(parent, 10)+`}`)).ID
+	}
+	muziek, lezen, tuin, vmuziek := sub(hobby.ID, "Muziek"), sub(hobby.ID, "Lezen"), sub(hobby.ID, "Tuin"), sub(vrij.ID, "muziek")
+	p.bert("PATCH", "/api/categories/"+strconv.FormatInt(tuin, 10), `{"archived":true}`)
+	p.exec(`UPDATE transactions SET category_id = ? WHERE counterparty_name = 'Kinepolis'`, muziek)
+	if r := merge(p.bert, hobby.ID, vrij.ID); r.status != http.StatusOK {
+		t.Fatalf("merge Hobby into Vrij: %d %s", r.status, r.body)
+	}
+	if p.count(`SELECT COUNT(*) FROM categories WHERE id IN (?, ?)`, hobby.ID, muziek) != 0 ||
+		p.count(`SELECT COUNT(*) FROM transactions WHERE counterparty_name = 'Kinepolis' AND category_id = ?`, vmuziek) != kine {
+		t.Error("Hobby or its Muziek is left, or Muziek's rows did not go to Vrij › muziek")
+	}
+	for _, c := range []struct {
+		id       int64
+		archived bool
+	}{{lezen, false}, {tuin, true}} {
+		if p.count(`SELECT COUNT(*) FROM categories WHERE id = ? AND parent_id = ? AND type = 'expense' AND COALESCE(tint, colour) = 'c9' AND (archived_at IS NOT NULL) = ?`,
+			c.id, vrij.ID, c.archived) != 1 {
+			t.Errorf("sub %d was not re-parented under Vrij with its colour (archived %v)", c.id, c.archived)
+		}
+	}
+
+	// The budget sum, on every account: Huisdier has 4000 on account 1 and 5000 on account 4 from 2026-11, Boodschappen (2)
+	// only the demo's 55000 on account 4. Account 4 adds up to 60000; on account 1 Boodschappen runs on its average, so
+	// the merged category does too: no row. An archived source's paused budget is not brought back: Vervoer keeps 30000.
+	dier := p.created(p.bert("POST", "/api/categories", `{"name":"Huisdier","type":"expense"}`))
+	p.exec(`INSERT INTO budgets (account_id, category_id, monthly_amount, from_month) VALUES (1, ?1, 4000, '2026-11'), (4, ?1, 5000, '2026-11')`, dier.ID)
+	if r := merge(p.bert, dier.ID, 2); r.status != http.StatusOK {
+		t.Fatalf("merge Huisdier into Boodschappen: %d %s", r.status, r.body)
+	}
+	if p.count(`SELECT COUNT(*) FROM budgets WHERE category_id = 2`) != 1 || p.count(`SELECT COUNT(*) FROM budgets WHERE category_id = 2 AND account_id = 4 AND from_month = '2026-11' AND monthly_amount = 60000`) != 1 {
+		t.Error("Boodschappen's budget is not the sum")
+	}
+	p.exec(`INSERT INTO budgets (account_id, category_id, monthly_amount, from_month) VALUES (1, ?, 1000, '2026-11')`, gone.ID)
+	if r := merge(p.bert, gone.ID, 4); r.status != http.StatusOK {
+		t.Fatalf("merge archived Oud into Vervoer: %d %s", r.status, r.body)
+	}
+	if p.count(`SELECT COUNT(*) FROM budgets WHERE category_id = 4`) != 1 || p.count(`SELECT COUNT(*) FROM budgets WHERE category_id = 4 AND monthly_amount = 30000`) != 1 {
+		t.Error("an archived source's budget came back")
+	}
+}
+
+// A top that becomes a sub adds its budget to the new top's (0.9.2-7, example F); a saving or income top, or a
+// move under a saving top, still deletes it (example G).
+func TestMoveTopAddsItsBudget(t *testing.T) {
+	p := newPair(t)
+	vervoer := func() int {
+		return p.count(`SELECT COALESCE(SUM(monthly_amount), 0) FROM budgets WHERE category_id = 4`)
+	}
+	dier := p.created(p.bert("POST", "/api/categories", `{"name":"Huisdieren","type":"expense"}`))
+	p.exec(`INSERT INTO budgets (account_id, category_id, monthly_amount, from_month) VALUES (1, ?, 4000, '2026-11')`, dier.ID)
+	if r := p.bert("PATCH", "/api/categories/"+strconv.FormatInt(dier.ID, 10), `{"parentId":4}`); r.status != http.StatusOK {
+		t.Fatalf("move: %d %s", r.status, r.body)
+	}
+	if p.count(`SELECT COUNT(*) FROM budgets WHERE category_id = 4 AND account_id = 1 AND from_month = '2026-11' AND monthly_amount = 34000`) != 1 ||
+		p.count(`SELECT COUNT(*) FROM budgets WHERE category_id = ?`, dier.ID) != 0 {
+		t.Errorf("F: Vervoer's budgets sum to %d, want 34000", vervoer())
+	}
+	pot := p.created(p.bert("POST", "/api/categories", `{"name":"Pot","type":"expense","saving":true}`))
+	inc := p.created(p.bert("POST", "/api/categories", `{"name":"Bonus","type":"income"}`))
+	top := p.created(p.bert("POST", "/api/categories", `{"name":"Kado","type":"expense"}`))
+	for _, c := range []struct {
+		id     int64
+		parent string
+	}{{pot.ID, "4"}, {inc.ID, "4"}, {top.ID, "26"}} {
+		p.exec(`INSERT INTO budgets (account_id, category_id, monthly_amount, from_month) VALUES (1, ?, 999, '2026-11')`, c.id)
+		if r := p.bert("PATCH", "/api/categories/"+strconv.FormatInt(c.id, 10), `{"parentId":`+c.parent+`}`); r.status != http.StatusOK {
+			t.Fatalf("move %d: %d %s", c.id, r.status, r.body)
+		}
+		if p.count(`SELECT COUNT(*) FROM budgets WHERE category_id IN (?, 26)`, c.id) != 0 || vervoer() != 34000 {
+			t.Errorf("G: %d moved under %s left a budget, Vervoer %d", c.id, c.parent, vervoer())
 		}
 	}
 }
@@ -622,6 +841,8 @@ func TestCategoryAndRuleWritesRefuseCrossOrigin(t *testing.T) {
 		{"POST", "/api/categories", `{"name":"x","type":"expense"}`},
 		{"PATCH", "/api/categories/1", `{"name":"x"}`},
 		{"DELETE", "/api/categories/11?moveTo=none", ""},
+		{"POST", "/api/categories/11/merge", `{"into":12}`},
+		{"PUT", "/api/categories/order", `{"parentId":1,"ids":[11,12,13,14]}`},
 		{"POST", "/api/rules", `{"counterparty":"x","categoryId":1}`},
 		{"POST", "/api/rules/apply", ""},
 		{"POST", "/api/rules/preview", `{"counterparty":"x"}`},

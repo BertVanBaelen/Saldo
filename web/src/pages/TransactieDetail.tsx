@@ -1,19 +1,21 @@
 // The detail of a transaction, the same content in the phone bottom sheet and the desktop side panel:
-// facts, where the category came from, the category picker (components/CategoryPicker), "apply to similar and create a rule", note,
-// split (phase 0.4-3). Design: finance-mockup/js/screens/transacties.js (detail, sourceStrip, picker,
-// partsView, splitEditor); spec: analysis/screens/transacties.md; API: docs/api.md "Categorise a transaction".
+// facts, where the category came from, the category field and its drawer (components/CategoryField, CategoryDrawer, 0.9.2-5),
+// "apply to similar and create a rule", note, split (phase 0.4-3; each part's category opens the same drawer). Design:
+// finance-mockup/js/screens/transacties.js (detail, sourceStrip, partsView, splitEditor); spec: analysis/screens/transacties.md;
+// API: docs/api.md "Categorise a transaction".
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { CatIcon } from '../components/CatIcon';
-import { CategoryPicker } from '../components/CategoryPicker';
+import { CategoryDrawer } from '../components/CategoryDrawer';
+import { CategoryField } from '../components/CategoryField';
 import { Icon } from '../components/Icon';
 import { useSheetClose } from '../components/Sheet';
 import { accColour, contributionLabel, isShared, manager } from '../lib/accounts';
-import { api, errorMessage } from '../lib/api';
-import { catColours, categoryLabel, plural, ruleLabel, skippedText, splitState, toParts, type SplitDraft } from '../lib/categories';
+import { api, ApiError, errorMessage } from '../lib/api';
+import { catColours, CATEGORY_ARCHIVED, categoryLabel, plural, ruleLabel, skippedText, splitState, suggestionFor, toParts, type SplitDraft } from '../lib/categories';
 import { dateFull, eur } from '../lib/format';
-import type { Account, Rule, SimilarPreview, Split, Transaction, TransferKind, TreeCategory } from '../lib/types';
+import type { Account, Rule, SimilarPreview, Split, Suggestion, Transaction, TransferKind, TreeCategory } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 import { useAsync } from '../lib/useAsync';
 import { ContributorSheet } from './BijdragenBijdrager';
@@ -120,16 +122,32 @@ function Offline() {
   );
 }
 
-/** The button of a split part: its category (emoji tile and "Wonen › Energie", or "Kies een categorie"); it opens the picker under the part. */
-function PartCategory(p: { n: number; value: number | null; byId: ReadonlyMap<number, TreeCategory>; dataKey: string; open: boolean; onToggle: () => void }) {
+/** The button of a split part: its category (emoji tile and "Wonen › Energie", or "Kies een categorie"); it opens the category drawer, which returns focus to it. */
+function PartCategory(p: {
+  n: number;
+  value: number | null;
+  tree: TreeCategory[] | undefined;
+  byId: ReadonlyMap<number, TreeCategory>;
+  /** The transaction's signed amount: it decides the kind the drawer opens on. */
+  amount: number;
+  dataKey: string;
+  open: boolean;
+  onToggle: () => void;
+  onPick: (id: number) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
   const c = p.value !== null ? p.byId.get(p.value) : undefined;
   const text = c ? categoryLabel(c, p.byId) : 'Kies een categorie';
   return (
-    <button type="button" className="tx-part-cat" data-key={p.dataKey} aria-expanded={p.open} aria-label={'Categorie van deel ' + p.n + ': ' + text} onClick={p.onToggle}>
-      {c ? <CatIcon icon={c.icon} colour={c.colour} /> : <i className="tx-part-dot--empty" aria-hidden="true" />}
-      <span className="tx-part-text">{text}</span>
-      <Icon name="chevronDown" size={16} stroke={2.4} />
-    </button>
+    <>
+      <button ref={ref} type="button" className="tx-part-cat" data-key={p.dataKey} aria-haspopup="dialog" aria-expanded={p.open} aria-label={'Categorie van deel ' + p.n + ': ' + text} onClick={p.onToggle}>
+        {c ? <CatIcon icon={c.icon} colour={c.colour} /> : <i className="tx-part-dot--empty" aria-hidden="true" />}
+        <span className="tx-part-text">{text}</span>
+        <Icon name="chevronDown" size={16} stroke={2.4} />
+      </button>
+      <CategoryDrawer open={p.open} onClose={p.onClose} anchor={ref} title={'Categorie van deel ' + p.n} tree={p.tree} amount={p.amount} value={p.value} onPick={p.onPick} />
+    </>
   );
 }
 
@@ -158,6 +176,8 @@ interface DetailProps {
   onClose?: () => void;
   cats: AsyncState<TreeCategory[]>;
   rules: Rule[] | undefined;
+  /** GET /api/suggestions, fetched once by the page: the "Voorstel" pill of an uncategorised row. Absent while loading and after a failure: no pill. */
+  suggestions?: Suggestion[];
   /** The rule just made from this row with "apply to similar" (the mockup's "Via nieuwe regel"). */
   newRule: JustRule | null;
   /** The server's answer for this row; `rule` set: after "apply to similar", `null`: the category changed. */
@@ -166,7 +186,7 @@ interface DetailProps {
 
 // ---------- Detail ----------
 
-export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }: DetailProps) {
+export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRule, onChange }: DetailProps) {
   const { me, toast, online } = useApp();
   // In the phone sheet the × plays the sheet's exit like Escape does; `onClose` runs when it ends.
   const sheetClose = useSheetClose();
@@ -217,6 +237,8 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
       await work();
     } catch (e) {
       toast(errorMessage(e));
+      // The category was archived meanwhile (by someone else): the picker's tree is stale.
+      if (e instanceof ApiError && e.message === CATEGORY_ARCHIVED) cats.reload();
     } finally {
       busyRef.current = false;
       setBusy(null);
@@ -321,7 +343,18 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
             const pid = 'tx-part-' + mode + '-' + i;
             return (
               <div className="tx-part" key={p.k}>
-                <PartCategory n={i + 1} value={p.categoryId} byId={byId} dataKey={'pc' + i} open={pickPart === p.k} onToggle={() => setPickPart(pickPart === p.k ? null : p.k)} />
+                <PartCategory
+                  n={i + 1}
+                  value={p.categoryId}
+                  tree={tree}
+                  byId={byId}
+                  amount={t.amount}
+                  dataKey={'pc' + i}
+                  open={pickPart === p.k}
+                  onToggle={() => setPickPart(pickPart === p.k ? null : p.k)}
+                  onPick={(id) => setPart(i, { categoryId: id })}
+                  onClose={() => setPickPart(null)}
+                />
                 <div className="tx-money">
                   <span aria-hidden="true">€</span>
                   <label className="visually-hidden" htmlFor={pid + '-a'}>
@@ -351,21 +384,6 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
                 >
                   <Icon name="trash" size={18} stroke={2} />
                 </button>
-                {pickPart === p.k && (
-                  <div className="tx-part-picker">
-                    <CategoryPicker
-                      tree={tree}
-                      amount={t.amount}
-                      value={p.categoryId}
-                      label={'Categorie van deel ' + (i + 1)}
-                      onPick={(id) => {
-                        setPart(i, { categoryId: id });
-                        setPickPart(null);
-                        focusKey.current = 'pc' + i;
-                      }}
-                    />
-                  </div>
-                )}
               </div>
             );
           })}
@@ -529,7 +547,8 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
       </div>
     );
   } else if (!ro && !(t.transfer && !t.category)) {
-    const labelId = 'tx-pick-label-' + mode;
+    // A categorised row whose category is a suggestion: that category (the drawer marks it). An uncategorised one: what GET /api/suggestions offers for its counterparty.
+    const offer = t.category ? (t.categoryOrigin === 'suggestion' ? t.category.id : null) : suggestionFor(suggestions, t.counterparty);
 
     let desc: ReactNode = null;
     let skipped = '';
@@ -544,10 +563,10 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
     const splitHint = 'tx-split-hint-' + mode;
     edit = (
       <div className="tx-picker">
-        <span className="tx-picker-label" id={labelId}>
-          Kies een categorie
+        <span className="tx-picker-label" aria-hidden="true">
+          Categorie
         </span>
-        <CategoryPicker
+        <CategoryField
           key={t.id}
           tree={tree}
           error={cats.error}
@@ -557,7 +576,8 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
           onPick={pick}
           disabled={off}
           busy={busy === 'pick'}
-          labelledBy={labelId}
+          suggestions={offer === null ? [] : [offer]}
+          dataKey="cat"
         />
         {showRule && preview.data?.counterparty !== '' && (
           <label className="tx-rule">

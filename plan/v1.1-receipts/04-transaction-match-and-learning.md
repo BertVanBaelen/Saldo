@@ -24,7 +24,7 @@ Match a receipt to the intended booked transaction and learn private, repeatable
 ## Tests
 - Candidate privacy: no transaction outside the selected accessible account can rank.
 - Exact/normalised mapping precedence and duplicate mappings.
-- Mapping lifecycle when a category is deleted, merged or changed in type.
+- Mapping lifecycle when a category is deleted, merged, **archived** or changed in type: since 0.9.2 an archived category (`archived: true` in `GET /api/categories`, the only place to read it) is treated like a change in type, so a mapping to it stops matching (and is kept for when it is restored); a restore resumes it.
 - A second receipt with a corrected line categorises without model inference.
 
 ## Done when

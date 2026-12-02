@@ -1,0 +1,58 @@
+/* The category field, the drawer (a Sheet on a phone) and the popover (desktop) around the panel of CategoryPicker
+   (phase 0.9.2-5a). Tokens only; targets are 44 px; the global reduced-motion rule (tokens.css) covers the transitions. */
+
+/* The field: the current category on a 62 px button, the suggestion pills under it */
+.cat-field-wrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cat-field {
+  width: 100%; min-height: 62px; padding: 8px 14px 8px 10px;
+  display: flex; align-items: center; gap: 12px;
+  border-radius: 16px; border: 1.5px solid var(--line);
+  background: var(--surface); color: var(--text); text-align: left;
+  transition: border-color 160ms ease;
+}
+.cat-field[aria-expanded="true"] { border-color: var(--green); }
+.cat-field .cat-ico--lg { width: 42px; height: 42px; font-size: 21px; }
+.cat-field-none { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 1.5px dashed var(--line); }
+.cat-field-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cat-field-name, .cat-field-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-field-name { font-size: 16px; font-weight: 600; }
+.cat-field-sub { font-size: 12px; color: var(--muted); }
+.cat-field-act { flex: none; font-size: 14px; font-weight: 600; color: var(--greenText); }
+.cat-field-sug { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cat-field-head { font-size: 12px; color: var(--muted); }
+.cat-field-pill {
+  min-height: 44px; max-width: 100%; padding: 0 12px 0 8px;
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: 999px; border: 1px dashed var(--green);
+  background: var(--soft); color: var(--greenText);
+  font-size: 13px; font-weight: 600; text-align: left;
+}
+.cat-field-pill .cat-emoji { font-size: 16px; }
+.cat-field-pill[aria-disabled="true"] { opacity: 0.6; }
+
+/* The drawer on a phone: a Sheet of a fixed height (no jump between tabs with few and many tiles), the panel scrolls inside */
+.sheet.cat-drawer { height: calc(100dvh - 112px); max-height: none; overflow: hidden; gap: 12px; background: var(--bg); box-shadow: 0 48px 0 var(--bg), var(--pop); }
+.cat-drawer-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cat-drawer-title { font-size: 18px; font-weight: 600; }
+.cat-drawer-x {
+  flex: none; width: 44px; height: 44px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: 50%;
+  background: var(--track); color: var(--text);
+}
+.cat-drawer-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.cat-drawer-hint { flex: none; font-size: 12px; color: var(--muted); }
+
+/* The popover on desktop: placed by CategoryDrawer.tsx (left, top, width, max-height), above the sheet backdrop (40) */
+.cat-pop {
+  position: fixed; z-index: 50;
+  display: flex; flex-direction: column; gap: 12px;
+  width: 660px; max-width: calc(100vw - 32px); padding: 14px;
+  overflow-y: auto; overscroll-behavior: contain;
+  border-radius: 20px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--text);
+  box-shadow: var(--pop);
+  animation: sFade 120ms ease-out both;
+}
+.cat-pop:focus { outline: none; }
+.cat-pop .cat-drawer-body { flex: none; overflow: visible; }

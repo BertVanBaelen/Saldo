@@ -9,13 +9,14 @@ import (
 // Alert is one alert on Start (docs/api.md).
 type Alert struct {
 	Kind      string `json:"kind"` // neg, warn or ok
-	Type      string `json:"type"` // consent, sync, categorise, member, rules, left, manager, deleted, invite or planning
+	Type      string `json:"type"` // consent, sync, categorise, member, rules, left, manager, deleted, invite, planning or category
 	Title     string `json:"title"`
 	Note      string `json:"note"`
 	Href      string `json:"href"`
 	AccountID int64  `json:"accountId,omitempty"` // only the alerts about one account that still exists (types sync, member, rules, left, manager, planning)
 	// NoticeID is the stored notice behind the alert (types member, rules,
-	// left, manager and deleted); POST /api/notices/{id}/read dismisses it.
+	// left, manager and deleted); POST /api/notices/{id}/read dismisses it. For
+	// type category it is a category notice: POST /api/category-notices/{id}/read.
 	NoticeID int64 `json:"noticeId,omitempty"`
 	// InvitationID is the open invitation behind an invite alert (0.8-0b):
 	// POST /api/invitations/{id}/accept or DELETE /api/invitations/{id}.
@@ -54,6 +55,11 @@ func (s *Store) Alerts(ctx context.Context, viewer int64, scope string, now time
 	if err != nil {
 		return nil, err
 	}
+	catWarn, catInfo, err := s.categoryNoticeAlerts(ctx, viewer)
+	if err != nil {
+		return nil, err
+	}
+	noticeWarn, noticeInfo = append(noticeWarn, catWarn...), append(noticeInfo, catInfo...)
 	invites, err := s.invitationAlerts(ctx, viewer, now)
 	if err != nil {
 		return nil, err

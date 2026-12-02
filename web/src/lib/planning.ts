@@ -1,7 +1,7 @@
 // The forecast on the wire (GET /api/planning, plan 0.8-4) and the small pure helpers Start's "Komende maanden" needs.
 // Money in cents, field names as the engine's types in lowerCamel.
 import { eur0, MONTHS, MONTHS_SHORT } from './format';
-import { monthResult, resultText, stateLabel } from './planningMonths';
+import { dayMonth, monthResult, resultText, stateLabel } from './planningMonths';
 
 /** The state of a forecast month or day against the account's own buffer: `buffer` is "in de buffer", `red` is below zero. */
 export type PlanState = 'ok' | 'buffer' | 'red';
@@ -29,7 +29,12 @@ export interface PlanBudget {
   total?: number;
   /** The month's occurrences of the expense items assigned to the category, in cents; read a missing value as 0 (0.9.1-4). */
   recurring?: number;
+  /** How many history months the server capped in `average` as a spike (0.9.2-3); absent when none. */
+  capped?: number;
 }
+
+/** The muted clause where an average was capped: "1 uitschieter genegeerd", "2 uitschieters genegeerd"; `null` for none. */
+export const spikeNote = (n: number | undefined): string | null => (n ? n + (n === 1 ? ' uitschieter' : ' uitschieters') + ' genegeerd' : null);
 
 /** What each member has to send in so the account ends the month on its buffer; shared accounts only. `required` is in whole euros. */
 export interface PlanContribution {
@@ -53,6 +58,8 @@ export interface PlanMonth {
   out: number;
   saved: number;
   low: { date: string; balance: number; state: PlanState };
+  /** The month's highest end-of-day balance, in the shape of `low` (0.9.2-2); optional: a missing value is "not known" and shows nothing. */
+  high?: { date: string; balance: number; state: PlanState };
   lines: PlanLine[];
   budgets: PlanBudget[];
   contribution?: PlanContribution;
@@ -126,13 +133,14 @@ export interface Planning {
 /** Column label under a bar: "dec", and "nov · nu" for the running month. */
 export const monthLabel = (month: string, running: boolean) => MONTHS_SHORT[Number(month.slice(5, 7)) - 1] + (running ? ' · nu' : '');
 
-/** What a screen reader hears for one chart: every month with its end balance, what it wins or loses and its place against the buffer. */
-export const chartLabel = (name: string, months: PlanMonth[]) =>
+/** What a screen reader hears for one chart: every month with its end balance, what it wins or loses and its place against the buffer, then the deepest low of the answer (`deepestLow`, 0.9.2-2). */
+export const chartLabel = (name: string, months: PlanMonth[], low?: { date: string; balance: number } | null) =>
   name +
   ': ' +
   months
     .map((m) => MONTHS[Number(m.month.slice(5, 7)) - 1] + ' ' + eur0(m.end) + ', ' + resultText(monthResult(m).cents, true) + ' deze maand, ' + stateLabel(m.state))
-    .join('; ');
+    .join('; ') +
+  (low ? '. Laagste punt ' + eur0(low.balance) + ' op ' + dayMonth(low.date) : '');
 
 /**
  * Pixel geometry of one chart: `zero` is the height above the zero line, `px` the bar height of a value. The API carries no

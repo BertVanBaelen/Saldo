@@ -105,6 +105,10 @@
 /* "Vast € 25 + Extra € 5 = € 30" and the warnings of a budget row (a choice to look at, not an error: --warn) */
 .pin-brow-sum { font-size: 13px; color: var(--muted); }
 .pin-brow-warn { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--warnSoft); color: var(--warn); font-size: 13px; line-height: 1.4; }
+/* A recurring cost that belongs to the row but is not counted in it (0.9.2-1): the warning with its "Toewijzen"; the button wraps under the text on a narrow phone */
+.pin-brow-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pin-brow-fix .pin-brow-warn { flex: 1 1 180px; min-width: 0; }
+.pin-brow-fix .btn { flex: none; }
 /* The menu button is a 44 px target that takes no more room than the note line */
 .pin-more {
   width: 44px; height: 44px; margin: -16px -10px -16px 0; flex: none;

@@ -51,10 +51,13 @@ export function lowLine(m: PlanMonth): { text: string; date: string; amount: str
   return { text: 'Laagste punt ' + date + ' · ' + amount, date, amount, state: m.low.state, worse: RANK[m.low.state] > RANK[m.state] };
 }
 
+/** "3 december": the day and month name of a `YYYY-MM-DD` date, for the sentences a screen reader hears. */
+export const dayMonth = (date: string) => Number(date.slice(8, 10)) + ' ' + MONTHS[monthIndex(date)];
+
 /** What a screen reader hears for a month card or row: "November, lopend: begint op € 1.023,55, eindigt op € 1.206,85, resultaat +€ 183,30, boven buffer, laagste punt −€ 431,45 op 1 november." */
 export function monthAria(m: PlanMonth, today: string): string {
   const low = lowLine(m);
-  const lowDay = Number(m.low.date.slice(8, 10)) + ' ' + MONTHS[monthIndex(m.low.date)];
+  const lowDay = dayMonth(m.low.date);
   const parts = [
     'begint op ' + eur(m.start),
     'eindigt op ' + eur(m.end),
@@ -114,6 +117,80 @@ export function breakdownLines(m: PlanMonth, p: PlanAccount, accountName: string
     if (saving) rows.push(line('saving', 'Naar spaarrekening', 'Gespaard', saving));
   }
   return rows;
+}
+
+// ---------- Start: the range of a month and what to top up (plan 0.9.2-2) ----------
+
+/** A point of an account's balance: a day, its end-of-day balance in cents and that balance's state. */
+export interface RangePoint {
+  date: string;
+  balance: number;
+  state: PlanState;
+}
+
+/** The running month's days from `today` on (what already happened cannot be topped up); none when `p.days` is missing or is another month's. */
+const daysFrom = (p: PlanAccount, month: string, today: string) => (p.days ?? []).filter((d) => d.date >= today && d.date.startsWith(month));
+
+/**
+ * The lowest and the highest balance of a month for Start. A future month takes the wire's `low` and `high`; the running month is
+ * computed from `p.days` from `today` on (today's end-of-day balance included), the earliest day on a tie as the engine does, and falls
+ * back to the wire's whole-month figures when `days` is missing. `high` is `null` when the wire has none (not known).
+ */
+export function monthRange(p: PlanAccount, m: PlanMonth, today: string): { low: RangePoint; high: RangePoint | null } {
+  const days = m.month === today.slice(0, 7) ? daysFrom(p, m.month, today) : [];
+  if (!days.length) return { low: m.low, high: m.high ?? null };
+  const pick = (better: (a: number, b: number) => boolean): RangePoint => {
+    const d = days.reduce((a, x) => (better(x.balance, a.balance) ? x : a));
+    return { date: d.date, balance: d.balance, state: d.state };
+  };
+  return { low: pick((x, a) => x < a), high: pick((x, a) => x > a) };
+}
+
+type MonthLow = { month: string; low: RangePoint };
+const lowsOf = (p: PlanAccount, today: string): MonthLow[] => p.months.map((m) => ({ month: m.month, low: monthRange(p, m, today).low }));
+/** The deepest of the months' lows, the earliest on a tie. */
+const deepest = (lows: MonthLow[]) => lows.reduce<MonthLow | null>((a, x) => (!a || x.low.balance < a.low.balance ? x : a), null);
+
+/** The lowest point of the whole answer (the running month from today on), or `null` without months. */
+export const deepestLow = (p: PlanAccount, today: string): RangePoint | null => deepest(lowsOf(p, today))?.low ?? null;
+
+/** Whole euros, rounded up so the amount is enough. */
+const roundUp = (cents: number) => Math.ceil(Math.max(0, cents) / 100) * 100;
+
+export interface TopUp {
+  /** Cents to add, rounded up to whole euros, to stay at zero and to stay on the buffer: cumulative, from the deepest low of the answer. */
+  toZero: number;
+  toBuffer: number;
+  /** `red`: the deepest low is below zero (the line asks `toZero`); `buffer`: it is under the buffer only (the line asks `toBuffer`). */
+  state: 'red' | 'buffer';
+  /** The day of the deepest low. */
+  date: string;
+  /** When the money has to be there, for the line's threshold: the first day under it in the running month (from today on), else the first month under it (the wire has no days for a future month). */
+  by: { month: string; date: string | null };
+}
+
+/**
+ * What an account needs to stay above zero (and above its buffer) over the running month and the next ones. A balance lifts every later
+ * month, so the amounts are cumulative, not added: the deepest low alone decides. `null` when the account never goes under its buffer.
+ */
+export function topUp(p: PlanAccount, today: string): TopUp | null {
+  const lows = lowsOf(p, today);
+  const deep = deepest(lows);
+  if (!deep || deep.low.balance >= p.buffer) return null;
+  const lowest = deep.low.balance;
+  const state = lowest < 0 ? 'red' : 'buffer';
+  const threshold = state === 'red' ? 0 : p.buffer;
+  const first = lows.find((x) => x.low.balance < threshold) ?? deep;
+  // shortcut: without `days` the running month's moment is today, because the wire's whole-month low may be a day that has passed.
+  const date = first.month === today.slice(0, 7) ? (daysFrom(p, first.month, today).find((d) => d.balance < threshold)?.date ?? today) : null;
+  return { toZero: roundUp(-lowest), toBuffer: roundUp(p.buffer - lowest), state, date: deep.low.date, by: { month: first.month, date } };
+}
+
+/** "Aanvullen: € 397 voor december om niet onder nul te komen · laagste punt 12 jan"; a day of the running month: "… € 140 vóór 24 nov …"; the buffer: "… om boven je buffer te blijven …". */
+export function topUpText(t: TopUp): string {
+  const red = t.state === 'red';
+  const when = t.by.date ? 'vóór ' + dateShort(t.by.date) : 'voor ' + MONTHS[monthIndex(t.by.month)];
+  return 'Aanvullen: ' + eur0(red ? t.toZero : t.toBuffer) + ' ' + when + (red ? ' om niet onder nul te komen' : ' om boven je buffer te blijven') + ' · laagste punt ' + dateShort(t.date);
 }
 
 // ---------- Budget: free to spend ----------

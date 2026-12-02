@@ -67,7 +67,7 @@ function Header({ bare }: { bare: boolean }) {
 
 function alertIcon(a: Alert): IconName {
   if (a.type === 'consent') return 'clock';
-  if (a.type === 'categorise') return 'tag';
+  if (a.type === 'categorise' || a.type === 'category') return 'tag';
   if (a.type === 'member' || a.type === 'invite') return 'people';
   if (a.type === 'sync') return a.kind === 'neg' ? 'warning' : 'sync';
   return 'warning';
@@ -104,7 +104,7 @@ function AlertRow({ a }: { a: Alert }) {
     const id = a.noticeId;
     const dismiss = () => {
       setBusy(true);
-      api.readNotice(id).then(refreshShell, (e) => {
+      (a.type === 'category' ? api.readCategoryNotice : api.readNotice)(id).then(refreshShell, (e) => {
         setBusy(false);
         toast(errorMessage(e));
       });
@@ -138,7 +138,7 @@ function Alerts({ alerts, inView }: { alerts: Alert[]; inView: Account[] }) {
   return (
     <div className="alerts anim-in" style={delay(30)}>
       {shown.map((a, i) => (
-        <AlertRow key={a.noticeId !== undefined ? 'notice' + a.noticeId : a.type + i} a={a} />
+        <AlertRow key={a.noticeId !== undefined ? a.type + ':notice' + a.noticeId : a.type + i} a={a} />
       ))}
     </div>
   );

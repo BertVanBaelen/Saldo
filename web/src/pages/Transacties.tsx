@@ -228,7 +228,7 @@ function categoryChip(param: string | undefined, uncat: boolean, tree: TreeCateg
 
 /** "Alle categorieën", the expense top categories (a subcategory rolls up into its top; a saving one says so and lists the rows that count as Gespaard in it), "Niet gecategoriseerd". No income categories: the drill-down only has the report's expense keys, income is one total on Overzicht. */
 function categoryOptions(tree: TreeCategory[], countText: string): Option[] {
-  const { expense } = groupTree(tree);
+  const { expense } = groupTree(tree, true); // history still points at archived categories
   const tops = (groups: typeof expense, heading: string): Option[] =>
     groups.map((g, i) => ({ key: String(g.top.id), lead: catDot(g.top), name: g.top.name, sub: g.top.saving ? 'Telt als gespaard' : undefined, heading: i === 0 ? heading : undefined }));
   return [
@@ -382,6 +382,8 @@ export function Transacties() {
   // The detail's category tree and the rules that name the source of a category.
   const cats = useAsync((signal) => api.categories(signal), [dataVersion]);
   const rules = useAsync((signal) => api.rules(signal), [dataVersion]);
+  // The "Voorstel" pill of an uncategorised row: one fetch for the page. Loading, a failure and an empty answer all mean no pill, never an error.
+  const sugg = useAsync((signal) => api.suggestions(signal), [dataVersion]);
   const icons = useMemo(() => new Map((cats.data || []).map((c) => [c.id, c.icon])), [cats.data]);
 
   // Rows changed in the detail, as the server answered, shown over the loaded pages. They stay until the
@@ -672,7 +674,7 @@ export function Transacties() {
     );
   }
 
-  const detailProps = (t: Transaction) => ({ cats, rules: rules.data, newRule: justRule && justRule.txId === t.id ? justRule : null, onChange });
+  const detailProps = (t: Transaction) => ({ cats, rules: rules.data, suggestions: sugg.data, newRule: justRule && justRule.txId === t.id ? justRule : null, onChange });
 
   let dropBody: React.ReactNode = null;
   if (ddOpen === 'rekening') dropBody = <Options items={accountOptions(inView)} value={account === undefined ? '' : String(account)} onPick={(k) => pick('rekening', k)} />;

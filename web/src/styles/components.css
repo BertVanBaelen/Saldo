@@ -503,7 +503,7 @@ a.card { text-decoration: none; }
 .fc-zero { position: absolute; left: 0; right: 0; border-top: 1.5px solid var(--muted); pointer-events: none; }
 .fc-bufline { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--text); opacity: 0.75; pointer-events: none; }
 .fc-labels { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); text-align: center; }
-.fc-labels > span { display: flex; flex-direction: column; gap: 2px; }
+.fc-labels > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .fc-month { font-size: 13px; font-weight: 600; }
 .fc-end, .fc-res { font-family: var(--mono); font-size: 12px; }
 .fc-end { color: var(--muted); }
@@ -512,6 +512,14 @@ a.card { text-decoration: none; }
 .fc-res--gain { color: var(--greenText); }
 .fc-res--loss { color: var(--negText); }
 .fc-res--flat { color: var(--muted); }
+/* The month's lowest (↓) and highest (↑) balance in whole euros without the € sign: four columns of about 76 px at 375 px. A longer figure is cut with an ellipsis; the title and the accessible name carry it in full. */
+.fc-lo { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-lo--red { color: var(--negText); }
+.fc-lo--buffer { color: var(--warn); }
+/* What to top up, by the state of the deepest low. */
+.fc-up { font-size: 12px; line-height: 1.4; font-weight: 600; }
+.fc-up--red { color: var(--negText); }
+.fc-up--buffer { color: var(--warn); }
 @media (min-width: 1024px) { .fc-bar { width: 56px; } }
 
 /* Stacked share bar (spending per category) */

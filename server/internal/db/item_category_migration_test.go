@@ -11,10 +11,11 @@ import (
 	"testing/fstest"
 )
 
-// 0022 (0.9.1-3) adds recurring_items.category_id: a database of 0.9.0 (0001 to
-// 0021) that holds items migrates with every row kept and no category, after
-// a backup; from then on the column refers to a category, and deleting the
-// category sets it back to NULL.
+// 0022 (0.9.1-3) adds recurring_items.category_id: a database with every
+// migration but 0022 that holds items migrates with every row kept and no
+// category, after a backup; from then on the column refers to a category, and
+// deleting the category sets it back to NULL. (Every file except the one under
+// test, as notify_migration_test.go, so a later migration does not break it.)
 func TestMigration0022AddsTheItemCategoryWithoutTouchingRows(t *testing.T) {
 	ctx := context.Background()
 	db, err := Open(filepath.Join(t.TempDir(), "saldo.db"))
@@ -29,13 +30,14 @@ func TestMigration0022AddsTheItemCategoryWithoutTouchingRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if e.Name() < "0022" {
-			b, err := fs.ReadFile(full, e.Name())
-			if err != nil {
-				t.Fatal(err)
-			}
-			old[e.Name()] = &fstest.MapFile{Data: b}
+		if e.Name() == "0022_recurring_item_category.sql" {
+			continue
 		}
+		b, err := fs.ReadFile(full, e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		old[e.Name()] = &fstest.MapFile{Data: b}
 	}
 	backups := filepath.Join(t.TempDir(), "backups")
 	if _, err := Migrate(ctx, db, old, backups, nil); err != nil {

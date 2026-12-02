@@ -163,6 +163,14 @@ describe('service worker · notification click', () => {
     expect(sw.openWindow).not.toHaveBeenCalled();
   });
 
+  it('opens a window instead of reusing one that is hidden (the app in the background)', async () => {
+    const hidden = fakeClient(ORIGIN + '/', { visibilityState: 'hidden' });
+    const sw = load({ clients: [hidden] });
+    await sw.fire('notificationclick', click('/planning').event);
+    expect(hidden.navigate).not.toHaveBeenCalled();
+    expect(sw.openWindow).toHaveBeenCalledWith('/planning');
+  });
+
   it('only focuses a window that already shows the page', async () => {
     const open = fakeClient(ORIGIN + '/planning');
     const sw = load({ clients: [open] });

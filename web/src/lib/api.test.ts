@@ -233,6 +233,47 @@ describe('categorisation calls', () => {
     vi.stubGlobal('fetch', list);
     await expect(api.rules()).resolves.toEqual(rules);
     expect(sent(list)).toEqual({ url: '/api/rules', method: 'GET', body: undefined });
+    // The signal stays the first argument (the pages call api.rules(signal)); the count is opt-in (0.9.2-8).
+    const ctl = new AbortController();
+    await api.rules(ctl.signal);
+    expect(list.mock.calls[1][0]).toBe('/api/rules');
+    expect(list.mock.calls[1][1]).toMatchObject({ signal: ctl.signal });
+    await api.rules(undefined, { applied: false });
+    expect(list.mock.calls[2][0]).toBe('/api/rules');
+
+    const counted = respond(200, rules.map((r) => ({ ...r, applied: 12 })));
+    vi.stubGlobal('fetch', counted);
+    await expect(api.rules(ctl.signal, { applied: true })).resolves.toEqual([{ ...rules[0], applied: 12 }]);
+    expect(sent(counted)).toEqual({ url: '/api/rules?applied=1', method: 'GET', body: undefined });
+    expect(counted.mock.calls[0][1]).toMatchObject({ signal: ctl.signal });
+  });
+
+  it('merges, archives, restores and orders categories (0.9.2-7, 0.9.2-8)', async () => {
+    const target = { id: 12, name: 'Sport', type: 'expense', colour: 'c3', icon: null, parentId: 3, count: 4, saving: false, archived: false };
+    const merge = respond(200, target);
+    vi.stubGlobal('fetch', merge);
+    await expect(api.mergeCategory(19, 12)).resolves.toEqual(target);
+    expect(sent(merge)).toEqual({ url: '/api/categories/19/merge', method: 'POST', body: { into: 12 } });
+
+    // Archive and restore are the ordinary patch; a restore under another name sends both fields.
+    const patch = respond(200, { ...target, archived: true });
+    vi.stubGlobal('fetch', patch);
+    await expect(api.updateCategory(12, { archived: true })).resolves.toMatchObject({ archived: true });
+    expect(sent(patch)).toEqual({ url: '/api/categories/12', method: 'PATCH', body: { archived: true } });
+    await api.updateCategory(12, { archived: false, name: 'Sport 2' });
+    expect(JSON.parse(patch.mock.calls[1][1].body)).toEqual({ archived: false, name: 'Sport 2' });
+
+    const tree = [{ ...target, id: 3, parentId: null }, target];
+    const order = respond(200, tree);
+    vi.stubGlobal('fetch', order);
+    await expect(api.reorderCategories({ parentId: null, type: 'expense', ids: [3, 1] })).resolves.toEqual(tree);
+    expect(sent(order)).toEqual({ url: '/api/categories/order', method: 'PUT', body: { parentId: null, type: 'expense', ids: [3, 1] } });
+    await api.reorderCategories({ parentId: 3, ids: [13, 12] });
+    expect(JSON.parse(order.mock.calls[1][1].body)).toEqual({ parentId: 3, ids: [13, 12] });
+
+    // A stale list is the server's Dutch 400, kept as it is.
+    vi.stubGlobal('fetch', respond(400, { error: { code: 'invalid', message: 'De lijst met categorieën is veranderd. Laad ze opnieuw.' } }));
+    await expect(api.reorderCategories({ parentId: null, type: 'income', ids: [] })).rejects.toMatchObject({ status: 400, message: 'De lijst met categorieën is veranderd. Laad ze opnieuw.' });
   });
 
   const noContent = () => vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
@@ -336,6 +377,11 @@ describe('categorisation calls', () => {
     vi.stubGlobal('fetch', read);
     await expect(api.readNotice(7)).resolves.toBeNull();
     expect(sent(read)).toEqual({ url: '/api/notices/7/read', method: 'POST', body: undefined });
+
+    const readCategory = noContent();
+    vi.stubGlobal('fetch', readCategory);
+    await expect(api.readCategoryNotice(7)).resolves.toBeNull();
+    expect(sent(readCategory)).toEqual({ url: '/api/category-notices/7/read', method: 'POST', body: undefined });
 
     const convert = respond(200, { converted: 3 });
     vi.stubGlobal('fetch', convert);

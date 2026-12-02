@@ -176,6 +176,7 @@
 
 .tx-picker { display: flex; flex-direction: column; gap: 10px; }
 .tx-picker-label, .tx-field label { font-size: 14px; font-weight: 600; color: var(--text); }
+.tx-picker > .tx-picker-label { font-size: 12px; font-weight: 500; color: var(--muted); }
 .tx-rule {
   display: flex; align-items: flex-start; gap: 10px;
   padding: 12px;
@@ -536,7 +537,6 @@
 .tx-part-cat > svg { flex: none; margin-left: auto; color: var(--muted); }
 .tx-part-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tx-part-dot--empty { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px dashed var(--muted); }
-.tx-part-picker { grid-column: 1 / -1; }
 .tx-money { position: relative; }
 .tx-money span { position: absolute; left: 11px; top: 12px; font-family: var(--mono); font-size: 14px; color: var(--muted); pointer-events: none; }
 .tx-money-input { padding: 0 10px 0 26px; text-align: right; font-family: var(--mono); font-size: 15px; border-color: var(--line); }

@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Desktop · Categorie kiezen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&amp;family=Geist+Mono:wght@100..900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#15803D}a:hover{color:#166534}
+.licht{--bg:#F4F7F5;--surface:#FFFFFF;--line:#E2E8E4;--text:#121A16;--muted:#56615B;--green:#15803D;--onGreen:#FFFFFF;--greenText:#166534;--soft:#DCFCE7;--softChip:#BBF7D0;--hero:#15803D;--heroSub:#DCFCE7;--shared:#5B3FD9;--onShared:#FFFFFF;--sharedText:#4A31C2;--sharedSoft:#ECE8FF;--sharedChip:#DAD2FF;--sharedHero:#5B3FD9;--sharedSub:#E9E3FF;--neg:#C62828;--negText:#B42323;--negSoft:#FBE9E9;--onNeg:#FFFFFF;--warn:#8A5A00;--warnSoft:#FFF4DB;--warnChip:#FFE2A3;--onPastel:#121A16;--c1:#BFE0FF;--c2:#FFD59E;--c3:#FFC6DC;--c4:#D8CCFF;--c5:#FFE58A;--c6:#E2E8E4;--track:#EAEFEC;--shadow:0 24px 60px rgba(18,26,22,0.16);--pop:0 12px 32px rgba(18,26,22,0.18)}
+.donker{--bg:#0E1311;--surface:#161D1A;--line:#24302A;--text:#E7EEEA;--muted:#98A59E;--green:#4ADE80;--onGreen:#0E1311;--greenText:#86EFAC;--soft:#13321F;--softChip:#1C4A2C;--hero:#166534;--heroSub:#DCFCE7;--shared:#9C86FF;--onShared:#15111F;--sharedText:#B7A6FF;--sharedSoft:#231D3D;--sharedChip:#342B5C;--sharedHero:#4A33B8;--sharedSub:#E9E3FF;--neg:#FF6B6B;--negText:#FF7B7B;--negSoft:#3A1A1C;--onNeg:#0E1311;--warn:#F5B94A;--warnSoft:#2E2414;--warnChip:#4A3816;--onPastel:#0E1311;--c1:#7DBDF0;--c2:#F2B35E;--c3:#F08FB7;--c4:#AE9BF7;--c5:#E8CB55;--c6:#3A4741;--track:#222B27;--shadow:0 24px 60px rgba(0,0,0,0.4);--pop:0 12px 32px rgba(0,0,0,0.5)}
+@keyframes sIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes sFade{from{opacity:0}to{opacity:1}}
+@keyframes sGrowX{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes sGrowY{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes sSpin{to{transform:rotate(360deg)}}
+@keyframes sProgress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes sToast{0%{opacity:0;transform:translate(-50%,8px)}12%,82%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion: reduce){*{animation-duration:1ms!important;animation-delay:0ms!important;animation-iteration-count:1!important}}
+</style>
+</helmet>
+<div style="width: 1360px; height: 2440px; box-sizing: border-box; padding: 40px; background: #DFE6E1; display: flex; flex-direction: column; gap: 48px; font-family: Geist, system-ui, sans-serif">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 12px">
+  <div style="font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #36423B">{{t.label}}</div>
+  <div class="{{t.cls}}" style="width: 1280px; height: 1120px; border-radius: 14px; overflow: hidden; display: flex; background: var(--bg); color: var(--text); box-shadow: var(--shadow)">
+
+    <aside style="width: 232px; flex: none; box-sizing: border-box; padding: 20px 14px 14px; background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 22px">
+      <a href="Desktop-Start.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 0 8px; text-decoration: none">
+        <svg width="32" height="32" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="26" fill="#15803D"></rect><circle cx="44" cy="31" r="12" fill="#FFD59E"></circle><rect x="18" y="36" width="60" height="40" rx="12" fill="#15803D" stroke="#FFFFFF" stroke-width="7"></rect><rect x="58" y="48" width="23" height="16" rx="8" fill="#FFFFFF"></rect></svg>
+        <span style="font-size: 22px; font-weight: 600; letter-spacing: -0.03em; color: var(--greenText)">Saldo</span>
+      </a>
+      <nav aria-label="Hoofdmenu" style="display: flex; flex-direction: column; gap: 2px">
+        <a href="Desktop-Start.dc.html" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; color: var(--text); font-size: 15px; font-weight: 500; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V20h14V9.5"></path></svg>Start</a>
+        <a href="Desktop-Transacties.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; background: var(--soft); color: var(--greenText); font-size: 15px; font-weight: 600; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12"></path><path d="M4 6h.01M4 12h.01M4 18h.01"></path></svg>Transacties<span style="margin-left: auto; min-width: 22px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 10px; background: var(--soft); color: var(--greenText); font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">8</span></a>
+        <a href="Desktop-Overzicht.dc.html" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; color: var(--text); font-size: 15px; font-weight: 500; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"></path><path d="M6 17v-6"></path><path d="M11 17V6"></path><path d="M16 17v-9"></path></svg>Overzicht</a>
+        <a href="Desktop-Planning.dc.html" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; color: var(--text); font-size: 15px; font-weight: 500; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Planning</a>
+        <a href="Desktop-Vorderingen.dc.html" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; color: var(--text); font-size: 15px; font-weight: 500; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15.5 8.5 9 15"></path><path d="M9 10v5h5"></path></svg>Vorderingen<span style="margin-left: auto; min-width: 22px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 10px; background: var(--warnSoft); color: var(--warn); font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">4</span></a>
+      </nav>
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span style="padding: 0 12px 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted)">Beheer</span>
+        <a href="Desktop-Rekeningen.dc.html" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; color: var(--text); font-size: 15px; font-weight: 500; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"></rect><path d="M3 10h18M16 15h2"></path></svg>Rekeningen</a>
+        <a href="#" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; color: var(--text); font-size: 15px; font-weight: 500; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"></path><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"></path></svg>Bankkoppelingen<span style="margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--warn)"></span></a>
+        <a href="#" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; color: var(--text); font-size: 15px; font-weight: 500; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12Z"></path><path d="M7.5 7.5h.01"></path></svg>Categorieën</a>
+        <a href="#" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; color: var(--text); font-size: 15px; font-weight: 500; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"></path><path d="m7 9 5-5 5 5"></path><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"></path></svg>Importeren</a>
+        <a href="#" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; color: var(--text); font-size: 15px; font-weight: 500; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg>Instellingen</a>
+      </div>
+      <a href="#" style="margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 12px 8px 0; border-top: 1px solid var(--line); color: var(--text); text-decoration: none">
+        <span style="width: 36px; height: 36px; border-radius: 50%; background: var(--c2); color: var(--onPastel); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; flex: none">B</span>
+        <span style="display: flex; flex-direction: column; gap: 1px"><span style="font-size: 14px; font-weight: 600">Bert</span><span style="font-size: 12px; color: var(--muted)">Beheerder</span></span>
+      </a>
+    </aside>
+    <main style="flex: 1; min-width: 0; position: relative; overflow-y: auto; scrollbar-width: thin">
+      <sc-for list="{{phones}}" as="ph" hint-placeholder-count="1">
+      <div style="padding: 26px 32px 32px; display: flex; flex-direction: column; gap: 18px">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px"><h1 style="margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em">Transacties</h1><span style="height: 44px; width: 320px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--muted)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>Zoek transacties</span></div>
+        <div style="display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 20px; align-items: start">
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <span style="font-size: 13px; font-weight: 600; color: var(--muted)">Deze week</span>
+            <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 6px"><div style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 12px; border-radius: 12px; background: var(--soft); border-top: none"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">OKAY Hemiksem</span><span style="font-size: 12px; color: var(--warn)">Te categoriseren</span></span><span style="font-family: 'Geist Mono', monospace; font-size: 14px; font-weight: 500">−€ 49,99</span></div><div style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 12px; border-radius: 12px; background: transparent; border-top: 1px solid var(--line)"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Colruyt Hemiksem</span><span style="font-size: 12px; color: var(--muted)">Boodschappen › Supermarkt · Gedeeld</span></span><span style="font-family: 'Geist Mono', monospace; font-size: 14px; font-weight: 500">−€ 87,30</span></div><div style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 12px; border-radius: 12px; background: transparent; border-top: 1px solid var(--line)"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Bol.com</span><span style="font-size: 12px; color: var(--warn)">Te categoriseren</span></span><span style="font-family: 'Geist Mono', monospace; font-size: 14px; font-weight: 500">−€ 34,99</span></div><div style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 12px; border-radius: 12px; background: transparent; border-top: 1px solid var(--line)"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">NMBS</span><span style="font-size: 12px; color: var(--muted)">Vervoer › Openbaar vervoer</span></span><span style="font-family: 'Geist Mono', monospace; font-size: 14px; font-weight: 500">−€ 15,40</span></div><div style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 12px; border-radius: 12px; background: transparent; border-top: 1px solid var(--line)"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Shell Kontich</span><span style="font-size: 12px; color: var(--muted)">Vervoer › Brandstof</span></span><span style="font-family: 'Geist Mono', monospace; font-size: 14px; font-weight: 500">−€ 62,40</span></div><div style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 12px; border-radius: 12px; background: transparent; border-top: 1px solid var(--line)"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Delhaize Boom</span><span style="font-size: 12px; color: var(--muted)">Boodschappen › Supermarkt · Gedeeld</span></span><span style="font-family: 'Geist Mono', monospace; font-size: 14px; font-weight: 500">−€ 23,15</span></div></div>
+          </div>
+          <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+            
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px"><span style="font-family: 'Geist Mono', monospace; font-size: 30px; font-weight: 600; color: var(--negText)">−€ 49,99</span><span style="height: 30px; padding: 0 12px; border-radius: 999px; background: var(--track); font-size: 13px; font-weight: 600; display: flex; align-items: center">Geboekt</span></div>
+  <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 18px; font-weight: 600">OKAY Hemiksem</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted)"><span style="font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--soft); color: var(--greenText)">Persoonlijk</span>Zichtrekening</span></div>
+  <dl style="margin: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 12px; font-size: 14px">
+    <dt style="color: var(--muted)">Datum</dt><dd style="margin: 0">woensdag 25 november 2026</dd>
+    <dt style="color: var(--muted)">Mededeling</dt><dd style="margin: 0; overflow-wrap: anywhere">4026 OKAY HEMIKSEM · 25-11-2026 12:51 · HEMIKSEM BE</dd>
+  </dl>
+            <div style="position: relative"><div style="display: flex; flex-direction: column; gap: 8px">
+  <span style="font-size: 12px; font-weight: 600; color: var(--muted)">Categorie</span>
+  <button type="button" onClick="{{ph.f.open}}" aria-expanded="{{ph.inlineOpen}}" style="display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 14px 8px 10px; border-radius: 16px; border: 1.5px solid {{ph.f.ring}}; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer">
+    <span style="width: 42px; height: 42px; border-radius: 50%; background: {{ph.f.bg}}; display: flex; align-items: center; justify-content: center; font-size: 21px; line-height: 1; flex: none; color: var(--muted); font-weight: 600">{{ph.f.emoji}}</span>
+    <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; font-weight: 600; color: {{ph.f.titleColor}}">{{ph.f.title}}</span><span style="font-size: 12px; color: var(--muted)">{{ph.f.sub}}</span></span>
+    <span style="font-size: 14px; font-weight: 600; color: var(--greenText)">{{ph.f.action}}</span>
+  </button>
+  <sc-if value="{{ph.f.hasSug}}" hint-placeholder-val="{{ true }}">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px">
+      <span style="font-size: 12px; color: var(--muted)">{{ph.f.sugHead}}:</span>
+      <sc-for list="{{ph.f.sugs}}" as="fs" hint-placeholder-count="2"><button type="button" onClick="{{fs.pick}}" style="min-height: 38px; padding: 4px 12px 4px 6px; border-radius: 999px; border: 1px dashed var(--green); background: var(--soft); color: var(--greenText); font: inherit; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; text-align: left"><span style="font-size: 16px; line-height: 1">{{fs.emoji}}</span><span>{{fs.label}}</span><span style="font-weight: 500; opacity: 0.8">· {{fs.note}}</span></button></sc-for>
+    </div>
+  </sc-if>
+</div><sc-if value="{{ph.pickOpen}}" hint-placeholder-val="{{ true }}">
+              <div role="dialog" aria-label="{{ph.pk.title}}" onKeyDown="{{ph.pk.escKey}}" style="position: absolute; top: calc(100% + 8px); right: 0; width: 660px; box-sizing: border-box; padding: 14px; border-radius: 20px; border: 1px solid var(--line); background: var(--bg); box-shadow: 0 24px 48px -16px rgba(0,0,0,0.32); display: flex; flex-direction: column; gap: 12px; z-index: 40; animation: sIn 180ms ease-out both">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
+                  <span style="font-size: 17px; font-weight: 600">{{ph.pk.title}}</span>
+                  <button type="button" aria-label="Sluiten" onClick="{{ph.pk.close}}" style="width: 36px; height: 36px; border-radius: 10px; border: none; background: var(--track); color: var(--text); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+                </div>
+                <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center"><div style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); flex: none">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+  <label for="dq-{{t.cls}}" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Zoek een categorie</label>
+  <input id="dq-{{t.cls}}" value="{{ph.pk.q}}" onChange="{{ph.pk.setQ}}" placeholder="Zoek een categorie" autocomplete="off" style="flex: 1; min-width: 0; height: 40px; border: none; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 15px">
+  <sc-if value="{{ph.pk.hasQ}}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Zoekopdracht wissen" onClick="{{ph.pk.clearQ}}" style="width: 34px; height: 34px; border: none; border-radius: 10px; background: var(--track); color: var(--text); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></sc-if>
+</div><sc-if value="{{ph.pk.showKind}}" hint-placeholder-val="{{ true }}">
+  <div role="group" aria-label="Soort" style="display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--track)">
+    <button type="button" aria-pressed="{{ph.pk.kOut.on}}" onClick="{{ph.pk.kOut.pick}}" style="height: 34px; padding: 0 14px; border: none; border-radius: 999px; background: {{ph.pk.kOut.bg}}; color: {{ph.pk.kOut.fg}}; font: inherit; font-size: 13px; font-weight: 600; transition: background 220ms ease, color 220ms ease">Uitgaven</button>
+    <button type="button" aria-pressed="{{ph.pk.kIn.on}}" onClick="{{ph.pk.kIn.pick}}" style="height: 34px; padding: 0 14px; border: none; border-radius: 999px; background: {{ph.pk.kIn.bg}}; color: {{ph.pk.kIn.fg}}; font: inherit; font-size: 13px; font-weight: 600; transition: background 220ms ease, color 220ms ease">Inkomsten</button>
+  </div>
+</sc-if></div>
+                <sc-if value="{{ph.pk.searching}}" hint-placeholder-val="{{ false }}">
+  <h3 style="margin: 6px 6px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted)">Resultaten</h3>
+  <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 4px; display: flex; flex-direction: column"><sc-for list="{{ph.pk.results}}" as="rs" hint-placeholder-count="2"><button type="button" onClick="{{rs.pick}}" aria-pressed="{{rs.sel}}" aria-expanded="{{rs.expanded}}" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 10px 6px {{rs.padL}}; border: none; border-top: {{rs.divider}}; border-radius: 12px; background: {{rs.rowBg}}; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background 160ms ease">
+  <span style="width: {{rs.circle}}; height: {{rs.circle}}; border-radius: 50%; background: {{rs.bg}}; display: flex; align-items: center; justify-content: center; flex: none; font-size: {{rs.esize}}; line-height: 1">{{rs.emoji}}</span>
+  <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-size: {{rs.fs}}; font-weight: {{rs.weight}}">{{rs.name}}</span><sc-if value="{{rs.hasPath}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: var(--muted)">{{rs.path}}</span></sc-if></span>
+  <sc-if value="{{rs.hasMeta}}" hint-placeholder-val="{{ false }}"><span style="font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 500; color: {{rs.metaColor}}; white-space: nowrap">{{rs.meta}}</span></sc-if>
+  <sc-if value="{{rs.sel}}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m5 12 5 5 9-10"></path></svg></sc-if>
+  <sc-if value="{{rs.hasChev}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: var(--muted)">{{rs.count}}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; transform: {{rs.chevRot}}; transition: transform 200ms ease"><path d="m9 6 6 6-6 6"></path></svg></sc-if>
+</button></sc-for>
+    <sc-if value="{{ph.pk.noRes}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 14px 10px; font-size: 14px; color: var(--muted)">Geen categorie gevonden. Nieuwe categorieën maak je in Categorieën en regels.</p></sc-if>
+  </div>
+</sc-if>
+                <sc-if value="{{ph.pk.browsing}}" hint-placeholder-val="{{ true }}">
+                  <sc-if value="{{ph.pk.hasChips}}" hint-placeholder-val="{{ true }}">
+                    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px"><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-right: 4px">Voorgesteld en recent</span>
+                      <sc-for list="{{ph.pk.chips}}" as="ch" hint-placeholder-count="3"><button type="button" onClick="{{ch.pick}}" style="height: 36px; padding: 0 12px 0 8px; border-radius: 999px; border: 1px solid {{ch.ring}}; background: {{ch.bg}}; color: {{ch.fg}}; font: inherit; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px"><span style="font-size: 16px; line-height: 1">{{ch.emoji}}</span>{{ch.name}}</button></sc-for>
+                    </div>
+                  </sc-if>
+                  <div style="display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 12px; align-items: start">
+                    <div role="tablist" aria-orientation="vertical" aria-label="Hoofdcategorieën" onKeyDown="{{ph.pk.tabKey}}" style="display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 16px; background: var(--track)">
+                      <sc-for list="{{ph.pk.tabs}}" as="tb" hint-placeholder-count="10"><button type="button" role="tab" aria-selected="{{tb.on}}" onClick="{{tb.pick}}" style="height: 38px; padding: 0 12px 0 10px; border: none; border-radius: 12px; background: {{tb.bg}}; color: {{tb.fg}}; font: inherit; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; text-align: left; white-space: nowrap; transition: background 220ms ease, color 220ms ease"><span style="font-size: 16px; line-height: 1">{{tb.emoji}}</span>{{tb.name}}</button></sc-for>
+                    </div>
+                    <div role="tabpanel" onPointerDown="{{ph.pk.swDown}}" onPointerUp="{{ph.pk.swUp}}" style="background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; touch-action: pan-y">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span style="width: 38px; height: 38px; border-radius: 50%; background: {{ph.pk.apBg}}; display: flex; align-items: center; justify-content: center; font-size: 19px; flex: none">{{ph.pk.apEmoji}}</span>
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 16px; font-weight: 600">{{ph.pk.apName}}</span><span style="font-size: 12px; color: var(--muted)">{{ph.pk.apCount}}</span></span>
+      <button type="button" aria-label="Vorige hoofdcategorie" onClick="{{ph.pk.prev}}" style="width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"></path></svg></button>
+      <button type="button" aria-label="Volgende hoofdcategorie" onClick="{{ph.pk.next}}" style="width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); display: flex; align-items: center; justify-content: center; transform: scaleX(-1)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"></path></svg></button>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+      <sc-for list="{{ph.pk.tiles}}" as="tl" hint-placeholder-count="5"><button type="button" onClick="{{tl.pick}}" aria-pressed="{{tl.sel}}" style="min-width: 0; min-height: 76px; padding: 10px; border-radius: 14px; border: 1.5px solid {{tl.ring}}; background: {{tl.tbg}}; color: var(--text); font: inherit; text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; transition: background 160ms ease, border-color 160ms ease">
+        <span style="display: flex; width: 100%; justify-content: space-between; align-items: center"><span style="font-size: 22px; line-height: 1">{{tl.emoji}}</span><sc-if value="{{tl.sel}}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m5 12 5 5 9-10"></path></svg></sc-if></span>
+        <span style="font-size: 14px; font-weight: 600">{{tl.name}}</span>
+        <sc-if value="{{tl.hasMeta}}" hint-placeholder-val="{{ false }}"><span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: {{tl.metaColor}}">{{tl.meta}}</span></sc-if>
+      </button></sc-for>
+    </div>
+    
+  </div>
+                  </div>
+                </sc-if>
+                <span style="font-size: 12px; color: var(--muted)">Pijltjes wisselen van hoofdcategorie · Esc sluit</span>
+              </div>
+            </sc-if></div>
+            
+  <label style="display: flex; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--track); cursor: pointer">
+    <input type="checkbox" style="width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--green); flex: none">
+    <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600">Toepassen op vergelijkbare en regel maken</span><span style="font-size: 13px; color: var(--muted)">Nieuwe transacties van OKAY Hemiksem krijgen deze categorie.</span></span>
+  </label>
+  <button type="button" style="height: 46px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; flex: none">Splitsen</button>
+  <button type="button" style="height: 44px; border: none; background: transparent; color: var(--greenText); font: inherit; font-size: 15px; font-weight: 600; flex: none">Is een overschrijving</button>
+          </div>
+        </div>
+      </div>
+      <sc-if value="{{ph.hasToast}}" hint-placeholder-val="{{ false }}">
+      <div role="status" style="position: sticky; left: 50%; bottom: 28px; transform: translateX(-50%); max-width: 350px; width: max-content; box-sizing: border-box; padding: 6px 6px 6px 16px; min-height: 46px; border-radius: 999px; background: var(--text); color: var(--bg); font-size: 14px; font-weight: 600; box-shadow: var(--pop); display: flex; align-items: center; gap: 10px; animation: sFade 180ms ease-out both; z-index: 40">
+        <span style="padding: 6px 0">{{ph.toast}}</span>
+        <sc-if value="{{ph.toastUndo}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ph.undo}}" style="height: 34px; padding: 0 12px; border: none; border-radius: 999px; background: transparent; color: var(--softChip); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap">Ongedaan maken</button></sc-if>
+      </div>
+    </sc-if>
+      </sc-for>
+    </main>
+  </div>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":2440}}'>
+class Component extends DCLogic {
+  later(fn, ms) { (this._t = this._t || []).push(setTimeout(fn, ms)); }
+  componentWillUnmount() { (this._t || []).forEach(clearTimeout); }
+  eur(c, signed) {
+    const neg = c < 0, a = Math.abs(Math.round(c));
+    const e = String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return (neg ? '−' : (signed ? '+' : '')) + '€ ' + e + ',' + String(a % 100).padStart(2, '0');
+  }
+  eur0(c) { return '€ ' + String(Math.round(Math.abs(c) / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+  renderVals() {
+    const OPT = 'B';
+    const PH = [{"label": "Desktop", "cls": "licht", "init": {"ctx": "txn", "open": true, "val": {"p": "bood", "s": "super"}}, "caption": ""}];
+    // ---------- categories (emoji as in the app)
+    const CATS = [
+      { id: 'wonen', name: 'Wonen', e: '🏠', c: 'var(--c1)', subs: [['hyp', 'Hypotheek', '🏦'], ['ener', 'Energie', '⚡'], ['water', 'Water', '💧'], ['onderh', 'Onderhoud', '🔧'], ['verz', 'Verzekering', '🛡️']] },
+      { id: 'bood', name: 'Boodschappen', e: '🛒', c: 'var(--c2)', subs: [['super', 'Supermarkt', '🛒'], ['bakker', 'Bakker', '🥖'], ['eten', 'Eten', '🍽️'], ['poes', 'Poes', '🐾']] },
+      { id: 'vrij', name: 'Vrije tijd', e: '🎟️', c: 'var(--c3)', subs: [['resto', 'Restaurant', '🍝'], ['uitst', 'Uitstappen', '🎡'], ['hobby', 'Hobby', '🎨'], ['reizen', 'Reizen', '✈️']] },
+      { id: 'verv', name: 'Vervoer', e: '🚗', c: 'var(--c6)', subs: [['brand', 'Brandstof', '⛽'], ['ov', 'Openbaar vervoer', '🚆'], ['park', 'Parkeren', '🅿️'], ['auto', 'Onderhoud auto', '🔧']] },
+      { id: 'abo', name: 'Abonnementen', e: '🔁', c: 'var(--c5)', subs: [['stream', 'Streaming', '📺'], ['gsm', 'Telefoon', '📱'], ['sport', 'Sport', '🏋️']] },
+      { id: 'extra', name: "Extra's", e: '👜', c: 'var(--c4)', subs: [['kled', 'Kleding', '👕'], ['cad', 'Cadeaus', '🎁'], ['elek', 'Elektronica', '💻']] },
+      { id: 'overig', name: 'Overig', e: '📦', c: 'var(--c6)', subs: [] },
+      { id: 'sparen', name: 'Sparen', e: '🐷', c: 'var(--c1)', subs: [] },
+      { id: 'fin', name: 'Financiële kosten', e: '💼', c: 'var(--c6)', subs: [] },
+      { id: 'gez', name: 'Gezondheid', e: '🏥', c: 'var(--c6)', subs: [] }
+    ];
+    const INC = [
+      { id: 'sal', name: 'Salaris', e: '💶', c: 'var(--softChip)', subs: [] },
+      { id: 'bij', name: 'Bijdragen', e: '🤝', c: 'var(--softChip)', subs: [] },
+      { id: 'terug', name: 'Terugbetalingen', e: '↩️', c: 'var(--softChip)', subs: [['mut', 'Mutualiteit', '🏥'], ['winkel', 'Winkel', '🛍️']] },
+      { id: 'rente', name: 'Rente', e: '📈', c: 'var(--softChip)', subs: [] },
+      { id: 'ink', name: 'Andere inkomsten', e: '🪙', c: 'var(--softChip)', subs: [] }
+    ];
+    const P = {}; CATS.concat(INC).forEach((p) => { P[p.id] = p; });
+    const subOf = (p, sid) => p.subs.find((x) => x[0] === sid);
+    const label = (v) => {
+      if (!v) return null;
+      const p = P[v.p]; const sb = v.s ? subOf(p, v.s) : null;
+      return { e: sb ? sb[2] : p.e, bg: p.c, title: sb ? sb[1] : p.name, sub: sb ? p.name : (p.subs.length ? p.name + ' · geen subcategorie' : 'Hoofdcategorie'), path: sb ? p.name + ' › ' + sb[1] : p.name };
+    };
+    const BUD0 = { bood: 8000, 'bood.poes': 4000, vrij: 30000, verv: 30000, overig: 25798 };
+    const AVG = { bood: 7200, 'bood.super': 5200, 'bood.bakker': 1400, 'bood.eten': 600, 'bood.poes': 3600, vrij: 28400, 'vrij.resto': 9500, 'vrij.uitst': 4200, 'vrij.hobby': 3100, 'vrij.reizen': 11000, verv: 27450, 'verv.brand': 16800, 'verv.ov': 2100, 'verv.park': 1300, 'verv.auto': 7200, 'abo.stream': 2598, 'abo.gsm': 1500, 'abo.sport': 2999, extra: 7400, 'extra.kled': 6200, 'extra.cad': 4500, 'extra.elek': 3900, overig: 24100, fin: 900, gez: 3100 };
+    const FIXED = { wonen: true, 'wonen.hyp': true, 'wonen.ener': true, 'wonen.water': true, abo: true, sparen: true };
+    const SUGS = { txn: [['bood', 'super', '9× bij OKAY Hemiksem'], ['bood', 'eten', '2× bij OKAY']], rec: [['wonen', 'hyp', 'laatste 12 betalingen']], bud: [['vrij', 'resto', 'gem. € 95 per maand · geen budget'], ['extra', 'kled', 'gem. € 62 per maand · geen budget']] };
+    const RECENT = { txn: [['verv', 'brand'], ['vrij', 'resto'], ['bood', 'bakker']], rec: [['wonen', 'ener'], ['abo', 'stream']], bud: [] };
+    const ACC = { p: { name: 'Persoonlijk', bg: 'var(--soft)', fg: 'var(--greenText)' }, g: { name: 'Gedeeld', bg: 'var(--sharedSoft)', fg: 'var(--sharedText)' } };
+    const CARDS = [
+      { m: 'OKAY Hemiksem', a: -4999, d: 'wo 25 nov', acc: 'p', memo: '4026 OKAY HEMIKSEM · 25-11-2026 12:51 · HEMIKSEM BE', sug: { p: 'bood', s: 'super' }, why: '9× eerder bij OKAY' },
+      { m: 'Colruyt Hemiksem', a: -8730, d: 'di 24 nov', acc: 'g', memo: 'COLRUYT 3412 HEMIKSEM · 24-11-2026 18:20', sug: { p: 'bood', s: 'super' }, why: '14× eerder bij Colruyt' },
+      { m: 'Bol.com', a: -3499, d: 'di 24 nov', acc: 'p', memo: 'BOL.COM BV UTRECHT · bestelling 4021-8812', sug: null, why: '' },
+      { m: 'NMBS', a: -1540, d: 'ma 23 nov', acc: 'p', memo: 'NMBS/SNCB E-TICKET ANTWERPEN-CENTRAAL', sug: { p: 'verv', s: 'ov' }, why: 'Zo geboekt vorige keer' },
+      { m: 'Shell Kontich', a: -6240, d: 'za 21 nov', acc: 'p', memo: 'SHELL 4321 KONTICH · 21-11-2026 08:12', sug: { p: 'verv', s: 'brand' }, why: '5× eerder bij Shell' },
+      { m: 'Delhaize Boom', a: -2315, d: 'za 21 nov', acc: 'g', memo: 'AD DELHAIZE BOOM · 21-11-2026', sug: { p: 'bood', s: 'super' }, why: '6× eerder bij Delhaize' },
+      { m: 'Partena Ziekenfonds', a: 1840, d: 'vr 20 nov', acc: 'p', memo: 'TERUGBETALING GENEESKUNDIGE VERZORGING', sug: { p: 'terug', s: 'mut' }, why: '3× eerder van Partena' },
+      { m: 'Zooplus', a: -4120, d: 'do 19 nov', acc: 'g', memo: 'ZOOPLUS SE MUENCHEN · 19-11-2026', sug: { p: 'bood', s: 'poes' }, why: 'Vorige keer Poes' }
+    ];
+
+    const get = (i) => Object.assign({}, PH[i].init, (this.state || {})['p' + i] || {});
+    const set = (i, patch) => this.setState({ ['p' + i]: Object.assign({}, (this.state || {})['p' + i] || {}, patch) });
+    const toast = (i, t, undo, ms) => { const tid = Date.now() + Math.random(); set(i, { toast: t, toastUndo: !!undo, tid: tid }); this.later(() => { if (get(i).tid === tid) set(i, { toast: null }); }, ms || 2600); };
+    const noop = () => {};
+    const seg = (on) => ({ on: on, bg: on ? 'var(--text)' : 'transparent', fg: on ? 'var(--bg)' : 'var(--text)' });
+
+    // ---------- deck actions
+    const curCard = (s) => (s.order && s.order.length ? CARDS[s.order[0]] : null);
+    const finish = (i, v) => {
+      set(i, { fly: 'right', drag: false, dx: 0, open: false, q: '', kind: null });
+      this.later(() => {
+        const s2 = get(i); if (!s2.order.length) return;
+        const id = s2.order[0];
+        set(i, { fly: null, order: s2.order.slice(1), done: (s2.done || 0) + 1, rules: (s2.rules || 0) + (s2.rule ? 1 : 0), hist: (s2.hist || []).concat([[id, s2.rule ? 1 : 0]]) });
+        toast(i, label(v).path + (s2.rule ? ' · met regel' : ''), true, 3200);
+      }, 230);
+    };
+    const laterCard = (i) => {
+      set(i, { fly: 'left', drag: false, dx: 0 });
+      this.later(() => { const s2 = get(i); if (!s2.order.length) return; set(i, { fly: null, order: s2.order.slice(1).concat([s2.order[0]]) }); }, 230);
+    };
+    const accept = (i) => { const c = curCard(get(i)); if (!c) return; if (!c.sug) { set(i, { drag: false, dx: 0, open: true, q: '' }); return; } finish(i, c.sug); };
+    const undo = (i) => () => {
+      const s2 = get(i); const h = (s2.hist || []).slice(); const last = h.pop(); if (!last) return;
+      set(i, { order: [last[0]].concat(s2.order), done: Math.max(0, (s2.done || 0) - 1), rules: Math.max(0, (s2.rules || 0) - last[1]), hist: h, toast: null });
+    };
+
+    // ---------- picker model (one component, three presentations)
+    const pickerModel = (i, s) => {
+      const ctx = s.ctx;
+      const isBud = ctx === 'bud';
+      const card = ctx === 'deck' ? curCard(s) : null;
+      const kind = isBud ? 'out' : (s.kind || (card && card.a > 0 ? 'in' : 'out'));
+      const list = kind === 'in' ? INC : CATS;
+      const val = ctx === 'deck' ? null : s.val;
+      const added = s.added || [];
+      const budOf = (k) => { if (BUD0[k]) return BUD0[k]; const a = added.find((x) => x === k); return a ? (AVG[k] || 5000) : 0; };
+      const isSel = (pid, sid) => !!val && val.p === pid && (val.s || null) === (sid || null);
+      const choose = (pid, sid) => () => {
+        const v = { p: pid, s: sid || null };
+        if (ctx === 'deck') { finish(i, v); return; }
+        if (isBud) {
+          const k = sid ? pid + '.' + sid : pid;
+          if (budOf(k)) { toast(i, label(v).title + ' heeft al een budget van ' + this.eur0(budOf(k))); return; }
+          set(i, { added: added.concat([k]), open: false, q: '', exp: undefined });
+          toast(i, 'Budget voor ' + label(v).title + ' toegevoegd');
+          return;
+        }
+        set(i, { val: v, open: false, q: '', exp: undefined, tab: undefined });
+      };
+      const meta = (pid, sid) => {
+        if (!isBud) return ['', ''];
+        const k = sid ? pid + '.' + sid : pid;
+        if (budOf(k)) return [this.eur0(budOf(k)) + ' / mnd', 'var(--greenText)'];
+        if (FIXED[k]) return ['vaste posten', 'var(--muted)'];
+        return AVG[k] ? ['gem. ' + this.eur0(AVG[k]), 'var(--muted)'] : ['', ''];
+      };
+      const row = (pid, sid, o) => {
+        o = o || {};
+        const p = P[pid]; const sb = sid ? subOf(p, sid) : null;
+        const sel = !o.noSel && isSel(pid, sid);
+        const mt = o.noMeta ? ['', ''] : meta(pid, sid);
+        return {
+          emoji: o.emoji || (sb ? sb[2] : p.e), bg: p.c, name: o.name || (sb ? sb[1] : p.name),
+          path: o.path || '', hasPath: !!o.path, meta: mt[0], hasMeta: !!mt[0], metaColor: mt[1],
+          sel: sel, rowBg: sel ? 'var(--soft)' : 'transparent', pick: o.pick || choose(pid, sid),
+          padL: o.indent ? '36px' : '10px', circle: o.indent ? '32px' : '38px', esize: o.indent ? '16px' : '19px',
+          fs: o.indent ? '15px' : '16px', weight: o.indent ? '500' : '600',
+          hasChev: !!o.chev, chevRot: o.open ? 'rotate(90deg)' : 'none', count: o.count || '', expanded: o.open ? 'true' : 'false'
+        };
+      };
+      const div = (arr) => arr.map((r, j) => Object.assign(r, { divider: j === 0 ? 'none' : '1px solid var(--line)' }));
+      const q = (s.q || '').trim().toLowerCase();
+      const results = [];
+      if (q) list.forEach((p) => {
+        if (p.name.toLowerCase().indexOf(q) >= 0) results.push(row(p.id, null, { path: p.subs.length ? 'Hoofdcategorie · ' + p.subs.length + ' subcategorieën' : 'Hoofdcategorie' }));
+        p.subs.forEach((sb) => { if (sb[1].toLowerCase().indexOf(q) >= 0) results.push(row(p.id, sb[0], { path: 'in ' + p.name })); });
+      });
+      let sugList = (SUGS[ctx] || []).map((x) => ({ p: x[0], s: x[1], why: x[2] }));
+      let recList = (RECENT[ctx] || []).map((x) => ({ p: x[0], s: x[1] }));
+      if (ctx === 'deck') { sugList = card && card.sug ? [{ p: card.sug.p, s: card.sug.s, why: card.why }] : []; recList = kind === 'in' ? [] : RECENT.txn.map((x) => ({ p: x[0], s: x[1] })); }
+      sugList = sugList.filter((x) => P[x.p] && list.indexOf(P[x.p]) >= 0);
+      const sugRows = div(sugList.map((x) => row(x.p, x.s, { path: (x.s ? P[x.p].name + ' · ' : '') + x.why, noMeta: true })));
+      const recRows = div(recList.map((x) => row(x.p, x.s, { path: P[x.p].name })));
+      // A: list with inline expand
+      const exp = s.exp !== undefined ? s.exp : (val ? val.p : (card && card.sug ? card.sug.p : null));
+      const tree = [];
+      list.forEach((p) => {
+        const open = exp === p.id;
+        if (p.subs.length) {
+          const chosenHere = val && val.p === p.id && !open ? (val.s ? 'Gekozen: ' + subOf(p, val.s)[1] : 'Gekozen: geen subcategorie') : '';
+          tree.push(row(p.id, null, { chev: true, open: open, count: String(p.subs.length), noSel: true, noMeta: open, path: chosenHere, pick: () => set(i, { exp: open ? '' : p.id }) }));
+          if (open) {
+            tree.push(row(p.id, null, { indent: true, emoji: p.e, name: isBud ? 'Heel ' + p.name : p.name + ', geen subcategorie' }));
+            p.subs.forEach((sb) => tree.push(row(p.id, sb[0], { indent: true })));
+          }
+        } else tree.push(row(p.id, null));
+      });
+      // B: tabs per main category
+      const active = s.tab || exp || list[0].id;
+      const ap = P[active] && list.indexOf(P[active]) >= 0 ? P[active] : list[0];
+      const ai = list.indexOf(ap);
+      const goTab = (d) => () => { const n = list[(ai + d + list.length) % list.length]; set(i, { tab: n.id }); };
+      const tile = (pid, sid, o) => { const r = row(pid, sid, o); return Object.assign(r, { ring: r.sel ? 'var(--green)' : 'var(--line)', tbg: r.sel ? 'var(--soft)' : 'var(--surface)' }); };
+      const tiles = ap.subs.length ? [tile(ap.id, null, { name: isBud ? 'Heel ' + ap.name : 'Geen subcategorie', emoji: ap.e })].concat(ap.subs.map((sb) => tile(ap.id, sb[0]))) : [tile(ap.id, null)];
+      const chipsB = sugList.map((x) => x).concat(recList).slice(0, 4).map((x) => { const l = label(x); const on = isSel(x.p, x.s); return { emoji: l.e, name: l.title, bg: on ? 'var(--text)' : 'var(--surface)', fg: on ? 'var(--bg)' : 'var(--text)', ring: on ? 'var(--text)' : 'var(--line)', pick: choose(x.p, x.s) }; });
+      // C: inline grid + sub chips
+      const gexp = s.exp !== undefined ? s.exp : (val ? val.p : null);
+      const grid = list.map((p) => {
+        const on = gexp === p.id;
+        return { emoji: p.e, name: p.name, bg: on ? p.c : 'var(--surface)', ring: on ? 'var(--text)' : 'var(--line)', on: on, more: p.subs.length ? p.subs.length + ' sub' : '', hasMore: p.subs.length > 0,
+          pick: () => { if (p.subs.length) { if (isBud) set(i, { exp: on ? '' : p.id }); else set(i, { exp: p.id, val: { p: p.id, s: null } }); } else choose(p.id)(); } };
+      });
+      const gp = gexp && P[gexp] && P[gexp].subs.length ? P[gexp] : null;
+      const chipC = (pid, sid, o) => { const r = row(pid, sid, o); const on = r.sel; return Object.assign(r, { cbg: on ? 'var(--text)' : 'var(--bg)', cfg: on ? 'var(--bg)' : 'var(--text)', cring: on ? 'var(--text)' : 'var(--line)' }); };
+      const subChips = gp ? [chipC(gp.id, null, { name: isBud ? 'Heel ' + gp.name : 'Geen subcategorie', emoji: gp.e })].concat(gp.subs.map((sb) => chipC(gp.id, sb[0]))) : [];
+      const resChips = results.map((r) => Object.assign(r, { cbg: r.sel ? 'var(--text)' : 'var(--bg)', cfg: r.sel ? 'var(--bg)' : 'var(--text)', cring: r.sel ? 'var(--text)' : 'var(--line)' }));
+      return {
+        title: ctx === 'deck' ? 'Categorie voor ' + (card ? card.m : '') : (isBud ? 'Budget voor een categorie' : 'Categorie kiezen'),
+        isBud: isBud, hint: 'Kies een hoofdcategorie of één subcategorie. Een subcategorie met een eigen budget telt niet meer mee in het budget van de hoofdcategorie.',
+        q: s.q || '', hasQ: !!q, setQ: (e) => set(i, { q: e.target.value }), clearQ: () => set(i, { q: '' }),
+        close: () => set(i, { open: false, q: '' }),
+        showKind: !isBud, kOut: Object.assign(seg(kind === 'out'), { pick: () => set(i, { kind: 'out', exp: undefined, tab: undefined }) }), kIn: Object.assign(seg(kind === 'in'), { pick: () => set(i, { kind: 'in', exp: undefined, tab: undefined }) }),
+        searching: !!q, browsing: !q, results: div(results), noRes: !!q && results.length === 0, qText: s.q || '',
+        hasSug: sugRows.length > 0, sug: sugRows, hasRecent: recRows.length > 0, recent: recRows, tree: div(tree),
+        canNone: ctx === 'rec', none: () => { set(i, { val: null, open: false, q: '' }); toast(i, 'Geen categorie'); },
+        tabs: list.map((p) => Object.assign({ emoji: p.e, name: p.name, pick: () => set(i, { tab: p.id }) }, seg(p.id === ap.id))),
+        apEmoji: ap.e, apBg: ap.c, apName: ap.name, apCount: ap.subs.length ? ap.subs.length + ' subcategorieën' : 'geen subcategorieën',
+        tiles: tiles, prev: goTab(-1), next: goTab(1), tabKey: (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); goTab(1)(); } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); goTab(-1)(); } }, escKey: (e) => { if (e.key === 'Escape') set(i, { open: false, q: '' }); }, nextName: list[(ai + 1) % list.length].name, prevName: list[(ai - 1 + list.length) % list.length].name,
+        swDown: (e) => { this._sw = { x: e.clientX }; }, swUp: (e) => { const g = this._sw; this._sw = null; if (!g) return; const dx = e.clientX - g.x; if (dx < -50) goTab(1)(); else if (dx > 50) goTab(-1)(); },
+        hasChips: chipsB.length > 0, chips: chipsB,
+        grid: grid, showGrid: !gp, gpEmoji: gp ? gp.e : '', gpBg: gp ? gp.c : '', backGrid: () => set(i, { exp: '' }), hasSubs: !!gp, subChips: subChips, gpName: gp ? gp.name : '', resChips: resChips
+      };
+    };
+
+    const fieldModel = (i, s) => {
+      const L = label(s.val);
+      const sugs = (SUGS[s.ctx] || []).filter((x) => !(s.val && s.val.p === x[0] && (s.val.s || null) === (x[1] || null))).slice(0, 2).map((x) => {
+        const l = label({ p: x[0], s: x[1] });
+        return { emoji: l.e, label: l.title, note: x[2], pick: () => { set(i, { val: { p: x[0], s: x[1] || null }, open: false, exp: undefined }); toast(i, l.path + ' gekozen'); } };
+      });
+      return {
+        emoji: L ? L.e : '?', bg: L ? L.bg : 'var(--track)', title: L ? L.title : 'Kies een categorie', titleColor: L ? 'var(--text)' : 'var(--muted)',
+        sub: L ? L.sub : 'Nog niet gecategoriseerd', action: OPT === 'C' && s.open ? 'Klaar' : (L ? 'Wijzig' : 'Kies'),
+        ring: OPT === 'C' && s.open ? 'var(--text)' : 'var(--line)', open: () => set(i, { open: !s.open, q: '', exp: undefined, tab: undefined }),
+        hasSug: sugs.length > 0 && !(OPT === 'C' && s.open && false), sugs: sugs, sugHead: s.ctx === 'rec' ? 'Meestal' : 'Voorstel',
+        inline: OPT === 'C' && !!s.open
+      };
+    };
+
+    const TILT = [0, -2, 1.5, -1];
+    const deckModel = (i, s) => {
+      const order = s.order || [];
+      const total = CARDS.length;
+      const dx = s.dx || 0;
+      const prog = s.fly ? 1 : Math.min(1, Math.abs(dx) / 150);
+      const top = curCard(s);
+      const vis = order.slice(0, 4);
+      const cards = vis.map((cid, d) => {
+        const c = CARDS[cid];
+        let tf, tr;
+        if (d === 0) {
+          if (s.fly) { const x = s.fly === 'right' ? 470 : -470; tf = 'translate3d(' + x + 'px, -24px, 0) rotate(' + (s.fly === 'right' ? 20 : -20) + 'deg)'; tr = 'transform 230ms cubic-bezier(.5,0,.9,.6), opacity 230ms'; }
+          else { const r = Math.max(-18, Math.min(18, dx / 14)); tf = 'translate3d(' + dx + 'px, 0, 0) rotate(' + r.toFixed(2) + 'deg)'; tr = s.drag ? 'none' : 'transform 420ms cubic-bezier(.2,.9,.3,1.25)'; }
+        } else {
+          const eff = Math.max(0, Math.min(d, 3) - prog);
+          const lo = Math.floor(eff), hi = Math.min(3, lo + 1);
+          const tilt = TILT[lo] + (TILT[hi] - TILT[lo]) * (eff - lo);
+          tf = 'translate3d(0, ' + (9 * eff).toFixed(1) + 'px, 0) rotate(' + tilt.toFixed(2) + 'deg) scale(' + (1 - 0.035 * eff).toFixed(3) + ')';
+          tr = s.drag ? 'none' : 'transform 380ms cubic-bezier(.2,.9,.3,1)';
+        }
+        const L = c.sug ? label(c.sug) : null;
+        const isTop = d === 0;
+        return {
+          top: isTop, notTop: !isTop, z: String(10 - d), tf: tf, tr: tr, op: isTop && s.fly ? '0.2' : '1',
+          shadow: isTop && (s.drag || s.fly) ? '0 2px 4px rgba(0,0,0,0.06), 0 22px 44px -12px rgba(0,0,0,0.30)' : '0 1px 2px rgba(0,0,0,0.05), 0 4px 12px -4px rgba(0,0,0,0.12)',
+          m: c.m, amt: this.eur(c.a, true), amtColor: c.a < 0 ? 'var(--negText)' : 'var(--greenText)', d: c.d, memo: c.memo,
+          accName: ACC[c.acc].name, accBg: ACC[c.acc].bg, accFg: ACC[c.acc].fg,
+          art: L ? L.bg : 'var(--track)', hasSug: !!L, noSug: !L, sEmoji: L ? L.e : '', sTitle: L ? L.title : '', sPath: L ? (c.sug.s ? P[c.sug.p].name + ' · ' + c.why : c.why) : '',
+          stR: isTop ? String(Math.max(0, Math.min(1, (dx - 16) / 70))) : '0', stL: isTop ? String(Math.max(0, Math.min(1, (-dx - 16) / 70))) : '0',
+          stRText: L ? '✓ ' + L.title : 'Kies…',
+          aria: c.m + ', ' + this.eur(c.a, true) + (L ? '. Voorstel: ' + L.path : '. Geen voorstel') + '. Pijl rechts neemt het voorstel, pijl links is later.',
+          down: isTop ? (e) => { this._dg = this._dg || {}; this._dg[i] = { x0: e.clientX, t0: Date.now() }; this._mv = this._mv || {}; this._mv[i] = false; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} set(i, { drag: true, dx: 0 }); } : noop,
+          move: isTop ? (e) => { const g = (this._dg || {})[i]; if (!g) return; set(i, { dx: e.clientX - g.x0 }); } : noop,
+          up: isTop ? (e) => {
+            const g = (this._dg || {})[i]; if (!g) return; this._dg[i] = null;
+            const ddx = e.clientX - g.x0; const v = ddx / Math.max(1, Date.now() - g.t0);
+            this._mv[i] = Math.abs(ddx) >= 5;
+            if (!this._mv[i]) { set(i, { drag: false, dx: 0 }); return; }
+            if (ddx > 98 || v > 0.5) accept(i); else if (ddx < -98 || v < -0.5) laterCard(i); else set(i, { drag: false, dx: 0 });
+          } : noop,
+          tap: isTop ? () => { if (this._mv && this._mv[i]) { this._mv[i] = false; return; } set(i, { open: true, q: '' }); } : noop,
+          key: isTop ? (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); accept(i); } else if (e.key === 'ArrowLeft') { e.preventDefault(); laterCard(i); } } : noop
+        };
+      }).reverse();
+      const done = s.done || 0;
+      const L = top && top.sug ? label(top.sug) : null;
+      return {
+        cards: cards, hasCards: order.length > 0, empty: order.length === 0,
+        left: String(order.length), doneTxt: done + ' van ' + total + ' gedaan', pct: String(Math.round(done / total * 100)),
+        counter: (order.length ? '1' : '0') + ' / ' + order.length,
+        acceptLabel: L ? L.title : 'Kies categorie', acceptEmoji: L ? L.e : '+',
+        accept: () => accept(i), later: () => laterCard(i), other: () => set(i, { open: true, q: '' }),
+        rule: !!s.rule, ruleBg: s.rule ? 'var(--green)' : 'var(--line)', knob: s.rule ? '20px' : '2px', toggleRule: () => set(i, { rule: !s.rule }),
+        hintR: String(Math.max(0, Math.min(1, dx / 90))), hintL: String(Math.max(0, Math.min(1, -dx / 90))),
+        rulesTxt: (s.rules || 0) + (s.rules === 1 ? ' regel' : ' regels') + ' gemaakt',
+        doneAll: total + ' transacties gecategoriseerd', reset: () => set(i, { order: CARDS.map((c, k) => k), done: 0, rules: 0, hist: [], toast: null })
+      };
+    };
+
+    const budRows = (s) => {
+      const base = [['bood', null], ['bood', 'poes'], ['vrij', null], ['verv', null], ['overig', null]];
+      const extra = (s.added || []).map((k) => k.split('.')).map((x) => [x[0], x[1] || null, true]);
+      return base.concat(extra).map((x, j) => {
+        const l = label({ p: x[0], s: x[1] }); const k = x[1] ? x[0] + '.' + x[1] : x[0];
+        return { emoji: l.e, bg: l.bg, name: l.title, path: x[1] ? 'apart binnen ' + P[x[0]].name : (P[x[0]].subs.length ? 'met alle subcategorieën' : ''), hasPath: !!x[1] || P[x[0]].subs.length > 0,
+          amount: this.eur0(BUD0[k] || AVG[k] || 5000), fresh: !!x[2], rowBg: x[2] ? 'var(--soft)' : 'transparent', divider: j === 0 ? 'none' : '1px solid var(--line)' };
+      });
+    };
+
+    const phones = PH.map((ph, i) => {
+      const s = get(i);
+      const f = fieldModel(i, s);
+      const pk = pickerModel(i, s);
+      const dk = s.ctx === 'deck' ? deckModel(i, s) : null;
+      const sheetPicker = (OPT !== 'C' || s.ctx === 'deck') && !!s.open && (s.ctx !== 'deck' || !!curCard(s));
+      return {
+        label: ph.label, caption: ph.caption, cls: ph.cls || 'licht',
+        isTxn: s.ctx === 'txn', isRec: s.ctx === 'rec', isBud: s.ctx === 'bud', isDeck: s.ctx === 'deck',
+        hasDetail: s.ctx === 'txn' || s.ctx === 'rec',
+        isEntry: s.ctx === 'deck' && s.screen === 'entry', go: () => set(i, { screen: 'deck' }),
+        pickOpen: sheetPicker, inlineOpen: OPT === 'C' && s.ctx !== 'deck' && !!s.open,
+        f: f, pk: pk, dk: dk || {}, bud: { rows: budRows(s), add: () => set(i, { open: !s.open, q: '', exp: undefined, tab: undefined }), addLabel: OPT === 'C' && s.open ? 'Klaar' : '+ Budget toevoegen' },
+        hasToast: !!s.toast, toast: s.toast || '', toastUndo: !!s.toastUndo, undo: undo(i), noop: noop
+      };
+    });
+    return { phones: phones, themes: [{ cls: 'licht', label: 'Licht' }, { cls: 'donker', label: 'Donker' }] };
+  }
+}
+</script>
+</body>
+</html>

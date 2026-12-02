@@ -11,6 +11,7 @@ import type {
   BalancePoint,
   ApiErrorBody,
   BankLinkResult,
+  CategoryOrder,
   CategoryPatch,
   Connection,
   ContributionSender,
@@ -301,10 +302,14 @@ export const api = {
   categories: (signal?: AbortSignal) => request<TreeCategory[]>('GET', '/api/categories', { signal }),
   createCategory: (body: NewCategory) => request<TreeCategory>('POST', '/api/categories', { body }),
   updateCategory: (id: number, patch: CategoryPatch) => request<TreeCategory>('PATCH', '/api/categories/' + id, { body: patch }),
-  /** Removes it for everyone; its transactions, rules and suggestions go to `moveTo` (same type) or are cleared. */
+  /** Removes it (a top with its subcategories) for everyone; its transactions go to `moveTo` (same type) or are cleared, its rules, budgets and suggestions are deleted. */
   deleteCategory: (id: number, moveTo: number | 'none') => request<null>('DELETE', '/api/categories/' + id + '?moveTo=' + moveTo),
-  /** The rules the viewer can see, in evaluation order (names the rule behind a category). */
-  rules: (signal?: AbortSignal) => request<Rule[]>('GET', '/api/rules', { signal }),
+  /** Merges it into `into` for everyone (0.9.2-7); answers the target with the viewer's own count. */
+  mergeCategory: (id: number, into: number) => request<TreeCategory>('POST', '/api/categories/' + id + '/merge', { body: { into } }),
+  /** Saves the order of one set of siblings, for everyone (0.9.2-8); answers the whole tree (a stale list is a 400). */
+  reorderCategories: (body: CategoryOrder) => request<TreeCategory[]>('PUT', '/api/categories/order', { body }),
+  /** The rules the viewer can see, in evaluation order (names the rule behind a category); `applied` adds how often each one applied (0.9.2-8). */
+  rules: (signal?: AbortSignal, opts?: { applied?: boolean }) => request<Rule[]>('GET', '/api/rules' + (opts?.applied ? '?applied=1' : ''), { signal }),
   createRule: (body: RuleInput) => request<Rule>('POST', '/api/rules', { body }),
   updateRule: (id: number, patch: RuleInput) => request<Rule>('PATCH', '/api/rules/' + id, { body: patch }),
   deleteRule: (id: number) => request<null>('DELETE', '/api/rules/' + id),
@@ -323,6 +328,8 @@ export const api = {
   alerts: (scope?: Scope, signal?: AbortSignal) => request<Alert[]>('GET', '/api/alerts' + (scope && scope !== 'alles' ? '?scope=' + scope : ''), { signal }),
   /** Dismisses the stored notice behind an alert (`noticeId`); it leaves the alerts. */
   readNotice: (id: number) => request<null>('POST', '/api/notices/' + id + '/read'),
+  /** Dismisses a category notice (an alert of type `category`, 0.9.2-9); its ids are not those of `readNotice`. */
+  readCategoryNotice: (id: number) => request<null>('POST', '/api/category-notices/' + id + '/read'),
   connections: (signal?: AbortSignal) => request<Connection[]>('GET', '/api/connections', { signal }),
   /** Removes the viewer's bank link; `delete` also deletes the accounts only it feeds and only the viewer holds. */
   removeConnection: (id: number, history: 'keep' | 'delete') => request<RemovedLink>('DELETE', '/api/connections/' + id + '?history=' + history),

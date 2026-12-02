@@ -78,3 +78,29 @@ func TestAverageOf(t *testing.T) {
 		}
 	}
 }
+
+// TestAverageCapped is the spike rule of plan 0.9.2-3 on its hand-checked cases (leave-one-out, hinge quartiles).
+func TestAverageCapped(t *testing.T) {
+	for _, c := range []struct {
+		values []int64
+		avg    int64
+		capped int
+	}{
+		{[]int64{100, 100, 100, 100, 100, 900}, 100, 1},  // fence 100 (uncapped 233,33)
+		{[]int64{100, 100, 100, 100, 900}, 100, 1},       // n = 5: the others alone, fence 100 (uncapped 260)
+		{[]int64{100, 100, 100, 100, 900, 1000}, 383, 0}, // two exceptional months: fence 1100, both kept (2300 / 6)
+		{[]int64{0, 0, 0, 0, 0, 500}, 83, 0},             // the others' median is 0: never capped
+		{[]int64{100, 101, 99, 100, 100, 130}, 105, 0},   // above the fence 103, below 2 x the median 100
+		{[]int64{10, 10, 10, 900}, 233, 0},               // n = 4: too little history
+		{[]int64{24, 71, 24, 28, 67, 28}, 40, 0},         // the demo's Vrije tijd in euros: fence 84
+		{[]int64{10, 12, 11, 10, 11}, 11, 0},             // fence 13
+		{[]int64{100, 100, -50, 100, 100, 900}, 94, 1},   // a refund month: Q1 25, fence 213, (1250 - 687) / 6
+		{[]int64{-10, -10, -10, -10, -10, 50}, 0, 0},     // the others' median below 0: never capped, floored at 0
+		{[]int64{0, 0, 0, 0, 0, 0}, 0, 0},
+		{nil, 0, 0},
+	} {
+		if avg, capped := planning.AverageCapped(c.values); avg != c.avg || capped != c.capped {
+			t.Errorf("AverageCapped(%v) = %d, %d, want %d, %d", c.values, avg, capped, c.avg, c.capped)
+		}
+	}
+}

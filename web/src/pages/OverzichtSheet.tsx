@@ -15,6 +15,7 @@ import { api, errorMessage } from '../lib/api';
 import { drillHref, drillParams, drillQuery, SAVED_NOTE } from '../lib/drilldown';
 import { categoryEmoji } from '../lib/emoji';
 import { dayHeading, eur } from '../lib/format';
+import { spikeNote } from '../lib/planning';
 import { BUDGET_NOTE, refText, type BdRow, type CatRow, type Total } from '../lib/reports';
 import type { Account, Transaction, TransactionPage } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
@@ -88,6 +89,7 @@ export function catLabel(r: CatRow, compare: string, showRef: boolean): string {
       (ref.pct !== null ? ref.pct + ' % van ' : 'van ') +
       eur(ref.reference) +
       (ref.source === 'budget' ? ' budget' : ref.source === 'average' ? ' gemiddelde' : ' budget en gemiddelde') +
+      (ref.capped ? ', ' + spikeNote(ref.capped) : '') +
       (ref.over > 0 ? ', ' + eur(ref.over) + ' te veel' : '')
     : showRef
       ? ', geen budget'

@@ -1,7 +1,7 @@
 // The words of a month on Start and in Maanden (plan 0.8.1-6): result, buffer state, lowest point, the screen reader line.
 import { describe, expect, it } from 'vitest';
-import type { PlanAccount, PlanBudget, PlanMonth, PlanState } from './planning';
-import { budgetView, categoryBar, isSpendingRow, lowLine, monthAria, monthResult, resultText, stateLabel } from './planningMonths';
+import type { PlanAccount, PlanBudget, PlanDay, PlanMonth, PlanState } from './planning';
+import { budgetView, categoryBar, dayMonth, deepestLow, isSpendingRow, lowLine, monthAria, monthRange, monthResult, resultText, stateLabel, topUp, topUpText } from './planningMonths';
 
 const TODAY = '2026-11-18';
 const month = (m: string, start: number, end: number, state: PlanState, low?: [string, number, PlanState]): PlanMonth => ({
@@ -62,6 +62,129 @@ describe('monthAria', () => {
   it('reads start, end, result, state and the lowest point', () => {
     expect(monthAria(NOV, TODAY)).toBe('November, lopend: begint op € 1.023,55, eindigt op € 1.206,85, resultaat +€ 183,30, boven buffer, laagste punt −€ 431,45 op 1 november.');
     expect(monthAria(FEB, TODAY)).toBe('Februari 2027: begint op € 634,93, eindigt op −€ 1.134,03, resultaat −€ 1.768,96, rood.');
+  });
+});
+
+// ---------- 0.9.2-2: low, high and top-up on Start ----------
+
+type Point = [string, number, PlanState];
+/** A forecast month with its wire `low`, and its wire `high` when given (a wire without `high` is "not known"). */
+const lh = (m: string, low: Point, high?: Point): PlanMonth => ({
+  ...month(m, 0, low[1], low[2], low),
+  ...(high ? { high: { date: high[0], balance: high[1], state: high[2] } } : {}),
+});
+const day = (date: string, balance: number, state: PlanState): PlanDay => ({ date, balance, state, items: [] });
+const acct = (buffer: number, months: PlanMonth[], days?: PlanDay[]): PlanAccount => ({ id: 1, buffer, balance: 0, balanceDate: TODAY, months, days });
+const pt = (date: string, balance: number, state: PlanState) => ({ date, balance, state });
+
+describe('dayMonth', () => {
+  it('is the day and the month name', () => {
+    expect(dayMonth('2026-12-03')).toBe('3 december');
+    expect(dayMonth('2027-01-12')).toBe('12 januari');
+  });
+});
+
+describe('monthRange', () => {
+  it('takes the wire low and high of a future month, and no high when the wire has none', () => {
+    const dec = lh('2026-12', ['2026-12-03', -27800, 'red'], ['2026-12-20', 148000, 'ok']);
+    const days = [day('2026-12-03', 1, 'ok')]; // days of another month than the running one are not read
+    expect(monthRange(acct(90000, [dec], days), dec, TODAY)).toEqual({ low: pt('2026-12-03', -27800, 'red'), high: pt('2026-12-20', 148000, 'ok') });
+    expect(monthRange(acct(90000, [dec]), lh('2026-12', ['2026-12-03', -27800, 'red']), TODAY)).toEqual({ low: pt('2026-12-03', -27800, 'red'), high: null });
+  });
+
+  it('counts the running month from today on: a past dip and a past peak are ignored, a tie keeps the earlier day', () => {
+    const nov = lh('2026-11', ['2026-11-01', -43145, 'red'], ['2026-11-02', 142927, 'ok']);
+    const days = [
+      day('2026-11-01', -43145, 'red'),
+      day('2026-11-02', 142927, 'ok'),
+      day('2026-11-18', 80000, 'buffer'),
+      day('2026-11-24', 65000, 'buffer'),
+      day('2026-11-25', 65000, 'buffer'),
+      day('2026-11-28', 120685, 'ok'),
+      day('2026-11-30', 120685, 'ok'),
+    ];
+    expect(monthRange(acct(90000, [nov], days), nov, TODAY)).toEqual({ low: pt('2026-11-24', 65000, 'buffer'), high: pt('2026-11-28', 120685, 'ok') });
+  });
+
+  it("includes today's end-of-day balance", () => {
+    const nov = lh('2026-11', ['2026-11-01', -43145, 'red'], ['2026-11-02', 142927, 'ok']);
+    const days = [day('2026-11-17', 10000, 'buffer'), day('2026-11-18', 20000, 'buffer'), day('2026-11-19', 30000, 'buffer')];
+    expect(monthRange(acct(90000, [nov], days), nov, TODAY)).toEqual({ low: pt('2026-11-18', 20000, 'buffer'), high: pt('2026-11-19', 30000, 'buffer') });
+  });
+
+  it('falls back to the wire figures of the whole month when `days` is missing or has nothing from today on', () => {
+    const nov = lh('2026-11', ['2026-11-01', -43145, 'red'], ['2026-11-02', 142927, 'ok']);
+    const whole = { low: pt('2026-11-01', -43145, 'red'), high: pt('2026-11-02', 142927, 'ok') };
+    expect(monthRange(acct(90000, [nov]), nov, TODAY)).toEqual(whole);
+    expect(monthRange(acct(90000, [nov], []), nov, TODAY)).toEqual(whole);
+    expect(monthRange(acct(90000, [nov], [day('2026-11-17', 5, 'red')]), nov, TODAY)).toEqual(whole);
+  });
+});
+
+describe('topUp', () => {
+  // The running month ends fine from today on (its past dip on 3 nov is ignored); December dips to −€ 278, January to −€ 397, February less.
+  const novDays = [day('2026-11-03', -60000, 'red'), day('2026-11-18', 150000, 'ok'), day('2026-11-30', 120685, 'ok')];
+  const nov = lh('2026-11', ['2026-11-03', -60000, 'red']);
+  const dec = lh('2026-12', ['2026-12-03', -27800, 'red']);
+  const jan = lh('2027-01', ['2027-01-12', -39700, 'red']);
+  const feb = lh('2027-02', ['2027-02-05', 21000, 'buffer']);
+
+  it('with two dips asks the deeper one, by the first month under zero, with the day of the deepest low', () => {
+    const t = topUp(acct(90000, [nov, dec, jan, feb], novDays), TODAY);
+    expect(t).toEqual({ toZero: 39700, toBuffer: 129700, state: 'red', date: '2027-01-12', by: { month: '2026-12', date: null } });
+    expect(topUpText(t!)).toBe('Aanvullen: € 397 voor december om niet onder nul te komen · laagste punt 12 jan');
+  });
+
+  it('is cumulative: a later month that is shallower than an earlier one keeps the earlier amount', () => {
+    const t = topUp(acct(90000, [nov, lh('2026-12', ['2026-12-03', -39700, 'red']), lh('2027-01', ['2027-01-12', -27800, 'red']), feb], novDays), TODAY);
+    expect(t).toMatchObject({ toZero: 39700, date: '2026-12-03', by: { month: '2026-12' } });
+  });
+
+  it('names an exact day for the running month, from today on, and the first day under the threshold', () => {
+    const days = [
+      day('2026-11-03', -60000, 'red'),
+      day('2026-11-18', 40000, 'buffer'),
+      day('2026-11-24', -14000, 'red'),
+      day('2026-11-27', -31000, 'red'),
+      day('2026-11-30', 20000, 'buffer'),
+    ];
+    const t = topUp(acct(90000, [nov, dec], days), TODAY);
+    expect(t).toEqual({ toZero: 31000, toBuffer: 121000, state: 'red', date: '2026-11-27', by: { month: '2026-11', date: '2026-11-24' } });
+    expect(topUpText(t!)).toBe('Aanvullen: € 310 vóór 24 nov om niet onder nul te komen · laagste punt 27 nov');
+    // Only in the buffer: the first day from today on under the buffer.
+    const inBuffer = [day('2026-11-03', -60000, 'red'), day('2026-11-18', 95000, 'ok'), day('2026-11-21', 85000, 'buffer'), day('2026-11-30', 80000, 'buffer')];
+    expect(topUp(acct(90000, [nov], inBuffer), TODAY)).toMatchObject({ toBuffer: 10000, state: 'buffer', date: '2026-11-30', by: { month: '2026-11', date: '2026-11-21' } });
+  });
+
+  it('without `days` the running month is asked for today', () => {
+    expect(topUp(acct(90000, [nov, dec]), TODAY)).toMatchObject({ state: 'red', toZero: 60000, date: '2026-11-03', by: { month: '2026-11', date: TODAY } });
+  });
+
+  it('asks the buffer when the account stays above zero but dips under its buffer: toZero 0, toBuffer the gap', () => {
+    const t = topUp(acct(90000, [lh('2026-11', ['2026-11-30', 120685, 'ok']), lh('2026-12', ['2026-12-03', 85000, 'buffer']), lh('2027-01', ['2027-01-12', 76000, 'buffer'])], [day('2026-11-18', 150000, 'ok')]), TODAY);
+    expect(t).toEqual({ toZero: 0, toBuffer: 14000, state: 'buffer', date: '2027-01-12', by: { month: '2026-12', date: null } });
+    expect(topUpText(t!)).toBe('Aanvullen: € 140 voor december om boven je buffer te blijven · laagste punt 12 jan');
+  });
+
+  it('rounds up to whole euros so the amount is enough', () => {
+    const t = topUp(acct(90000, [lh('2026-12', ['2026-12-03', -39736, 'red'])]), TODAY);
+    expect(t).toMatchObject({ toZero: 39800, toBuffer: 129800 });
+    expect(topUpText(t!)).toContain('€ 398 ');
+  });
+
+  it('is null when the account never goes under its buffer (the buffer itself is enough)', () => {
+    expect(topUp(acct(90000, [lh('2026-12', ['2026-12-03', 90000, 'ok']), lh('2027-01', ['2027-01-12', 120000, 'ok'])]), TODAY)).toBeNull();
+    expect(topUp(acct(90000, [nov], novDays.slice(1)), TODAY)).toBeNull();
+    expect(topUp(acct(90000, []), TODAY)).toBeNull();
+  });
+});
+
+describe('deepestLow', () => {
+  it('is the lowest point of the answer with the running month from today on, the earliest on a tie, and null without months', () => {
+    const nov = lh('2026-11', ['2026-11-03', -60000, 'red']);
+    const a = acct(90000, [nov, lh('2026-12', ['2026-12-03', -27800, 'red']), lh('2027-01', ['2027-01-12', -27800, 'red'])], [day('2026-11-18', 150000, 'ok')]);
+    expect(deepestLow(a, TODAY)).toEqual(pt('2026-12-03', -27800, 'red'));
+    expect(deepestLow(acct(90000, []), TODAY)).toBeNull();
   });
 });
 

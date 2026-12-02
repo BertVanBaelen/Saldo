@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { catColours, categoryLabel, groupTree, plural, ruleConditions, ruleLabel, skippedText, splitState, toParts } from './categories';
-import type { Rule, TreeCategory } from './types';
+import { catColours, categoryLabel, fold, groupTree, offered, plural, ruleConditions, ruleLabel, searchCategories, skippedText, splitState, suggestionFor, toParts } from './categories';
+import type { Rule, Suggestion, TreeCategory } from './types';
 
 const cat = (id: number, name: string, parentId: number | null = null, type: TreeCategory['type'] = 'expense'): TreeCategory => ({
   id,
@@ -95,6 +95,96 @@ describe('groupTree and categoryLabel', () => {
     // A transaction's own category has no parentId: it is looked up in the tree.
     expect(categoryLabel({ id: 12, name: 'Energie' }, byId)).toBe('Wonen › Energie');
     expect(categoryLabel({ id: 99, name: 'Verwijderd' }, byId)).toBe('Verwijderd');
+  });
+
+  it('skips archived categories, and the subcategories of an archived top, unless asked to keep them', () => {
+    const tree = TREE.map((c) => (c.id === 12 || c.id === 7 ? { ...c, archived: true } : c));
+    const g = groupTree(tree);
+    expect(g.expense.map((x) => [x.top.name, x.subs.map((s) => s.name)])).toEqual([
+      ['Wonen', ['Huur']],
+      ['Boodschappen', []],
+    ]);
+    expect(g.income).toEqual([]); // Salaris is archived, so is its Bonus along with it
+    expect(groupTree(tree, true).income.map((x) => [x.top.name, x.subs.map((s) => s.name)])).toEqual([['Salaris', ['Bonus']]]);
+    expect(groupTree(tree, true).expense[0].subs.map((s) => s.name)).toEqual(['Huur', 'Energie']);
+  });
+
+  it('offers what a picker shows: live categories that pass the filter, tops with their subs, expense first', () => {
+    const tree = TREE.map((c) => (c.id === 2 ? { ...c, archived: true } : c));
+    expect(offered(tree).map((c) => c.name)).toEqual(['Wonen', 'Huur', 'Energie', 'Salaris', 'Bonus']);
+    expect(offered(tree, (c) => c.type === 'income').map((c) => c.name)).toEqual(['Salaris', 'Bonus']);
+    expect(offered(tree, (c) => c.id !== 1).map((c) => c.name)).toEqual(['Salaris', 'Bonus']); // a refused top takes its subs along
+  });
+});
+
+describe('fold', () => {
+  // categorise_test.go TestNormalise: the same four cases, the same results.
+  it.each([
+    ['  Winkel Voorbeeld   Antwerpen ', 'winkel voorbeeld antwerpen'],
+    ['Café Ölçer\tBRÛSSEL', 'cafe olcer brussel'],
+    ['Straße & Søn, ŁÓDŹ', 'strasse & son, lodz'],
+    ['', ''],
+  ])('folds %j like categorise.Normalise', (input, want) => {
+    expect(fold(input)).toBe(want);
+  });
+
+  // Built from code points: invisible characters in a test source are lost on the first edit.
+  const NBSP = String.fromCodePoint(0xa0);
+  const NEL = String.fromCodePoint(0x85);
+  const IDEOGRAPHIC = String.fromCodePoint(0x3000);
+  const BOM = String.fromCodePoint(0xfeff);
+  const ACUTE = String.fromCodePoint(0x301);
+
+  it('collapses every kind of white space Go collapses: a no-break space, U+0085 and an ideographic space', () => {
+    expect(fold(`Café${NBSP}${NBSP}Ölçer`)).toBe('cafe olcer');
+    expect(fold(`a${NEL}b${IDEOGRAPHIC}c`)).toBe('a b c');
+    expect(fold(`${NBSP} x ${NBSP}`)).toBe('x');
+  });
+
+  it('does what the server does beyond that: no NFD step, no stripping of ASCII marks, the table letters only', () => {
+    expect(fold('Æther œuvre Đorđe þing ħ ŧ ı ŉ ŀ')).toBe('aether oeuvre dorde thing h t i n l');
+    expect(fold('a^b`c')).toBe('a^b`c');
+    // U+FEFF is not white space to Go, and a name typed with a combining mark is left as it is (as on the server).
+    expect(fold(`a${BOM}b`)).toBe(`a${BOM}b`);
+    expect(fold(`e${ACUTE}`)).toBe(`e${ACUTE}`);
+    expect(fold('Ελλάδα')).toBe('ελλάδα');
+  });
+});
+
+describe('searchCategories', () => {
+  const list = [cat(1, 'Café'), cat(2, 'Boodschappen'), cat(3, 'Vrije tijd'), cat(4, 'Huur', 1)];
+
+  it('finds a name with the query folded for case and accents, in the list order', () => {
+    expect(searchCategories(list, 'cafe').map((c) => c.name)).toEqual(['Café']);
+    expect(searchCategories(list, 'CAFÉ').map((c) => c.name)).toEqual(['Café']);
+    expect(searchCategories(list, 'boodsch').map((c) => c.name)).toEqual(['Boodschappen']);
+    expect(searchCategories(list, 'e').map((c) => c.name)).toEqual(['Café', 'Boodschappen', 'Vrije tijd']);
+    expect(searchCategories(list, 'je  tijd').map((c) => c.name)).toEqual(['Vrije tijd']);
+  });
+
+  it('matches the own name only, and finds nothing for an empty or blank query', () => {
+    expect(searchCategories(list, 'caf huur')).toEqual([]);
+    expect(searchCategories(list, '')).toEqual([]);
+    expect(searchCategories(list, '   ')).toEqual([]);
+    expect(searchCategories(list, 'zzz')).toEqual([]);
+  });
+});
+
+describe('suggestionFor', () => {
+  const sug = (key: string, categoryId: number): Suggestion => ({ counterpartyKey: key, counterparty: key, categoryId, confidence: 90, level: 'high', seen: 5, open: 1 });
+  const list = [sug('cafe olcer', 4), sug('bakkerij de graankorrel', 2)];
+
+  it('finds the entry of a name that differs from its key in case, diacritics and spacing', () => {
+    expect(suggestionFor(list, 'Café  Ölçer')).toBe(4);
+    expect(suggestionFor(list, ' Bakkerij  DE Graankörrel ')).toBe(2);
+  });
+
+  it('is null for no match, an empty name and no list', () => {
+    expect(suggestionFor(list, 'Colruyt')).toBeNull();
+    expect(suggestionFor(list, '')).toBeNull();
+    expect(suggestionFor(list, '   ')).toBeNull();
+    expect(suggestionFor(undefined, 'Café Ölçer')).toBeNull();
+    expect(suggestionFor([], 'Café Ölçer')).toBeNull();
   });
 });
 

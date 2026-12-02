@@ -64,6 +64,20 @@ func (s *Server) postNoticeRead(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// postCategoryNoticeRead dismisses a category notice (0.9.2-9); its own route
+// because its ids are not those of POST /api/notices/{id}/read.
+func (s *Server) postCategoryNoticeRead(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, msgNoticeNotFound)
+	if !ok {
+		return
+	}
+	if err := s.store.ReadCategoryNotice(r.Context(), viewerOf(r), id, s.now()); err != nil {
+		s.fail(w, r, err, msgNoticeNotFound)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) postConvertRules(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, msgAccountNotFound)
 	if !ok {

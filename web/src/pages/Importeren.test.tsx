@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, NETWORK_MESSAGE } from '../lib/api';
 import { MAX_IMPORT_BYTES, type ImportBatch, type ImportCounts, type ImportPreview, type RowError } from '../lib/imports';
-import { ACCOUNTS, GEDEELD, IMPORT_COUNTS, IMPORT_ERRORS, IMPORT_PREVIEW, importResult, NEW_MANUAL, renderAt, SPAAR, stubApi, ZICHT } from '../test/helpers';
+import { ACCOUNTS, CATEGORIES, GEDEELD, IMPORT_COUNTS, IMPORT_ERRORS, IMPORT_PREVIEW, importResult, NEW_MANUAL, renderAt, SPAAR, stubApi, ZICHT } from '../test/helpers';
 import { choose as pick } from '../test/select';
 import { CHECK_DELAY_MS, UNSURE } from './Importeren';
 
@@ -740,8 +740,8 @@ describe('Importeren · Bilance', () => {
     ] };
 
   /** The server answers a Bilance file: the suggestion, the names and categories with a mapping, counts with the accounts too. */
-  function bilanceApi() {
-    const api = stubApi({ accounts: [ZICHT, SPAAR] });
+  function bilanceApi(over: Parameters<typeof stubApi>[0] = {}) {
+    const api = stubApi({ accounts: [ZICHT, SPAAR], ...over });
     api.previewImport.mockImplementation(async (file, o = {}) => ({
       ...BILANCE,
       fileName: file.name,
@@ -815,6 +815,26 @@ describe('Importeren · Bilance', () => {
     // One row for the run, one undo for both batches.
     expect(screen.getByText('Bilance-export · batch 7 en 8 · vandaag')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Alles ongedaan maken: bilance.csv' })).toBeTruthy();
+  });
+
+  it('does not offer an archived category as the target of a pair (the server refuses one)', async () => {
+    bilanceApi({ categories: CATEGORIES.map((c) => (c.id === 4 ? { ...c, archived: true } : c)) });
+    renderAt('/importeren');
+    await choose(csv('bilance.csv'));
+    await screen.findByRole('heading', { name: 'Welk bestand importeer je?' });
+    fireEvent.click(next());
+    await screen.findByRole('heading', { name: 'Wat staat in welke kolom?' });
+    await screen.findByText('Naam in het bestand');
+    pick(screen.getByRole('combobox', { name: 'Rekening in Saldo voor Spaarrekening' }), 'Spaarrekening');
+    pick(screen.getByRole('combobox', { name: 'Rekening in Saldo voor Zichtrekening' }), 'Zichtrekening');
+    await waitFor(() => expect(next().disabled).toBe(false));
+    fireEvent.click(next());
+    await screen.findByRole('heading', { name: 'Koppel de categorieën' });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Categorie in Saldo voor Wonen › Energie, nutsvoorzieningen' }));
+    const list = within(screen.getByRole('listbox'));
+    expect(list.getByRole('option', { name: 'Wonen › Energie' })).toBeTruthy();
+    expect(list.getByRole('option', { name: 'Vrije tijd' })).toBeTruthy();
+    expect(list.queryByRole('option', { name: /Vervoer/ })).toBeNull();
   });
 
   it('maps a pair by hand, a whole main category at once, and a new category, and sends those choices', async () => {

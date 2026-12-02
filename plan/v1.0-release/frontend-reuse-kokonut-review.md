@@ -332,7 +332,7 @@ Account identity is also represented by several local `Avatar`, `AccIcon`, `RowL
 | `ReceiptPrinter` | It is already a Saldo-adapted Kokonut component with touch pull, reduced motion, haptics and test coverage. Replacing it would lose specialised receipt behaviour. |
 | `DatePicker` / `Calendar` | React Aria supplies locale, keyboard and date correctness. Kokonut does not offer a clear financial-form improvement here. |
 | `PasswordInput` | It is small, integrated with password rules and avoids adding a dependency for a conventional control. |
-| `CategoryPicker` | It contains category-specific search, grouped categories, income/expense rules and creation flow. Generic command menus would hide domain behaviour. |
+| `CategoryPicker` | It contains grouped categories, income/expense and saving rules, and budget mode (top categories only). It had no search or creation flow in 0.9.1 (0.5.1 left them out); the picker of 0.9.2 (`CategoryPicker` panel, `CategoryField`, `CategoryDrawer`) adds search, recents and suggestions, still without creation. Generic command menus would hide domain behaviour. |
 | `PlanningChart` / `BalanceLine` | They encode integer-cent and forecast/buffer semantics. Decorative chart components should not replace those calculations. |
 | `Start` balance cards and alerts | Their content is more important than motion; Kokonut metric/spending cards would risk turning warnings into decoration. |
 

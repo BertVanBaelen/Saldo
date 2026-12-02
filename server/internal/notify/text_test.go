@@ -2,6 +2,7 @@ package notify
 
 import (
 	"math/rand/v2"
+	"os"
 	"strings"
 	"testing"
 
@@ -81,7 +82,13 @@ func TestGenericPushLeaksNothing(t *testing.T) {
 	if got := Payload(TypeCat, Text{Count: 1}, DetailGeneric).Title; got != "1 transactie te categoriseren" {
 		t.Errorf("one to categorise: %q", got)
 	}
-	if Detail != DetailGeneric {
-		t.Errorf("Detail is %q until the lock-screen spike says otherwise", Detail)
+	if defaultDetail != DetailFull {
+		t.Errorf("the default detail is %q, want full (the generic text stayed on an unlocked phone)", defaultDetail)
 	}
+}
+
+// The delivery tests pin the generic text (their stories assert it); the default is guarded above.
+func TestMain(m *testing.M) {
+	Detail = DetailGeneric
+	os.Exit(m.Run())
 }

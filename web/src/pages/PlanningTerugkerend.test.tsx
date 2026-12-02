@@ -1,7 +1,7 @@
 // Planning instellen · Terugkerend (plans 0.8-7, 0.8.1-8): the suggestions, the confirmed and ignored lists and the item sheet, on the demo's
 // seed items. The section is rendered the way the screen does it (the page's `useAsync` of the items, one account in view); the API is stubbed.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProvider, useApp } from '../app/AppContext';
 import { api as live, ApiError } from '../lib/api';
 import type { Planning } from '../lib/planning';
@@ -350,8 +350,8 @@ describe('Terugkerend item sheet', () => {
   });
 });
 
-// The category of an item (plan 0.9.1-3): the field for Gewone uitgave and Sparen, the suggestion of the list as a chip and a hint, the picker limited to
-// the kind, the PATCH and POST bodies, the note of a row. Wonen (1, with Energie 10), Abonnementen (5), Overig (6) and the saving category Sparen (26).
+// The category of an item (plans 0.9.1-3, 0.9.2-5): the field for Gewone uitgave and Sparen, the suggestion of the list as the "Meestal" pill and a hint,
+// the drawer limited to the kind, the PATCH and POST bodies, the note of a row. Wonen (1, with Energie 10), Abonnementen (5), Overig (6) and the saving category Sparen (26).
 const SPAREN: TreeCategory = { id: 26, name: 'Sparen', type: 'expense', colour: 'c9', icon: '🏦', parentId: null, count: 0, saving: true };
 const TREE: TreeCategory[] = [...CATEGORIES, SPAREN];
 /** Huur has none and a suggestion; Netflix has Abonnementen, as its payments say; Spotify has Abonnementen, its payments say Overig; the saving order has Sparen. */
@@ -367,9 +367,18 @@ const WITH_CATEGORIES: RecurringItem[] = ITEMS.map((i) =>
           : i,
 );
 const categoryField = () => within(screen.getByRole('group', { name: 'Categorie' }));
+/** The field's button ("Categorie: <name>"), the pill under it, and the drawer it opens (a Sheet on the phone: it closes after its exit, hence `gone()`). */
+const fieldButton = () => screen.getByRole('button', { name: /^Categorie: / });
+const meestal = () => screen.queryAllByRole('button', { name: /^Meestal: / }).map((b) => b.getAttribute('aria-label'));
+const drawer = () => screen.getByRole('dialog', { name: 'Categorie kiezen' });
+const tabsOf = () => within(drawer()).getAllByRole('tab').map((t) => t.textContent);
+const tile = (name: string) => within(within(drawer()).getByRole('tabpanel')).getByRole('button', { name });
+const gone = () => waitFor(() => expect(screen.queryByRole('dialog', { name: 'Categorie kiezen' })).toBeNull());
 const open = async (name: RegExp) => fireEvent.click(await screen.findByRole('button', { name }));
-const picker = () => within(screen.getByRole('group', { name: 'Kies een categorie' }));
 const HUUR_PATCH = { description: 'Huur', counterparty: 'Immo Verhaeghe', amount: -100500, amountRule: 'fixed', frequency: 'monthly', day: 1, month: null, endDate: null, kind: 'expense' };
+
+// The drawer's recents live in localStorage.
+beforeEach(() => localStorage.clear());
 
 describe('Terugkerend item category', () => {
   it('names the category in the note of a row, and only when the item has one', async () => {
@@ -387,7 +396,8 @@ describe('Terugkerend item category', () => {
     setup({ withTree: true });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Terugkerende post toevoegen' }));
-    expect(categoryField().getByText('Zonder categorie')).toBeTruthy();
+    // "Zonder categorie" is the field's empty state, with the line "Telt in geen budget".
+    expect(fieldButton().textContent).toBe('Zonder categorieTelt in geen budgetKies');
     fireEvent.click(radio('Sparen'));
     expect(categoryField().getByText('Zonder categorie')).toBeTruthy();
     fireEvent.click(radio('+ Inkomst'));
@@ -400,7 +410,7 @@ describe('Terugkerend item category', () => {
     // A detected item has no suggested category (the server computes one for stored items only).
     fireEvent.click(await screen.findByRole('button', { name: 'Bevestigen: Decathlon' }));
     expect(categoryField().getByText('Zonder categorie')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Suggestie/ })).toBeNull();
+    expect(meestal()).toEqual([]);
   });
 
   it('has no field when the screen gives no tree', async () => {
@@ -411,16 +421,18 @@ describe('Terugkerend item category', () => {
     expect(screen.queryByRole('group', { name: 'Categorie' })).toBeNull();
   });
 
-  it('fills the field from the suggestion chip; the PATCH carries the category and the preview line names it', async () => {
+  it('fills the field from the "Meestal" pill; the PATCH carries the category and the preview line names it', async () => {
     const api = stubApi({ items: WITH_CATEGORIES, categories: TREE });
     setup({ withTree: true });
 
     await open(/^Huur/);
     expect(categoryField().getByText('Zonder categorie')).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: 'Suggestie: Wonen · Gebruiken' }));
+    expect(await screen.findByRole('button', { name: 'Meestal: Wonen' })).toBeTruthy();
+    expect(screen.getByText('Meestal:')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Meestal: Wonen' }));
     expect(categoryField().getByText('Wonen')).toBeTruthy();
-    // Nothing is left to suggest, and nothing differs: no chip, no hint.
-    expect(screen.queryByRole('button', { name: /^Suggestie/ })).toBeNull();
+    // Nothing is left to suggest, and nothing differs: no pill, no hint.
+    expect(meestal()).toEqual([]);
     expect(screen.queryByText(/staan meestal in/)).toBeNull();
     expect(screen.getByText('−€ 1.005,00 · maandelijks · Zichtrekening · Wonen')).toBeTruthy();
 
@@ -429,7 +441,7 @@ describe('Terugkerend item category', () => {
     expect(api.updatePlanningItem).toHaveBeenCalledWith(2, { ...HUUR_PATCH, categoryId: 1 });
   });
 
-  it('sends no category when it did not change, and null when "Geen categorie" cleared it', async () => {
+  it('sends no category when it did not change, and null when "Geen categorie" in the drawer cleared it', async () => {
     const api = stubApi({ items: WITH_CATEGORIES, categories: TREE });
     setup({ withTree: true });
 
@@ -440,38 +452,39 @@ describe('Terugkerend item category', () => {
     expect(api.updatePlanningItem.mock.calls[0][1]).not.toHaveProperty('categoryId');
 
     await open(/^Netflix/);
-    fireEvent.click(await screen.findByRole('button', { name: 'Geen categorie' }));
+    fireEvent.click(fieldButton());
+    fireEvent.click(within(drawer()).getByRole('button', { name: 'Geen categorie' }));
     expect(categoryField().getByText('Zonder categorie')).toBeTruthy();
+    await gone();
     press('Opslaan');
     await waitFor(() => expect(api.updatePlanningItem).toHaveBeenCalledTimes(2));
     expect(api.updatePlanningItem.mock.calls[1][1]).toMatchObject({ categoryId: null });
   });
 
-  it('offers in "Kies…" only the categories that fit the kind: expense ones for an expense, saving ones for Sparen', async () => {
+  it('offers in the drawer only the categories that fit the kind, without a kind switch: expense ones for an expense, saving ones for Sparen', async () => {
     const api = stubApi({ items: WITH_CATEGORIES, categories: TREE });
     setup({ withTree: true });
 
     await open(/^Huur/);
-    press('Kies…');
-    expect(picker().getByRole('button', { name: /Wonen/ })).toBeTruthy();
-    expect(picker().getByRole('button', { name: /Overig/ })).toBeTruthy();
-    expect(picker().queryByRole('button', { name: /Sparen/ })).toBeNull();
-    expect(picker().queryByRole('button', { name: /Loon/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Toon inkomsten' })).toBeNull();
+    fireEvent.click(fieldButton());
+    expect(tabsOf()).toEqual(['🏠Wonen', '🏷️Boodschappen', '🏷️Vrije tijd', '🏷️Vervoer', '🏷️Abonnementen', '🏷️Overig']);
+    // The item sheet has its own "Soort" switch (− Uitgave / + Inkomst); the drawer has none, `only` fixes the kind.
+    expect(within(drawer()).queryByRole('radiogroup', { name: 'Soort' })).toBeNull();
 
-    // A main category with subcategories opens them; a subcategory is shown with its main category in the name.
-    fireEvent.click(picker().getByRole('button', { name: /Wonen/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Energie/ }));
-    expect(screen.queryByRole('group', { name: 'Kies een categorie' })).toBeNull();
-    expect(categoryField().getByText('Wonen › Energie')).toBeTruthy();
+    // A main category with subcategories opens them as tiles; a subcategory is shown with its main category in the name.
+    fireEvent.click(within(drawer()).getByRole('tab', { name: 'Wonen' }));
+    fireEvent.click(tile('Energie'));
+    expect(fieldButton().getAttribute('aria-label')).toBe('Categorie: Wonen › Energie');
+    await gone();
 
     // Sparen drops the expense category (it does not fit) and offers the saving one.
     fireEvent.click(radio('Sparen'));
     expect(categoryField().getByText('Zonder categorie')).toBeTruthy();
-    press('Kies…');
-    expect(picker().getAllByRole('button').map((b) => b.textContent)).toEqual(['🏦Sparen']);
-    fireEvent.click(picker().getByRole('button', { name: /Sparen/ }));
+    fireEvent.click(fieldButton());
+    expect(tabsOf()).toEqual(['🏦Sparen']);
+    fireEvent.click(tile('Sparen'));
     expect(categoryField().getByText('Sparen')).toBeTruthy();
+    await gone();
     press('Opslaan');
     await waitFor(() => expect(api.updatePlanningItem).toHaveBeenCalledWith(2, { ...HUUR_PATCH, kind: 'saving', categoryId: 26 }));
   });
@@ -485,7 +498,7 @@ describe('Terugkerend item category', () => {
     expect(categoryField().getByText('Abonnementen')).toBeTruthy();
     fireEvent.click(radio('Sparen'));
     expect(categoryField().getByText('Zonder categorie')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Suggestie/ })).toBeNull();
+    expect(meestal()).toEqual([]);
     press('Opslaan');
     await waitFor(() => expect(api.updatePlanningItem).toHaveBeenCalledWith(4, expect.objectContaining({ kind: 'saving', categoryId: null })));
 
@@ -500,26 +513,38 @@ describe('Terugkerend item category', () => {
     expect(screen.queryByRole('group', { name: 'Categorie' })).toBeNull();
   });
 
-  it('says where the payments usually are when the item has another category, and offers the suggestion again after "Geen categorie"', async () => {
+  it('says where the payments usually are when the item has another category, and offers the pill again after "Geen categorie"', async () => {
     stubApi({ items: WITH_CATEGORIES, categories: TREE });
     setup({ withTree: true });
 
-    // Netflix: the category is the suggestion: no hint, no chip.
+    // Netflix: the category is the suggestion: no hint, no pill.
     await open(/^Netflix/);
     expect(screen.queryByText(/staan meestal in/)).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Suggestie/ })).toBeNull();
+    expect(meestal()).toEqual([]);
     press('Annuleren');
 
-    // Spotify: Abonnementen chosen, the payments say Overig. Nothing is changed by itself.
+    // Spotify: Abonnementen chosen, the payments say Overig. Nothing is changed by itself, and the hint replaces the pill.
     await open(/^Spotify/);
     expect(screen.getByText('Betalingen van deze post staan meestal in Overig.')).toBeTruthy();
     expect(categoryField().getByText('Abonnementen')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Suggestie/ })).toBeNull();
-    press('Geen categorie');
+    expect(meestal()).toEqual([]);
+    fireEvent.click(fieldButton());
+    fireEvent.click(within(drawer()).getByRole('button', { name: 'Geen categorie' }));
+    await gone();
     expect(screen.queryByText(/staan meestal in/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Suggestie: Overig · Gebruiken' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Meestal: Overig' }));
     expect(categoryField().getByText('Overig')).toBeTruthy();
     expect(screen.queryByText(/staan meestal in/)).toBeNull();
+  });
+
+  it('says on the field that the category is archived, and the drawer offers the live ones only', async () => {
+    stubApi({ items: WITH_CATEGORIES, categories: TREE.map((c) => (c.id === 5 ? { ...c, archived: true } : c)) });
+    setup({ withTree: true });
+
+    await open(/^Netflix/);
+    expect(fieldButton().textContent).toBe('🏷️AbonnementenGearchiveerd · kies een andereWijzig');
+    fireEvent.click(fieldButton());
+    expect(tabsOf()).toEqual(['🏠Wonen', '🏷️Boodschappen', '🏷️Vrije tijd', '🏷️Vervoer', '🏷️Overig']);
   });
 
   it('posts the chosen category of a new item, and none when it has none', async () => {
@@ -529,8 +554,10 @@ describe('Terugkerend item category', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Terugkerende post toevoegen' }));
     type('Omschrijving', 'Gas');
     type('Bedrag (€)', '50');
-    press('Kies…');
-    fireEvent.click(picker().getByRole('button', { name: /Boodschappen/ }));
+    fireEvent.click(fieldButton());
+    fireEvent.click(within(drawer()).getByRole('tab', { name: 'Boodschappen' }));
+    fireEvent.click(tile('Boodschappen'));
+    await gone();
     press('Opslaan');
     await waitFor(() => expect(api.createPlanningItem).toHaveBeenCalledTimes(1));
     expect(api.createPlanningItem).toHaveBeenLastCalledWith({ accountId: 1, description: 'Gas', counterparty: '', amount: -5000, amountRule: 'fixed', frequency: 'monthly', day: 1, kind: 'expense', categoryId: 2 });
@@ -560,16 +587,16 @@ describe('Terugkerend item category', () => {
     setup({ withTree: true });
 
     await open(/^Huur/);
-    expect(await screen.findByRole('button', { name: 'Suggestie: Wonen · Gebruiken' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Meestal: Wonen' })).toBeTruthy();
     type('Bedrag (€)', '1010');
     press('Opslaan');
     await waitFor(() => expect(toast()).toBe('Terugkerende post aangepast'));
     expect(api.updatePlanningItem.mock.calls[0][1]).toMatchObject({ amount: -101000 });
 
-    // The reloaded list has the suggestion again: the chip is back on the reopened sheet.
+    // The reloaded list has the suggestion again: the pill is back on the reopened sheet.
     expect(await listOf('Uitgaand').findByText('−€ 1.010,00')).toBeTruthy();
     await open(/^Huur/);
-    expect(await screen.findByRole('button', { name: 'Suggestie: Wonen · Gebruiken' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Meestal: Wonen' })).toBeTruthy();
   });
 
   it('keeps the suggestion of the list across a save that took a category: it neither offers it nor warns, until another one is chosen', async () => {
@@ -578,7 +605,7 @@ describe('Terugkerend item category', () => {
     setup({ withTree: true });
 
     await open(/^Huur/);
-    fireEvent.click(await screen.findByRole('button', { name: 'Suggestie: Wonen · Gebruiken' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Meestal: Wonen' }));
     press('Opslaan');
     await waitFor(() => expect(toast()).toBe('Terugkerende post aangepast'));
 
@@ -586,11 +613,13 @@ describe('Terugkerend item category', () => {
     expect(await listOf('Uitgaand').findByText('Maandelijks · 1e · Wonen')).toBeTruthy();
     await open(/^Huur/);
     expect(categoryField().getByText('Wonen')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Suggestie/ })).toBeNull();
+    expect(meestal()).toEqual([]);
     expect(screen.queryByText(/staan meestal in/)).toBeNull();
     // Another choice is told apart from what the payments say.
-    press('Kies…');
-    fireEvent.click(picker().getByRole('button', { name: /Overig/ }));
+    fireEvent.click(fieldButton());
+    fireEvent.click(within(drawer()).getByRole('tab', { name: 'Overig' }));
+    fireEvent.click(tile('Overig'));
     expect(screen.getByText('Betalingen van deze post staan meestal in Wonen.')).toBeTruthy();
   });
 });
+

@@ -182,15 +182,17 @@ func (it *Item) checkCategory(ctx context.Context, tx *sql.Tx, named bool) error
 		return nil
 	}
 	var typ string
-	var saving bool
-	err := tx.QueryRowContext(ctx, `SELECT t.type, t.saving = 1 FROM categories c JOIN categories t ON t.id = COALESCE(c.parent_id, c.id)
-		WHERE c.id = ?`, *it.CategoryID).Scan(&typ, &saving)
+	var saving, archived bool
+	err := tx.QueryRowContext(ctx, `SELECT t.type, t.saving = 1, c.archived_at IS NOT NULL FROM categories c JOIN categories t ON t.id = COALESCE(c.parent_id, c.id)
+		WHERE c.id = ?`, *it.CategoryID).Scan(&typ, &saving, &archived)
 	msg := ""
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		msg = "Die categorie bestaat niet."
 	case err != nil:
 		return err
+	case archived && named: // a stored archived category stays: restoring brings it back (0.9.2-6)
+		return apperr.Invalid(msgArchived)
 	case it.Kind != "expense" && it.Kind != "saving":
 		msg = "Alleen een uitgave of sparen krijgt een categorie."
 	case it.Kind == "expense" && (typ != "expense" || saving):
@@ -485,13 +487,14 @@ func budgetsOf(ctx context.Context, q interface {
 }
 
 // Budgets lists the budget rows of the current accounts of the scope the
-// viewer holds, by account, category and month.
+// viewer holds, by account, category and month. The rows of an archived
+// category are paused: kept, not listed (0.9.2-6).
 func (s *Store) Budgets(ctx context.Context, viewer int64, scope string) ([]Budget, error) {
 	sel, err := s.reportSelection(ctx, viewer, scope, 0)
 	if err != nil || len(sel) == 0 {
 		return []Budget{}, err
 	}
-	return budgetsOf(ctx, s.db, `account_id IN `+idList(sel))
+	return budgetsOf(ctx, s.db, `account_id IN `+idList(sel)+` AND category_id NOT IN (SELECT id FROM categories WHERE archived_at IS NOT NULL)`)
 }
 
 // SetBudget sets the budget of a top expense category (not a saving one) from
@@ -508,14 +511,16 @@ func (s *Store) SetBudget(ctx context.Context, viewer int64, in BudgetInput, now
 	if _, err := editableCurrent(ctx, tx, viewer, in.AccountID); err != nil {
 		return nil, err
 	}
-	var top, saving bool
+	var top, saving, archived bool
 	var typ string
-	err = tx.QueryRowContext(ctx, `SELECT parent_id IS NULL, type, saving = 1 FROM categories WHERE id = ?`, in.CategoryID).Scan(&top, &typ, &saving)
+	err = tx.QueryRowContext(ctx, `SELECT parent_id IS NULL, type, saving = 1, archived_at IS NOT NULL FROM categories WHERE id = ?`, in.CategoryID).Scan(&top, &typ, &saving, &archived)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, apperr.Invalid("Die categorie bestaat niet.")
 	case err != nil:
 		return nil, err
+	case archived:
+		return nil, apperr.Invalid("Een gearchiveerde categorie heeft geen budget.")
 	case typ != "expense":
 		return nil, apperr.Invalid("Kies een uitgavencategorie.")
 	case !top:

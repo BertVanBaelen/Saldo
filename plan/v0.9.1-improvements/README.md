@@ -2,7 +2,7 @@
 
 **After this version you can** open a subcategory of Overzicht in the same slide-in sheet as a top category, see the running month (and the running quarter and year) on Overzicht beside the complete ones, give every recurring cost a category, and set a budget per category as the **total** for the month: fixed costs plus what you spend on top. The Budgetten screen shows per category Vast + Extra = Totaal for any month, and warns when a total is below that month's fixed costs or below what you usually spend.
 
-Status: **planned** (written 25 Nov 2026 on branch `v0.9.1-improvements`, cut from the released 0.9.0, main `c567f8a`). The user's requests and answers of 25 Nov 2026 are the decisions below; the plan was checked against the code of 0.9.0. Nothing is built. Revised the same day after the independent review ([REVIEW.md](REVIEW.md)) and the user's answer to its finding 1. Roadmap: [../README.md](../README.md).
+Status: **released (0.9.1, 25 Nov 2026), verifying** (written 25 Nov 2026 on branch `v0.9.1-improvements`, cut from the released 0.9.0, main `c567f8a`; built and released the same day, commit `3a4f19c`). The user's requests and answers of 25 Nov 2026 are the decisions below; the plan was checked against the code of 0.9.0. Revised the same day after the independent review ([REVIEW.md](REVIEW.md)) and the user's answer to its finding 1. Roadmap: [../README.md](../README.md).
 
 ## Features
 | Id | Feature | Phase |

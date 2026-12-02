@@ -4,6 +4,7 @@
 // Months are handled as `YYYY-MM` strings and month indexes (year × 12 + month − 1): no Date, no time zones.
 import { catColours } from './categories';
 import { dateShort, eur, MINUS, MONTHS, MONTHS_SHORT } from './format';
+import { spikeNote } from './planning';
 import type { ReportBudgets, ReportMonth, TreeCategory } from './types';
 
 export type View = 'maand' | 'kwartaal' | 'jaar' | 'eigen';
@@ -317,6 +318,8 @@ export interface Ref {
   /** Cents, summed over the column's months and the selection's accounts. */
   reference: number;
   source: RefSource;
+  /** The history months capped as a spike in the average part of `reference`, one count per account (0.9.2-3); absent when none. */
+  capped?: number;
 }
 export interface RowRef extends Ref {
   /** Rounded amount / reference in percent, 0 for an amount below 0; `null` for a reference of 0. */
@@ -384,6 +387,8 @@ function subRows(top: string, entries: Record<string, number>, categories: TreeC
  */
 export function columnReferences(months: string[], budgets: ReportBudgets | null, accountId?: number): Record<string, Ref> {
   const sources: Record<string, Set<'budget' | 'average'>> = {};
+  const capped: Record<string, number> = {};
+  const counted = new Set<string>(); // an account's average repeats in every month: its capped months count once
   const out: Record<string, Ref> = {};
   for (const m of budgets?.months ?? []) {
     if (!months.includes(m.month)) continue;
@@ -393,10 +398,15 @@ export function columnReferences(months: string[], budgets: ReportBudgets | null
         const k = String(c.categoryId);
         out[k] = { reference: (out[k]?.reference ?? 0) + c.reference, source: c.source };
         (sources[k] ??= new Set()).add(c.source);
+        if (c.source === 'average' && c.capped && !counted.has(k + ':' + a.id)) {
+          counted.add(k + ':' + a.id);
+          capped[k] = (capped[k] ?? 0) + c.capped;
+        }
       }
     }
   }
   for (const [k, set] of Object.entries(sources)) out[k].source = set.size > 1 ? 'mixed' : [...set][0];
+  for (const [k, n] of Object.entries(capped)) out[k].capped = n;
   return out;
 }
 
@@ -404,9 +414,10 @@ function rowRef(amount: number, r: Ref): RowRef {
   return { ...r, pct: r.reference > 0 ? Math.max(0, Math.round((amount / r.reference) * 100)) : null, over: Math.max(0, amount - r.reference) };
 }
 
-/** "€ 66,90 van € 350,00 · 19 %", then "gemiddelde" or "budget en gemiddelde" when the reference is not all budget. The text under a row. */
+/** "€ 66,90 van € 350,00 · 19 %", then "gemiddelde" or "budget en gemiddelde" when the reference is not all budget, then "1 uitschieter genegeerd" when its average capped a spike. The text under a row. */
 export function refText(amount: number, r: RowRef): string {
-  return eur(amount) + ' van ' + eur(r.reference) + (r.pct !== null ? ' · ' + r.pct + ' %' : '') + (r.source === 'average' ? ' · gemiddelde' : r.source === 'mixed' ? ' · budget en gemiddelde' : '');
+  const spike = spikeNote(r.capped); // only set on a reference with an average part (columnReferences)
+  return eur(amount) + ' van ' + eur(r.reference) + (r.pct !== null ? ' · ' + r.pct + ' %' : '') + (r.source === 'average' ? ' · gemiddelde' : r.source === 'mixed' ? ' · budget en gemiddelde' : '') + (spike ? ' · ' + spike : '');
 }
 
 /** The footnote under the rows read against a budget or an average. */

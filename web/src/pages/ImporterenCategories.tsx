@@ -104,7 +104,7 @@ export function CategoryStep(props: Props) {
 function CategoryTable({ cats, tree, state, onChange, source }: Props & { tree: TreeCategory[] }) {
   const uid = useId();
   const byId = useMemo(() => new Map(tree.map((c) => [String(c.id), c])), [tree]);
-  const groups = useMemo(() => groupTree(tree), [tree]);
+  const groups = useMemo(() => groupTree(tree), [tree]); // archived categories are not a target (the server refuses one)
   const targets = useMemo<SelectOption[]>(
     () =>
       [...groups.expense, ...groups.income].flatMap((g) =>

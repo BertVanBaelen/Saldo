@@ -6,7 +6,7 @@ import { api, ApiError } from '../lib/api';
 import type { Planning, SavedBudget } from '../lib/planning';
 import type { RecurringItem } from '../lib/planningItems';
 import type { ReportBudgets } from '../lib/types';
-import { stubApi, ZICHT } from '../test/helpers';
+import { CATEGORIES, stubApi, ZICHT } from '../test/helpers';
 import { demoPlanning, renderInstellen } from '../test/planningDemo';
 
 const SAVE_WAIT = { timeout: 3000 };
@@ -15,6 +15,10 @@ const toast = () => screen.getByTestId('toast').textContent;
 const row = (name: string, amount: string) => screen.getByRole('group', { name: name + ': budget ' + amount + ' per maand' });
 const more = (name: string, amount: string) => fireEvent.click(within(row(name, amount)).getByRole('button', { name: '€ 10 meer' }));
 const tile = (name: RegExp) => within(screen.getByRole('radiogroup', { name: 'Instellen voor' })).getByRole('radio', { name });
+// "Budget toevoegen" is a drawer (0.9.2-5): the top categories without a budget as tiles with their note. A Sheet on the phone, so it closes after its exit.
+const addDrawer = () => within(screen.getByRole('dialog', { name: 'Budget voor een categorie' }));
+const addTile = (name: RegExp) => addDrawer().getByRole('button', { name });
+const addGone = () => waitFor(() => expect(screen.queryByRole('dialog', { name: 'Budget voor een categorie' })).toBeNull());
 
 /** GET /api/reports/budgets?average=1 for the Zichtrekening in November: the full-amount 6-month average per category (cents). */
 const averages = (byCategory: Record<number, number>): ReportBudgets => ({
@@ -264,13 +268,63 @@ describe('Budgetten · add and remove', () => {
     expect(screen.getByText('€ 134 besteed deze maand')).toBeTruthy();
 
     const open = screen.getByRole('button', { name: 'Budget toevoegen' });
+    expect(open.getAttribute('aria-haspopup')).toBe('dialog');
     expect(open.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(open);
     expect(open.getAttribute('aria-expanded')).toBe('true');
-    const list = within(screen.getByText('Categorieën zonder budget').closest('div')!);
-    expect(list.getByRole('button', { name: /^Boodschappen/ }).textContent).toContain('Gemiddeld € 40 per maand');
-    expect(list.getByRole('button', { name: /^Wonen/ }).textContent).toContain('Nog geen gemiddelde');
-    for (const name of ['Vrije tijd', 'Vervoer', 'Overig', 'Loon', 'Energie']) expect(list.queryByRole('button', { name: new RegExp('^' + name) })).toBeNull();
+    // The top categories without a budget are the tiles, each with its note; no tabs, no subcategories, nothing selected.
+    expect(addTile(/^Boodschappen/).textContent).toContain('Gemiddeld € 40 per maand');
+    expect(addTile(/^Wonen/).textContent).toContain('Nog geen gemiddelde');
+    for (const name of ['Vrije tijd', 'Vervoer', 'Overig', 'Loon', 'Energie']) expect(addDrawer().queryByRole('button', { name: new RegExp('^' + name) })).toBeNull();
+    expect(addDrawer().queryByRole('tablist')).toBeNull();
+    // Without a tapped fixed cost the first tile has the focus (never the search box).
+    expect(document.activeElement).toBe(addTile(/^Wonen/));
+  });
+
+  it('closes the drawer with Escape and gives focus back to "Budget toevoegen"', async () => {
+    saved();
+    stubApi({ planning: withAverages });
+    renderInstellen('/planning/instellen');
+    await screen.findByText('€ 350');
+    const open = screen.getByRole('button', { name: 'Budget toevoegen' });
+    fireEvent.click(open);
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+    await addGone();
+    expect(open.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(open);
+    // A second press opens it again.
+    fireEvent.click(open);
+    expect(addDrawer().getByRole('button', { name: /^Boodschappen/ })).toBeTruthy();
+  });
+
+  it('does not offer an archived category', async () => {
+    saved();
+    stubApi({ planning: withAverages, categories: CATEGORIES.map((c) => (c.id === 1 ? { ...c, archived: true } : c)) });
+    renderInstellen('/planning/instellen');
+    await screen.findByText('€ 350');
+    fireEvent.click(screen.getByRole('button', { name: 'Budget toevoegen' }));
+    expect(addDrawer().getByRole('button', { name: /^Boodschappen/ })).toBeTruthy();
+    expect(addDrawer().queryByRole('button', { name: /^Wonen/ })).toBeNull();
+  });
+
+  it('says how many spikes an average ignores (0.9.2-3): on the row from the reference, in the list from the forecast, and adds nothing without `capped`', async () => {
+    saved();
+    const reference = averages({ 3: 4012 });
+    reference.months[0].accounts[0].categories[0].capped = 1;
+    stubApi({
+      planning: (scope, h) => {
+        const p = withAverages(scope, h);
+        for (const m of p.accounts.find((a) => a.id === 1)!.months) for (const b of m.budgets) if (b.categoryId === 2) b.capped = 1;
+        return p;
+      },
+      budgets: reference,
+    });
+    renderInstellen('/planning/instellen');
+    expect(await screen.findByText('€ 67 besteed deze maand · gemiddeld € 40 · 1 uitschieter genegeerd')).toBeTruthy();
+    // The row without a budget in the other list: the note only where the average is capped.
+    fireEvent.click(screen.getByRole('button', { name: 'Budget toevoegen' }));
+    expect(addTile(/^Boodschappen/).textContent).toContain('Gemiddeld € 40 per maand · 1 uitschieter genegeerd');
+    expect(addTile(/^Wonen/).textContent).not.toContain('uitschieter');
   });
 
   it('adds a budget of the average rounded up to whole euros, saved at once', async () => {
@@ -281,11 +335,11 @@ describe('Budgetten · add and remove', () => {
     await screen.findByText('€ 350');
 
     fireEvent.click(screen.getByRole('button', { name: 'Budget toevoegen' }));
-    fireEvent.click(within(screen.getByText('Categorieën zonder budget').closest('div')!).getByRole('button', { name: /^Boodschappen/ }));
+    fireEvent.click(addTile(/^Boodschappen/));
     await waitFor(() => expect(save).toHaveBeenCalledWith({ accountId: 1, categoryId: 2, fromMonth: '2026-11', amount: 4100 }));
-    // The row is there at once, the list closes, the tile's total follows.
+    // The row is there at once, the drawer closes, the tile's total follows.
     expect(row('Boodschappen', '€ 41')).toBeTruthy();
-    expect(screen.queryByText('Categorieën zonder budget')).toBeNull();
+    await addGone();
     expect(within(tile(/^Zichtrekening/)).getByText('€ 979')).toBeTruthy();
     await waitFor(() => expect(toast()).toBe('Budget Boodschappen: € 41 vanaf november'));
   });
@@ -296,7 +350,7 @@ describe('Budgetten · add and remove', () => {
     renderInstellen('/planning/instellen');
     await screen.findByText('Vrije tijd');
     fireEvent.click(screen.getByRole('button', { name: 'Budget toevoegen' }));
-    expect(screen.getByText('Alle categorieën hebben een budget.')).toBeTruthy();
+    expect(addDrawer().getByText('Alle categorieën hebben een budget.')).toBeTruthy();
   });
 
   it('removes a budget from the row\'s menu: no budget, the planning goes back to the average', async () => {
@@ -315,7 +369,7 @@ describe('Budgetten · add and remove', () => {
     await waitFor(() => expect(toast()).toBe('Budget Vrije tijd verwijderd · de planning rekent met het gemiddelde'));
     // Back in the list of categories without a budget.
     fireEvent.click(screen.getByRole('button', { name: 'Budget toevoegen' }));
-    expect(within(screen.getByText('Categorieën zonder budget').closest('div')!).getByRole('button', { name: /^Vrije tijd/ })).toBeTruthy();
+    expect(addTile(/^Vrije tijd/)).toBeTruthy();
   });
 });
 
@@ -480,6 +534,16 @@ describe('Budgetten · the two warnings', () => {
     expect(notes()).toHaveLength(1);
   });
 
+  it('names the spike a capped average ignores in the average warning (0.9.2-3)', async () => {
+    saved();
+    const reference = averages({ 3: 41200 });
+    reference.months[0].accounts[0].categories[0].capped = 1;
+    stubApi({ planning: demoPlanning, budgets: reference });
+    renderInstellen('/planning/instellen');
+    expect(await screen.findByText('Je budget is lager dan je gemiddelde (€ 412 · 1 uitschieter genegeerd)')).toBeTruthy();
+    expect(notes()).toHaveLength(1);
+  });
+
   it('leaves the average and its warning out when the reference request fails, and keeps the rows', async () => {
     saved();
     const stub = stubApi({ planning: withFixed, items: FIXED_ITEMS });
@@ -599,8 +663,9 @@ describe('Budgetten · fixed costs without a budget and the prefill', () => {
     expect(list.getByText('Vast € 26 · geen budget')).toBeTruthy();
     fireEvent.click(list.getByRole('button', { name: /^Abonnementen/ }));
 
-    const add = within(screen.getByText('Categorieën zonder budget').closest('div')!);
-    const rowOf = add.getByRole('button', { name: /^Abonnementen/ });
+    // The drawer opens with that tile focused (not the first one, not the search box), and nothing is saved by opening it.
+    const rowOf = addTile(/^Abonnementen/);
+    expect(addDrawer().getByRole('heading', { name: 'Budget voor een categorie' })).toBeTruthy();
     expect(rowOf.textContent).toContain('Vast € 26 per maand · gemiddeld € 0');
     await waitFor(() => expect(document.activeElement).toBe(rowOf));
     expect(save).not.toHaveBeenCalled();
@@ -615,7 +680,7 @@ describe('Budgetten · fixed costs without a budget and the prefill', () => {
     stubApi({ planning: withFixed, items: FIXED_ITEMS });
     renderInstellen(path);
     fireEvent.click(await screen.findByRole('button', { name: 'Budget toevoegen' }));
-    fireEvent.click(within(screen.getByText('Categorieën zonder budget').closest('div')!).getByRole('button', { name: /^Abonnementen/ }));
+    fireEvent.click(addTile(/^Abonnementen/));
     await waitFor(() => expect(save).toHaveBeenCalledWith({ accountId: 1, categoryId: 5, fromMonth, amount: 2600 }));
     expect(row('Abonnementen', '€ 26')).toBeTruthy();
     // The new row shows its fixed costs at once: the whole total is Vast.
@@ -634,7 +699,7 @@ describe('Budgetten · fixed costs without a budget and the prefill', () => {
     renderInstellen('/planning/instellen?maand=2027-01');
     await screen.findByText('Vast € 684 + Extra € 0 = € 684');
     fireEvent.click(screen.getByRole('button', { name: 'Budget toevoegen' }));
-    const rowOf = within(screen.getByText('Categorieën zonder budget').closest('div')!).getByRole('button', { name: /^Abonnementen/ });
+    const rowOf = addTile(/^Abonnementen/);
     expect(rowOf.textContent).toContain('Vast € 26 per maand · gemiddeld € 40');
     fireEvent.click(rowOf);
     // 2598 + 4012 = 6610, up to whole euros: € 67; January's own costs (the yearly € 684) do not count.
@@ -725,7 +790,8 @@ describe('Budgetten · Zonder categorie', () => {
     fireEvent.click(chip('Annuleren: Krant'));
     expect(effect().getByText('Februari · zoals nu')).toBeTruthy();
     expect(effect().getByText('−€ 1.134,03')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Toewijzen/ })).toBeNull();
+    // The card's Toewijzen is gone; the Boodschappen row still has its own (0.9.2-1: Krant's payments say Boodschappen).
+    expect(screen.queryByRole('button', { name: 'Toewijzen: Krant' })).toBeNull();
     expect(document.activeElement).toBe(chip('Boodschappen voor Krant'));
     expect(chip('Boodschappen voor Krant').getAttribute('aria-pressed')).toBe('false');
   });
@@ -743,7 +809,7 @@ describe('Budgetten · Zonder categorie', () => {
     await waitFor(() => expect(toast()).toBe('Gas telt nu bij Wonen › Energie'));
   });
 
-  it('keeps the preview and says why when the server refuses; Toewijzen is disabled while the request runs', async () => {
+  it('says why when the server refuses and drops the preview (0.9.2-1: also on failure); Toewijzen is disabled while the request runs', async () => {
     saved();
     let refuse!: (e: unknown) => void;
     const stub = stubApi({ planning: demoPlanning, items: NO_CATEGORY });
@@ -754,8 +820,10 @@ describe('Budgetten · Zonder categorie', () => {
     await waitFor(() => expect(chip('Toewijzen: Huur').hasAttribute('disabled')).toBe(true));
     refuse(new ApiError(400, 'invalid', 'Kies een uitgavencategorie.'));
     await waitFor(() => expect(toast()).toBe('Kies een uitgavencategorie.'));
-    await waitFor(() => expect(chip('Toewijzen: Huur').hasAttribute('disabled')).toBe(false));
-    expect(chip('Annuleren: Huur')).toBeTruthy();
+    // Nothing waits for Toewijzen any more: the chip is no longer pressed, so the item can be previewed again.
+    await waitFor(() => expect(chip('Wonen voor Huur').getAttribute('aria-pressed')).toBe('false'));
+    expect(screen.queryByRole('button', { name: 'Toewijzen: Huur' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Annuleren: Huur' })).toBeNull();
   });
 
   it('"Kies…" opens the item sheet with the category picker open; an item with a category, a saving item and an ignored one are not listed', async () => {
@@ -773,10 +841,17 @@ describe('Budgetten · Zonder categorie', () => {
     await screen.findByText('Zonder categorie · telt in geen budget');
     for (const name of ['Gym', 'Spaarpot', 'Oude post']) expect(zonder().queryByText(name)).toBeNull();
 
-    expect(screen.queryByRole('group', { name: 'Kies een categorie' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Categorie kiezen' })).toBeNull();
     fireEvent.click(chip('Kies… voor Familiale verzekering'));
     expect(await screen.findByText('Terugkerende post')).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Kies een categorie' })).toBeTruthy();
+    // The item sheet opens with the drawer on top of it (opened from an effect, so it registers above the sheet): the selected tab has the focus,
+    // Escape closes only the drawer, and the sheet stays.
+    const drawer = await screen.findByRole('dialog', { name: 'Categorie kiezen' });
+    expect(document.activeElement).toBe(within(drawer).getByRole('tab', { selected: true }));
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Categorie kiezen' })).toBeNull());
+    expect(screen.getByRole('dialog', { name: 'Terugkerende post' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Categorie: / }).textContent).toBe('Zonder categorieTelt in geen budgetKies');
   });
 
   it('shows a suggestion that does not fit an expense item (an income category) as "Kies…"', async () => {
@@ -813,6 +888,127 @@ describe('Budgetten · Zonder categorie', () => {
     renderInstellen('/planning/instellen');
     await screen.findByText('€ 350');
     expect(screen.queryByText(/^Zonder categorie/)).toBeNull();
+  });
+});
+
+// ---------- 0.9.2-1: a recurring cost that belongs to a budget but is not counted in it ----------
+
+const wonenRow = async () => within((await screen.findByRole('group', { name: /^Wonen: budget / })).closest('.pin-brow') as HTMLElement);
+const HUUR_TEXT = 'Huur valt in Wonen maar is niet toegewezen (€ 650 per maand)';
+const toewijzen = (name: string) => screen.getByRole('button', { name });
+/**
+ * `withBudget(1, 73000, 0)` where Huur (€ 650) sits in Overig, whose budget of € 500 is below it: Overig's entries carry the fixed € 650 and an extra of 0.
+ * Moving Huur to Wonen then takes € 650 from Wonen's extra (73000 − 65000 = 8000, −65000 a month) and gives Overig € 500 back (+50000 a month), so every
+ * month end rises by € 150 more than the month before: February (−€ 1.134,03) by € 600, to −€ 534,03. From "none" it would be € 2.600 (Wonen alone).
+ */
+const huurInOverig = (scope: Parameters<typeof demoPlanning>[0], horizon = 3): Planning => {
+  const p = withBudget(1, 73000, 0)(scope, horizon);
+  for (const m of p.accounts.find((a) => a.id === 1)!.months) for (const b of m.budgets) if (b.categoryId === 6) Object.assign(b, { plan: 0, rest: 0, total: 50000, recurring: 65000 });
+  return p;
+};
+const HUUR_IN_OVERIG = [item(1, 'Huur', -65000, { categoryId: 6, suggestedCategoryId: 1 })];
+
+describe('Budgetten · a recurring cost outside its budget', () => {
+  it('the Wonen row warns that Huur falls in Wonen but is not assigned, with Toewijzen; Netflix and Spotify give no warning and Abonnementen has no row', async () => {
+    saved();
+    stubApi({ planning: withBudget(1, 73000, 0), items: NO_CATEGORY });
+    renderInstellen('/planning/instellen');
+    const wonen = await wonenRow();
+    expect(wonen.getAllByRole('note').map((n) => n.textContent)).toEqual([HUUR_TEXT]);
+    expect(wonen.getByRole('button', { name: 'Toewijzen: Huur aan Wonen' })).toBeTruthy();
+    expect(notes()).toEqual([HUUR_TEXT]);
+    expect(screen.queryByRole('group', { name: /^Abonnementen: budget / })).toBeNull();
+  });
+
+  it('the two existing warnings keep their text and come first', async () => {
+    saved();
+    stubApi({ planning: withBudget(1, 50000, 0), items: NO_CATEGORY, budgets: averages({ 1: 90000 }) });
+    renderInstellen('/planning/instellen');
+    const wonen = await wonenRow();
+    await waitFor(() => expect(wonen.getAllByRole('note')).toHaveLength(2));
+    expect(wonen.getAllByRole('note').map((n) => n.textContent)).toEqual(['Je budget is lager dan je gemiddelde (€ 900)', HUUR_TEXT]);
+  });
+
+  it('a tap shows the move in the strip while the request runs, sends the category, toasts the effect, reloads and the warning is gone', async () => {
+    saved();
+    let done!: (i: RecurringItem) => void;
+    const stub = stubApi({ planning: withBudget(1, 73000, 0), items: NO_CATEGORY });
+    stub.updatePlanningItem.mockImplementation(() => new Promise<RecurringItem>((resolve) => (done = resolve)));
+    renderInstellen('/planning/instellen');
+    expect(await screen.findByText(HUUR_TEXT)).toBeTruthy();
+    expect(effect().getByText('Februari · zoals nu')).toBeTruthy();
+
+    fireEvent.click(toewijzen('Toewijzen: Huur aan Wonen'));
+    await waitFor(() => expect(stub.updatePlanningItem).toHaveBeenCalledWith(1, { categoryId: 1 }));
+    // Huur's € 650 leaves Wonen's extra in the running month and in each month after: February (the lowest) rises by 4 × € 650.
+    expect(effect().getByText('Februari · € 2.600 meer')).toBeTruthy();
+    expect(toewijzen('Toewijzen: Huur aan Wonen').hasAttribute('disabled')).toBe(true);
+    expect(toewijzen('Toewijzen: Huur aan Wonen').getAttribute('aria-busy')).toBe('true');
+
+    stub.planningItems.mockResolvedValue({ items: NO_CATEGORY.map((i) => (i.id === 1 ? { ...i, categoryId: 1 } : i)) });
+    done({ ...NO_CATEGORY[0], categoryId: 1 });
+    await waitFor(() => expect(toast()).toBe('Huur telt nu bij Wonen · laagste maand € 2.600 meer'));
+    await waitFor(() => expect(stub.planning).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(HUUR_TEXT)).toBeNull());
+    expect(screen.queryByRole('button', { name: /^Toewijzen/ })).toBeNull();
+  });
+
+  it('an item in another top: "telt bij Overig", previewed from Overig (€ 600 meer, not € 2.600), sent as the Wonen id', async () => {
+    saved();
+    const stub = stubApi({ planning: huurInOverig, items: HUUR_IN_OVERIG });
+    stub.updatePlanningItem.mockImplementation(() => new Promise<RecurringItem>(() => {}));
+    renderInstellen('/planning/instellen');
+    expect(await screen.findByText('Huur valt in Wonen maar telt bij Overig (€ 650 per maand)')).toBeTruthy();
+    // It has a category, so the "Zonder categorie" card does not list it.
+    expect(screen.queryByText('Zonder categorie · telt in geen budget')).toBeNull();
+
+    fireEvent.click(toewijzen('Toewijzen: Huur aan Wonen'));
+    await waitFor(() => expect(stub.updatePlanningItem).toHaveBeenCalledWith(1, { categoryId: 1 }));
+    expect(effect().getByText('Februari · € 600 meer')).toBeTruthy();
+    expect(effect().getByText('−€ 534,03')).toBeTruthy();
+  });
+
+  it('a failed request toasts the error, drops the strip and keeps the warning and its button', async () => {
+    saved();
+    const stub = stubApi({ planning: withBudget(1, 73000, 0), items: NO_CATEGORY });
+    stub.updatePlanningItem.mockRejectedValue(new ApiError(400, 'invalid', 'Kies een uitgavencategorie.'));
+    renderInstellen('/planning/instellen');
+    expect(await screen.findByText(HUUR_TEXT)).toBeTruthy();
+    fireEvent.click(toewijzen('Toewijzen: Huur aan Wonen'));
+    await waitFor(() => expect(toast()).toBe('Kies een uitgavencategorie.'));
+    await waitFor(() => expect(toewijzen('Toewijzen: Huur aan Wonen').hasAttribute('disabled')).toBe(false));
+    expect(effect().getByText('Februari · zoals nu')).toBeTruthy();
+    expect(screen.getByText(HUUR_TEXT)).toBeTruthy();
+    expect(chip('Wonen voor Huur').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('shows at most two lines, the largest cost first, and "+ 1 meer" without a button', async () => {
+    saved();
+    const three = [item(1, 'Huur', -65000, { suggestedCategoryId: 1 }), item(2, 'Gas', -2000, { suggestedCategoryId: 1 }), item(3, 'Water', -3000, { suggestedCategoryId: 1 })];
+    stubApi({ planning: withBudget(1, 73000, 0), items: three });
+    renderInstellen('/planning/instellen');
+    const wonen = await wonenRow();
+    expect(wonen.getAllByRole('note').map((n) => n.textContent)).toEqual([HUUR_TEXT, 'Water valt in Wonen maar is niet toegewezen (€ 30 per maand)', '+ 1 meer']);
+    expect(wonen.getAllByRole('button', { name: /^Toewijzen/ })).toHaveLength(2);
+    expect(wonen.queryByRole('button', { name: 'Toewijzen: Gas aan Wonen' })).toBeNull();
+  });
+
+  it('a member with Lezen sees the line without the button', async () => {
+    saved();
+    stubApi({ accounts: [{ ...ZICHT, permission: 'read' }], planning: withBudget(1, 73000, 0), items: NO_CATEGORY });
+    renderInstellen('/planning/instellen');
+    expect(await screen.findByText(HUUR_TEXT)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Toewijzen/ })).toBeNull();
+  });
+
+  it('offline the button is disabled, as the chips', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    saved();
+    stubApi({ planning: withBudget(1, 73000, 0), items: NO_CATEGORY });
+    renderInstellen('/planning/instellen');
+    expect(await screen.findByText(HUUR_TEXT)).toBeTruthy();
+    expect(toewijzen('Toewijzen: Huur aan Wonen').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('Je bent offline. Aanpassen kan weer zodra je verbinding hebt.')).toBeTruthy();
   });
 });
 

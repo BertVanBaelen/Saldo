@@ -235,6 +235,8 @@ Digest-pin container images, verify the gitleaks download checksum and evaluate 
 
 Any authenticated user can create, edit or remove categories in the shared category tree. This can affect other users' categorization but is an explicit documented product decision, not an authorization defect.
 
+**Since 0.9.2 the effect is wider (0.9.2-6, -7, -9):** delete deletes **every user's** rules, budgets and suggestions of the category (private user rules and budgets on accounts the actor cannot see included), archive pauses them for everyone, and a merge moves every user's rules and adds budgets on every account. No response counts these rows and the dialogs say "ook regels en budgetten van anderen" without numbers; a merge or delete sends every other user an in-app notice with names only (the actor's name only to someone who shares an account with them, else "Iemand"), archive sends none. Review these effects together with the recommendation below.
+
 **Recommendation**
 
 Revisit only if future deployments should separate category administration or require per-user category trees.

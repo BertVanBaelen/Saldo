@@ -357,6 +357,8 @@ export interface TreeCategory {
   count: number;
   /** "Telt als gespaard" (0.8-0a), the effective value: a subcategory shows its parent's. Only a top expense category stores it. */
   saving: boolean;
+  /** Archived (0.9.2-6): still listed, with its flag, so names resolve; the pickers do not offer it (`groupTree` skips it). Absent until the server sends it. */
+  archived?: boolean;
 }
 
 /** An item of GET /api/rules (docs/api.md, "Rules"). */
@@ -376,6 +378,8 @@ export interface Rule {
   amountMax: number | null;
   categoryId: number;
   permission: Permission;
+  /** Only with `GET /api/rules?applied=1` (0.9.2-8): how many of the viewer's own transactions this rule categorised, `0` when none. */
+  applied?: number;
 }
 
 /** POST /api/categories: a top category (`type`, optional `colour`) or a subcategory (`parentId` only). */
@@ -400,6 +404,15 @@ export interface CategoryPatch {
   icon?: string | null;
   /** `true` only while it is (or becomes) a top expense category; a move or a type change clears the flag by itself. */
   saving?: boolean;
+  /** `true` archives, `false` restores (with `name` to restore under another name); it travels alone otherwise (0.9.2-6, `400` with any other field). */
+  archived?: boolean;
+}
+
+/** PUT /api/categories/order (0.9.2-8): the live siblings of one set in the new order; `type` goes with `parentId: null` only. */
+export interface CategoryOrder {
+  parentId: number | null;
+  type?: TreeCategory['type'];
+  ids: number[];
 }
 
 /**
@@ -616,6 +629,8 @@ export interface ReportReference {
   source: 'budget' | 'average';
   /** Only with `average=1` (0.9.1-4): the category's full-amount 6-month average in cents, 0 without history, also when `source` is `budget`. */
   average?: number;
+  /** The history months capped as a spike (0.9.2-3), absent when none: in `average` with `average=1`, whatever `source` is; without it, in `reference`, and only when `source` is `average`. */
+  capped?: number;
 }
 
 /** The query of GET /api/reports/budgets: the report's, and `average` to also get each category's 6-month average. */
@@ -739,13 +754,13 @@ export interface ReceiptQuery {
 
 export interface Alert {
   kind: 'neg' | 'warn' | 'ok';
-  type: 'consent' | 'sync' | 'categorise' | 'planning' | 'member' | 'rules' | 'invite';
+  type: 'consent' | 'sync' | 'categorise' | 'planning' | 'member' | 'rules' | 'invite' | 'category';
   title: string;
   note: string;
   href: string;
   /** Only the alerts about one account (types sync, member and rules); it shows only when that account is in the scope. */
   accountId?: number;
-  /** A stored notice (types member and rules): the viewer can dismiss it with `POST /api/notices/{id}/read`. */
+  /** A stored notice (types member and rules): the viewer can dismiss it with `POST /api/notices/{id}/read`; for type category (0.9.2-9, a merged or deleted category) with `POST /api/category-notices/{id}/read`. */
   noticeId?: number;
   /** Type invite (0.8-0b): the invitation to accept (`POST /api/invitations/{id}/accept`) or decline (`DELETE`); there is no `accountId` before accepting. */
   invitationId?: number;

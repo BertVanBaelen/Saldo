@@ -1,4 +1,5 @@
-// Start: "Komende maanden", the expected end balance of the next months per current account (plan 0.8-4).
+// Start: "Komende maanden", the expected end balance of the next months per current account (plan 0.8-4), with each month's lowest and
+// highest balance and what to top up (plan 0.9.2-2).
 // Design: finance-mockup/js/screens/start.js (forecast, forecastChart); spec: analysis/concepts/forecast.md "In the design".
 // A failed request leaves the section out, as the spending card does: Start works without it.
 import { Link } from 'react-router-dom';
@@ -8,15 +9,30 @@ import { accColour } from '../lib/accounts';
 import { api } from '../lib/api';
 import { eur0 } from '../lib/format';
 import { chartLabel, chartScale, monthLabel, type PlanAccount, type PlanState } from '../lib/planning';
-import { monthResult, resultText } from '../lib/planningMonths';
+import { dayMonth, deepestLow, monthRange, monthResult, resultText, topUp, topUpText, type RangePoint } from '../lib/planningMonths';
 import type { Account } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 
 /** The buffer state of a month by its bar: above the buffer keeps the account's own colour, in the buffer is `--warn`, red is `--neg`. */
 const barColour = (state: PlanState, own: string) => (state === 'ok' ? own : state === 'buffer' ? 'var(--warn)' : 'var(--neg)');
 
-/** One account's bars; positive bars in its own colour, negative ones in `--neg` below the zero line. `running`: the running month (`YYYY-MM`). */
-function Chart({ a, p, height, running, index }: { a: Account; p: PlanAccount; height: number; running: string; index: number }) {
+/**
+ * A column's lowest (↓) balance of the month. Whole euros without the € sign, so four columns fit at 375 px (the cell ellipsises
+ * a very long figure); the full value with the day is the title and the accessible name. It takes its own state's colour.
+ */
+function Lowest({ point }: { point: RangePoint }) {
+  const name = 'laagste punt ' + eur0(point.balance) + ' op ' + dayMonth(point.date);
+  return (
+    <span className={'fc-lo fc-lo--' + point.state} role="img" aria-label={name} title={name}>
+      {'↓ ' + eur0(point.balance).replace('€ ', '')}
+    </span>
+  );
+}
+
+/** One account's bars; positive bars in its own colour, negative ones in `--neg` below the zero line. `today`: the answer's `today` (`YYYY-MM-DD`), whose month is the running one. */
+function Chart({ a, p, height, today, index }: { a: Account; p: PlanAccount; height: number; today: string; index: number }) {
+  const running = today.slice(0, 7);
+  const up = topUp(p, today);
   const { zero, px } = chartScale(
     p.months.map((m) => m.end),
     p.buffer,
@@ -30,7 +46,7 @@ function Chart({ a, p, height, running, index }: { a: Account; p: PlanAccount; h
         <span className="fc-title">{a.name}</span>
         <span className="fc-buf">Buffer {eur0(p.buffer)}</span>
       </span>
-      <span className="fc-plot" role="img" aria-label={chartLabel(a.name, p.months)} style={{ height }}>
+      <span className="fc-plot" role="img" aria-label={chartLabel(a.name, p.months, deepestLow(p, today))} style={{ height }}>
         {p.months.map((m, i) => (
           <span className="fc-col" key={m.month} style={{ height }}>
             <span className="fc-pos" style={{ height: zero }}>
@@ -49,6 +65,7 @@ function Chart({ a, p, height, running, index }: { a: Account; p: PlanAccount; h
           const result = monthResult(m);
           // Whole euros: a result under 50 cents reads "€ 0" and is muted, not green or red.
           const tone = Math.round(result.cents / 100) === 0 ? 'flat' : result.tone;
+          const { low } = monthRange(p, m, today);
           return (
             <span key={m.month}>
               <span className="fc-month">{monthLabel(m.month, m.month === running)}</span>
@@ -56,10 +73,12 @@ function Chart({ a, p, height, running, index }: { a: Account; p: PlanAccount; h
                 {eur0(m.end)}
               </span>
               <span className={'fc-res fc-res--' + tone}>{resultText(result.cents, true)}</span>
+              <Lowest point={low} />
             </span>
           );
         })}
       </span>
+      {up && <span className={'fc-up fc-up--' + up.state}>{topUpText(up)}</span>}
     </span>
   );
 }
@@ -113,7 +132,7 @@ export function StartForecast({ accounts }: { accounts: Account[] }) {
         </span>
         {rows.map(({ a, p }, i) =>
           p ? (
-            <Chart key={a.id} a={a} p={p} height={height} running={today.slice(0, 7)} index={i} />
+            <Chart key={a.id} a={a} p={p} height={height} today={today} index={i} />
           ) : (
             <span className="fc" key={a.id}>
               <span className="fc-head">

@@ -1,50 +1,131 @@
-/* The two-step category picker (phase 0.5.1-4) */
-.cat-pick { display: flex; flex-direction: column; gap: 8px; }
+/* The category panel (phase 0.9.2-4): search, chips, tabs and tiles, option B of plan/v0.9.2-improvements/design/.
+   Tokens only; every category colour comes through CatIcon. Targets are 44 px; only colour and opacity animate. */
+.cat-pick { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
-/* Step 1: a grid of main categories */
-/* 116 px: two columns on a 375 px phone (grid is 335 px), so "Boodschappen" and "Abonnementen" never break mid-word. */
-.cat-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 8px; }
-.cat-pick-tile {
-  position: relative; min-height: 76px; min-width: 0; padding: 10px 6px 8px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-  border-radius: 14px; border: 2px solid var(--line);
+/* Search and the kind switch: one row when they fit (the desktop popover), two on a phone */
+.cat-pick-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cat-pick-search {
+  flex: 1 1 220px; min-width: 0; height: 48px; padding: 0 2px 0 12px;
+  display: flex; align-items: center; gap: 8px;
+  border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--muted);
+}
+.cat-pick-search:focus-within { outline: 2px solid var(--green); outline-offset: 2px; }
+.cat-pick-q {
+  flex: 1; min-width: 0; height: 44px; padding: 0;
+  border: none; outline: none; border-radius: 0;
+  background: transparent; color: var(--text);
+  font: inherit; font-size: 16px; /* 16 px: iOS zooms into a smaller field */
+}
+.cat-pick-q::placeholder { color: var(--muted); }
+.cat-pick-q::-webkit-search-cancel-button { display: none; }
+.cat-pick-clear {
+  flex: none; width: 44px; height: 44px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: 10px;
+  background: transparent; color: var(--text);
+}
+
+.cat-pick-h { margin: 6px 6px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+
+/* "Voorgesteld en recent" */
+.cat-pick-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cat-pick-chips .cat-pick-h { flex-basis: 100%; }
+.cat-pick--v .cat-pick-chips .cat-pick-h { flex-basis: auto; margin-right: 4px; }
+.cat-pick-chip {
+  min-height: 44px; max-width: 100%; padding: 0 14px 0 10px;
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: 999px; border: 1px solid var(--line);
   background: var(--surface); color: var(--text);
-  font-size: 13px; font-weight: 600; text-align: center;
+  font-size: 14px; font-weight: 600; text-align: left;
+  transition: background 160ms ease, color 160ms ease;
+}
+.cat-pick-chip .cat-emoji { font-size: 17px; }
+.cat-pick-chip[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+/* One tab per main category: a pill rail that scrolls sideways, or a list beside the tiles (desktop) */
+.cat-pick-tabs { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cat-pick-tabs[data-orientation="vertical"] { display: grid; grid-template-columns: 210px minmax(0, 1fr); align-items: start; }
+.cat-pick-tablist {
+  display: flex; gap: 4px; padding: 4px; flex: none;
+  border-radius: 999px; background: var(--track);
+  overflow-x: auto; scrollbar-width: none;
+}
+.cat-pick-tablist::-webkit-scrollbar { display: none; }
+.cat-pick-tablist[data-orientation="vertical"] { flex-direction: column; gap: 2px; border-radius: 16px; overflow: visible; }
+.cat-pick-tab {
+  flex: none; min-height: 44px; padding: 0 14px 0 10px;
+  display: flex; align-items: center;
+  border-radius: 999px; cursor: pointer;
+  color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap;
+  transition: background 220ms ease, color 220ms ease;
+}
+.cat-pick-tablist[data-orientation="vertical"] .cat-pick-tab { border-radius: 12px; padding: 0 12px 0 10px; }
+.cat-pick-tab[aria-selected="true"] { background: var(--text); color: var(--bg); }
+.cat-pick-tab:focus-visible { outline-offset: -2px; }
+.cat-pick-tab-in { display: inline-flex; align-items: center; gap: 6px; }
+.cat-pick-tab-in .cat-emoji { font-size: 16px; }
+
+/* The panel: the header (outside the TabPanel), then the tiles */
+.cat-pick-main {
+  display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px;
+  border-radius: 16px; border: 1px solid var(--line); background: var(--surface);
+}
+.cat-pick-head { display: flex; align-items: center; gap: 10px; }
+.cat-pick-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cat-pick-title .cat-pick-name { font-size: 16px; font-weight: 600; }
+.cat-pick-title span + span { font-size: 12px; color: var(--muted); }
+.cat-pick-step {
+  flex: none; width: 44px; height: 44px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 12px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--text);
+}
+.cat-pick-swipe { display: flex; flex-direction: column; gap: 10px; touch-action: pan-y; }
+.cat-pick-hint { font-size: 12px; color: var(--muted); }
+
+.cat-pick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cat-pick-tile {
+  min-width: 0; min-height: 76px; padding: 10px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  border-radius: 14px; border: 1.5px solid var(--line);
+  background: var(--surface); color: var(--text);
+  text-align: left; font-size: 14px; font-weight: 600;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+.cat-pick-tile-top { display: flex; width: 100%; align-items: center; justify-content: space-between; }
+.cat-pick-name { max-width: 100%; overflow-wrap: anywhere; line-height: 1.25; }
+.cat-pick-meta { font-family: var(--mono); font-size: 12px; font-weight: 500; line-height: 1.3; color: var(--muted); overflow-wrap: anywhere; }
+.cat-pick-check { flex: none; color: var(--green); }
+.cat-pick-tile[aria-pressed="true"] { border-color: var(--green); background: var(--soft); }
+
+/* Search results */
+.cat-pick-results { display: flex; flex-direction: column; padding: 4px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }
+.cat-pick-row {
+  min-height: 52px; padding: 6px 10px;
+  display: flex; align-items: center; gap: 12px;
+  border: none; border-radius: 12px;
+  background: transparent; color: var(--text); text-align: left;
   transition: background 160ms ease;
 }
-.cat-pick-tile .cat-pick-name { max-width: 100%; overflow-wrap: anywhere; line-height: 1.2; }
-.cat-pick-end { position: absolute; top: 6px; right: 6px; color: var(--muted); }
-.cat-pick-tile[aria-pressed="true"] .cat-pick-end { color: inherit; }
-.cat-pick-cur { font-size: 13px; font-weight: 600; color: var(--muted); }
+.cat-pick-row + .cat-pick-row { box-shadow: 0 -1px 0 var(--line); }
+.cat-pick-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cat-pick-row .cat-pick-name { font-size: 16px; font-weight: 600; }
+.cat-pick-sub { font-size: 12px; color: var(--muted); }
+.cat-pick-row[aria-pressed="true"] { background: var(--soft); }
 
-/* Step 2: the main category itself, then its subcategories */
-.cat-pick-head { display: flex; align-items: center; gap: 8px; min-height: 44px; }
-.cat-pick-back {
-  height: 44px; padding: 0 12px 0 8px;
-  display: inline-flex; align-items: center; gap: 2px;
-  border: none; border-radius: 10px;
-  background: transparent; color: var(--greenText);
+.cat-pick-none {
+  min-height: 44px; padding: 0 14px;
+  border-radius: 14px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--text);
   font-size: 14px; font-weight: 600;
 }
-.cat-pick-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
-.cat-pick-rows { display: flex; flex-direction: column; gap: 6px; }
-.cat-pick-row {
-  min-height: 48px; padding: 6px 12px;
-  display: flex; align-items: center; gap: 12px;
-  border-radius: 12px; border: 2px solid var(--line);
-  background: var(--surface); color: var(--text);
-  font-size: 14px; font-weight: 500; text-align: left;
-}
-.cat-pick-row .cat-pick-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.cat-pick-row strong { font-weight: 600; }
-.cat-pick-row[aria-pressed="true"] { border-color: var(--text); }
 
-.cat-pick-tile[aria-disabled="true"], .cat-pick-row[aria-disabled="true"] { opacity: 0.6; }
-.cat-pick-tile[aria-busy="true"], .cat-pick-row[aria-busy="true"] { opacity: 1; }
+.cat-pick-tile[aria-disabled="true"], .cat-pick-row[aria-disabled="true"], .cat-pick-chip[aria-disabled="true"], .cat-pick-none[aria-disabled="true"] { opacity: 0.6; }
+.cat-pick-tile[aria-busy="true"], .cat-pick-row[aria-busy="true"], .cat-pick-chip[aria-busy="true"] { opacity: 1; }
 
-/* Type toggle, error, empty state */
+/* Link, error, empty state, skeleton */
 .cat-pick-link {
-  align-self: flex-start;
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px;
   border: none; background: transparent;
   font-size: 14px; font-weight: 600;
@@ -57,6 +138,8 @@
   background: var(--bg); color: var(--muted);
   font-size: 13px; line-height: 1.45;
 }
+.cat-pick-empty { display: block; }
+.cat-pick-empty .cat-pick-link { vertical-align: middle; }
 .cat-pick-retry {
   flex: none; min-height: 44px; padding: 0 14px;
   border: none; border-radius: 10px;

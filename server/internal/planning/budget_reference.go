@@ -24,13 +24,15 @@ import (
 type RefCategory struct {
 	CategoryID int64  `json:"categoryId"`
 	Reference  int64  `json:"reference"`
-	Source     string `json:"source"` // budget | average
+	Source     string `json:"source"`           // budget | average
+	Capped     int    `json:"capped,omitempty"` // the months capped in an average reference (Source average only)
 }
 
 // BudgetReference holds one account's facts for its references.
 type BudgetReference struct {
 	first   string          // first booked row, "" without
 	average map[int64]int64 // top category id -> full-amount average of the history months; only above 0
+	capped  map[int64]int   // top category id -> the months capped in its average; only above 0
 	budgets []FactBudget    // rows of valid categories, as the forecast reads them
 }
 
@@ -39,7 +41,7 @@ type BudgetReference struct {
 // those months. The caller checks that the viewer holds the account; now is
 // the report's clock, today its Brussels date.
 func LoadBudgetReference(ctx context.Context, db *sql.DB, store *ledger.Store, viewer, account int64, today string, now time.Time) (BudgetReference, error) {
-	f := BudgetReference{average: map[int64]int64{}}
+	f := BudgetReference{average: map[int64]int64{}, capped: map[int64]int{}}
 	first, hist, err := LoadHistoryMonths(ctx, db, account, today)
 	if err != nil {
 		return f, err
@@ -57,24 +59,34 @@ func LoadBudgetReference(ctx context.Context, db *sql.DB, store *ledger.Store, v
 	if err != nil {
 		return f, err
 	}
-	sums := map[int64]int64{}
+	values := map[int64][]int64{} // per category, one value per history month (0 without spending)
 	for _, m := range rep.Months {
-		if !slices.Contains(hist, m.Month) {
+		i := slices.Index(hist, m.Month)
+		if i < 0 {
 			continue
 		}
 		for key, v := range m.Expenses {
 			if id, err := strconv.ParseInt(key, 10, 64); err == nil { // none, toShared and toOwn are no category
-				sums[id] += v
+				if values[id] == nil {
+					values[id] = make([]int64, len(hist))
+				}
+				values[id][i] += v
 			}
 		}
 	}
-	for id, sum := range sums {
-		if avg := AverageOf(sum, len(hist)); avg > 0 {
+	for id, vs := range values {
+		if avg, capped := AverageCapped(vs); avg > 0 {
 			f.average[id] = avg
+			if capped > 0 {
+				f.capped[id] = capped
+			}
 		}
 	}
 	return f, nil
 }
+
+// Capped is the number of history months capped in Average (AverageCapped).
+func (f BudgetReference) Capped(category int64) int { return f.capped[category] }
 
 // Average is the full-amount average of a category over the history months, 0
 // without history, whatever In says about its budget (0.9.1-4, average=1).
@@ -99,7 +111,7 @@ func (f BudgetReference) In(month string) []RefCategory {
 		if amount, ok := BudgetFor(f.budgets, id, month); ok {
 			out = append(out, RefCategory{CategoryID: id, Reference: amount, Source: "budget"})
 		} else if avg := f.average[id]; avg > 0 {
-			out = append(out, RefCategory{CategoryID: id, Reference: avg, Source: "average"})
+			out = append(out, RefCategory{CategoryID: id, Reference: avg, Source: "average", Capped: f.capped[id]})
 		}
 	}
 	return out

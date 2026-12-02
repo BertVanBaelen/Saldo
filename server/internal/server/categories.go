@@ -48,12 +48,44 @@ func (s *Server) patchCategory(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err, msgCategoryNotFound)
 		return
 	}
-	c, err := s.store.UpdateCategory(r.Context(), viewerOf(r), id, body)
+	viewer := viewerOf(r)
+	c, err := s.store.UpdateCategory(r.Context(), viewer, id, body)
 	if err != nil {
 		s.fail(w, r, err, msgCategoryNotFound)
 		return
 	}
+	// Ids only (0.9.2-8); a rename, colour or icon is not an event.
+	detail := "category=" + strconv.FormatInt(id, 10)
+	switch {
+	case body.Archived.Set && body.Archived.V:
+		s.audit(r, auth.EventCategoryArchived, viewer, detail)
+	case body.Archived.Set:
+		s.audit(r, auth.EventCategoryUnarchived, viewer, detail)
+	}
+	if body.ParentID.Set {
+		parent := "none"
+		if !body.ParentID.Null {
+			parent = strconv.FormatInt(body.ParentID.V, 10)
+		}
+		s.audit(r, auth.EventCategoryMoved, viewer, detail+" parent="+parent)
+	}
 	writeJSON(w, http.StatusOK, c)
+}
+
+// putCategoriesOrder saves the order of one set of siblings (0.9.2-8); not
+// audit-logged, an order is not an event.
+func (s *Server) putCategoriesOrder(w http.ResponseWriter, r *http.Request) {
+	var body ledger.CategoryOrder
+	if err := decodeJSON(w, r, &body); err != nil {
+		s.fail(w, r, err, msgCategoryNotFound)
+		return
+	}
+	list, err := s.store.ReorderCategories(r.Context(), viewerOf(r), body)
+	if err != nil {
+		s.fail(w, r, err, msgCategoryNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 // deleteCategory removes a category for everyone; moveTo is required, so
@@ -73,7 +105,7 @@ func (s *Server) deleteCategory(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	viewer := viewerOf(r)
-	if err := s.store.RemoveCategory(r.Context(), id, target); err != nil {
+	if _, err := s.store.RemoveCategory(r.Context(), viewer, id, target, s.now()); err != nil {
 		s.fail(w, r, err, msgCategoryNotFound)
 		return
 	}
@@ -81,8 +113,37 @@ func (s *Server) deleteCategory(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// postCategoryMerge merges a category into another for everyone (0.9.2-7) and
+// answers the target with the viewer's own count.
+func (s *Server) postCategoryMerge(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, msgCategoryNotFound)
+	if !ok {
+		return
+	}
+	var body struct {
+		Into int64 `json:"into"`
+	}
+	if err := decodeJSON(w, r, &body); err != nil {
+		s.fail(w, r, err, msgCategoryNotFound)
+		return
+	}
+	viewer := viewerOf(r)
+	c, _, err := s.store.MergeCategory(r.Context(), viewer, id, body.Into, s.now())
+	if err != nil {
+		s.fail(w, r, err, msgCategoryNotFound)
+		return
+	}
+	s.audit(r, auth.EventCategoryMerged, viewer, "category="+strconv.FormatInt(id, 10)+" into="+strconv.FormatInt(body.Into, 10))
+	writeJSON(w, http.StatusOK, c)
+}
+
+// listRules lists the viewer's rules; ?applied=1 adds how often each applied.
 func (s *Server) listRules(w http.ResponseWriter, r *http.Request) {
-	list, err := s.store.Rules(r.Context(), viewerOf(r))
+	rules := s.store.Rules
+	if r.URL.Query().Get("applied") == "1" {
+		rules = s.store.RulesApplied
+	}
+	list, err := rules(r.Context(), viewerOf(r))
 	if err != nil {
 		s.fail(w, r, err, msgRuleNotFound)
 		return

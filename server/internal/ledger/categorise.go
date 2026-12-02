@@ -91,6 +91,22 @@ func categoryExists(ctx context.Context, q categorise.DB, id int64) error {
 	return nil
 }
 
+// categoryLive is categoryExists that also refuses an archived category
+// (0.9.2-6): for a category a request names, never for one that stays as stored.
+func categoryLive(ctx context.Context, q categorise.DB, id int64) error {
+	var archived bool
+	err := q.QueryRowContext(ctx, `SELECT archived_at IS NOT NULL FROM categories WHERE id = ?`, id).Scan(&archived)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return apperr.Invalid(msgNoCat)
+	case err != nil:
+		return err
+	case archived:
+		return apperr.Invalid(msgArchived)
+	}
+	return nil
+}
+
 // cleanNote trims a note and collapses its white space; "" clears it.
 func cleanNote(raw string) (string, error) {
 	note := strings.Join(strings.Fields(raw), " ")
@@ -121,7 +137,7 @@ func (s *Store) UpdateTransaction(ctx context.Context, viewer, id int64, in TxPa
 		if in.CategoryID.Null {
 			return Transaction{}, apperr.Invalid("Kies een categorie.")
 		}
-		if err := categoryExists(ctx, tx, in.CategoryID.V); err != nil {
+		if err := categoryLive(ctx, tx, in.CategoryID.V); err != nil {
 			return Transaction{}, err
 		}
 		if _, err := categorise.SetManual(ctx, tx, id, in.CategoryID.V); errors.Is(err, categorise.ErrSplit) {
@@ -160,6 +176,9 @@ func similarRule(ctx context.Context, q categorise.DB, viewer, id int64) (txRow,
 	}
 	if !t.category.Valid {
 		return t, categorise.Rule{}, false, apperr.Invalid("Kies eerst een categorie.")
+	}
+	if err := categoryLive(ctx, q, t.category.Int64); err != nil { // no new rule into an archived category
+		return t, categorise.Rule{}, false, err
 	}
 	r := categorise.Rule{ID: categorise.PreviewID, UserID: viewer, Counterparty: ruleCounterparty(t.counterparty), CategoryID: t.category.Int64}
 	if t.members != 1 {
@@ -327,8 +346,15 @@ func (s *Store) SetSplit(ctx context.Context, viewer, id int64, parts []SplitPar
 		return Transaction{}, apperr.Invalid(msgSumDiff)
 	}
 	for _, p := range parts {
-		if err := categoryExists(ctx, tx, p.CategoryID); err != nil {
+		var kept bool // a part may keep the (archived) category a stored part has
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM transaction_splits WHERE transaction_id = ? AND category_id = ?)`,
+			id, p.CategoryID).Scan(&kept); err != nil {
 			return Transaction{}, err
+		}
+		if !kept {
+			if err := categoryLive(ctx, tx, p.CategoryID); err != nil {
+				return Transaction{}, err
+			}
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM transaction_splits WHERE transaction_id = ?`, id); err != nil {

@@ -3,6 +3,7 @@ package planning
 import (
 	"context"
 	"database/sql"
+	"slices"
 )
 
 // The loaders of the budget reference of Overzicht (0.8.1-2). Like the
@@ -97,6 +98,55 @@ func AverageOf(sum int64, n int) int64 {
 		return 0
 	}
 	return max(0, fcDivRound(sum, int64(n)))
+}
+
+// The spike rule of AverageCapped (plan 0.9.2-3); the lead may tune them after the real-data check.
+const (
+	spikeMinMonths      = 5 // fewer values are never capped: too little history to call one exceptional
+	spikeMinTimesMedian = 2 // a spike is also at least this many times the median of the other values
+	spikeFenceNum       = 3 // the fence is Q3 + 3/2 x IQR (Tukey's 1.5) of the other values
+	spikeFenceDen       = 2
+)
+
+// AverageCapped is AverageOf over the per-month values (zeros included) with
+// one spike capped: from spikeMinMonths values the largest (the earliest on a
+// tie) is judged against the others only (leave-one-out); above their
+// Q3 + 1.5 x IQR (hinge quartiles) and at least spikeMinTimesMedian times their
+// median, it counts as that fence. Not when that median is <= 0; the high side
+// only; at most one value, so two exceptional months are both kept. capped is
+// the number of values capped (0 or 1).
+func AverageCapped(values []int64) (avg int64, capped int) {
+	var sum int64
+	top := 0
+	for i, v := range values {
+		sum += v
+		if v > values[top] {
+			top = i
+		}
+	}
+	n := len(values)
+	if n < spikeMinMonths {
+		return AverageOf(sum, n), 0
+	}
+	others := slices.Concat(values[:top], values[top+1:])
+	slices.Sort(others)
+	m := len(others)
+	median := func(s []int64) int64 {
+		if len(s)%2 == 1 {
+			return s[len(s)/2]
+		}
+		return fcDivRound(s[len(s)/2-1]+s[len(s)/2], 2)
+	}
+	med := median(others)
+	if med <= 0 {
+		return AverageOf(sum, n), 0
+	}
+	q1, q3 := median(others[:m/2]), median(others[m-m/2:])
+	fence := q3 + fcDivRound(spikeFenceNum*(q3-q1), spikeFenceDen)
+	if vmax := values[top]; vmax > fence && vmax >= spikeMinTimesMedian*med {
+		return AverageOf(sum-(vmax-fence), n), 1
+	}
+	return AverageOf(sum, n), 0
 }
 
 // BudgetFor gives the budget of category in month: the row with the greatest

@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Categorieën beheren · telefoon 1</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&amp;family=Geist+Mono:wght@100..900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#15803D}a:hover{color:#166534}
+.licht{--bg:#F4F7F5;--surface:#FFFFFF;--line:#E2E8E4;--text:#121A16;--muted:#56615B;--green:#15803D;--onGreen:#FFFFFF;--greenText:#166534;--soft:#DCFCE7;--softChip:#BBF7D0;--hero:#15803D;--heroSub:#DCFCE7;--shared:#5B3FD9;--onShared:#FFFFFF;--sharedText:#4A31C2;--sharedSoft:#ECE8FF;--sharedChip:#DAD2FF;--sharedHero:#5B3FD9;--sharedSub:#E9E3FF;--neg:#C62828;--negText:#B42323;--negSoft:#FBE9E9;--onNeg:#FFFFFF;--warn:#8A5A00;--warnSoft:#FFF4DB;--warnChip:#FFE2A3;--onPastel:#121A16;--c1:#BFE0FF;--c2:#FFD59E;--c3:#FFC6DC;--c4:#D8CCFF;--c5:#FFE58A;--c6:#E2E8E4;--track:#EAEFEC;--shadow:0 24px 60px rgba(18,26,22,0.16);--pop:0 12px 32px rgba(18,26,22,0.18)}
+.donker{--bg:#0E1311;--surface:#161D1A;--line:#24302A;--text:#E7EEEA;--muted:#98A59E;--green:#4ADE80;--onGreen:#0E1311;--greenText:#86EFAC;--soft:#13321F;--softChip:#1C4A2C;--hero:#166534;--heroSub:#DCFCE7;--shared:#9C86FF;--onShared:#15111F;--sharedText:#B7A6FF;--sharedSoft:#231D3D;--sharedChip:#342B5C;--sharedHero:#4A33B8;--sharedSub:#E9E3FF;--neg:#FF6B6B;--negText:#FF7B7B;--negSoft:#3A1A1C;--onNeg:#0E1311;--warn:#F5B94A;--warnSoft:#2E2414;--warnChip:#4A3816;--onPastel:#0E1311;--c1:#7DBDF0;--c2:#F2B35E;--c3:#F08FB7;--c4:#AE9BF7;--c5:#E8CB55;--c6:#3A4741;--track:#222B27;--shadow:0 24px 60px rgba(0,0,0,0.4);--pop:0 12px 32px rgba(0,0,0,0.5)}
+@keyframes sIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes sFade{from{opacity:0}to{opacity:1}}
+@keyframes sSheet{from{transform:translateY(100%)}to{transform:none}}
+@keyframes sPop{from{opacity:0;transform:translate(-50%,-48%) scale(0.97)}to{opacity:1;transform:translate(-50%,-50%)}}
+@keyframes sGrowX{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes sToast{0%{opacity:0;transform:translate(-50%,8px)}12%,82%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion: reduce){*{animation-duration:1ms!important;animation-delay:0ms!important;transition:none!important}}
+</style>
+</helmet>
+<div style="width: 2190px; height: 1060px; box-sizing: border-box; padding: 36px 40px; background: #DFE6E1; display: flex; gap: 40px; font-family: Geist, system-ui, sans-serif">
+<sc-for list="{{phones}}" as="ph" hint-placeholder-count="5">
+<div style="display: flex; flex-direction: column; gap: 12px; width: 390px; flex: none">
+  <div style="font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #36423B">{{ph.label}}</div>
+  <div class="{{ph.cls}}" style="position: relative; width: 390px; height: 844px; border-radius: 44px; overflow: hidden; background: var(--bg); color: var(--text); box-shadow: var(--shadow); font-family: Geist, system-ui, sans-serif">
+    <div style="position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none">
+      <div style="padding: 14px 20px 40px; display: flex; flex-direction: column; gap: 12px">
+        <a href="Telefoon-Meer.dc.html" style="height: 40px; margin-left: -6px; display: flex; align-items: center; gap: 2px; font-size: 15px; font-weight: 600; color: var(--greenText); text-decoration: none; align-self: flex-start"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"></path></svg>Meer</a>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px"><h1 style="margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em">Categorieën</h1><button type="button" onClick="{{ph.toggleReorder}}" aria-pressed="{{ph.reorder}}" style="height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 600">{{ph.reorderLabel}}</button></div>
+        <div style="display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 6px 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); flex: none">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+  <label for="q-{{$index}}" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Zoek een categorie</label>
+  <input id="q-{{$index}}" value="{{ph.q}}" onChange="{{ph.setQ}}" placeholder="Zoek een categorie" autocomplete="off" style="flex: 1; min-width: 0; height: 40px; border: none; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 15px">
+  <sc-if value="{{ph.hasQ}}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Zoekopdracht wissen" onClick="{{ph.clearQ}}" style="width: 36px; height: 36px; border: none; border-radius: 10px; background: var(--track); color: var(--text); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></sc-if>
+</div>
+<div role="group" aria-label="Soort" style="align-self: flex-start; display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--track)">
+  <button type="button" aria-pressed="{{ph.kOut.on}}" onClick="{{ph.kOut.pick}}" style="height: 34px; padding: 0 14px; border: none; border-radius: 999px; background: {{ph.kOut.bg}}; color: {{ph.kOut.fg}}; font: inherit; font-size: 13px; font-weight: 600; transition: background 220ms ease, color 220ms ease">Uitgaven</button>
+  <button type="button" aria-pressed="{{ph.kIn.on}}" onClick="{{ph.kIn.pick}}" style="height: 34px; padding: 0 14px; border: none; border-radius: 999px; background: {{ph.kIn.bg}}; color: {{ph.kIn.fg}}; font: inherit; font-size: 13px; font-weight: 600; transition: background 220ms ease, color 220ms ease">Inkomsten</button>
+  <sc-if value="{{ph.hasArch}}" hint-placeholder-val="{{ true }}"><button type="button" aria-pressed="{{ph.kArch.on}}" onClick="{{ph.kArch.pick}}" style="height: 34px; padding: 0 14px; border: none; border-radius: 999px; background: {{ph.kArch.bg}}; color: {{ph.kArch.fg}}; font: inherit; font-size: 13px; font-weight: 600; transition: background 220ms ease, color 220ms ease">Gearchiveerd {{ph.archCount}}</button></sc-if>
+</div>
+<sc-if value="{{ph.hasSugRules}}" hint-placeholder-val="{{ true }}">
+  <h3 style="margin: 6px 4px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted)">Voorgestelde regels · {{ph.sugCount}}</h3>
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <sc-for list="{{ph.sugRules}}" as="sr" hint-placeholder-count="3"><div style="padding: 8px 10px; border-radius: 14px; background: var(--warnSoft); display: flex; align-items: center; gap: 10px; animation: sIn 220ms ease-out both">
+      <span style="width: 34px; height: 34px; border-radius: 50%; background: {{sr.bg}}; display: flex; align-items: center; justify-content: center; font-size: 17px; line-height: 1; flex: none">{{sr.emoji}}</span>
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-family: 'Geist Mono', monospace; font-size: 13px; font-weight: 600">{{sr.who}}</span><span style="font-size: 12px; color: var(--muted)">{{sr.note}}</span></span>
+      <button type="button" onClick="{{sr.yes}}" style="height: 36px; padding: 0 12px; border: none; border-radius: 10px; background: var(--green); color: var(--onGreen); font: inherit; font-size: 13px; font-weight: 600">Regel</button>
+      <button type="button" aria-label="Negeren" onClick="{{sr.no}}" style="width: 36px; height: 36px; border: none; border-radius: 10px; background: var(--surface); color: var(--text); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+    </div></sc-for>
+  </div>
+</sc-if>
+<sc-if value="{{ph.notArch}}" hint-placeholder-val="{{ true }}">
+<h3 style="margin: 6px 4px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted)">Alle categorieën</h3>
+<div style="background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 4px 8px; display: flex; flex-direction: column">
+  <sc-for list="{{ph.rows}}" as="r" hint-placeholder-count="12"><div style="display: flex; align-items: center; gap: 6px; min-height: 62px; padding: 4px 0 4px {{r.padL}}; border-top: {{r.divider}}; border-radius: 12px; background: {{r.rowBg}}; transition: background 160ms ease">
+  <sc-if value="{{r.hasSubs}}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Subcategorieën van {{r.label}}" aria-expanded="{{r.expanded}}" onClick="{{r.toggle}}" style="width: 32px; height: 44px; margin-left: -6px; border: none; background: transparent; display: flex; align-items: center; justify-content: center; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform: {{r.chevRot}}; transition: transform 200ms ease"><path d="m9 6 6 6-6 6"></path></svg></button></sc-if>
+  <sc-if value="{{r.mainNoSubs}}" hint-placeholder-val="{{ false }}"><span style="width: 26px; flex: none"></span></sc-if>
+  <button type="button" onClick="{{r.open}}" style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0; border: none; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer">
+    <span style="width: {{r.circle}}; height: {{r.circle}}; border-radius: 50%; background: {{r.bg}}; display: flex; align-items: center; justify-content: center; font-size: {{r.es}}; line-height: 1; flex: none">{{r.emoji}}</span>
+    <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="display: flex; align-items: center; gap: 6px; font-size: {{r.fs}}; font-weight: {{r.fw}}">{{r.name}}<sc-if value="{{r.fresh}}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--soft); color: var(--greenText)">nieuw</span></sc-if></span><span style="font-size: 12px; color: var(--muted)">{{r.meta}}</span></span>
+  </button>
+  <sc-if value="{{ph.notReorder}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="Acties voor {{r.label}}" onClick="{{r.menu}}" style="width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; flex: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></button></sc-if>
+  <sc-if value="{{ph.reorder}}" hint-placeholder-val="{{ false }}">
+    <button type="button" aria-label="{{r.label}} omhoog" onClick="{{r.up}}" style="width: 36px; height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); display: flex; align-items: center; justify-content: center; opacity: {{r.upOp}}; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"></path></svg></button>
+    <button type="button" aria-label="{{r.label}} omlaag" onClick="{{r.down}}" style="width: 36px; height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); display: flex; align-items: center; justify-content: center; opacity: {{r.downOp}}; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+    <span style="width: 22px; display: flex; justify-content: center; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="var(--muted)" aria-hidden="true"><circle cx="9" cy="6" r="1.5"></circle><circle cx="15" cy="6" r="1.5"></circle><circle cx="9" cy="12" r="1.5"></circle><circle cx="15" cy="12" r="1.5"></circle><circle cx="9" cy="18" r="1.5"></circle><circle cx="15" cy="18" r="1.5"></circle></svg></span>
+  </sc-if>
+</div></sc-for>
+  <sc-if value="{{ph.noRows}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 16px 8px; font-size: 14px; color: var(--muted)">Geen categorie gevonden.</p></sc-if>
+</div>
+<button type="button" onClick="{{ph.addMain}}" style="display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; border-radius: 14px; border: 2px dashed var(--line); background: transparent; color: var(--greenText); font: inherit; font-size: 14px; font-weight: 600; flex: none">+ Hoofdcategorie</button>
+</sc-if>
+<sc-if value="{{ph.isArch}}" hint-placeholder-val="{{ false }}">
+  <p style="margin: 0 4px; font-size: 13px; line-height: 1.45; color: var(--muted)">Gearchiveerde categorieën blijven in je overzichten en oude transacties. Ze staan niet in de kiezer, hun regels zijn gepauzeerd en hun budget telt niet mee.</p>
+  <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 4px 8px; display: flex; flex-direction: column">
+    <sc-for list="{{ph.archived}}" as="ar" hint-placeholder-count="2"><div style="display: flex; align-items: center; gap: 12px; min-height: 60px; border-top: 1px solid var(--line)">
+      <span style="width: 36px; height: 36px; border-radius: 50%; background: {{ar.bg}}; display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; flex: none; filter: grayscale(0.6)">{{ar.emoji}}</span>
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 15px; font-weight: 600">{{ar.name}}</span><span style="font-size: 12px; color: var(--muted)">{{ar.path}}</span></span>
+      <button type="button" onClick="{{ar.restore}}" style="height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--greenText); font: inherit; font-size: 13px; font-weight: 600">Terugzetten</button>
+    </div></sc-for>
+  </div>
+</sc-if>
+<p style="margin: 0 4px; font-size: 12px; line-height: 1.45; color: var(--muted)">Jij en je partner gebruiken dezelfde categorieën. Wat je hier verandert, geldt voor iedereen.</p>
+      </div>
+    </div>
+    <sc-if value="{{ph.det.open}}" hint-placeholder-val="{{ false }}">
+      <div style="position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none; background: var(--bg); z-index: 10; animation: sIn 220ms ease-out both">
+        <div style="padding: 14px 20px 40px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: center; justify-content: space-between"><button type="button" onClick="{{ph.det.back}}" style="height: 40px; margin-left: -6px; padding: 0 6px 0 0; border: none; background: transparent; display: flex; align-items: center; gap: 2px; font: inherit; font-size: 15px; font-weight: 600; color: var(--greenText)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"></path></svg>Categorieën</button><button type="button" aria-label="Acties" onClick="{{ph.det.menu}}" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></button></div>
+          <div style="display: flex; align-items: center; gap: 14px">
+  <span style="width: 56px; height: 56px; border-radius: 50%; background: {{ph.det.bg}}; display: flex; align-items: center; justify-content: center; font-size: 28px; line-height: 1; flex: none">{{ph.det.emoji}}</span>
+  <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 24px; font-weight: 600; letter-spacing: -0.02em">{{ph.det.name}}</span><span style="font-size: 13px; color: var(--muted)">{{ph.det.path}}</span></span>
+</div>
+<sc-if value="{{ph.det.isSub}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ph.det.toParent}}" style="align-self: flex-start; height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600">Naar {{ph.det.parentLink}}</button></sc-if>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+  <div style="padding: 10px 12px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: var(--muted)">Deze maand</span><span style="font-family: 'Geist Mono', monospace; font-size: 16px; font-weight: 600">{{ph.det.spent}}</span></div>
+  <div style="padding: 10px 12px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: var(--muted)">Gemiddeld</span><span style="font-family: 'Geist Mono', monospace; font-size: 16px; font-weight: 600">{{ph.det.avg}}</span></div>
+  <div style="padding: 10px 12px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: var(--muted)">Transacties</span><span style="font-family: 'Geist Mono', monospace; font-size: 16px; font-weight: 600">{{ph.det.n}}</span></div>
+</div>
+<h3 style="margin: 6px 4px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted)">Budget</h3>
+<div style="background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 4px 8px; display: flex; flex-direction: column">
+  <sc-for list="{{ph.det.budLines}}" as="bl" hint-placeholder-count="2"><div style="display: flex; align-items: center; gap: 10px; min-height: 48px; border-top: 1px solid var(--line)"><span style="width: 10px; height: 10px; border-radius: 3px; background: {{bl.dot}}; flex: none"></span><span style="flex: 1; font-size: 14px">{{bl.group}}</span><span style="font-size: 13px; font-weight: {{bl.strong}}; text-align: right">{{bl.val}}</span></div></sc-for>
+  <a href="Telefoon-Planning-Instellen.dc.html" style="min-height: 44px; display: flex; align-items: center; font-size: 14px; font-weight: 600; color: var(--greenText); text-decoration: none; border-top: 1px solid var(--line)">Budgetten aanpassen in Planning instellen</a>
+</div>
+<h3 style="margin: 6px 4px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted)">Regels · {{ph.det.rulesN}}</h3>
+<div style="background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 4px 8px; display: flex; flex-direction: column">
+  <sc-for list="{{ph.det.rules}}" as="ru" hint-placeholder-count="3"><div style="display: flex; align-items: center; gap: 10px; min-height: 54px; border-top: {{ru.divider}}">
+    <span style="width: 24px; height: 24px; border-radius: 8px; background: var(--track); font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex: none">{{ru.prio}}</span>
+    <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px">{{ru.field}} <strong style="font-family: 'Geist Mono', monospace; font-weight: 600">{{ru.val}}</strong></span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted)"><span style="font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: {{ru.accBg}}; color: {{ru.accFg}}">{{ru.accName}}</span>{{ru.hits}} toegepast</span></span>
+  </div></sc-for>
+  <sc-if value="{{ph.det.noRules}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 14px 4px; font-size: 14px; color: var(--muted)">Nog geen regels. Transacties komen hier alleen als je ze zelf kiest.</p></sc-if>
+  <button type="button" onClick="{{ph.det.addRule}}" style="min-height: 44px; border: none; border-top: 1px solid var(--line); background: transparent; color: var(--greenText); font: inherit; font-size: 14px; font-weight: 600; text-align: left; padding: 0">+ Regel toevoegen</button>
+</div>
+<sc-if value="{{ph.det.hasSubs}}" hint-placeholder-val="{{ false }}"><h3 style="margin: 6px 4px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted)">Subcategorieën</h3><div style="background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 4px 8px; display: flex; flex-direction: column"><sc-for list="{{ph.det.subs}}" as="ds" hint-placeholder-count="4"><button type="button" onClick="{{ds.open}}" style="display: flex; align-items: center; gap: 10px; min-height: 52px; border: none; border-top: {{ds.divider}}; background: transparent; color: var(--text); font: inherit; text-align: left; padding: 0"><span style="font-size: 18px; width: 28px; text-align: center">{{ds.emoji}}</span><span style="flex: 1; font-size: 15px; font-weight: 500">{{ds.name}}</span><span style="font-size: 12px; color: var(--muted)">{{ds.meta}}</span></button></sc-for></div></sc-if>
+<sc-if value="{{ph.det.hasRecent}}" hint-placeholder-val="{{ true }}"><h3 style="margin: 6px 4px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted)">Recente transacties</h3><div style="background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 4px 8px; display: flex; flex-direction: column"><sc-for list="{{ph.det.recent}}" as="rt" hint-placeholder-count="3"><div style="display: flex; align-items: center; gap: 10px; min-height: 52px; border-top: {{rt.divider}}"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 15px; font-weight: 500">{{rt.m}}</span><span style="font-size: 12px; color: var(--muted)">{{rt.sub}}</span></span><span style="font-family: 'Geist Mono', monospace; font-size: 14px">{{rt.amt}}</span></div></sc-for></div></sc-if>
+<button type="button" onClick="{{ph.det.edit}}" style="height: 48px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; flex: none">Bewerken</button>
+        </div>
+      </div>
+    </sc-if>
+    <sc-if value="{{ph.menu.open}}" hint-placeholder-val="{{ false }}">
+      <button type="button" aria-label="Sluiten" onClick="{{ph.menu.close}}" style="position: absolute; inset: 0; border: none; padding: 0; background: rgba(0,0,0,0.40); animation: sFade 200ms ease-out both; z-index: 20"></button>
+      <div role="dialog" aria-modal="true" style="position: absolute; left: 0; right: 0; bottom: 0; max-height: 88%; overflow-y: auto; scrollbar-width: none; background: var(--bg); border-radius: 24px 24px 0 0; border: 1px solid var(--line); border-bottom: none; box-shadow: 0 -16px 40px -16px rgba(0,0,0,0.25); animation: sSheet 300ms cubic-bezier(.2,.8,.2,1) both; z-index: 21">
+        <div style="padding: 8px 18px 26px; display: flex; flex-direction: column; gap: 12px"><div style="align-self: center; width: 36px; height: 4px; border-radius: 999px; background: var(--line); flex: none"></div><div style="display: flex; align-items: center; gap: 12px">
+  <span style="width: 42px; height: 42px; border-radius: 50%; background: {{ph.menu.bg}}; display: flex; align-items: center; justify-content: center; font-size: 21px; line-height: 1; flex: none">{{ph.menu.emoji}}</span>
+  <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 17px; font-weight: 600">{{ph.menu.title}}</span><span style="font-size: 13px; color: var(--muted)">{{ph.menu.sub}}</span></span>
+  <button type="button" aria-label="Sluiten" onClick="{{ph.menu.close}}" style="width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--track); color: var(--text); display: flex; align-items: center; justify-content: center; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+</div>
+<div style="background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 2px 14px; display: flex; flex-direction: column">
+  <sc-for list="{{ph.menu.acts}}" as="ac" hint-placeholder-count="7"><button type="button" onClick="{{ac.pick}}" style="display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 56px; padding: 6px 0; border: none; border-top: {{ac.divider}}; background: transparent; font: inherit; text-align: left; cursor: pointer"><span style="font-size: 15px; font-weight: 600; color: {{ac.color}}">{{ac.label}}</span><span style="font-size: 12px; color: var(--muted)">{{ac.note}}</span></button></sc-for>
+</div></div>
+      </div>
+    </sc-if>
+    <sc-if value="{{ph.dlg.open}}" hint-placeholder-val="{{ false }}">
+      <button type="button" aria-label="Sluiten" onClick="{{ph.dlg.close}}" style="position: absolute; inset: 0; border: none; padding: 0; background: rgba(0,0,0,0.40); animation: sFade 200ms ease-out both; z-index: 30"></button>
+      <div role="dialog" aria-modal="true" style="position: absolute; left: 0; right: 0; bottom: 0; max-height: 88%; overflow-y: auto; scrollbar-width: none; background: var(--bg); border-radius: 24px 24px 0 0; border: 1px solid var(--line); border-bottom: none; box-shadow: 0 -16px 40px -16px rgba(0,0,0,0.25); animation: sSheet 300ms cubic-bezier(.2,.8,.2,1) both; z-index: 31">
+        <div style="padding: 8px 18px 26px; display: flex; flex-direction: column; gap: 12px"><div style="align-self: center; width: 36px; height: 4px; border-radius: 999px; background: var(--line); flex: none"></div><div style="display: flex; align-items: center; gap: 12px">
+  <span style="width: 42px; height: 42px; border-radius: 50%; background: {{ph.dlg.bg}}; display: flex; align-items: center; justify-content: center; font-size: 21px; line-height: 1; flex: none">{{ph.dlg.emoji}}</span>
+  <span style="flex: 1; min-width: 0; font-size: 17px; font-weight: 600">{{ph.dlg.title}}</span>
+  <button type="button" aria-label="Sluiten" onClick="{{ph.dlg.close}}" style="width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--track); color: var(--text); display: flex; align-items: center; justify-content: center; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+</div>
+<sc-if value="{{ph.dlg.isTarget}}" hint-placeholder-val="{{ true }}">
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <sc-for list="{{ph.dlg.choices}}" as="ch" hint-placeholder-count="6"><button type="button" onClick="{{ch.pick}}" aria-pressed="{{ch.on}}" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; border-radius: 14px; border: 1.5px solid {{ch.ring}}; background: {{ch.rbg}}; color: var(--text); font: inherit; text-align: left; opacity: {{ch.op}}; cursor: pointer">
+      <span style="width: 34px; height: 34px; border-radius: 50%; background: {{ch.bg}}; display: flex; align-items: center; justify-content: center; font-size: 17px; line-height: 1; flex: none">{{ch.emoji}}</span>
+      <span style="flex: 1; font-size: 15px; font-weight: 600">{{ch.name}}</span><span style="font-size: 12px; color: var(--muted)">{{ch.note}}</span>
+    </button></sc-for>
+  </div>
+  <sc-if value="{{ph.dlg.hasClash}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--warnSoft); color: var(--text); font-size: 13px; line-height: 1.45">{{ph.dlg.clashNote}}</p></sc-if>
+  <p style="margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--track); font-size: 13px; line-height: 1.45">{{ph.dlg.impact}}</p>
+</sc-if>
+<sc-if value="{{ph.dlg.isClash}}" hint-placeholder-val="{{ false }}">
+  <p style="margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted)">{{ph.dlg.text}}</p>
+  <button type="button" onClick="{{ph.dlg.cMerge.pick}}" aria-pressed="{{ph.dlg.cMerge.on}}" style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 16px; border: 1.5px solid {{ph.dlg.cMerge.ring}}; background: {{ph.dlg.cMerge.rbg}}; color: var(--text); font: inherit; text-align: left; cursor: pointer">
+  <span style="width: 20px; height: 20px; border-radius: 50%; border: 2px solid {{ph.dlg.cMerge.ring}}; display: flex; align-items: center; justify-content: center; flex: none; margin-top: 1px"><sc-if value="{{ph.dlg.cMerge.on}}" hint-placeholder-val="{{ false }}"><span style="width: 10px; height: 10px; border-radius: 50%; background: var(--green)"></span></sc-if></span>
+  <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Samenvoegen</span><span style="font-size: 13px; color: var(--muted)">{{ph.dlg.mergeNote}}</span></span>
+</button>
+  <button type="button" onClick="{{ph.dlg.cRename.pick}}" aria-pressed="{{ph.dlg.cRename.on}}" style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 16px; border: 1.5px solid {{ph.dlg.cRename.ring}}; background: {{ph.dlg.cRename.rbg}}; color: var(--text); font: inherit; text-align: left; cursor: pointer">
+  <span style="width: 20px; height: 20px; border-radius: 50%; border: 2px solid {{ph.dlg.cRename.ring}}; display: flex; align-items: center; justify-content: center; flex: none; margin-top: 1px"><sc-if value="{{ph.dlg.cRename.on}}" hint-placeholder-val="{{ false }}"><span style="width: 10px; height: 10px; border-radius: 50%; background: var(--green)"></span></sc-if></span>
+  <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Andere naam</span><span style="font-size: 13px; color: var(--muted)">Twee aparte subcategorieën onder dezelfde hoofdcategorie</span></span>
+</button>
+  <sc-if value="{{ph.dlg.isRename}}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; gap: 4px"><label for="d-{{$index}}-nn" style="font-size: 12px; font-weight: 600; color: var(--muted)">Nieuwe naam</label><input id="d-{{$index}}-nn" value="{{ph.dlg.newName}}" onChange="{{ph.dlg.setName}}" style="height: 46px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 15px"></div></sc-if>
+</sc-if>
+<sc-if value="{{ph.dlg.isMerge}}" hint-placeholder-val="{{ false }}">
+  <span style="font-size: 13px; color: var(--muted)">Kies wat overblijft</span>
+  <div role="tablist" aria-label="Hoofdcategorieën" style="display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--track); overflow-x: auto; scrollbar-width: none; flex: none">
+  <sc-for list="{{ph.dlg.tabs}}" as="tb" hint-placeholder-count="8"><button type="button" role="tab" aria-selected="{{tb.on}}" onClick="{{tb.pick}}" style="flex: none; height: 36px; padding: 0 12px 0 8px; border: none; border-radius: 999px; background: {{tb.bg}}; color: {{tb.fg}}; font: inherit; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; white-space: nowrap"><span style="font-size: 15px; line-height: 1">{{tb.emoji}}</span>{{tb.name}}</button></sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+  <sc-for list="{{ph.dlg.tiles}}" as="tl" hint-placeholder-count="4"><button type="button" onClick="{{tl.pick}}" aria-pressed="{{tl.on}}" style="min-width: 0; min-height: 58px; padding: 8px 10px; border-radius: 14px; border: 1.5px solid {{tl.ring}}; background: {{tl.tbg}}; color: var(--text); font: inherit; text-align: left; display: flex; align-items: center; gap: 8px; opacity: {{tl.op}}"><span style="font-size: 19px; line-height: 1">{{tl.emoji}}</span><span style="font-size: 13px; font-weight: 600">{{tl.name}}</span></button></sc-for>
+</div>
+  <p style="margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--track); font-size: 13px; line-height: 1.45">{{ph.dlg.impact}}</p>
+  <sc-if value="{{ph.dlg.hasBud}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--soft); color: var(--greenText); font-family: 'Geist Mono', monospace; font-size: 13px; font-weight: 600">{{ph.dlg.budLine}}</p></sc-if>
+  <span style="font-size: 12px; color: var(--muted)">{{ph.dlg.others}}</span>
+</sc-if>
+<sc-if value="{{ph.dlg.isDelete}}" hint-placeholder-val="{{ false }}">
+  <p style="margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted)">{{ph.dlg.text}}</p>
+  <button type="button" onClick="{{ph.dlg.cNone.pick}}" aria-pressed="{{ph.dlg.cNone.on}}" style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 16px; border: 1.5px solid {{ph.dlg.cNone.ring}}; background: {{ph.dlg.cNone.rbg}}; color: var(--text); font: inherit; text-align: left; cursor: pointer">
+  <span style="width: 20px; height: 20px; border-radius: 50%; border: 2px solid {{ph.dlg.cNone.ring}}; display: flex; align-items: center; justify-content: center; flex: none; margin-top: 1px"><sc-if value="{{ph.dlg.cNone.on}}" hint-placeholder-val="{{ false }}"><span style="width: 10px; height: 10px; border-radius: 50%; background: var(--green)"></span></sc-if></span>
+  <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Naar Te categoriseren (aanbevolen)</span><span style="font-size: 13px; color: var(--muted)">Ze komen terug in Categoriseren, met een voorstel waar dat kan</span></span>
+</button>
+  <button type="button" onClick="{{ph.dlg.cOther.pick}}" aria-pressed="{{ph.dlg.cOther.on}}" style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 16px; border: 1.5px solid {{ph.dlg.cOther.ring}}; background: {{ph.dlg.cOther.rbg}}; color: var(--text); font: inherit; text-align: left; cursor: pointer">
+  <span style="width: 20px; height: 20px; border-radius: 50%; border: 2px solid {{ph.dlg.cOther.ring}}; display: flex; align-items: center; justify-content: center; flex: none; margin-top: 1px"><sc-if value="{{ph.dlg.cOther.on}}" hint-placeholder-val="{{ false }}"><span style="width: 10px; height: 10px; border-radius: 50%; background: var(--green)"></span></sc-if></span>
+  <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Naar een andere categorie</span><span style="font-size: 13px; color: var(--muted)">{{ph.dlg.otherNote}}</span></span>
+</button>
+  <sc-if value="{{ph.dlg.showPick}}" hint-placeholder-val="{{ false }}"><div role="tablist" aria-label="Hoofdcategorieën" style="display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--track); overflow-x: auto; scrollbar-width: none; flex: none">
+  <sc-for list="{{ph.dlg.tabs}}" as="tb" hint-placeholder-count="8"><button type="button" role="tab" aria-selected="{{tb.on}}" onClick="{{tb.pick}}" style="flex: none; height: 36px; padding: 0 12px 0 8px; border: none; border-radius: 999px; background: {{tb.bg}}; color: {{tb.fg}}; font: inherit; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; white-space: nowrap"><span style="font-size: 15px; line-height: 1">{{tb.emoji}}</span>{{tb.name}}</button></sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+  <sc-for list="{{ph.dlg.tiles}}" as="tl" hint-placeholder-count="4"><button type="button" onClick="{{tl.pick}}" aria-pressed="{{tl.on}}" style="min-width: 0; min-height: 58px; padding: 8px 10px; border-radius: 14px; border: 1.5px solid {{tl.ring}}; background: {{tl.tbg}}; color: var(--text); font: inherit; text-align: left; display: flex; align-items: center; gap: 8px; opacity: {{tl.op}}"><span style="font-size: 19px; line-height: 1">{{tl.emoji}}</span><span style="font-size: 13px; font-weight: 600">{{tl.name}}</span></button></sc-for>
+</div></sc-if>
+  <span style="font-size: 12px; line-height: 1.45; color: var(--muted)">{{ph.dlg.lose}}</span>
+</sc-if>
+<sc-if value="{{ph.dlg.isEdit}}" hint-placeholder-val="{{ false }}">
+  <div style="display: flex; flex-direction: column; gap: 4px"><label for="d-{{$index}}-nm" style="font-size: 12px; font-weight: 600; color: var(--muted)">Naam</label><input id="d-{{$index}}-nm" value="{{ph.dlg.name}}" onChange="{{ph.dlg.setName}}" placeholder="Bijvoorbeeld: Huisdieren" style="height: 46px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 16px"></div>
+  <sc-if value="{{ph.dlg.err}}" hint-placeholder-val="{{ false }}"><span role="alert" style="font-size: 13px; color: var(--negText)">Geef de categorie een naam.</span></sc-if>
+  <sc-if value="{{ph.dlg.hasWhere}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: var(--muted)">{{ph.dlg.where}}</span></sc-if>
+  <span style="font-size: 12px; font-weight: 600; color: var(--muted)">Emoji</span>
+  <div role="group" aria-label="Emoji" style="display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 2px">
+    <sc-for list="{{ph.dlg.emojis}}" as="em" hint-placeholder-count="36"><button type="button" aria-label="{{em.aria}}" aria-pressed="{{em.on}}" onClick="{{em.pick}}" style="height: 38px; border-radius: 10px; border: 2px solid {{em.ring}}; background: {{em.bg}}; font-size: 19px; line-height: 1; padding: 0">{{em.e}}</button></sc-for>
+  </div>
+  <sc-if value="{{ph.dlg.isMainEdit}}" hint-placeholder-val="{{ true }}">
+    <span style="font-size: 12px; font-weight: 600; color: var(--muted)">Kleur</span>
+    <div role="group" aria-label="Kleur" style="display: flex; flex-wrap: wrap; gap: 6px">
+      <sc-for list="{{ph.dlg.colors}}" as="co" hint-placeholder-count="8"><button type="button" aria-label="{{co.aria}}" aria-pressed="{{co.on}}" onClick="{{co.pick}}" style="width: 34px; height: 34px; border-radius: 50%; border: 3px solid {{co.ring}}; background: {{co.c}}; padding: 0"></button></sc-for>
+    </div>
+    <span style="font-size: 12px; font-weight: 600; color: var(--muted)">Soort</span>
+    <div role="group" aria-label="Soort" style="align-self: flex-start; display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--track)">
+      <button type="button" aria-pressed="{{ph.dlg.kOut.on}}" onClick="{{ph.dlg.kOut.pick}}" style="height: 34px; padding: 0 14px; border: none; border-radius: 999px; background: {{ph.dlg.kOut.bg}}; color: {{ph.dlg.kOut.fg}}; font: inherit; font-size: 13px; font-weight: 600">Uitgave</button>
+      <button type="button" aria-pressed="{{ph.dlg.kIn.on}}" onClick="{{ph.dlg.kIn.pick}}" style="height: 34px; padding: 0 14px; border: none; border-radius: 999px; background: {{ph.dlg.kIn.bg}}; color: {{ph.dlg.kIn.fg}}; font: inherit; font-size: 13px; font-weight: 600">Inkomst</button>
+    </div>
+  </sc-if>
+</sc-if>
+<div style="display: flex; gap: 8px; padding-top: 4px">
+  <button type="button" onClick="{{ph.dlg.close}}" style="flex: 1; height: 48px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 15px; font-weight: 600">Annuleren</button>
+  <button type="button" onClick="{{ph.dlg.ok}}" style="flex: 1; height: 48px; border-radius: 14px; border: none; background: {{ph.dlg.okBg}}; color: {{ph.dlg.okFg}}; font: inherit; font-size: 15px; font-weight: 600">{{ph.dlg.okLabel}}</button>
+</div></div>
+      </div>
+    </sc-if>
+    <sc-if value="{{ph.hasToast}}" hint-placeholder-val="{{ false }}">
+  <div role="status" style="position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); max-width: 360px; width: max-content; box-sizing: border-box; padding: 6px 6px 6px 16px; min-height: 46px; border-radius: 999px; background: var(--text); color: var(--bg); font-size: 14px; font-weight: 600; box-shadow: var(--pop); display: flex; align-items: center; gap: 10px; animation: sFade 180ms ease-out both; z-index: 60">
+    <span style="padding: 6px 0">{{ph.toast}}</span>
+    <sc-if value="{{ph.toastUndo}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ph.undo}}" style="height: 34px; padding: 0 12px; border: none; border-radius: 999px; background: transparent; color: var(--softChip); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap">Ongedaan maken</button></sc-if>
+  </div>
+</sc-if>
+  </div>
+  <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #36423B">{{ph.caption}}</p>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2190,"height":1060}}'>
+class Component extends DCLogic {
+  later(fn, ms) { (this._t = this._t || []).push(setTimeout(fn, ms)); }
+  componentWillUnmount() { (this._t || []).forEach(clearTimeout); }
+  eur0(c) { return '€ ' + String(Math.round(Math.abs(c) / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+  renderVals() {
+    const PH = [{"label": "Categories", "init": {"exp": {"bood": true}}, "caption": "Meer › Categorieën en regels. Suggested rules to confirm at the top, then the tree. Tap a row for its detail, the chevron for its subcategories, ⋯ for actions.", "cls": "licht"}, {"label": "⋯ menu", "init": {"exp": {"bood": true}, "menu": {"p": "bood", "s": "poes"}}, "caption": "The ⋯ menu of a subcategory: edit, move (cut), copy, make it a main category, merge, archive, delete.", "cls": "licht"}, {"label": "Move to… (cut)", "init": {"exp": {"bood": true}, "dlg": {"type": "move", "src": {"p": "bood", "s": "poes"}, "target": "huis"}}, "caption": "Moving takes transactions, rules and budget along. The current main category is greyed out.", "cls": "licht"}, {"label": "Copy · same name", "init": {"exp": {"vrij": true}, "dlg": {"type": "clash", "mode": "copy", "src": {"p": "vrij", "s": "resto"}, "target": "vak", "choice": "merge", "newName": "Restaurant (vakantie)"}}, "caption": "Copying makes an empty subcategory with the same name, emoji and budget. If the target already has that name, you choose: merge or another name.", "cls": "licht"}, {"label": "Detail", "init": {"detail": {"p": "bood", "s": "super"}}, "caption": "Category detail: spending, budget per account group, its rules with priority and account, and recent transactions.", "cls": "licht"}];
+    const S = (id, name, e, n, rules, bud, arch) => ({ id: id, name: name, e: e, n: n || 0, rules: rules || 0, bud: bud || {}, arch: !!arch });
+    const M = (id, name, e, c, kind, subs, o) => Object.assign({ id: id, name: name, e: e, c: c, kind: kind, n: 0, rules: 0, bud: {}, arch: false, subs: subs || [] }, o || {});
+    const DATA = [
+      M('wonen', 'Wonen', '🏠', 'var(--c1)', 'out', [S('hyp', 'Hypotheek', '🏦', 24, 1), S('ener', 'Energie', '⚡', 24, 1), S('water', 'Water', '💧', 12, 1), S('onderh', 'Onderhoud', '🔧', 6, 0), S('verz', 'Verzekering', '🛡️', 4, 1), S('kinder', 'Kinderopvang', '👶', 30, 1, {}, true)]),
+      M('bood', 'Boodschappen', '🛒', 'var(--c2)', 'out', [S('super', 'Supermarkt', '🛒', 142, 4), S('bakker', 'Bakker', '🥖', 38, 2), S('eten', 'Eten', '🍽️', 12, 0), S('poes', 'Poes', '🐾', 18, 2, { p: 4000 })], { n: 6, bud: { p: 8000, g: 60000 } }),
+      M('vrij', 'Vrije tijd', '🎟️', 'var(--c3)', 'out', [S('resto', 'Restaurant', '🍝', 21, 3, { p: 6000 }), S('uiteten', 'Uit eten', '🍽️', 7, 1, { p: 4000 }), S('uitst', 'Uitstappen', '🎡', 9, 0), S('hobby', 'Hobby', '🎨', 11, 1), S('reizen', 'Reizen', '✈️', 5, 0)], { n: 3, bud: { p: 30000, g: 6000 } }),
+      M('verv', 'Vervoer', '🚗', 'var(--c6)', 'out', [S('brand', 'Brandstof', '⛽', 48, 3), S('ov', 'Openbaar vervoer', '🚆', 16, 2), S('park', 'Parkeren', '🅿️', 9, 1), S('auto', 'Onderhoud auto', '🔧', 4, 1)], { bud: { p: 30000 } }),
+      M('abo', 'Abonnementen', '🔁', 'var(--c5)', 'out', [S('stream', 'Streaming', '📺', 24, 2), S('gsm', 'Telefoon', '📱', 12, 1), S('fitness', 'Fitness', '🏋️', 10, 1, {}, true)]),
+      M('extra', "Extra's", '👜', 'var(--c4)', 'out', [S('kled', 'Kleding', '👕', 14, 1), S('cad', 'Cadeaus', '🎁', 9, 0), S('elek', 'Elektronica', '💻', 6, 1)]),
+      M('huis', 'Huisdieren', '🐶', 'var(--c3)', 'out', [], { fresh: true }),
+      M('vak', 'Vakantie', '🏖️', 'var(--c1)', 'out', [S('vresto', 'Restaurant', '🍝', 4, 0), S('verbl', 'Verblijf', '🏨', 3, 0), S('vverv', 'Vervoer', '🚆', 2, 0)]),
+      M('overig', 'Overig', '📦', 'var(--c6)', 'out', [], { n: 31, rules: 2, bud: { p: 25798 } }),
+      M('sparen', 'Sparen', '🐷', 'var(--c1)', 'out', [], { n: 12, rules: 1 }),
+      M('fin', 'Financiële kosten', '💼', 'var(--c6)', 'out', [], { n: 12, rules: 2 }),
+      M('gez', 'Gezondheid', '🏥', 'var(--c6)', 'out', [], { n: 15, rules: 2 }),
+      M('sal', 'Salaris', '💶', 'var(--softChip)', 'in', [], { n: 12, rules: 1 }),
+      M('bij', 'Bijdragen', '🤝', 'var(--softChip)', 'in', [], { n: 24, rules: 2 }),
+      M('terug', 'Terugbetalingen', '↩️', 'var(--softChip)', 'in', [S('mut', 'Mutualiteit', '🏥', 9, 1), S('winkel', 'Winkel', '🛍️', 3, 0)]),
+      M('rente', 'Rente', '📈', 'var(--softChip)', 'in', [], { n: 4, rules: 1 }),
+      M('ink', 'Andere inkomsten', '🪙', 'var(--softChip)', 'in', [], { n: 2 })
+    ];
+    const EMOJI = ['🛒', '🥖', '🍽️', '🐾', '🐶', '🏠', '⚡', '💧', '🔧', '🛡️', '🎟️', '🍝', '🎡', '🎨', '✈️', '🏖️', '🚗', '⛽', '🚆', '🅿️', '🔁', '📺', '📱', '🏋️', '👜', '👕', '🎁', '💻', '📦', '🐷', '💼', '🏥', '💊', '🎓', '👶', '🧾'];
+    const COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)', 'var(--softChip)', 'var(--sharedChip)'];
+    const SPENT = { super: 41280, bakker: 1860, eten: 600, poes: 3120, resto: 5400, uiteten: 1850, brand: 12400, stream: 2598 };
+    const RULES = {
+      super: [['Tegenpartij bevat', 'COLRUYT', 'g', 64], ['Tegenpartij bevat', 'DELHAIZE', 'g', 41], ['Tegenpartij bevat', 'OKAY', 'p', 9], ['Mededeling bevat', 'ALDI', 'g', 28]],
+      poes: [['Tegenpartij bevat', 'ZOOPLUS', 'g', 11], ['Tegenpartij bevat', 'TOM&CO', 'p', 7]]
+    };
+    const RECENTTX = {
+      super: [['Colruyt Hemiksem', 'di 24 nov · Gedeeld', -8730], ['OKAY Hemiksem', 'wo 25 nov · Persoonlijk', -4999], ['Delhaize Boom', 'za 21 nov · Gedeeld', -2315]],
+      poes: [['Zooplus', 'do 19 nov · Gedeeld', -4120], ['Tom&Co Wilrijk', 'za 7 nov · Persoonlijk', -1890]]
+    };
+    const SUGR = [['sr1', 'TOM&CO', 'poes', 'Boodschappen › Poes', '🐾', 'var(--c2)', 7], ['sr2', 'KINEPOLIS', 'uitst', 'Vrije tijd › Uitstappen', '🎡', 'var(--c3)', 4], ['sr3', 'PROXIMUS', 'gsm', 'Abonnementen › Telefoon', '📱', 'var(--c5)', 12]];
+    const ACC = { p: ['Persoonlijk', 'var(--soft)', 'var(--greenText)'], g: ['Gedeeld', 'var(--sharedSoft)', 'var(--sharedText)'] };
+
+    const clone = (x) => JSON.parse(JSON.stringify(x));
+    const get = (i) => Object.assign({}, PH[i].init, (this.state || {})['p' + i] || {});
+    const set = (i, patch) => this.setState({ ['p' + i]: Object.assign({}, (this.state || {})['p' + i] || {}, patch) });
+    const toast = (i, t, undo) => { const tid = Date.now() + Math.random(); set(i, { toast: t, toastUndo: !!undo, tid: tid }); this.later(() => { if (get(i).tid === tid) set(i, { toast: null }); }, undo ? 4000 : 2600); };
+    const seg = (on) => ({ on: on, bg: on ? 'var(--text)' : 'transparent', fg: on ? 'var(--bg)' : 'var(--text)' });
+    const noop = () => {};
+    const find = (cats, src) => {
+      if (!src) return null;
+      const mi = cats.findIndex((m) => m.id === src.p); if (mi < 0) return null;
+      const m = cats[mi]; if (!src.s) return { m: m, mi: mi, sb: null, si: -1, x: m };
+      const si = m.subs.findIndex((x) => x.id === src.s); if (si < 0) return null;
+      return { m: m, mi: mi, sb: m.subs[si], si: si, x: m.subs[si] };
+    };
+    const total = (m) => m.n + m.subs.reduce((a, x) => a + x.n, 0);
+    const budTxt = (b) => ['p', 'g'].filter((k) => b && b[k]).map((k) => this.eur0(b[k]) + (k === 'g' ? ' gedeeld' : '')).join(' + ');
+    const addBud = (a, b) => { const r = Object.assign({}, a || {}); ['p', 'g'].forEach((k) => { if (b && b[k]) r[k] = (r[k] || 0) + b[k]; }); return r; };
+    const slug = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '') + Date.now().toString(36).slice(-4);
+
+    const mut = (i, fn, text) => {
+      const s = get(i); const prev = s.cats || null; const cats = clone(s.cats || DATA);
+      const r = fn(cats); if (r === false) return;
+      set(i, { cats: cats, hist: (s.hist || []).concat([prev]), dlg: null, menu: null });
+      if (text) toast(i, text, true);
+    };
+    const undo = (i) => () => { const s = get(i); const h = (s.hist || []).slice(); if (!h.length) return; const prev = h.pop(); set(i, { cats: prev, hist: h, toast: null }); };
+
+    // ---------- actions
+    const clashIn = (m, name, exceptId) => m.subs.find((x) => !x.arch && x.id !== exceptId && x.name.toLowerCase() === String(name).toLowerCase());
+    const doMoveCopy = (i, mode, src, targetId, resolve, newName) => {
+      const s = get(i); const cats = s.cats || DATA; const f = find(cats, src); const t = cats.find((m) => m.id === targetId);
+      if (!f || !t) return;
+      const clash = clashIn(t, f.sb.name, null);
+      if (clash && !resolve) { set(i, { dlg: { type: 'clash', mode: mode, src: src, target: targetId, choice: 'merge', newName: f.sb.name + ' (' + t.name.toLowerCase() + ')' }, menu: null }); return; }
+      mut(i, (cs) => {
+        const ff = find(cs, src); const tt = cs.find((m) => m.id === targetId);
+        const item = mode === 'move' ? ff.sb : { id: slug(ff.sb.name), name: ff.sb.name, e: ff.sb.e, n: 0, rules: 0, bud: clone(ff.sb.bud), arch: false };
+        if (mode === 'move') ff.m.subs.splice(ff.si, 1);
+        const ex = clashIn(tt, item.name, null);
+        if (ex && resolve === 'merge') { ex.n += item.n; ex.rules += item.rules; ex.bud = addBud(ex.bud, item.bud); }
+        else { if (resolve === 'rename') item.name = newName || (item.name + ' (2)'); tt.subs.push(item); }
+      }, f.sb.name + (mode === 'move' ? ' verplaatst naar ' : ' gekopieerd naar ') + t.name);
+    };
+    const doPromote = (i, src) => { const nm = find(get(i).cats || DATA, src).sb.name; mut(i, (cs) => { const f = find(cs, src); f.m.subs.splice(f.si, 1); cs.splice(f.mi + 1, 0, { id: f.sb.id, name: f.sb.name, e: f.sb.e, c: f.m.c, kind: f.m.kind, n: f.sb.n, rules: f.sb.rules, bud: f.sb.bud, arch: false, subs: [] }); }, nm + ' is nu een hoofdcategorie'); };
+    const doDemote = (i, src, targetId) => mut(i, (cs) => { const f = find(cs, src); const t = cs.find((m) => m.id === targetId); cs.splice(f.mi, 1); t.subs.push({ id: f.m.id, name: f.m.name, e: f.m.e, n: f.m.n, rules: f.m.rules, bud: f.m.bud, arch: false }); }, 'Nu een subcategorie');
+    const doMerge = (i, src, tgt) => mut(i, (cs) => {
+      const f = find(cs, src); const t = find(cs, tgt); if (!f || !t) return false;
+      t.x.n += f.x.n; t.x.rules += f.x.rules; t.x.bud = addBud(t.x.bud, f.x.bud);
+      if (!src.s && f.m.subs.length && !tgt.s) f.m.subs.forEach((x) => { const ex = clashIn(t.m, x.name, null); if (ex) { ex.n += x.n; ex.rules += x.rules; ex.bud = addBud(ex.bud, x.bud); } else t.m.subs.push(x); });
+      if (src.s) f.m.subs.splice(f.si, 1); else cs.splice(cs.indexOf(f.m), 1);
+    }, find(get(i).cats || DATA, src).x.name + ' samengevoegd met ' + find(get(i).cats || DATA, tgt).x.name);
+    const doDelete = (i, src, to) => mut(i, (cs) => {
+      const f = find(cs, src); const moved = src.s ? f.sb.n : total(f.m);
+      if (to) { const t = find(cs, to); if (t) t.x.n += moved; }
+      if (src.s) f.m.subs.splice(f.si, 1); else cs.splice(f.mi, 1);
+    }, find(get(i).cats || DATA, src).x.name + ' verwijderd' + (to ? '' : ' · transacties naar Te categoriseren'));
+    const doArchive = (i, src, on) => mut(i, (cs) => { find(cs, src).x.arch = on; }, find(get(i).cats || DATA, src).x.name + (on ? ' gearchiveerd' : ' teruggezet'));
+    const doSaveEdit = (i, d) => {
+      const name = String(d.name || '').trim(); if (!name) { set(i, { dlg: Object.assign({}, d, { err: true }) }); return; }
+      mut(i, (cs) => {
+        if (d.isNew) {
+          if (d.parent) cs.find((m) => m.id === d.parent).subs.push({ id: slug(name), name: name, e: d.e, n: 0, rules: 0, bud: {}, arch: false });
+          else cs.push({ id: slug(name), name: name, e: d.e, c: d.c, kind: d.kind, n: 0, rules: 0, bud: {}, arch: false, subs: [] });
+        } else { const f = find(cs, d.src); f.x.name = name; f.x.e = d.e; if (!d.src.s) { f.m.c = d.c; f.m.kind = d.kind; } }
+      }, name + (d.isNew ? ' toegevoegd' : ' opgeslagen'));
+    };
+    const moveOrder = (i, src, dir) => mut(i, (cs) => {
+      const f = find(cs, src);
+      if (src.s) { const a = f.m.subs; const j = f.si + dir; if (j < 0 || j >= a.length) return false; const t = a[j]; a[j] = a[f.si]; a[f.si] = t; }
+      else { const same = cs.filter((m) => m.kind === f.m.kind); const k = same.indexOf(f.m) + dir; if (k < 0 || k >= same.length) return false; const other = same[k]; const a = cs.indexOf(f.m), b = cs.indexOf(other); cs[a] = other; cs[b] = f.m; }
+    }, null);
+
+    const phones = PH.map((ph, i) => {
+      const s = get(i);
+      const cats = s.cats || DATA;
+      const kind = s.kind || 'out';
+      const q = (s.q || '').trim().toLowerCase();
+      const exp = s.exp || {};
+      const sel = s.detail || null;
+      const isSel = (src) => !!sel && sel.p === src.p && (sel.s || null) === (src.s || null);
+      const openMenu = (src) => () => set(i, { menu: src, dlg: null });
+      const openDetail = (src) => () => set(i, { detail: src, menu: null });
+
+      // ---------- list
+      const rows = [];
+      cats.filter((m) => m.kind === kind && !m.arch).forEach((m, mi, arr) => {
+        const subs = m.subs.filter((x) => !x.arch);
+        const mHit = !q || m.name.toLowerCase().indexOf(q) >= 0;
+        const sHits = subs.filter((x) => !q || x.name.toLowerCase().indexOf(q) >= 0);
+        if (q && !mHit && !sHits.length) return;
+        const open = q ? sHits.length > 0 && !mHit || !!exp[m.id] : !!exp[m.id];
+        const src = { p: m.id, s: null };
+        rows.push({ main: true, sub: false, emoji: m.e, bg: m.c, name: m.name, meta: (subs.length ? subs.length + ' sub · ' : '') + total(m) + ' transacties',
+          fresh: !!m.fresh && !m.subs.length, hasSubs: subs.length > 0, mainNoSubs: subs.length === 0, upOp: mi > 0 ? '1' : '0.3', downOp: mi < arr.length - 1 ? '1' : '0.3', chevRot: open ? 'rotate(90deg)' : 'none', expanded: open ? 'true' : 'false',
+          toggle: () => set(i, { exp: Object.assign({}, exp, { [m.id]: !exp[m.id] }) }), open: openDetail(src), menu: openMenu(src),
+          rowBg: isSel(src) ? 'var(--soft)' : 'transparent', padL: '8px', circle: '40px', es: '20px', fs: '16px', fw: '600', divider: rows.length ? '1px solid var(--line)' : 'none',
+          up: () => moveOrder(i, src, -1), down: () => moveOrder(i, src, 1), canUp: mi > 0, canDown: mi < arr.length - 1, label: m.name });
+        if (open) (q ? sHits : subs).forEach((x, xi, xa) => {
+          const ss = { p: m.id, s: x.id };
+          rows.push({ main: false, sub: true, emoji: x.e, bg: m.c, name: x.name, meta: x.n + ' transacties · ' + x.rules + (x.rules === 1 ? ' regel' : ' regels'),
+            fresh: false, hasSubs: false, mainNoSubs: false, upOp: xi > 0 ? '1' : '0.3', downOp: xi < xa.length - 1 ? '1' : '0.3', chevRot: 'none', expanded: 'false', toggle: noop, open: openDetail(ss), menu: openMenu(ss),
+            rowBg: isSel(ss) ? 'var(--soft)' : 'transparent', padL: '40px', circle: '32px', es: '16px', fs: '15px', fw: '500', divider: '1px solid var(--line)',
+            up: () => moveOrder(i, ss, -1), down: () => moveOrder(i, ss, 1), canUp: xi > 0, canDown: xi < xa.length - 1, label: x.name });
+        });
+      });
+      const archived = [];
+      cats.forEach((m) => {
+        if (m.arch) archived.push({ emoji: m.e, bg: m.c, name: m.name, path: 'Hoofdcategorie · ' + total(m) + ' transacties', restore: () => doArchive(i, { p: m.id, s: null }, false) });
+        m.subs.forEach((x) => { if (x.arch) archived.push({ emoji: x.e, bg: m.c, name: x.name, path: 'in ' + m.name + ' · ' + x.n + ' transacties', restore: () => doArchive(i, { p: m.id, s: x.id }, false) }); });
+      });
+
+      // ---------- menu (action sheet / popover)
+      let menu = { open: false };
+      if (s.menu) {
+        const f = find(cats, s.menu);
+        if (f) {
+          const src = s.menu; const isSub = !!src.s;
+          const acts = [];
+          acts.push(['Bewerken', 'Naam, emoji' + (isSub ? '' : ', kleur en soort'), () => set(i, { menu: null, dlg: { type: 'edit', src: src, name: f.x.name, e: f.x.e, c: f.m.c, kind: f.m.kind } }), false]);
+          if (!isSub) acts.push(['Subcategorie toevoegen', 'Onder ' + f.m.name, () => set(i, { menu: null, dlg: { type: 'edit', isNew: true, parent: f.m.id, name: '', e: f.m.e, c: f.m.c, kind: f.m.kind } }), false]);
+          if (isSub) acts.push(['Verplaats naar…', 'Knippen: transacties, regels en budget gaan mee', () => set(i, { menu: null, dlg: { type: 'move', src: src, target: null } }), false]);
+          if (isSub) acts.push(['Kopieer naar…', 'Nieuwe subcategorie met dezelfde naam, emoji en budget', () => set(i, { menu: null, dlg: { type: 'copy', src: src, target: null } }), false]);
+          if (isSub) acts.push(['Maak hoofdcategorie', 'Haalt ' + f.sb.name + ' uit ' + f.m.name, () => doPromote(i, src), false]);
+          if (!isSub && !f.m.subs.length) acts.push(['Maak subcategorie van…', 'Wordt een subcategorie onder een andere hoofdcategorie', () => set(i, { menu: null, dlg: { type: 'demote', src: src, target: null } }), false]);
+          acts.push(['Samenvoegen met…', 'Alles van ' + f.x.name + ' gaat naar een andere categorie', () => set(i, { menu: null, dlg: { type: 'merge', src: src, tgt: null, tab: f.m.id } }), false]);
+          acts.push(['Archiveren', 'Verbergen in de kiezer, regels en budget pauzeren', () => doArchive(i, src, true), false]);
+          acts.push(['Verwijderen', 'Kies waar de transacties naartoe gaan', () => set(i, { menu: null, dlg: { type: 'delete', src: src, to: 'none', tab: f.m.id } }), true]);
+          menu = { open: true, emoji: f.x.e, bg: f.m.c, title: f.x.name, sub: isSub ? 'in ' + f.m.name : 'Hoofdcategorie', close: () => set(i, { menu: null }),
+            acts: acts.map((a, k) => ({ label: a[0], note: a[1], pick: a[2], color: a[3] ? 'var(--negText)' : 'var(--text)', divider: k === 0 ? 'none' : '1px solid var(--line)' })) };
+        }
+      }
+
+      // ---------- dialogs
+      const d = s.dlg || null;
+      let dlg = { open: false };
+      const close = () => set(i, { dlg: null });
+      const upd = (patch) => set(i, { dlg: Object.assign({}, d, patch) });
+      const mainChoices = (curId, kindF, pick, chosen) => cats.filter((m) => m.kind === kindF && !m.arch).map((m) => ({ emoji: m.e, bg: m.c, name: m.name, note: m.id === curId ? 'huidige' : (m.subs.filter((x) => !x.arch).length + ' sub'),
+        dis: m.id === curId, on: chosen === m.id, ring: chosen === m.id ? 'var(--green)' : 'var(--line)', rbg: chosen === m.id ? 'var(--soft)' : 'var(--surface)', op: m.id === curId ? '0.45' : '1', pick: m.id === curId ? noop : () => pick(m.id) }));
+      const miniPicker = (f, chosen, tab, onTab, onPick, allowSubs) => {
+        const tabs = cats.filter((m) => m.kind === f.m.kind && !m.arch).map((m) => Object.assign({ emoji: m.e, name: m.name, pick: () => onTab(m.id) }, seg(m.id === tab)));
+        const am = cats.find((m) => m.id === tab) || f.m;
+        const isSrc = (p, sId) => (d.src.p === p && (d.src.s || null) === (sId || null));
+        const tile = (p, sId, emoji, name) => { const on = !!chosen && chosen.p === p && (chosen.s || null) === (sId || null); const dis = isSrc(p, sId) || (!allowSubs && !!sId); return { emoji: emoji, name: name, on: on, ring: on ? 'var(--green)' : 'var(--line)', tbg: on ? 'var(--soft)' : 'var(--surface)', op: dis ? '0.4' : '1', pick: dis ? noop : () => onPick({ p: p, s: sId || null }) }; };
+        const tiles = [tile(am.id, null, am.e, am.subs.length ? am.name + ' (geen sub)' : am.name)].concat(am.subs.filter((x) => !x.arch).map((x) => tile(am.id, x.id, x.e, x.name)));
+        return { tabs: tabs, tiles: tiles };
+      };
+      if (d) {
+        const f = d.src ? find(cats, d.src) : null;
+        if (d.type === 'move' || d.type === 'copy' || d.type === 'demote') {
+          const t = d.target ? cats.find((m) => m.id === d.target) : null;
+          const isCopy = d.type === 'copy', isDemote = d.type === 'demote';
+          const b = budTxt(f.x.bud);
+          let impact = '';
+          if (d.type === 'move') impact = 'Gaat mee: ' + f.x.n + ' transacties, ' + f.x.rules + (f.x.rules === 1 ? ' regel' : ' regels') + (b ? ' en het budget van ' + b : '') + '. ' + (b ? f.x.name + ' heeft een eigen budget en blijft apart tellen.' : 'Telde mee in het budget van ' + f.m.name + (t ? ', voortaan in dat van ' + t.name : '') + '.');
+          if (isCopy) impact = 'Nieuwe, lege subcategorie met dezelfde naam en emoji' + (b ? ' en een budget van ' + b + '. Je planning rekent daardoor ' + b + ' per maand meer.' : '.') + ' Transacties en regels blijven bij ' + f.m.name + ' › ' + f.x.name + '.';
+          if (isDemote) impact = 'Gaat mee: ' + f.x.n + ' transacties en ' + f.x.rules + ' regels.';
+          const clash = t && !isDemote ? clashIn(t, f.x.name, null) : null;
+          dlg = { open: true, isTarget: true, title: f.x.name + (isCopy ? ' kopiëren naar…' : (isDemote ? ' onderbrengen in…' : ' verplaatsen naar…')), emoji: f.x.e, bg: f.m.c,
+            choices: mainChoices(d.src.s ? f.m.id : f.m.id, f.m.kind, (id) => upd({ target: id }), d.target), impact: impact, hasImpact: true,
+            clashNote: clash ? t.name + ' heeft al een subcategorie ' + clash.name + '. Je kiest zo samenvoegen of een andere naam.' : '', hasClash: !!clash,
+            okLabel: isCopy ? 'Kopiëren' : (isDemote ? 'Onderbrengen' : 'Verplaatsen'), okBg: t ? 'var(--green)' : 'var(--track)', okFg: t ? 'var(--onGreen)' : 'var(--muted)',
+            ok: () => { if (!t) return; if (isDemote) doDemote(i, d.src, t.id); else doMoveCopy(i, d.type, d.src, t.id, null); } };
+        } else if (d.type === 'clash') {
+          const t = cats.find((m) => m.id === d.target); const ex = clashIn(t, f.x.name, null);
+          const mb = budTxt(addBud(ex.bud, f.x.bud));
+          dlg = { open: true, isClash: true, title: t.name + ' heeft al ' + ex.name, emoji: f.x.e, bg: t.c,
+            text: (d.mode === 'copy' ? 'Je kopieert ' : 'Je verplaatst ') + f.m.name + ' › ' + f.x.name + ' naar ' + t.name + '. Daar bestaat ' + ex.name + ' al, met ' + ex.n + ' transacties.',
+            cMerge: Object.assign({ pick: () => upd({ choice: 'merge' }) }, { on: d.choice === 'merge', ring: d.choice === 'merge' ? 'var(--green)' : 'var(--line)', rbg: d.choice === 'merge' ? 'var(--soft)' : 'var(--surface)' }),
+            cRename: Object.assign({ pick: () => upd({ choice: 'rename' }) }, { on: d.choice === 'rename', ring: d.choice === 'rename' ? 'var(--green)' : 'var(--line)', rbg: d.choice === 'rename' ? 'var(--soft)' : 'var(--surface)' }),
+            mergeNote: 'Eén ' + ex.name + ' onder ' + t.name + (mb ? ', budget ' + mb + ' per maand' : '') + (d.mode === 'move' ? ', ' + (ex.n + f.x.n) + ' transacties' : ''),
+            isRename: d.choice === 'rename', newName: d.newName || '', setName: (e) => upd({ newName: e.target.value }),
+            okLabel: d.mode === 'copy' ? 'Kopiëren' : 'Verplaatsen', okBg: 'var(--green)', okFg: 'var(--onGreen)',
+            ok: () => doMoveCopy(i, d.mode, d.src, d.target, d.choice, d.newName) };
+        } else if (d.type === 'merge') {
+          const tab = d.tab || f.m.id;
+          const allowSubs = !(!d.src.s && f.m.subs.length);
+          const mp = miniPicker(f, d.tgt, tab, (id) => upd({ tab: id }), (v) => upd({ tgt: v }), allowSubs);
+          const t = d.tgt ? find(cats, d.tgt) : null;
+          const sum = t ? budTxt(addBud(t.x.bud, f.x.bud)) : '';
+          dlg = { open: true, isMerge: true, title: f.x.name + ' samenvoegen met…', emoji: f.x.e, bg: f.m.c, tabs: mp.tabs, tiles: mp.tiles,
+            hasT: !!t, impact: t ? f.x.name + ' verdwijnt. Jouw ' + (d.src.s ? f.x.n : total(f.m)) + ' transacties en ' + f.x.rules + ' regels gaan naar ' + (t.sb ? t.m.name + ' › ' : '') + t.x.name + '.' : 'Kies de categorie die overblijft.',
+            budLine: t && (budTxt(f.x.bud) || budTxt(t.x.bud)) ? 'Budget: ' + (budTxt(t.x.bud) || '€ 0') + ' + ' + (budTxt(f.x.bud) || '€ 0') + ' = ' + sum + ' per maand' : '', hasBud: !!(t && (budTxt(f.x.bud) || budTxt(t.x.bud))),
+            others: 'Transacties op rekeningen die je niet ziet, gaan ook mee.', okLabel: 'Samenvoegen', okBg: t ? 'var(--green)' : 'var(--track)', okFg: t ? 'var(--onGreen)' : 'var(--muted)', ok: () => { if (t) doMerge(i, d.src, d.tgt); } };
+        } else if (d.type === 'delete') {
+          const toOther = d.to === 'other';
+          const tab = d.tab || f.m.id;
+          const mp = miniPicker(f, d.tgt, tab, (id) => upd({ tab: id }), (v) => upd({ tgt: v }), true);
+          const t = toOther && d.tgt ? find(cats, d.tgt) : null;
+          const n = d.src.s ? f.x.n : total(f.m);
+          dlg = { open: true, isDelete: true, title: f.x.name + ' verwijderen?', emoji: f.x.e, bg: f.m.c,
+            text: 'Jouw ' + n + ' transacties in ' + f.x.name + (!d.src.s && f.m.subs.length ? ' en zijn ' + f.m.subs.length + ' subcategorieën' : '') + ' moeten ergens heen.',
+            cNone: { pick: () => upd({ to: 'none' }), on: !toOther, ring: !toOther ? 'var(--green)' : 'var(--line)', rbg: !toOther ? 'var(--soft)' : 'var(--surface)' },
+            cOther: { pick: () => upd({ to: 'other' }), on: toOther, ring: toOther ? 'var(--green)' : 'var(--line)', rbg: toOther ? 'var(--soft)' : 'var(--surface)' },
+            otherNote: t ? (t.sb ? t.m.name + ' › ' : '') + t.x.name : 'Kies hieronder een categorie',
+            showPick: toOther, tabs: mp.tabs, tiles: mp.tiles,
+            lose: f.x.rules + (f.x.rules === 1 ? ' regel wordt' : ' regels worden') + ' verwijderd' + (budTxt(f.x.bud) ? ', het budget van ' + budTxt(f.x.bud) + ' vervalt' : '') + '. Transacties op rekeningen die je niet ziet, gaan ook mee.',
+            okLabel: 'Verwijderen', okBg: !toOther || t ? 'var(--neg)' : 'var(--track)', okFg: !toOther || t ? 'var(--onNeg)' : 'var(--muted)',
+            ok: () => { if (toOther && !t) return; doDelete(i, d.src, toOther ? d.tgt : null); } };
+        } else if (d.type === 'edit') {
+          const isMainEdit = d.isNew ? !d.parent : !d.src.s;
+          const parent = d.isNew && d.parent ? cats.find((m) => m.id === d.parent) : (f ? f.m : null);
+          dlg = { open: true, isEdit: true, title: d.isNew ? (d.parent ? 'Nieuwe subcategorie' : 'Nieuwe hoofdcategorie') : f.x.name + ' bewerken', emoji: d.e, bg: isMainEdit ? d.c : (parent ? parent.c : d.c),
+            name: d.name || '', setName: (e) => upd({ name: e.target.value, err: false }), err: !!d.err, where: !isMainEdit && parent ? 'In ' + parent.name + ' · kleur van ' + parent.name : '', hasWhere: !isMainEdit,
+            emojis: EMOJI.map((x) => ({ e: x, on: x === d.e, ring: x === d.e ? 'var(--text)' : 'transparent', bg: x === d.e ? 'var(--track)' : 'transparent', pick: () => upd({ e: x }), aria: 'Emoji ' + x })),
+            isMainEdit: isMainEdit, colors: COLORS.map((c, k) => ({ c: c, on: c === d.c, ring: c === d.c ? 'var(--text)' : 'var(--line)', pick: () => upd({ c: c }), aria: 'Kleur ' + (k + 1) })),
+            kOut: Object.assign({ pick: () => upd({ kind: 'out' }) }, seg(d.kind !== 'in')), kIn: Object.assign({ pick: () => upd({ kind: 'in' }) }, seg(d.kind === 'in')),
+            okLabel: d.isNew ? 'Toevoegen' : 'Opslaan', okBg: 'var(--green)', okFg: 'var(--onGreen)', ok: () => doSaveEdit(i, d) };
+        }
+        dlg.close = close;
+      }
+
+      // ---------- detail
+      let det = { open: false };
+      if (sel) {
+        const f = find(cats, sel);
+        if (f) {
+          const isSub = !!sel.s; const key = isSub ? f.sb.id : f.m.id;
+          const spent = SPENT[key] || 0;
+          const rl = (RULES[key] || Array.from({ length: f.x.rules }, (_, k) => ['Tegenpartij bevat', f.x.name.toUpperCase() + (k ? ' ' + (k + 1) : ''), k % 2 ? 'g' : 'p', 6 + k * 3])).map((r, k) => ({ field: r[0], val: r[1], accName: ACC[r[2]][0], accBg: ACC[r[2]][1], accFg: ACC[r[2]][2], hits: r[3] + '×', prio: String(k + 1), divider: k === 0 ? 'none' : '1px solid var(--line)' }));
+          const rt = (RECENTTX[key] || []).map((r, k) => ({ m: r[0], sub: r[1], amt: '−€ ' + (Math.abs(r[2]) / 100).toFixed(2).replace('.', ','), divider: k === 0 ? 'none' : '1px solid var(--line)' }));
+          const budLines = ['p', 'g'].map((g) => {
+            const own = f.x.bud && f.x.bud[g];
+            const parent = isSub && f.m.bud && f.m.bud[g];
+            return { group: ACC[g][0], dot: g === 'p' ? 'var(--green)' : 'var(--shared)', val: own ? this.eur0(own) + ' / mnd' : (parent ? 'valt onder ' + f.m.name + ' (' + this.eur0(parent) + ')' : 'geen budget'), strong: own ? '600' : '400' };
+          });
+          det = { open: true, emoji: f.x.e, bg: f.m.c, name: f.x.name, path: isSub ? 'Subcategorie van ' + f.m.name : (f.m.subs.length ? 'Hoofdcategorie · ' + f.m.subs.filter((x) => !x.arch).length + ' subcategorieën' : 'Hoofdcategorie'),
+            spent: this.eur0(spent), avg: this.eur0(Math.round(spent * 0.92)), n: String(isSub ? f.x.n : total(f.m)), rulesN: String(f.x.rules),
+            budLines: budLines, rules: rl, hasRules: rl.length > 0, noRules: rl.length === 0, recent: rt, hasRecent: rt.length > 0,
+            subs: isSub ? [] : f.m.subs.filter((x) => !x.arch).map((x, k) => ({ emoji: x.e, name: x.name, meta: x.n + ' transacties', open: openDetail({ p: f.m.id, s: x.id }), divider: k === 0 ? 'none' : '1px solid var(--line)' })), hasSubs: !isSub && f.m.subs.length > 0,
+            back: () => set(i, { detail: null }), menu: openMenu(sel), edit: () => set(i, { dlg: { type: 'edit', src: sel, name: f.x.name, e: f.x.e, c: f.m.c, kind: f.m.kind } }),
+            addRule: () => toast(i, 'Nieuwe regel voor ' + f.x.name), parentLink: isSub ? f.m.name : '', isSub: isSub, toParent: () => set(i, { detail: { p: f.m.id, s: null } }) };
+        }
+      }
+
+      const srDone = s.sr || {};
+      const sugRules = SUGR.filter((r) => !srDone[r[0]]).map((r) => ({ who: r[1], to: r[3], emoji: r[4], bg: r[5], note: '→ ' + r[3] + ' · ' + r[6] + '×', yes: () => { set(i, { sr: Object.assign({}, srDone, { [r[0]]: 'ja' }) }); toast(i, 'Regel gemaakt: ' + r[1] + ' → ' + r[3]); }, no: () => set(i, { sr: Object.assign({}, srDone, { [r[0]]: 'nee' }) }) }));
+      return {
+        hasSugRules: sugRules.length > 0 && !s.reorder && kind !== 'arch', sugRules: sugRules, sugCount: String(sugRules.length),
+        label: ph.label, caption: ph.caption, cls: ph.cls || 'licht',
+        q: s.q || '', setQ: (e) => set(i, { q: e.target.value }), clearQ: () => set(i, { q: '' }), hasQ: !!q,
+        kOut: Object.assign({ pick: () => set(i, { kind: 'out' }) }, seg(kind === 'out')), kIn: Object.assign({ pick: () => set(i, { kind: 'in' }) }, seg(kind === 'in')), kArch: Object.assign({ pick: () => set(i, { kind: 'arch', reorder: false }) }, seg(kind === 'arch')), isArch: kind === 'arch', notArch: kind !== 'arch',
+        rows: rows, noRows: rows.length === 0 && kind !== 'arch', reorder: !!s.reorder, notReorder: !s.reorder, toggleReorder: () => set(i, { reorder: !s.reorder }), reorderLabel: s.reorder ? 'Klaar' : 'Volgorde',
+        addMain: () => set(i, { dlg: { type: 'edit', isNew: true, parent: null, name: '', e: '📦', c: 'var(--c4)', kind: kind } }),
+        archived: archived, hasArch: archived.length > 0, archCount: String(archived.length), showArch: !!s.showArch, archRot: s.showArch ? 'rotate(90deg)' : 'none', toggleArch: () => set(i, { showArch: !s.showArch }),
+        menu: menu, dlg: dlg, det: det, sheetOpen: menu.open || dlg.open,
+        hasToast: !!s.toast, toast: s.toast || '', toastUndo: !!s.toastUndo, undo: undo(i), noop: noop
+      };
+    });
+    return { phones: phones, themes: [{ cls: 'licht', label: 'Licht' }, { cls: 'donker', label: 'Donker' }] };
+  }
+}
+</script>
+</body>
+</html>

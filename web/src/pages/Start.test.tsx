@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
-import { asMember, CATEGORISE_ALERT, CONSENT_ALERT, EB_OFF, EB_ON, GEDEELD, ME, MEMBER_ALERT, PENDING, renderAt, RULES_ALERT, SPAAR, stubApi, ZICHT } from '../test/helpers';
+import { asMember, CATEGORISE_ALERT, CATEGORY_ALERT, CONSENT_ALERT, EB_OFF, EB_ON, GEDEELD, ME, MEMBER_ALERT, PENDING, renderAt, RULES_ALERT, SPAAR, stubApi, ZICHT } from '../test/helpers';
 import type { Account, Alert, ReportMonths, ReportQuery, Scope, SyncStatus } from '../lib/types';
 
 const hero = () => document.querySelector('.hero') as HTMLElement;
@@ -302,6 +302,35 @@ describe('Start · dismissable alerts (a member joined, rules no longer apply)',
     expect(stub.alerts.mock.calls.length).toBeGreaterThan(before);
     expect(screen.getByText(RULES_ALERT.title)).toBeTruthy();
     expect(screen.getByText(CONSENT_ALERT.title)).toBeTruthy();
+  });
+
+  it('dismisses a category notice through its own route, next to an account notice with the same id (0.9.2-9)', async () => {
+    const stub = stubApi({ alerts: [MEMBER_ALERT, CATEGORY_ALERT] });
+    renderAt('/');
+    await screen.findByText(CATEGORY_ALERT.title);
+    expect(screen.getByText(MEMBER_ALERT.title)).toBeTruthy();
+    expect(screen.getByText(CATEGORY_ALERT.note)).toBeTruthy();
+    expect(screen.getByText(CATEGORY_ALERT.title).closest('a')?.getAttribute('href')).toBe('/categorieen');
+    const before = stub.alerts.mock.calls.length;
+    stub.alerts.mockResolvedValue([MEMBER_ALERT]);
+    fireEvent.click(screen.getByRole('button', { name: 'Sluiten: ' + CATEGORY_ALERT.title }));
+
+    await waitFor(() => expect(screen.queryByText(CATEGORY_ALERT.title)).toBeNull());
+    expect(stub.readCategoryNotice).toHaveBeenCalledWith(7);
+    expect(stub.readNotice).not.toHaveBeenCalled();
+    expect(stub.alerts.mock.calls.length).toBeGreaterThan(before);
+    expect(screen.getByText(MEMBER_ALERT.title)).toBeTruthy();
+  });
+
+  it('keeps a category notice and says why when its read mark fails', async () => {
+    const stub = stubApi({ alerts: [CATEGORY_ALERT] });
+    stub.readCategoryNotice.mockRejectedValue(new ApiError(404, 'not_found', 'Melding niet gevonden.'));
+    renderAt('/');
+    await screen.findByText(CATEGORY_ALERT.title);
+    fireEvent.click(screen.getByRole('button', { name: 'Sluiten: ' + CATEGORY_ALERT.title }));
+
+    await waitFor(() => expect(toast()).toBe('Melding niet gevonden.'));
+    expect(screen.getByText(CATEGORY_ALERT.title)).toBeTruthy();
   });
 
   it('keeps the alert and says why when the read mark fails', async () => {

@@ -56,7 +56,7 @@ const stub = (over: Parameters<typeof stubApi>[0] = {}) => {
 /** The list column (the tree), apart from the desktop panel and the detail in it. */
 const list = () => within(document.querySelector('.ct-col') as HTMLElement);
 /** The name of what the desktop panel shows: a category's detail or editor. */
-const shown = () => document.querySelector('#ct-panel .ct-ed-name')?.textContent;
+const shown = () => document.querySelector('#ct-panel .ct-ed-name, #ct-panel .sheet-title')?.textContent;
 
 const kind = (name: 'Uitgaven' | 'Inkomsten') => fireEvent.click(screen.getByRole('radio', { name }));
 const expand = async (top: string) => fireEvent.click(await screen.findByRole('button', { name: 'Subcategorieën van ' + top }));

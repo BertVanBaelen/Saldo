@@ -101,13 +101,6 @@
 
 /* ---------- Sheets: the item form and the one-off edit sheet ---------- */
 
-.pi-head { display: flex; align-items: center; gap: 12px; }
-.pi-title { flex: 1; font-size: 18px; font-weight: 600; line-height: 1.3; }
-.pi-close {
-  width: 44px; height: 44px; border-radius: 50%;
-  border: none; background: var(--bg); color: var(--text);
-  display: flex; align-items: center; justify-content: center; flex: none;
-}
 .pi-form { display: flex; flex-direction: column; gap: 14px; }
 .pi-field { display: flex; flex-direction: column; gap: 6px; }
 .pi-label { font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -148,9 +141,6 @@
 }
 .pi-err { font-size: 13px; font-weight: 600; color: var(--negText); }
 .pi-offline { font-size: 13px; color: var(--muted); }
-.pi-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.pi-actions .btn { height: 48px; border-radius: 14px; }
-.pi-actions .btn:disabled { opacity: 0.6; }
 .pi-neg { background: var(--neg); color: var(--onNeg); }
 .pi-confirm { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: var(--negSoft); }
 .pi-confirm-title { font-size: 16px; font-weight: 600; }

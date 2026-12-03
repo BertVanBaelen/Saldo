@@ -63,17 +63,36 @@ export const delay = (ms: number) => ({ '--d': ms + 'ms' }) as CSSProperties;
 
 /**
  * The × of a sheet: it plays the sheet's exit like Escape does and `onClose` runs when that ends; outside a Sheet it calls
- * `onClose` at once. `instant`: close at once anyway, for a sheet whose `onClose` refuses while a request runs (the exit
- * would slide out and back in). It must sit inside the `<Sheet>`, as its own component: a plain button in the component
- * that renders the `<Sheet>` cannot reach the sheet's close.
+ * `onClose` at once. It must sit inside the `<Sheet>`, as its own component: a plain button in the component that renders
+ * the `<Sheet>` cannot reach the sheet's close. SheetHeader disables it while a request runs.
  */
-export function SheetX({ onClose, instant, ...rest }: { onClose: () => void; instant?: boolean } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'type' | 'children'>) {
+export function SheetX({ onClose, ...rest }: { onClose: () => void } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'type' | 'children'>) {
   const close = useSheetClose();
   return (
-    <button type="button" aria-label="Sluiten" {...rest} onClick={instant ? onClose : (close ?? onClose)}>
+    <button type="button" aria-label="Sluiten" {...rest} onClick={close ?? onClose}>
       <Icon name="close" size={18} stroke={2.4} />
     </button>
   );
+}
+
+/** The head of every sheet: optional lead (icon, back button), the title (`id` for the Sheet's `labelledBy`), a description and the ×, disabled while busy. */
+export function SheetHeader({ id, title, description, lead, busy, onClose }: { id?: string; title: string; description?: ReactNode; lead?: ReactNode; busy?: boolean; onClose?: () => void }) {
+  return (
+    <div className="sheet-head">
+      {lead}
+      <div className="sheet-head-text">
+        <h2 className="sheet-title" id={id}>{title}</h2>
+        {description && <div className="sheet-desc">{description}</div>}
+      </div>
+      {/* data-key: the pages' focus return can aim at the × */}
+      {onClose && <SheetX className="sheet-close" data-key="close" onClose={onClose} disabled={busy} />}
+    </div>
+  );
+}
+
+/** The action row of a sheet: secondary first, primary last; one child takes the full width. */
+export function SheetActions({ children }: { children: ReactNode }) {
+  return <div className="sheet-actions">{children}</div>;
 }
 
 export function ErrorState({ message, onRetry, title = 'Laden lukt niet' }: { message: string; onRetry: () => void; title?: string }) {

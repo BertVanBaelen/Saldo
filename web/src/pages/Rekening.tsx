@@ -11,7 +11,7 @@ import { useApp } from '../app/AppContext';
 import { BalanceLine } from '../components/BalanceLine';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { delay, ErrorState, SheetX, Skel, SkelList, useTitle } from '../components/ui';
+import { delay, ErrorState, SheetActions, SheetHeader, Skel, SkelList, useTitle } from '../components/ui';
 import { accColour, accountState, canManage, carrier, contributionLabel, isCurrent, isShared, manager, memberTint, nextManager, others, STATE_CHIP, staleNote, syncLine, syncProblem, syncReportLine } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { plural } from '../lib/categories';
@@ -828,17 +828,7 @@ export function RemoveLink({ conn, accounts, onClose, onDone }: { conn: Connecti
       </span>
     </button>
   );
-  const head = (title: string, icon: 'link' | 'trash') => (
-    <div className="rkd-dlg-head">
-      <span className="rkd-dlg-icon">
-        <Icon name={icon} size={20} stroke={2.2} />
-      </span>
-      <h2 className="rkd-dlg-title" id="rkd-dlg-title">
-        {title}
-      </h2>
-      <SheetX className="rk-close" onClose={onClose} />
-    </div>
-  );
+  const head = (title: string, icon: 'link' | 'trash') => <SheetHeader id="rkd-dlg-title" title={title} lead={<span className="rkd-dlg-icon"><Icon name={icon} size={20} stroke={2.2} /></span>} onClose={onClose} />;
   const foot = (
     <>
       {error && (
@@ -883,7 +873,7 @@ export function RemoveLink({ conn, accounts, onClose, onDone }: { conn: Connecti
             </div>
           </div>
           {foot}
-          <div className="rk-actions">
+          <SheetActions>
             <button type="button" className="rk-btn rk-btn--ghost" onClick={onClose}>
               Annuleren
             </button>
@@ -896,7 +886,7 @@ export function RemoveLink({ conn, accounts, onClose, onDone }: { conn: Connecti
                 Verder
               </button>
             )}
-          </div>
+          </SheetActions>
         </>
       ) : (
         <>
@@ -913,14 +903,14 @@ export function RemoveLink({ conn, accounts, onClose, onDone }: { conn: Connecti
             <span>Ik begrijp dat deze geschiedenis weg is</span>
           </label>
           {foot}
-          <div className="rk-actions">
+          <SheetActions>
             <button type="button" className="rk-btn rk-btn--ghost" onClick={() => setStep('choose')}>
               Terug
             </button>
             <button type="button" className="rk-btn rkd-btn--neg" disabled={!online || !sure || busy} onClick={remove}>
               {busy ? 'Verwijderen…' : 'Definitief verwijderen'}
             </button>
-          </div>
+          </SheetActions>
         </>
       )}
     </Sheet>
@@ -948,15 +938,7 @@ function DeleteManual({ a, updates, onClose, onDone }: { a: Account; updates: nu
   };
   return (
     <Sheet onClose={onClose} labelledBy="rkd-dlg-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
-      <div className="rkd-dlg-head">
-        <span className="rkd-dlg-icon">
-          <Icon name="trash" size={20} stroke={2.2} />
-        </span>
-        <h2 className="rkd-dlg-title" id="rkd-dlg-title">
-          {a.name} verwijderen?
-        </h2>
-        <SheetX className="rk-close" onClose={onClose} />
-      </div>
+      <SheetHeader id="rkd-dlg-title" title={a.name + ' verwijderen?'} lead={<span className="rkd-dlg-icon"><Icon name="trash" size={20} stroke={2.2} /></span>} onClose={onClose} />
       <p className="rkd-dlg-text">
         De rekening en haar saldogeschiedenis ({updates} {updates === 1 ? 'update' : 'updates'}) worden gewist. Dit kan je niet ongedaan maken.
         {a.iban && ' Overschrijvingen naar ' + a.iban + ' tellen daarna niet meer als overschrijving tussen je eigen rekeningen.'}
@@ -966,14 +948,14 @@ function DeleteManual({ a, updates, onClose, onDone }: { a: Account; updates: nu
           {error}
         </p>
       )}
-      <div className="rk-actions">
+      <SheetActions>
         <button type="button" className="rk-btn rk-btn--ghost" onClick={onClose}>
           Annuleren
         </button>
         <button type="button" className="rk-btn rkd-btn--neg" disabled={!online || busy} onClick={remove}>
           {busy ? 'Verwijderen…' : 'Rekening verwijderen'}
         </button>
-      </div>
+      </SheetActions>
     </Sheet>
   );
 }
@@ -1015,15 +997,7 @@ function ExitSheet({ a, all, onClose }: { a: Account; all: boolean; onClose: () 
   ];
   return (
     <Sheet onClose={() => !busy && onClose()} labelledBy="rkd-dlg-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
-      <div className="rkd-dlg-head">
-        <span className="rkd-dlg-icon">
-          <Icon name={all ? 'trash' : 'logout'} size={20} stroke={2.2} />
-        </span>
-        <h2 className="rkd-dlg-title" id="rkd-dlg-title">
-          {a.name + (all ? ' voor iedereen verwijderen?' : ' verlaten?')}
-        </h2>
-        <SheetX className="rk-close" onClose={onClose} instant={busy} />
-      </div>
+      <SheetHeader id="rkd-dlg-title" title={a.name + (all ? ' voor iedereen verwijderen?' : ' verlaten?')} lead={<span className="rkd-dlg-icon"><Icon name={all ? 'trash' : 'logout'} size={20} stroke={2.2} /></span>} busy={busy} onClose={onClose} />
       {all ? (
         <>
           <div className="rkd-dlg-warn">
@@ -1067,14 +1041,14 @@ function ExitSheet({ a, all, onClose }: { a: Account; all: boolean; onClose: () 
           Je bent offline. Dit kan weer zodra je verbinding hebt.
         </p>
       )}
-      <div className="rk-actions">
+      <SheetActions>
         <button type="button" className="rk-btn rk-btn--ghost" onClick={onClose}>
           Annuleren
         </button>
         <button type="button" className="rk-btn rkd-btn--neg" disabled={!online || !ready || busy} onClick={go}>
           {busy ? 'Even geduld…' : all ? 'Verwijder voor iedereen' : 'Rekening verlaten'}
         </button>
-      </div>
+      </SheetActions>
     </Sheet>
   );
 }

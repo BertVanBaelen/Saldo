@@ -9,8 +9,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
-import { Sheet, useSheetClose } from '../components/Sheet';
-import { ErrorState, SkelList, useIsDesktop } from '../components/ui';
+import { Sheet } from '../components/Sheet';
+import { ErrorState, SheetHeader, SkelList, useIsDesktop } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { drillHref, drillParams, drillQuery, SAVED_NOTE } from '../lib/drilldown';
 import { categoryEmoji } from '../lib/emoji';
@@ -209,20 +209,7 @@ function Frame({ lead, title, sub, onClose, children }: { lead: ReactNode; title
 }
 
 function Head({ lead, title, sub, onClose }: { lead: ReactNode; title: string; sub: string; onClose: () => void }) {
-  const close = useSheetClose();
-  return (
-    <div className="ov-panel-head ov-blad-head">
-      {lead}
-      <div className="ov-panel-title">
-        <h2 id="ov-blad-title">
-          {title} <span>· {sub}</span>
-        </h2>
-      </div>
-      <button type="button" className="ov-close" aria-label="Sluiten" onClick={close ?? onClose}>
-        <Icon name="close" size={18} stroke={2.4} />
-      </button>
-    </div>
-  );
+  return <SheetHeader id="ov-blad-title" title={title + ' · ' + sub} lead={lead} onClose={onClose} />;
 }
 
 // ---------- Transactions behind a category or the Gespaard tile ----------

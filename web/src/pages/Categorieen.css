@@ -311,12 +311,7 @@
 .ct-ed-title { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .ct-ed-name { font-size: 17px; font-weight: 600; min-height: 1.4em; overflow-wrap: anywhere; }
 .ct-ed-sub { font-size: 13px; color: var(--muted); }
-.chip.ct-ro--head { margin-top: 4px; }
-.ct-close {
-  width: 44px; height: 44px; border-radius: 50%;
-  border: none; background: var(--bg); color: var(--text);
-  display: flex; align-items: center; justify-content: center; flex: none;
-}
+.chip.ct-ro--head { display: flex; width: fit-content; margin-top: 4px; }
 
 .ct-fieldset { margin: 0; padding: 0; border: none; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .ct-legend {

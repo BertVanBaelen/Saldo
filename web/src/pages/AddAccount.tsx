@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { SheetX } from '../components/ui';
+import { SheetActions, SheetHeader } from '../components/ui';
 import { accColour, COLOURS } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { dateLong, parseMoney } from '../lib/format';
@@ -96,18 +96,11 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
       </span>
     );
 
-  const close = <SheetX className="rk-close" onClose={onClose} />;
-
   return (
     <Sheet onClose={onClose} labelledBy="rk-add-title" className="rk-sheet rk-add-sheet" backdropClassName="rk-backdrop">
       {step === 'kies' ? (
         <>
-          <div className="rk-add-head">
-            <h2 className="rk-add-title" id="rk-add-title">
-              Rekening toevoegen
-            </h2>
-            {close}
-          </div>
+          <SheetHeader id="rk-add-title" title="Rekening toevoegen" onClose={onClose} />
           <div className="rk-choices">
             <Link className="rk-choice" to="/bankkoppelingen/koppelen" data-autofocus>
               <span className="rk-choice-icon">
@@ -138,17 +131,18 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
         </>
       ) : (
         <>
-          <div className="rk-add-head">
-            {first === 'kies' && (
-              <button type="button" className="rk-close rk-close--back" aria-label="Terug naar de keuze" onClick={() => setStep('kies')}>
-                <Icon name="back" size={20} stroke={2.4} />
-              </button>
-            )}
-            <h2 className="rk-add-title" id="rk-add-title">
-              Handmatige rekening
-            </h2>
-            {close}
-          </div>
+          <SheetHeader
+            id="rk-add-title"
+            title="Handmatige rekening"
+            lead={
+              first === 'kies' && (
+                <button type="button" className="sheet-close sheet-back" aria-label="Terug naar de keuze" onClick={() => setStep('kies')}>
+                  <Icon name="back" size={20} stroke={2.4} />
+                </button>
+              )
+            }
+            onClose={onClose}
+          />
           <div className="rk-editor rk-add-form" ref={formRef}>
             <div className="rk-field rk-field--tight">
               <label className="rk-label" htmlFor="rk-n-name">
@@ -277,14 +271,14 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
                 {err.save}
               </p>
             )}
-            <div className="rk-actions">
+            <SheetActions>
               <button type="button" className="rk-btn rk-btn--ghost" onClick={first === 'kies' ? () => setStep('kies') : onClose}>
                 {first === 'kies' ? 'Terug' : 'Annuleren'}
               </button>
               <button type="button" className="rk-btn rk-btn--primary" disabled={!online || saving} onClick={save}>
                 {saving ? 'Toevoegen…' : 'Toevoegen'}
               </button>
-            </div>
+            </SheetActions>
             {!online && (
               <p className="rk-offline">
                 <Icon name="cloudOff" size={14} stroke={2.2} />

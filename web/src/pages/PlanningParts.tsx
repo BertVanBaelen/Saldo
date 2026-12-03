@@ -1,22 +1,10 @@
-// Small pieces the sheets of "Planning instellen" share (plans 0.8-7, 0.8.1-8): the sheet head, a labelled field group, the fixed
+// Small pieces the sheets of "Planning instellen" share (plans 0.8-7, 0.8.1-8): a labelled field group, the fixed
 // account, the Uitgave / Inkomst switch, the 12-month picker and the preview line.
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { SheetX } from '../components/ui';
 import { eur } from '../lib/format';
 import { SegmentedControl, type Segment } from '../ui';
 import './PlanningItems.css';
 
-/** The title row of a sheet with its ×. `id` is what the sheet's `labelledBy` points at; `busy` closes at once, because the sheet refuses to close while a request runs. */
-export function SheetHead({ id, title, onClose, busy }: { id: string; title: string; onClose: () => void; busy?: boolean }) {
-  return (
-    <div className="pi-head">
-      <h2 className="pi-title" id={id}>
-        {title}
-      </h2>
-      <SheetX className="pi-close" onClose={onClose} instant={busy} />
-    </div>
-  );
-}
 
 /** A label above a control that has no label of its own. A segmented switch carries the accessible name itself; `named` makes the group the name's holder instead (the fixed account). */
 export function Group({ label, children, named }: { label: string; children: ReactNode; named?: boolean }) {

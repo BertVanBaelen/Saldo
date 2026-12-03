@@ -1,5 +1,5 @@
 /* Delen (0.8-0b): the switch card of Rekening, the invite sheet and the invitee's dialog. Tokens only; the dialog parts reuse
-   .rkd-dialog / .rkd-dlg-* (Rekening.css) and .rk-actions / .rk-btn (Rekeningen.css). */
+   .rkd-dialog / .rkd-dlg-* (Rekening.css), .rk-btn (Rekeningen.css) and SheetHeader / SheetActions. */
 
 .ri-switch { display: flex; align-items: flex-start; gap: 14px; }
 .ri-switch-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }

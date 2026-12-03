@@ -7,7 +7,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon, type IconName } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { delay, ErrorState, SheetX, SkelList, useTitle } from '../components/ui';
+import { delay, ErrorState, SheetActions, SheetHeader, SkelList, useTitle } from '../components/ui';
 import { accColour, accountIcon, carrier, syncProblem, syncReportLine } from '../lib/accounts';
 import { api, browser, errorMessage } from '../lib/api';
 import { dateYear, eur, momentLabel, names } from '../lib/format';
@@ -135,15 +135,7 @@ function JoinDialog({ offer, onClose, onDone }: { offer: JoinOffer; onClose: () 
 
   return (
     <Sheet onClose={onClose} labelledBy="bk-join-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
-      <div className="rkd-dlg-head">
-        <span className="rkd-dlg-icon">
-          <Icon name="people" size={20} stroke={2.2} />
-        </span>
-        <h2 className="rkd-dlg-title" id="bk-join-title">
-          Deze rekening bestaat al.
-        </h2>
-        <SheetX className="rk-close" onClose={onClose} />
-      </div>
+      <SheetHeader id="bk-join-title" title="Deze rekening bestaat al." lead={<span className="rkd-dlg-icon"><Icon name="people" size={20} stroke={2.2} /></span>} onClose={onClose} />
       <p className="rkd-dlg-text">
         <span className="rkd-dlg-name">{offer.iban}</span> bij {offer.bank} staat al in Saldo. Wil je aansluiten?
       </p>
@@ -159,14 +151,14 @@ function JoinDialog({ offer, onClose, onDone }: { offer: JoinOffer; onClose: () 
           Je bent offline. Aansluiten kan weer zodra je verbinding hebt.
         </p>
       )}
-      <div className="rk-actions">
+      <SheetActions>
         <button type="button" className="rk-btn rk-btn--ghost" disabled={busy} onClick={decline}>
           Niet nu
         </button>
         <button type="button" className="rk-btn rk-btn--primary" disabled={!online || busy} aria-busy={busy || undefined} onClick={accept}>
           {busy ? 'Even geduld…' : 'Aansluiten'}
         </button>
-      </div>
+      </SheetActions>
     </Sheet>
   );
 }

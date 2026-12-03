@@ -10,7 +10,7 @@ import { CatIcon } from '../components/CatIcon';
 import { CategoryDrawer } from '../components/CategoryDrawer';
 import { CategoryField } from '../components/CategoryField';
 import { Icon } from '../components/Icon';
-import { useSheetClose } from '../components/Sheet';
+import { SheetHeader } from '../components/ui';
 import { accColour, contributionLabel, isShared, manager } from '../lib/accounts';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { catColours, CATEGORY_ARCHIVED, categoryLabel, plural, ruleLabel, skippedText, splitState, suggestionFor, toParts, type SplitDraft } from '../lib/categories';
@@ -188,8 +188,6 @@ interface DetailProps {
 
 export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRule, onChange }: DetailProps) {
   const { me, toast, online } = useApp();
-  // In the phone sheet the × plays the sheet's exit like Escape does; `onClose` runs when it ends.
-  const sheetClose = useSheetClose();
   const sheet = mode === 'sheet';
   const pending = t.status === 'pending';
   const ro = acc?.permission === 'read';
@@ -323,20 +321,20 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
       });
     return (
       <div className={'tx-detail tx-split tx-detail--' + mode} ref={rootRef}>
-        <div className="tx-detail-head">
-          <button type="button" className="tx-close" data-key="back" aria-label="Terug naar de transactie" onClick={closeSplit}>
-            <Icon name="back" size={20} stroke={2.4} />
-          </button>
-          <div className="tx-detail-title">
-            <span className="tx-detail-name" id={sheet ? 'tx-sheet-title' : undefined}>
-              Splitsen
-            </span>
+        <SheetHeader
+          id={sheet ? 'tx-sheet-title' : undefined}
+          title="Splitsen"
+          description={
             <span className="tx-row-sub">
-              <span className="tx-row-sub-text">{t.counterparty}</span>
+              <span className="tx-row-sub-text">{t.counterparty}</span>·<span className={'mono ' + amountClass(t)}>{eur(t.amount, true)}</span>
             </span>
-          </div>
-          <span className={'mono tx-split-total ' + amountClass(t)}>{eur(t.amount, true)}</span>
-        </div>
+          }
+          lead={
+            <button type="button" className="sheet-close sheet-back" data-key="back" aria-label="Terug naar de transactie" onClick={closeSplit}>
+              <Icon name="back" size={20} stroke={2.4} />
+            </button>
+          }
+        />
         <p className="tx-help">Verdeel het bedrag over twee of meer categorieën. Elk deel telt mee in zijn eigen categorie.</p>
         <div className="tx-parts" role="group" aria-label="Delen">
           {parts.map((p, i) => {
@@ -631,23 +629,18 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   const shared = acc ? isShared(acc) : false;
   return (
     <div className={'tx-detail tx-detail--' + mode} ref={rootRef}>
-      <div className="tx-detail-head">
-        <Avatar t={t} large />
-        <div className="tx-detail-title">
-          <span className="tx-detail-name" id={sheet ? 'tx-sheet-title' : undefined}>
-            {t.counterparty}
-          </span>
+      <SheetHeader
+        id={sheet ? 'tx-sheet-title' : undefined}
+        title={t.counterparty}
+        description={
           <span className="tx-row-sub">
             <AccLabel acc={acc} />
             <span className="tx-row-sub-text">{acc?.name}</span>
           </span>
-        </div>
-        {sheet && (
-          <button type="button" className="tx-close" aria-label="Sluiten" onClick={sheetClose ?? onClose} data-autofocus>
-            <Icon name="close" size={18} stroke={2.4} />
-          </button>
-        )}
-      </div>
+        }
+        lead={<Avatar t={t} large />}
+        onClose={sheet ? onClose : undefined}
+      />
       <div className="tx-detail-amount">
         <span className={'mono ' + amountClass(t)}>{eur(t.amount, true)}</span>
         <span className="tx-status">{pending ? 'In behandeling' : 'Geboekt'}</span>

@@ -11,7 +11,7 @@ import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Select } from '../components/Select';
 import { Sheet } from '../components/Sheet';
-import { delay, ErrorState, SheetX, SkelList } from '../components/ui';
+import { delay, ErrorState, SheetActions, SheetHeader, SkelList } from '../components/ui';
 import { canManage } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { eur0, MONTHS } from '../lib/format';
@@ -118,15 +118,7 @@ function RemoveSender({ a, sender, onClose, onDone }: { a: Account; sender: Cont
   };
   return (
     <Sheet onClose={() => !busy && onClose()} labelledBy="rkd-dlg-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
-      <div className="rkd-dlg-head">
-        <span className="rkd-dlg-icon">
-          <Icon name="trash" size={20} stroke={2.2} />
-        </span>
-        <h2 className="rkd-dlg-title" id="rkd-dlg-title">
-          Afzender verwijderen?
-        </h2>
-        <SheetX className="rk-close" onClose={onClose} instant={busy} />
-      </div>
+      <SheetHeader id="rkd-dlg-title" title="Afzender verwijderen?" lead={<span className="rkd-dlg-icon"><Icon name="trash" size={20} stroke={2.2} /></span>} busy={busy} onClose={onClose} />
       <p className="rkd-dlg-text">
         Betalingen van <span className="mono">{sender.iban}</span> tellen daarna niet meer als jouw bijdrage. De rekening zelf blijft zoals ze is.
       </p>
@@ -135,14 +127,14 @@ function RemoveSender({ a, sender, onClose, onDone }: { a: Account; sender: Cont
           {error}
         </p>
       )}
-      <div className="rk-actions">
+      <SheetActions>
         <button type="button" className="rk-btn rk-btn--ghost" onClick={onClose}>
           Annuleren
         </button>
         <button type="button" className="rk-btn rkd-btn--neg" disabled={!online || busy} onClick={go}>
           {busy ? 'Verwijderen…' : 'Verwijderen'}
         </button>
-      </div>
+      </SheetActions>
     </Sheet>
   );
 }

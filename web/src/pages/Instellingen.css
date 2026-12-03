@@ -161,10 +161,9 @@
 @media (min-width: 1024px) { .in-btn--ghost:not(:disabled):hover { background: var(--bg); } }
 
 .in-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.in-actions--sheet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.in-actions--sheet .in-btn { height: 48px; border-radius: 14px; }
+.sheet-actions .in-btn { height: 48px; border-radius: 14px; }
 @media (max-width: 1023.98px) {
-  .in-actions:not(.in-actions--sheet) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .in-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .in-actions .in-btn { height: 48px; border-radius: 14px; }
 }
 
@@ -361,14 +360,6 @@
 .in-sheet .sheet-grip { margin-bottom: 2px; }
 @media (min-width: 1024px) {
   .in-sheet { border-radius: 24px; padding: 20px 24px 24px; max-width: 480px; }
-}
-.in-sh-head { display: flex; align-items: center; gap: 12px; }
-.in-sh-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
-.in-sh-title small { font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--muted); overflow-wrap: anywhere; }
-.in-close {
-  width: 44px; height: 44px; border-radius: 50%;
-  border: none; background: var(--bg); color: var(--text);
-  display: flex; align-items: center; justify-content: center; flex: none;
 }
 
 .in-roles { margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 8px; }

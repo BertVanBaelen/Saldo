@@ -8,6 +8,7 @@ import { CatEmoji } from '../components/CatIcon';
 import { EmojiPicker } from '../components/EmojiPicker';
 import { Select } from '../components/Select';
 import { useSheetClose } from '../components/Sheet';
+import { SheetHeader } from '../components/ui';
 import { accColour, isShared, manager, others } from '../lib/accounts';
 import { api, ApiError, errorMessage, isAbort } from '../lib/api';
 import { catColours, categoryLabel, plural, ruleConditions, skippedText } from '../lib/categories';
@@ -100,25 +101,13 @@ export function PausedChip({ head }: { head?: boolean }) {
 
 /** The head of an editor: a line icon, or `emoji` for a category's own icon. */
 export function Head({ look, icon, emoji, title, sub, inSheet, onClose, extra }: { look: Look; icon?: IconName; emoji?: string; title: string; sub: string; inSheet: boolean; onClose?: () => void; extra?: ReactNode }) {
-  // In the phone sheet the × plays the sheet's exit, like Escape; `onClose` runs when it ends.
-  const sheetClose = useSheetClose();
-  return (
-    <div className="ct-ed-head">
-      <span className="ct-ed-icon" style={{ background: look.bg, color: look.fg }}>
-        {emoji ? <CatEmoji icon={emoji} className="ct-ed-emoji" /> : icon && <Icon name={icon} size={20} stroke={2.2} />}
-      </span>
-      <div className="ct-ed-title">
-        <span className="ct-ed-name">{title}</span>
-        <span className="ct-ed-sub">{sub}</span>
-        {extra}
-      </div>
-      {inSheet && (
-        <button type="button" className="ct-close" aria-label="Sluiten" data-key="close" onClick={sheetClose ?? onClose}>
-          <Icon name="close" size={18} stroke={2.4} />
-        </button>
-      )}
-    </div>
+  const lead = (
+    <span className="ct-ed-icon" style={{ background: look.bg, color: look.fg }}>
+      {emoji ? <CatEmoji icon={emoji} className="ct-ed-emoji" /> : icon && <Icon name={icon} size={20} stroke={2.2} />}
+    </span>
   );
+  // In the phone sheet the × plays the sheet's exit, like Escape; `onClose` runs when it ends.
+  return <SheetHeader title={title} description={<><span>{sub}</span>{extra}</>} lead={lead} onClose={inSheet ? (onClose ?? (() => {})) : undefined} />;
 }
 
 export function Offline() {

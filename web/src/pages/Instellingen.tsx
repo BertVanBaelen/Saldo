@@ -9,7 +9,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { PasswordInput, PasswordRules } from '../components/Password';
 import { Sheet } from '../components/Sheet';
 import { ROLE_LABEL } from '../components/Shell';
-import { delay, ErrorState, SheetX, SkelList, useTitle } from '../components/ui';
+import { delay, ErrorState, SheetActions, SheetHeader, SkelList, useTitle } from '../components/ui';
 import { api, errorMessage, leave } from '../lib/api';
 import { dateYear, isoDate, momentLabel } from '../lib/format';
 import type { Device, EnableBanking, Invitation, User, UserList } from '../lib/types';
@@ -90,18 +90,6 @@ function Note({ icon, tone, children }: { icon: IconName; tone?: 'warn'; childre
   );
 }
 
-/** `busy`: the sheet refuses to close meanwhile, so the × calls its `onClose` at once instead of playing the exit. */
-function SheetHead({ title, sub, onClose, busy }: { title: string; sub?: string; onClose: () => void; busy?: boolean }) {
-  return (
-    <div className="in-sh-head">
-      <span className="in-sh-title">
-        <span id="in-sh-t">{title}</span>
-        {sub && <small>{sub}</small>}
-      </span>
-      <SheetX className="in-close" onClose={onClose} instant={busy} />
-    </div>
-  );
-}
 
 // ---------- Profiel ----------
 
@@ -385,7 +373,7 @@ function Toestellen({ devices }: { devices: AsyncState<Device[]> }) {
 
       {confirm && (
         <Sheet onClose={close} labelledBy="in-sh-t" className="in-sheet">
-          <SheetHead title={confirm === 'others' ? 'Overal afmelden behalve hier?' : confirm.name + ' afmelden?'} onClose={close} busy={busy} />
+          <SheetHeader id="in-sh-t" title={confirm === 'others' ? 'Overal afmelden behalve hier?' : confirm.name + ' afmelden?'} onClose={close} busy={busy} />
           <p className="in-text">
             {confirm === 'others'
               ? 'Deze toestellen moeten daarna opnieuw inloggen met je wachtwoord en een e-mailcode:'
@@ -399,14 +387,14 @@ function Toestellen({ devices }: { devices: AsyncState<Device[]> }) {
             ))}
           </ul>
           {error && <ErrorLine>{error}</ErrorLine>}
-          <div className="in-actions in-actions--sheet">
+          <SheetActions>
             <button type="button" className="in-btn in-btn--ghost" onClick={close}>
               Annuleren
             </button>
             <button type="button" className="in-btn in-btn--danger" disabled={busy} onClick={confirmed}>
               {confirm === 'others' ? plural(others.length, 'toestel', 'toestellen') + ' afmelden' : 'Afmelden'}
             </button>
-          </div>
+          </SheetActions>
         </Sheet>
       )}
     </>
@@ -897,7 +885,7 @@ function RemoveUserSheet({ user, onClose, onRemoved }: { user: User; onClose: ()
 
   return (
     <Sheet onClose={close} labelledBy="in-sh-t" className="in-sheet">
-      <SheetHead title={user.name + ' verwijderen?'} onClose={close} busy={busy} />
+      <SheetHeader id="in-sh-t" title={user.name + ' verwijderen?'} onClose={close} busy={busy} />
       <p className="in-text">
         {user.name} kan daarna niet meer inloggen. Toestellen, voorkeuren en regels van deze gebruiker verdwijnen ook. Dit kan je niet ongedaan maken.
       </p>
@@ -931,14 +919,14 @@ function RemoveUserSheet({ user, onClose, onRemoved }: { user: User; onClose: ()
         </>
       )}
       {error && <ErrorLine>{error}</ErrorLine>}
-      <div className="in-actions in-actions--sheet">
+      <SheetActions>
         <button type="button" className="in-btn in-btn--ghost" onClick={close}>
           Annuleren
         </button>
         <button type="button" className="in-btn in-btn--danger" disabled={!p || busy} onClick={confirmed}>
           {busy ? 'Verwijderen…' : 'Verwijder ' + user.name}
         </button>
-      </div>
+      </SheetActions>
     </Sheet>
   );
 }
@@ -965,7 +953,7 @@ function InviteSheet({ onClose, onInvited }: { onClose: () => void; onInvited: (
 
   return (
     <Sheet onClose={onClose} labelledBy="in-sh-t" className="in-sheet">
-      <SheetHead title="Gebruiker uitnodigen" sub="Er gaat een e-mail met een link naar dit adres" onClose={onClose} />
+      <SheetHeader id="in-sh-t" title="Gebruiker uitnodigen" description="Er gaat een e-mail met een link naar dit adres" onClose={onClose} />
       <form className="in-form" onSubmit={submit} noValidate>
         <div className="in-field">
           <label className="in-label" htmlFor="in-inv-email">
@@ -1000,14 +988,14 @@ function InviteSheet({ onClose, onInvited }: { onClose: () => void; onInvited: (
         </fieldset>
         <p className="in-help">De link is 7 dagen geldig en werkt één keer. Daarmee kiest de nieuwe gebruiker een wachtwoord. Daarna ziet die alleen de rekeningen die hij of zij zelf toevoegt.</p>
         {error && <ErrorLine>{error}</ErrorLine>}
-        <div className="in-actions in-actions--sheet">
+        <SheetActions>
           <button type="button" className="in-btn in-btn--ghost" onClick={onClose}>
             Annuleren
           </button>
           <button type="submit" className="in-btn in-btn--primary" disabled={busy}>
             Uitnodiging versturen
           </button>
-        </div>
+        </SheetActions>
       </form>
     </Sheet>
   );

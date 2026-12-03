@@ -7,7 +7,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Sheet, useSheetClose } from '../components/Sheet';
-import { delay, ErrorState, SheetX, SkelList } from '../components/ui';
+import { delay, ErrorState, SheetActions, SheetHeader, SkelList } from '../components/ui';
 import { isShared, others } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { names } from '../lib/format';
@@ -79,15 +79,7 @@ function Picker({ a, onClose, onChanged }: { a: Account; onClose: () => void; on
 
   return (
     <>
-      <div className="rkd-dlg-head">
-        <span className="rkd-dlg-icon ri-icon">
-          <Icon name="userPlus" size={20} stroke={2.2} />
-        </span>
-        <h2 className="rkd-dlg-title" id="ri-title">
-          Wie nodig je uit?
-        </h2>
-        <SheetX className="rk-close" onClose={onClose} />
-      </div>
+      <SheetHeader id="ri-title" title="Wie nodig je uit?" lead={<span className="rkd-dlg-icon ri-icon"><Icon name="userPlus" size={20} stroke={2.2} /></span>} onClose={onClose} />
       {!users ? (
         people.error ? (
           <ErrorState title="Mensen laden lukt niet" message={people.error} onRetry={people.reload} />
@@ -131,11 +123,11 @@ function Picker({ a, onClose, onChanged }: { a: Account; onClose: () => void; on
       )}
       {!online && OFFLINE}
       {users?.some((u) => u.state === 'free') && (
-        <div className="rk-actions rk-actions--one">
+        <SheetActions>
           <button type="button" className="rk-btn rk-btn--primary" disabled={!online || busy || pick === null} aria-busy={busy || undefined} onClick={invite}>
             {busy ? 'Even geduld…' : 'Uitnodigen'}
           </button>
-        </div>
+        </SheetActions>
       )}
       <p className="rk-help ri-note">
         Staat de persoon er niet bij? Een beheerder van Saldo nodigt nieuwe mensen uit in{' '}
@@ -278,15 +270,7 @@ export function InviteeDialog({ id, title, onClose, onDone }: { id: number; titl
 
   return (
     <Sheet onClose={onClose} labelledBy="ri-inv-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
-      <div className="rkd-dlg-head">
-        <span className="rkd-dlg-icon ri-icon">
-          <Icon name="people" size={20} stroke={2.2} />
-        </span>
-        <h2 className="rkd-dlg-title" id="ri-inv-title">
-          {title}
-        </h2>
-        <SheetX className="rk-close" onClose={onClose} />
-      </div>
+      <SheetHeader id="ri-inv-title" title={title} lead={<span className="rkd-dlg-icon ri-icon"><Icon name="people" size={20} stroke={2.2} /></span>} onClose={onClose} />
       <p className="rkd-dlg-text">
         Als je ze toevoegt, zie je haar saldo en geschiedenis, en zien de andere leden wat je op deze rekening doet. Je persoonlijke rekeningen blijven van jou.
       </p>
@@ -296,14 +280,14 @@ export function InviteeDialog({ id, title, onClose, onDone }: { id: number; titl
         </p>
       )}
       {!online && OFFLINE}
-      <div className="rk-actions">
+      <SheetActions>
         <button type="button" className="rk-btn rk-btn--ghost" disabled={busy} onClick={decline}>
           Niet nu
         </button>
         <button type="button" className="rk-btn rk-btn--primary" disabled={!online || busy} aria-busy={busy || undefined} onClick={accept}>
           {busy ? 'Even geduld…' : 'Toevoegen'}
         </button>
-      </div>
+      </SheetActions>
     </Sheet>
   );
 }

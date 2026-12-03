@@ -4,7 +4,9 @@ name: Release
 # Home Assistant reads that version from main and pulls
 # ghcr.io/<owner>/saldo:<version>, so the image is pushed first, then the
 # commit is tagged v<version> with its notes from saldo/CHANGELOG.md.
-# A version that is already tagged, or that ends in -dev, is skipped.
+# A version that is already tagged, or that ends in -dev, is skipped. A version
+# that adds a database migration since the previous tag must mention a backup
+# in its notes, or the release fails before anything is pushed.
 on:
   workflow_run:
     workflows: [CI]
@@ -55,6 +57,11 @@ jobs:
             echo "v$version is already released."
             echo "new=false" >> "$GITHUB_OUTPUT"
           else
+            # The database only moves forward: a release that adds a migration must tell people to take a backup first.
+            prev="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+            if [ -n "$prev" ] && [ -n "$(git diff --name-only --diff-filter=A "$prev"..HEAD -- server/internal/db/migrations)" ]; then
+              grep -qi backup "$RUNNER_TEMP/notes.md" || { echo "::error::A migration was added since $prev, so the notes of $version in saldo/CHANGELOG.md must mention a backup"; exit 1; }
+            fi
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
 

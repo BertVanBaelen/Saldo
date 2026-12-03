@@ -2,7 +2,7 @@
 
 **After this version you can** run Saldo at home with confidence: a full security review behind it, a tested backup and restore, an export of all your data, and documentation to install it again from scratch.
 
-Status: **built as 1.0.0-dev** on branch `v1.0-release` (3 Dec 2026), verifying. Analysis: 13.4 quality gates. Roadmap: [../README.md](../README.md). Design: [2026-12-03-v1.0-release-design.md](../../docs/superpowers/specs/2026-12-03-v1.0-release-design.md), plan: [2026-12-03-v1.0-release.md](../../docs/superpowers/plans/2026-12-03-v1.0-release.md), review: [security-review-v1.md](../../docs/security-review-v1.md).
+Status: **ready as 1.0.0** on branch `v1.0-release` (3 Dec 2026), verifying; it releases when merged to main. Analysis: 13.4 quality gates. Roadmap: [../README.md](../README.md). Design: [2026-12-03-v1.0-release-design.md](../../docs/superpowers/specs/2026-12-03-v1.0-release-design.md), plan: [2026-12-03-v1.0-release.md](../../docs/superpowers/plans/2026-12-03-v1.0-release.md), review: [security-review-v1.md](../../docs/security-review-v1.md).
 
 Since 3 Nov 2026 the real bank data is in use from version 0.2 (after the security baseline), so this version no longer holds the first real sync.
 
@@ -20,7 +20,7 @@ Since 3 Nov 2026 the real bank data is in use from version 0.2 (after the securi
 | [1.0-1](01-export.md) | Export | S | DATA-1 | built, to verify |
 | [1.0-2](02-security-review.md) | Full security review | M | SEC-1 | written, fixes built |
 | [1.0-3](03-backup-and-restore.md) | Backup, restore and migration routine | S | REL-1 | written; restore test open (yours) |
-| [1.0-4](04-release.md) | Release 1.0.0 | S | REL-2 | built as 1.0.0-dev; 1.0.0 waits for you |
+| [1.0-4](04-release.md) | Release 1.0.0 | S | REL-2 | built; 1.0.0 releases when merged to main |
 
 ## Concepts
 user-and-visibility, authentication, account, bank-connection.
@@ -34,4 +34,4 @@ The three reports filed for 1.0 are done as well, in the smallest form that meet
 1. The restore test of an encrypted Home Assistant backup ([saldo/DOCS.md](../../saldo/DOCS.md), "Restore test").
 2. The physical-phone pass ([docs/phone-check.md](../../docs/phone-check.md)), the lock-screen and mail-client checks of 0.9-5, and both of you using Saldo daily.
 3. After you push: a green CI run, including `govulncheck`, the secret scan, the race run and the image build with the pinned digests.
-4. The go: change `version` to `1.0.0` in `saldo/config.yaml`, `web/package.json` and `web/package-lock.json` (and the default in `server/cmd/saldo/main.go`), rename `## 1.0.0-dev` to `## 1.0.0` in `saldo/CHANGELOG.md`, and merge to `main`; the release workflow then publishes the image and the tag `v1.0.0`.
+4. The go is given: the version is `1.0.0`. Merging to `main` makes the release workflow publish the image and the tag `v1.0.0` once CI passes there.

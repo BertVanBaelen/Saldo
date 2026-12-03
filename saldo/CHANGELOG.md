@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0-dev
+## 1.0.0
 - Version 1.0 (design in docs/superpowers/specs/2026-12-03-v1.0-release-design.md): the release gate, and the phone finished. **Take a Home Assistant backup before updating**: this version changes no data and runs no migration, and the add-on keeps a database copy in `/data/backups` whenever one does.
 - **Export of your data.** Instellingen → Gegevens downloads what you can see as a CSV zip (one file per part, `;` as separator, so a Belgian Excel opens it right) or as one JSON file: accounts with the saldo history of manual accounts, transactions with their splits, categories (with `archived`), rules, recurring and planned items. IBANs are masked as in the app and amounts are in cents; a text cell that starts with `=`, `+`, `-` or `@` gets a leading `'` so Excel never runs it as a formula. Each export is written to the audit log (format and parts, never content).
 - **Security review.** `docs/security-review-v1.md`: no vulnerability was found; every note of the penetration test is fixed or accepted with a reason. Changes: Saldo believes the visitor's address from Cloudflared only when the request comes from this machine or Home Assistant's add-on network (`172.30.32.0/23`), the base images of the add-on are pinned by digest, the gitleaks download is checked by checksum, and CI blocks on any high npm advisory again.

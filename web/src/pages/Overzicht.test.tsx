@@ -336,7 +336,6 @@ describe('Overzicht · account filter', () => {
     fireEvent.click(accountChip());
     const pop = dialog('Rekening kiezen');
     expect(pop.getAttribute('aria-modal')).toBeNull();
-    expect(pop.closest('.ov-tools')).not.toBeNull();
     expect(pop.closest('.sheet')).toBeNull();
     expect(document.activeElement).toBe(within(pop).getByRole('button', { pressed: true }));
     // A click inside stays open; outside closes without taking focus back.
@@ -588,7 +587,7 @@ describe('Overzicht · custom range', () => {
     await waitFor(() => expect(document.activeElement).toBe(eigenButton()));
   });
 
-  it('on desktop it is a popover under the header: Escape and a click outside close it, another trigger replaces it', async () => {
+  it('on desktop it is a popover under the Eigen button: Escape and a click outside close it, another trigger replaces it', async () => {
     isDesktop();
     stubApi({ reports: byScope });
     renderAt('/overzicht');
@@ -596,14 +595,13 @@ describe('Overzicht · custom range', () => {
     fireEvent.click(eigenButton());
     const pop = dialog('Eigen periode');
     expect(pop.getAttribute('aria-modal')).toBeNull();
-    expect(pop.closest('.ov-head')).not.toBeNull();
     expect(pop.closest('.sheet')).toBeNull();
     expect(document.activeElement).toBe(van());
     // Another trigger: the account filter takes its place.
     fireEvent.mouseDown(accountChip());
     fireEvent.click(accountChip());
     expect(screen.queryByRole('dialog', { name: 'Eigen periode' })).toBeNull();
-    expect(screen.getByRole('dialog', { name: 'Rekening kiezen' }).closest('.ov-tools')).not.toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Rekening kiezen' })).toBeTruthy();
     fireEvent.mouseDown(document.body);
     expect(screen.queryByRole('dialog')).toBeNull();
     // Another period button closes it too, and does its own work.

@@ -9,7 +9,7 @@
 
 /* ---------- Header: title, scope switch, period picker ---------- */
 
-.ov-head { grid-template-areas: "title actions" "scope scope" "period period"; position: relative; z-index: 5; }
+.ov-head { grid-template-areas: "title actions" "scope scope" "period period"; }
 .ov-head--bare { grid-template-areas: "title actions"; }
 .ov-period {
   grid-area: period;
@@ -41,8 +41,7 @@
 
 /* ---------- Filter row: account filter and the custom range ---------- */
 
-/* Stacked above the grid so the popovers (desktop) overlay the cards */
-.ov-tools { position: relative; z-index: 4; display: flex; flex-wrap: wrap; gap: 8px; }
+.ov-tools { display: flex; flex-wrap: wrap; gap: 8px; }
 .ov-chip { padding: 0 12px; gap: 6px; border-color: var(--line); }
 .ov-chip > svg:last-child { color: var(--muted); }
 .ov-chip--on { background: var(--soft); border-color: var(--softChip); color: var(--greenText); font-weight: 600; }
@@ -285,24 +284,12 @@
   .ov-per-foot { padding: 6px 0 0; font-size: 13px; }
 }
 
-/* ---------- Pickers: bottom sheet (phone) or popover (desktop) ---------- */
+/* ---------- Pickers: bottom sheet (phone) or popover (desktop), the frames of ResponsivePicker ---------- */
 
-.ov-panel-body, .ov-pop { display: flex; flex-direction: column; gap: 14px; }
-.ov-sheet { gap: 0; padding: 10px 20px calc(24px + env(safe-area-inset-bottom, 0px)); }
-.ov-sheet .sheet-grip { margin-bottom: 14px; }
-.ov-pop {
-  position: absolute; z-index: 25;
-  top: calc(100% + 8px); right: 0;
-  width: 400px; max-width: calc(100vw - var(--sidebar-w) - 64px);
-  padding: 18px;
-  background: var(--surface); color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  box-shadow: var(--pop);
-  animation: sFade 160ms ease-out both;
-}
+.ov-pop { display: flex; flex-direction: column; gap: 14px; width: 400px; max-width: calc(100vw - var(--sidebar-w) - 64px); padding: 18px; }
 .ov-pop--accounts { width: 360px; }
-.ov-tools .ov-pop { left: 0; right: auto; }
+.ov-sheet { padding: 10px 20px calc(24px + env(safe-area-inset-bottom, 0px)); }
+.ov-sheet .sheet-grip { margin-bottom: 0; }
 
 /* Custom range: from / to, quick choices, a month grid per year */
 .ov-ends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -335,7 +322,7 @@
 .ov-pick-status { padding: 10px 12px; border-radius: 12px; background: var(--bg); font-size: 14px; font-weight: 600; text-align: center; }
 /* Sticky: with several years of history the month grids make the panel scroll (popover and sheet); Toepassen stays in reach. */
 /* The range picker's Annuleren / Toepassen stay in view while the months scroll */
-.ov-pop .sheet-actions, .ov-panel-body .sheet-actions { position: sticky; bottom: 0; background: var(--surface); padding-top: 6px; }
+.ov-pop .sheet-actions, .ov-sheet .sheet-actions { position: sticky; bottom: 0; background: var(--surface); padding-top: 6px; }
 
 /* Account filter options */
 .ov-opts { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }

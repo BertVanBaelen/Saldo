@@ -341,21 +341,9 @@
 .tx-dot--shared { background: var(--shared); }
 .tx-dot--own { background: var(--muted); }
 
-/* Desktop popover (anchored under the chip) */
-@keyframes txPop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-.tx-pop {
-  position: fixed; z-index: 35;
-  width: 320px;
-  overflow-y: auto;
-  padding: 6px;
-  background: var(--surface); color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  box-shadow: var(--pop);
-  animation: txPop 160ms var(--ease-out) both;
-}
+/* Desktop popover under the chip: the frame is ResponsivePicker's .rp-pop */
+.tx-pop { width: 320px; padding: 6px; }
 
-.tx-dd-body { display: flex; flex-direction: column; }
 .tx-opts { display: flex; flex-direction: column; gap: 2px; }
 .tx-opt {
   display: flex; align-items: center; gap: 10px;

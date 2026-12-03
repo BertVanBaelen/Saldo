@@ -6,6 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { CatEmoji, CatIcon } from '../components/CatIcon';
 import { Icon } from '../components/Icon';
+import { ResponsivePicker } from '../components/ResponsivePicker';
 import { Sheet } from '../components/Sheet';
 import { delay, ErrorState, ScopeSwitch, SheetHeader, useIsDesktop, useTitle } from '../components/ui';
 import { accColour, contributionLabel, inScope, isShared } from '../lib/accounts';
@@ -242,52 +243,6 @@ function categoryOptions(tree: TreeCategory[], countText: string): Option[] {
       sepBefore: true,
     },
   ];
-}
-
-function Popover({ anchor, label, onClose, children }: { anchor: HTMLElement | null; label: string; onClose: () => void; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-
-  useLayoutEffect(() => {
-    const pop = ref.current;
-    if (!pop || !anchor) return;
-    const place = () => {
-      const r = anchor.getBoundingClientRect();
-      pop.style.left = Math.max(16, Math.min(r.left, window.innerWidth - pop.offsetWidth - 16)) + 'px';
-      pop.style.top = r.bottom + 8 + 'px';
-      pop.style.maxHeight = window.innerHeight - r.bottom - 24 + 'px';
-    };
-    place();
-    (pop.querySelector<HTMLElement>('[data-autofocus]') || pop.querySelector<HTMLElement>('button'))?.focus();
-    const outside = (e: Event) => {
-      const t = e.target as Node;
-      if (pop.contains(t) || anchor.contains(t)) return;
-      closeRef.current();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        closeRef.current();
-        anchor.focus();
-      }
-    };
-    document.addEventListener('mousedown', outside);
-    document.addEventListener('focusin', outside);
-    document.addEventListener('keydown', onKey);
-    window.addEventListener('resize', place);
-    return () => {
-      document.removeEventListener('mousedown', outside);
-      document.removeEventListener('focusin', outside);
-      document.removeEventListener('keydown', onKey);
-      window.removeEventListener('resize', place);
-    };
-  }, [anchor]);
-
-  return (
-    <div ref={ref} className="tx-pop" role="dialog" aria-label={label}>
-      <div className="tx-dd-body">{children}</div>
-    </div>
-  );
 }
 
 // ---------- States ----------
@@ -527,8 +482,7 @@ export function Transacties() {
   const pick = (kind: DropKind, key: string) => {
     if (kind === 'categorie') setCategoryFilter(key);
     else setParam(kind === 'rekening' ? 'rekening' : 'periode', key || null);
-    setDdOpen(null);
-    chipRefs.current[kind]?.focus();
+    setDdOpen(null); // ResponsivePicker puts focus back on the chip
   };
 
   const noAccounts = accounts.data !== undefined && accounts.data.length === 0;
@@ -716,17 +670,17 @@ export function Transacties() {
           <Detail key={sheetTx.id} t={sheetTx} acc={byId.get(sheetTx.accountId)} mode="sheet" onClose={() => setSheetId(null)} {...detailProps(sheetTx)} />
         </Sheet>
       )}
-      {ddOpen &&
-        (desktop ? (
-          <Popover anchor={chipRefs.current[ddOpen] ?? null} label={DROP_TITLE[ddOpen] + ' kiezen'} onClose={closeDd}>
-            {dropBody}
-          </Popover>
-        ) : (
-          <Sheet onClose={closeDd} labelledBy="tx-dd-title" className="tx-sheet tx-ddsheet" backdropClassName="tx-backdrop">
-            <SheetHeader id="tx-dd-title" title={DROP_TITLE[ddOpen]} onClose={closeDd} />
-            <div className="tx-dd-body">{dropBody}</div>
-          </Sheet>
-        ))}
+      <ResponsivePicker
+        open={!!ddOpen}
+        anchor={ddOpen ? (chipRefs.current[ddOpen] ?? null) : null}
+        label={ddOpen ? DROP_TITLE[ddOpen] + ' kiezen' : ''}
+        onClose={closeDd}
+        sheetClassName="tx-sheet tx-ddsheet"
+        popoverClassName="tx-pop"
+      >
+        {ddOpen && !desktop && <SheetHeader title={DROP_TITLE[ddOpen]} onClose={closeDd} />}
+        {dropBody}
+      </ResponsivePicker>
     </div>
   );
 }

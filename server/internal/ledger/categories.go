@@ -93,7 +93,7 @@ func legacyColour(v string) bool {
 // two columns never disagree.
 // shortcut: two columns because the CHECK on colour cannot be widened without
 // a table rebuild (foreign keys would cascade-delete rules and splits),
-// rebuild in 1.0-3 and drop tint.
+// rebuild and drop tint: accepted in 1.0, see docs/security-review-v1.md.
 func colourColumns(v string) (colour string, tint *string) {
 	if legacyColour(v) {
 		return v, nil

@@ -46,6 +46,7 @@ func TestDeviceCookieSecureBehindProxy(t *testing.T) {
 		{"Cloudflared, CF-Visitor", "172.30.33.4:5000", map[string]string{"CF-Visitor": `{"scheme": "https"}`}, true},
 		{"Cloudflared, http at the edge", "172.30.33.4:5000", map[string]string{"X-Forwarded-Proto": "http"}, false},
 		{"public peer claims https", "192.0.2.1:1234", map[string]string{"X-Forwarded-Proto": "https", "CF-Visitor": `{"scheme":"https"}`}, false},
+		{"private peer outside the add-on network", "10.0.0.1:1234", map[string]string{"X-Forwarded-Proto": "https"}, false},
 	}
 	for _, c := range cases {
 		if got := signIn(c.remote, c.header).Secure; got != c.secure {

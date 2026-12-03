@@ -48,7 +48,7 @@ func newLimits(now func() time.Time) limits {
 }
 
 // clientIP is the remote address, or CF-Connecting-IP when the connection
-// comes from a private or loopback address (the Cloudflared add-on).
+// comes from a trusted peer (the Cloudflared add-on, see trustedPeer).
 func clientIP(r *http.Request) string {
 	addr, ok := peer(r)
 	if !ok {
@@ -71,9 +71,14 @@ func peer(r *http.Request) (netip.Addr, bool) {
 	return addr.Unmap(), err == nil
 }
 
-// trustedPeer is a proxy on Home Assistant's own network (the Cloudflared
-// add-on), whose forwarding headers are believed.
-func trustedPeer(addr netip.Addr) bool { return addr.IsPrivate() || addr.IsLoopback() }
+// supervisorNet is the Supervisor's add-on network, where the Cloudflared add-on reaches Saldo from.
+var supervisorNet = netip.MustParsePrefix("172.30.32.0/23")
+
+// trustedPeer is a proxy on this machine or on Home Assistant's add-on network
+// (the Cloudflared add-on), whose forwarding headers are believed; another
+// private address is not trusted.
+// shortcut: hard-coded Supervisor subnet, an option if Saldo runs outside Home Assistant
+func trustedPeer(addr netip.Addr) bool { return addr.IsLoopback() || supervisorNet.Contains(addr) }
 
 // overHTTPS reports whether the browser reached Saldo over https. Behind the
 // Cloudflared add-on the request arrives over plain http, so without an https

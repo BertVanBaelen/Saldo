@@ -15,7 +15,7 @@ const GEDEELD_DAY = entry(GEDEELD, 70000, 60000);
 
 function Toast() {
   const { current } = useApp();
-  return <output data-testid="toast">{current?.text}</output>;
+  return <output data-testid="toast">{current?.title}</output>;
 }
 function setup(entries: PlanEntry[]) {
   const onCancel = vi.fn();

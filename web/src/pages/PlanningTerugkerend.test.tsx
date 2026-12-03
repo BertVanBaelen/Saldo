@@ -56,7 +56,7 @@ const PLANNING: Planning = {
 
 function Toast() {
   const { current } = useApp();
-  return <output data-testid="toast">{current?.text}</output>;
+  return <output data-testid="toast">{current?.title}</output>;
 }
 /** The screen's part: it loads the items (their count is in the section control) and hands them to the section, with the category tree when asked (0.9.1-3). */
 function Section({ withTree, ...props }: Omit<TerugkerendProps, 'items' | 'tree'> & { withTree?: boolean }) {

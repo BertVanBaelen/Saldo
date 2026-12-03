@@ -155,7 +155,7 @@ export const CONTRIBUTION_ITEMS: RecurringItem[] = [
 /** The shell's toast, as text (`getByTestId('toast')`). */
 function Toast() {
   const { current } = useApp();
-  return <output data-testid="toast">{current?.text}</output>;
+  return <output data-testid="toast">{current?.title}</output>;
 }
 
 /** The Planning page at `path` (a tab is its hash: `/planning#maanden`). */

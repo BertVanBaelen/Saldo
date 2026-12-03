@@ -108,7 +108,7 @@ describe('Bankkoppelingen', () => {
     renderAt('/bankkoppelingen');
     fireEvent.click(await screen.findByRole('button', { name: 'Nu synchroniseren' }));
     expect(stub.sync).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(toast()).toBe('Je synchroniseerde net. Probeer het over 15 minuten opnieuw.'));
+    await waitFor(() => expect(toast()).toBe('Je synchroniseerde net. Probeer het over 15 minuten opnieuw. Opnieuw proberen'));
   });
 
   it('re-authorises a connection: explanation, then POST /api/bank/link with its id and off to the bank', async () => {

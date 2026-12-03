@@ -6,6 +6,7 @@ import { useApp } from '../app/AppContext';
 import { NAV, navItem, screenOf, type NavItem, type ScreenId } from '../app/nav';
 import { momentLabel, isoDate } from '../lib/format';
 import { Icon, Logo } from './Icon';
+import { useIsDesktop } from './ui';
 
 export const ROLE_LABEL = { admin: 'Beheerder', user: 'Gebruiker' } as const;
 
@@ -99,7 +100,8 @@ function OfflineBanner() {
 
 export function Shell() {
   const { pathname } = useLocation();
-  const { online, syncing, current } = useApp();
+  const { online, syncing, toasts } = useApp();
+  const desktop = useIsDesktop();
   const active = screenOf(pathname);
 
   useEffect(() => {
@@ -115,25 +117,29 @@ export function Shell() {
         <Outlet />
       </main>
       <TabBar active={active} />
-      {current && (
-        <div className={'toast' + (current.action ? ' toast--action' : '')} role="status" key={current.id}>
-          {current.text}
-          {current.action && (
-            <>
-              {' '}
-              {'to' in current.action ? (
-                <Link className="toast-link" to={current.action.to}>
-                  {current.action.label}
-                </Link>
-              ) : (
-                <button type="button" className="toast-link" onClick={current.action.run}>
-                  {current.action.label}
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      )}
+      {/* One toast on a phone, a small stack on a desktop; newest first in the DOM, nearest the edge on screen. */}
+      <div className="toasts">
+        {toasts.slice(0, desktop ? 3 : 1).map((t) => (
+          <div className={'toast toast--' + t.status + (t.action ? ' toast--action' : '')} role="status" key={t.id}>
+            {t.title}
+            {t.detail && <small className="toast-detail"> {t.detail}</small>}
+            {t.action && (
+              <>
+                {' '}
+                {'to' in t.action ? (
+                  <Link className="toast-link" to={t.action.to}>
+                    {t.action.label}
+                  </Link>
+                ) : (
+                  <button type="button" className="toast-link" onClick={t.action.run}>
+                    {t.action.label}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -19,7 +19,7 @@ import { eur } from '../lib/format';
 import type { Horizon } from '../lib/planning';
 import type { Account, Scope } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
-import { Tab, TabList, Tabs } from '../ui';
+import { Tab, TabList, Tabs, TabSwipe } from '../ui';
 import { PlanningBudget } from './PlanningBudget';
 import { PlanningKalender } from './PlanningKalender';
 import { PlanningMaanden } from './PlanningMaanden';
@@ -215,9 +215,11 @@ function PlanningPage() {
               </Tab>
             ))}
           </TabList>
-          <PlanningKalender {...props} />
-          <PlanningMaanden {...props} />
-          <PlanningBudget {...props} />
+          <TabSwipe>
+            <PlanningKalender {...props} />
+            <PlanningMaanden {...props} />
+            <PlanningBudget {...props} />
+          </TabSwipe>
         </Tabs>
       </>
     );

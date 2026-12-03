@@ -11,7 +11,8 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
-import { ErrorState, ScopeSwitch, Skel, useTitle } from '../components/ui';
+import { AppPageHeader } from '../components/AppPageHeader';
+import { ErrorState, Skel, useTitle } from '../components/ui';
 import { inScope, isCurrent } from '../lib/accounts';
 import { api } from '../lib/api';
 import { eur } from '../lib/format';
@@ -103,7 +104,7 @@ export function Planning() {
 
 function PlanningPage() {
   useTitle('Planning');
-  const { me, today, scope, setScope, dataVersion, refreshShell } = useApp();
+  const { today, scope, setScope, dataVersion, refreshShell } = useApp();
   const { search, hash } = useLocation();
   const navigate = useNavigate();
   // The horizon the Maanden tab picked (3 months after the running one by default); a `?maand=` further out widens it (`eff`).
@@ -224,21 +225,17 @@ function PlanningPage() {
 
   return (
     <div className="page pl-page">
-      <div className="page-head anim-fade">
-        <div className="page-head-title">
-          <h1>Planning</h1>
-        </div>
-        <ScopeSwitch className="anim-in" />
-        <div className="page-head-actions">
-          {current.length > 0 && <BufferPill accounts={current} />}
-          <Link className="icon-btn" to="/planning/instellen" state={{ fromPlanning: true }} aria-label="Planning instellen">
-            <Cog />
-          </Link>
-          <Link className="avatar only-phone" to="/meer" aria-label="Profiel en meer" style={{ background: 'var(--c2)' }}>
-            {me.user.initial}
-          </Link>
-        </div>
-      </div>
+      <AppPageHeader
+        title="Planning"
+        actions={
+          <>
+            {current.length > 0 && <BufferPill accounts={current} />}
+            <Link className="icon-btn" to="/planning/instellen" state={{ fromPlanning: true }} aria-label="Planning instellen">
+              <Cog />
+            </Link>
+          </>
+        }
+      />
       {body}
     </div>
   );

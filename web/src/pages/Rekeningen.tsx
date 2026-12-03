@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { EmptyState, StackedCards } from '../components/EmptyState';
+import { AccountMark } from '../components/AccountMark';
 import { Icon } from '../components/Icon';
 import { Sheet, useSheetClose } from '../components/Sheet';
 import { delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
@@ -71,14 +72,6 @@ function subline(a: Account, today: string): { text: string; tone: string } {
     return { text: [bank, with_.length ? 'met ' + names(with_) : '', tail].filter(Boolean).join(' · '), tone: s.tone };
   }
   return { text: bank + ' · ' + short, tone: s.tone };
-}
-
-export function Avatar({ a, size, colour }: { a: Account; size: number; colour?: AccountColour }) {
-  return (
-    <span className={'rk-avatar' + (size > 19 ? ' rk-avatar--lg' : '')} style={{ background: accColour(colour || a.colour) }} aria-hidden="true">
-      <Icon name={accountIcon(a)} size={size} stroke={2.2} />
-    </span>
-  );
 }
 
 function Sub({ a, today, className }: { a: Account; today: string; className: string }) {
@@ -202,7 +195,7 @@ export function Editor({ a, detail, bare, draft, setDraft, mode, saving, error, 
 
   return (
     <div className="rk-editor">
-      {!bare && <SheetHeader id={id('title')} title={v.name} description={<Sub a={a} today={today} className="" />} lead={<Avatar a={a} size={22} colour={v.colour} />} onClose={inSheet ? onClose : undefined} />}
+      {!bare && <SheetHeader id={id('title')} title={v.name} description={<Sub a={a} today={today} className="" />} lead={<AccountMark colour={v.colour || a.colour} icon={accountIcon(a)} size={48} />} onClose={inSheet ? onClose : undefined} />}
       {detail && (
         <Link className="rk-detail" to={'/rekeningen/' + a.id}>
           <span>{a.source === 'manual' ? 'Details en saldo bijwerken' : 'Details en synchronisatie'}</span>
@@ -611,7 +604,7 @@ export function Rekeningen() {
                 <div className="rk-list only-phone">
                   {g.rows.map((a) => (
                     <button key={a.id} type="button" className="rk-row" aria-haspopup="dialog" onClick={() => openSheet(a.id)}>
-                      <Avatar a={a} size={19} />
+                      <AccountMark colour={a.colour} icon={accountIcon(a)} size={40} />
                       <span className="rk-row-main">
                         <span className="rk-row-name">
                           {a.name}
@@ -632,7 +625,7 @@ export function Rekeningen() {
                   <div className="rk-dlist">
                     {g.rows.map((a) => (
                       <button key={a.id} type="button" className="rk-drow" aria-pressed={a.id === cur.id} onClick={() => choose(a.id)}>
-                        <Avatar a={a} size={19} />
+                        <AccountMark colour={a.colour} icon={accountIcon(a)} size={40} />
                         <span className="rk-drow-main">
                           <span className="rk-drow-name">
                             {a.name}

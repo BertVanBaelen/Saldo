@@ -10,10 +10,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { BalanceLine } from '../components/BalanceLine';
 import { EmptyState, StackedCards } from '../components/EmptyState';
+import { AccountMark } from '../components/AccountMark';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { AsyncButton, delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel, SkelList, useTitle } from '../components/ui';
-import { accColour, accountState, canManage, carrier, contributionLabel, isCurrent, isShared, manager, memberTint, nextManager, others, STATE_CHIP, staleNote, syncLine, syncProblem, syncReportLine } from '../lib/accounts';
+import { accColour, accountIcon, accountState, canManage, carrier, contributionLabel, isCurrent, isShared, manager, memberTint, nextManager, others, STATE_CHIP, staleNote, syncLine, syncProblem, syncReportLine } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { plural } from '../lib/categories';
 import { dayNo } from '../lib/balanceChart';
@@ -22,7 +23,7 @@ import type { Account, BalancePoint, Connection, Member, Permission, Transaction
 import { useAsync } from '../lib/useAsync';
 import { ContributionsCard } from './Bijdragen';
 import { amountClass, catView } from './Transacties';
-import { Avatar, Editor, patchOf, values, type Draft } from './Rekeningen';
+import { Editor, patchOf, values, type Draft } from './Rekeningen';
 import { SharedCard } from './RekeningUitnodigen';
 import './Rekeningen.css';
 import './Rekening.css';
@@ -61,7 +62,7 @@ function Hero({ a, today }: { a: Account; today: string }) {
   return (
     <section className="rkd-hero anim-in" style={delay(20)} aria-labelledby="rkd-name">
       <div className="rkd-hero-id">
-        <Avatar a={a} size={22} />
+        <AccountMark colour={a.colour} icon={accountIcon(a)} size={48} />
         <span className="rkd-hero-names">
           <h1 className="rkd-name" id="rkd-name">
             {a.name}

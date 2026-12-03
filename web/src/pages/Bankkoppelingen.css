@@ -75,12 +75,6 @@
 .bk-accs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .bk-acc { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; }
 .bk-acc + .bk-acc { border-top: 1px solid var(--line); }
-.bk-acc-icon {
-  width: 34px; height: 34px; flex: none;
-  border-radius: 50%;
-  color: var(--onAcc);
-  display: flex; align-items: center; justify-content: center;
-}
 .bk-acc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .bk-acc-name { font-size: 15px; font-weight: 500; }
 .bk-acc-sub { font-size: 12px; line-height: 1.4; color: var(--muted); }

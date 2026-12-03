@@ -7,7 +7,7 @@ import { useApp } from '../app/AppContext';
 import { CatEmoji, CatIcon } from '../components/CatIcon';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { delay, ErrorState, ScopeSwitch, SheetX, useIsDesktop, useTitle } from '../components/ui';
+import { delay, ErrorState, ScopeSwitch, SheetHeader, useIsDesktop, useTitle } from '../components/ui';
 import { accColour, contributionLabel, inScope, isShared } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { catColours, groupTree } from '../lib/categories';
@@ -723,10 +723,7 @@ export function Transacties() {
           </Popover>
         ) : (
           <Sheet onClose={closeDd} labelledBy="tx-dd-title" className="tx-sheet tx-ddsheet" backdropClassName="tx-backdrop">
-            <div className="tx-dd-head">
-              <h2 id="tx-dd-title">{DROP_TITLE[ddOpen]}</h2>
-              <SheetX className="tx-close" onClose={closeDd} />
-            </div>
+            <SheetHeader id="tx-dd-title" title={DROP_TITLE[ddOpen]} onClose={closeDd} />
             <div className="tx-dd-body">{dropBody}</div>
           </Sheet>
         ))}

@@ -304,16 +304,6 @@
 .ov-pop--accounts { width: 360px; }
 .ov-tools .ov-pop { left: 0; right: auto; }
 
-.ov-panel-head { display: flex; align-items: flex-start; gap: 12px; }
-.ov-panel-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ov-panel-title h2 { font-size: 17px; font-weight: 600; }
-.ov-panel-title span { font-size: 13px; color: var(--muted); }
-.ov-close {
-  width: 44px; height: 44px; margin: -4px -4px 0 0; border-radius: 50%;
-  border: none; background: var(--bg); color: var(--text);
-  display: flex; align-items: center; justify-content: center; flex: none;
-}
-
 /* Custom range: from / to, quick choices, a month grid per year */
 .ov-ends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ov-end {
@@ -344,8 +334,8 @@
 .ov-month:disabled { color: var(--muted); opacity: 0.45; }
 .ov-pick-status { padding: 10px 12px; border-radius: 12px; background: var(--bg); font-size: 14px; font-weight: 600; text-align: center; }
 /* Sticky: with several years of history the month grids make the panel scroll (popover and sheet); Toepassen stays in reach. */
-.ov-panel-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; position: sticky; bottom: 0; background: var(--surface); padding-top: 6px; }
-.ov-panel-actions .btn { height: 48px; border-radius: 14px; }
+/* The range picker's Annuleren / Toepassen stay in view while the months scroll */
+.ov-pop .sheet-actions, .ov-panel-body .sheet-actions { position: sticky; bottom: 0; background: var(--surface); padding-top: 6px; }
 
 /* Account filter options */
 .ov-opts { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
@@ -408,9 +398,7 @@
   .ov-sum--btn:hover { background: var(--bg); }
 }
 
-.ov-blad-head { align-items: center; }
-.ov-blad-head .ov-per-icon { width: 36px; height: 36px; }
-.ov-blad-head h2 span { font-weight: 400; }
+.ov-blad .sheet-head .ov-per-icon { width: 36px; height: 36px; }
 .ov-blad-ico { width: 36px; height: 36px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--onPastel); }
 .ov-blad-ico--saved { background: var(--soft); color: var(--greenText); }
 .ov-blad-dot { margin: 0 13px; }

@@ -10,7 +10,7 @@ import { CatIcon } from '../components/CatIcon';
 import { CategoryDrawer } from '../components/CategoryDrawer';
 import { CategoryField } from '../components/CategoryField';
 import { Icon } from '../components/Icon';
-import { useSheetClose } from '../components/Sheet';
+import { OfflineHint, SheetHeader } from '../components/ui';
 import { accColour, contributionLabel, isShared, manager } from '../lib/accounts';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { catColours, CATEGORY_ARCHIVED, categoryLabel, plural, ruleLabel, skippedText, splitState, suggestionFor, toParts, type SplitDraft } from '../lib/categories';
@@ -18,6 +18,7 @@ import { dateFull, eur } from '../lib/format';
 import type { Account, Rule, SimilarPreview, Split, Suggestion, Transaction, TransferKind, TreeCategory } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 import { useAsync } from '../lib/useAsync';
+import { useMutationGuard } from '../lib/useMutationGuard';
 import { ContributorSheet } from './BijdragenBijdrager';
 
 export interface CatView {
@@ -113,14 +114,6 @@ const OFFLINE_TOAST = 'Je bent offline · wijzigen kan weer zodra je verbinding 
 const PENDING_SPLIT = 'Splitsen kan pas als de bank de transactie boekt.';
 const MAX_PARTS = 10;
 
-function Offline() {
-  return (
-    <p className="tx-offline">
-      <Icon name="cloudOff" size={16} stroke={2.2} />
-      Je bent offline. Opslaan kan weer zodra je verbinding hebt.
-    </p>
-  );
-}
 
 /** The button of a split part: its category (emoji tile and "Wonen › Energie", or "Kies een categorie"); it opens the category drawer, which returns focus to it. */
 function PartCategory(p: {
@@ -188,8 +181,6 @@ interface DetailProps {
 
 export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRule, onChange }: DetailProps) {
   const { me, toast, online } = useApp();
-  // In the phone sheet the × plays the sheet's exit like Escape does; `onClose` runs when it ends.
-  const sheetClose = useSheetClose();
   const sheet = mode === 'sheet';
   const pending = t.status === 'pending';
   const ro = acc?.permission === 'read';
@@ -201,8 +192,9 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   const [rule, setRule] = useState(false);
   /** The sheet that makes this incoming payment the contribution of someone without Saldo (a name field only). */
   const [addContributor, setAddContributor] = useState(false);
+  /** Which action runs, for its own `aria-busy`. */
   const [busy, setBusy] = useState<string | null>(null);
-  const busyRef = useRef(false);
+  const [, guard] = useMutationGuard();
   const [parts, setParts] = useState<Part[] | null>(null);
   /** The `k` of the split part whose picker is open. */
   const [pickPart, setPickPart] = useState<number | null>(null);
@@ -225,25 +217,23 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   const preview = useAsync<SimilarPreview | null>((signal) => (showRule && catId !== undefined ? api.similarPreview(t.id, signal) : Promise.resolve(null)), [t.id, catId, showRule]);
 
   /** One request at a time: a second press while one runs is ignored; failures toast the server's message. */
-  const run = async (key: string, work: () => Promise<void>) => {
-    if (busyRef.current) return;
-    if (!online) {
-      toast(OFFLINE_TOAST);
-      return;
-    }
-    busyRef.current = true;
-    setBusy(key);
-    try {
-      await work();
-    } catch (e) {
-      toast(errorMessage(e));
-      // The category was archived meanwhile (by someone else): the picker's tree is stale.
-      if (e instanceof ApiError && e.message === CATEGORY_ARCHIVED) cats.reload();
-    } finally {
-      busyRef.current = false;
-      setBusy(null);
-    }
-  };
+  const run = (key: string, work: () => Promise<void>) =>
+    guard(async () => {
+      if (!online) {
+        toast(OFFLINE_TOAST);
+        return;
+      }
+      setBusy(key);
+      try {
+        await work();
+      } catch (e) {
+        toast(errorMessage(e));
+        // The category was archived meanwhile (by someone else): the picker's tree is stale.
+        if (e instanceof ApiError && e.message === CATEGORY_ARCHIVED) cats.reload();
+      } finally {
+        setBusy(null);
+      }
+    });
   const off = !online || busy !== null;
 
   const pick = (id: number | null) => {
@@ -323,20 +313,21 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
       });
     return (
       <div className={'tx-detail tx-split tx-detail--' + mode} ref={rootRef}>
-        <div className="tx-detail-head">
-          <button type="button" className="tx-close" data-key="back" aria-label="Terug naar de transactie" onClick={closeSplit}>
-            <Icon name="back" size={20} stroke={2.4} />
-          </button>
-          <div className="tx-detail-title">
-            <span className="tx-detail-name" id={sheet ? 'tx-sheet-title' : undefined}>
-              Splitsen
-            </span>
+        <SheetHeader
+          id={sheet ? 'tx-sheet-title' : undefined}
+          title="Splitsen"
+          description={
             <span className="tx-row-sub">
               <span className="tx-row-sub-text">{t.counterparty}</span>
             </span>
-          </div>
-          <span className={'mono tx-split-total ' + amountClass(t)}>{eur(t.amount, true)}</span>
-        </div>
+          }
+          aside={<span className={'mono tx-split-total ' + amountClass(t)}>{eur(t.amount, true)}</span>}
+          lead={
+            <button type="button" className="sheet-close sheet-back" data-key="back" aria-label="Terug naar de transactie" onClick={closeSplit}>
+              <Icon name="back" size={20} stroke={2.4} />
+            </button>
+          }
+        />
         <p className="tx-help">Verdeel het bedrag over twee of meer categorieën. Elk deel telt mee in zijn eigen categorie.</p>
         <div className="tx-parts" role="group" aria-label="Delen">
           {parts.map((p, i) => {
@@ -424,7 +415,7 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
             Opslaan
           </button>
         </div>
-        {!online && <Offline />}
+        <OfflineHint action="Opslaan" />
         {t.splits && (
           <button type="button" className="tx-linkbtn" data-key="unsplit" aria-disabled={off || undefined} aria-busy={busy === 'unsplit' || undefined} onClick={unsplit}>
             Splitsing ongedaan maken
@@ -631,23 +622,18 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   const shared = acc ? isShared(acc) : false;
   return (
     <div className={'tx-detail tx-detail--' + mode} ref={rootRef}>
-      <div className="tx-detail-head">
-        <Avatar t={t} large />
-        <div className="tx-detail-title">
-          <span className="tx-detail-name" id={sheet ? 'tx-sheet-title' : undefined}>
-            {t.counterparty}
-          </span>
+      <SheetHeader
+        id={sheet ? 'tx-sheet-title' : undefined}
+        title={t.counterparty}
+        description={
           <span className="tx-row-sub">
             <AccLabel acc={acc} />
             <span className="tx-row-sub-text">{acc?.name}</span>
           </span>
-        </div>
-        {sheet && (
-          <button type="button" className="tx-close" aria-label="Sluiten" onClick={sheetClose ?? onClose} data-autofocus>
-            <Icon name="close" size={18} stroke={2.4} />
-          </button>
-        )}
-      </div>
+        }
+        lead={<Avatar t={t} large />}
+        onClose={sheet ? onClose : undefined}
+      />
       <div className="tx-detail-amount">
         <span className={'mono ' + amountClass(t)}>{eur(t.amount, true)}</span>
         <span className="tx-status">{pending ? 'In behandeling' : 'Geboekt'}</span>
@@ -735,7 +721,7 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
               </p>
             )}
           </div>
-          {!online && <Offline />}
+          <OfflineHint action="Opslaan" />
           <button type="button" className="tx-save" data-key="save" aria-disabled={off || undefined} aria-busy={busy === 'save' || undefined} onClick={save}>
             Opslaan
           </button>

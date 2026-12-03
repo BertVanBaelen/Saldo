@@ -5,7 +5,7 @@
 import { useId, useState } from 'react';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
-import { ErrorState, SkelList } from '../components/ui';
+import { ErrorState, FormError, SkelList } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { categoryLabel } from '../lib/categories';
 import { eur } from '../lib/format';
@@ -220,9 +220,9 @@ export function PlanningTerugkerend({ planning, accounts, scope, reload, canEdit
         </section>
       )}
       {error && (
-        <p className="pl-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
       {canEdit && (
         <button type="button" className="btn btn--dashed btn--block" aria-haspopup="dialog" onClick={() => setForm({ type: 'new' })}>

@@ -1,8 +1,7 @@
 // The ⋯ menu of a category (0.9.2-10a, completed by 0.9.2-11): the head and a list of entries, shown in the page's one Sheet (phone sheet,
 // desktop centred dialog, as the board: Desktop-Categorieen.dc.html:157-168). The entries are data; the notes under them are the board's
 // texts, changed where the app differs (a subcategory has no budget, a copy gets none: README decision 18).
-import { useApp } from '../app/AppContext';
-import { Icon } from '../components/Icon';
+import { OfflineHint } from '../components/ui';
 import { catColours } from '../lib/categories';
 import { categoryEmoji } from '../lib/emoji';
 import type { TreeCategory } from '../lib/types';
@@ -59,7 +58,6 @@ export function menuEntries(c: TreeCategory, tree: TreeCategory[], to: MenuActio
 }
 
 export function CatMenu({ cat: c, parent, entries, onClose }: { cat: TreeCategory; parent?: TreeCategory; entries: MenuEntry[]; onClose: () => void }) {
-  const { online } = useApp();
   return (
     <div className="ct-editor">
       <Head look={catColours(c.colour)} emoji={categoryEmoji(c.icon)} title={c.name} sub={parent ? 'in ' + parent.name : 'Hoofdcategorie'} inSheet onClose={onClose} />
@@ -71,12 +69,7 @@ export function CatMenu({ cat: c, parent, entries, onClose }: { cat: TreeCategor
           </button>
         ))}
       </div>
-      {!online && (
-        <p className="ct-offline">
-          <Icon name="cloudOff" size={16} stroke={2.2} />
-          <span>Je bent offline. Wijzigen kan weer zodra je verbinding hebt.</span>
-        </p>
-      )}
+      <OfflineHint action="Wijzigen" />
     </div>
   );
 }

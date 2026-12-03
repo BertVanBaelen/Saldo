@@ -7,7 +7,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon, type IconName } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { delay, ErrorState, SheetX, SkelList, useTitle } from '../components/ui';
+import { delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, SkelList, useTitle } from '../components/ui';
 import { accColour, accountIcon, carrier, syncProblem, syncReportLine } from '../lib/accounts';
 import { api, browser, errorMessage } from '../lib/api';
 import { dateYear, eur, momentLabel, names } from '../lib/format';
@@ -97,14 +97,6 @@ function Mark({ tone, icon }: { tone?: 'warn' | 'muted'; icon: IconName }) {
   );
 }
 
-function ErrorLine({ children }: { children: ReactNode }) {
-  return (
-    <p className="bk-error" role="alert">
-      <Icon name="warning" size={16} stroke={2.2} />
-      <span>{children}</span>
-    </p>
-  );
-}
 
 // ---------- Joining an account that exists already (0.6-1a) ----------
 
@@ -135,38 +127,25 @@ function JoinDialog({ offer, onClose, onDone }: { offer: JoinOffer; onClose: () 
 
   return (
     <Sheet onClose={onClose} labelledBy="bk-join-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
-      <div className="rkd-dlg-head">
-        <span className="rkd-dlg-icon">
-          <Icon name="people" size={20} stroke={2.2} />
-        </span>
-        <h2 className="rkd-dlg-title" id="bk-join-title">
-          Deze rekening bestaat al.
-        </h2>
-        <SheetX className="rk-close" onClose={onClose} />
-      </div>
+      <SheetHeader id="bk-join-title" title="Deze rekening bestaat al." lead={<span className="rkd-dlg-icon"><Icon name="people" size={20} stroke={2.2} /></span>} onClose={onClose} />
       <p className="rkd-dlg-text">
         <span className="rkd-dlg-name">{offer.iban}</span> bij {offer.bank} staat al in Saldo. Wil je aansluiten?
       </p>
       <p className="rkd-dlg-text">Sluit je aan, dan zie en bewerk je de rekening samen met de andere leden. Zij krijgen een melding.</p>
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
-      {!online && (
-        <p className="rk-offline">
-          <Icon name="cloudOff" size={14} stroke={2.2} />
-          Je bent offline. Aansluiten kan weer zodra je verbinding hebt.
-        </p>
-      )}
-      <div className="rk-actions">
+      <OfflineHint action="Aansluiten" />
+      <SheetActions>
         <button type="button" className="rk-btn rk-btn--ghost" disabled={busy} onClick={decline}>
           Niet nu
         </button>
         <button type="button" className="rk-btn rk-btn--primary" disabled={!online || busy} aria-busy={busy || undefined} onClick={accept}>
           {busy ? 'Even geduld…' : 'Aansluiten'}
         </button>
-      </div>
+      </SheetActions>
     </Sheet>
   );
 }
@@ -677,13 +656,8 @@ export function BankKoppelen() {
           </>
         )}
       </div>
-      {error && <ErrorLine>{error}</ErrorLine>}
-      {!online && (
-        <p className="bk-offline">
-          <Icon name="cloudOff" size={16} stroke={2.2} />
-          <span>Je bent offline. Koppelen kan weer zodra je verbinding hebt.</span>
-        </p>
-      )}
+      {error && <FormError>{error}</FormError>}
+      <OfflineHint action="Koppelen" />
       <div className="bk-foot">
         <button type="button" className="bk-btn bk-btn--primary" disabled={!online || busy} aria-busy={busy || undefined} onClick={toBank}>
           {busy ? 'Even geduld…' : 'Naar ' + bank}

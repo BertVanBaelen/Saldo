@@ -8,7 +8,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useApp } from '../app/AppContext';
 import { Icon, type IconName } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { delay, ErrorState, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
+import { delay, ErrorState, OfflineHint, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { lowerFirst, plural, ruleConditions, ruleLabel } from '../lib/categories';
 import { archivedRows, orderBody, siblings } from '../lib/categoryList';
@@ -72,14 +72,6 @@ function EmptyCard({ title, text }: { title: string; text: string }) {
   );
 }
 
-function OfflineLine() {
-  return (
-    <p className="ct-offline">
-      <Icon name="cloudOff" size={16} stroke={2.2} />
-      <span>Je bent offline. Wijzigen kan weer zodra je verbinding hebt.</span>
-    </p>
-  );
-}
 
 function Skeleton() {
   return (
@@ -579,7 +571,7 @@ export function Categorieen() {
     return (
       <>
         {intro}
-        {!online && <OfflineLine />}
+        <OfflineHint action="Wijzigen" />
         <section className="ct-group anim-in" style={delay(60)} aria-labelledby="ct-g-rules">
           <div className="ct-group-head">
             <h2 className="label" id="ct-g-rules">
@@ -716,7 +708,7 @@ export function Categorieen() {
     return (
       <>
         {intro}
-        {!online && <OfflineLine />}
+        <OfflineHint action="Wijzigen" />
         <div className="ct-bf-bar">
           <button type="button" className="btn btn--secondary" disabled={!online} aria-haspopup="dialog" onClick={() => setBackfill(true)}>
             Geschiedenis toepassen

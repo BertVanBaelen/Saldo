@@ -22,6 +22,21 @@ h1, h2, h3, p { margin: 0; }
 
 :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
+/* Touch (UI report 2-4): no native tap flash and no selection or callout on whole-element actions (copy fields keep
+   their own user-select: all); one short pressed state. Buttons dip a little; rows, cards and tabs only tint, so lists
+   and charts never move under a finger. */
+button, a, [role="button"], [role="tab"], .row { -webkit-tap-highlight-color: transparent; }
+button, .tab, .row, a.card, a.btn, [role="tab"], [role="button"] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.btn, .icon-btn { transition: scale var(--dur-feedback) var(--ease-out), filter var(--dur-feedback) ease; }
+.btn:not(:disabled):active, .icon-btn:not(:disabled):active { scale: 0.98; filter: brightness(0.94); }
+a.row:active, button.row:active, a.card:active { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--text) 6%, transparent); }
+.tab:active .tab-pill { background: color-mix(in srgb, var(--text) 6%, transparent); }
+
+/* Installed app: the page itself never bounces or pulls to refresh; sheets and lists keep their own scroll */
+@media (display-mode: standalone) {
+  html, body { overscroll-behavior: none; }
+}
+
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
 .neg { color: var(--neg); }
@@ -89,7 +104,7 @@ h1, h2, h3, p { margin: 0; }
   width: 56px; height: 30px;
   border-radius: 15px;
   display: flex; align-items: center; justify-content: center;
-  transition: background 200ms ease;
+  transition: background var(--dur-feedback) ease;
 }
 .tab[aria-current="page"] { color: var(--greenText); font-weight: 600; }
 .tab[aria-current="page"] .tab-pill { background: var(--soft); }
@@ -603,6 +618,27 @@ button.toast-link { background: none; border: 0; padding: 0; font: inherit; font
 }
 .sheet.sheet--closing { animation: sSheetDown var(--dur-sheet-out) var(--ease-sheet-out) forwards; }
 .sheet-grip { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 4px; }
+/* SheetHeader and SheetActions (ui.tsx); the sheet's own padding already clears the phone's safe area */
+.sheet-head { flex: none; display: flex; align-items: center; gap: 12px; }
+.sheet-head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.sheet-title { font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; overflow-wrap: anywhere; min-height: 1.3em; }
+.sheet-desc { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.sheet-close {
+  width: 44px; height: 44px; border-radius: 50%;
+  border: none; background: var(--bg); color: var(--text);
+  display: flex; align-items: center; justify-content: center; flex: none;
+}
+.sheet-close:disabled { opacity: 0.5; }
+.sheet-back { background: transparent; margin-left: -10px; }
+.sheet-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.sheet-actions .btn { height: 48px; border-radius: 14px; }
+.sheet-actions .btn:disabled { opacity: 0.6; }
+.form-actions--one { grid-auto-flow: row; }
+@media (max-width: 1023px) { .form-actions--stack { grid-auto-flow: row; } }
+/* FormError and OfflineHint (ui.tsx) */
+.form-error { font-size: 13px; line-height: 1.45; font-weight: 500; color: var(--negText); overflow-wrap: anywhere; }
+.offline-hint { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.offline-hint svg { flex: none; color: var(--warn); }
 .panel {
   width: 440px; max-width: 90vw; height: 100%;
   border-radius: 24px 0 0 24px;

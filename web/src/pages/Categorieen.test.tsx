@@ -56,7 +56,7 @@ const stub = (over: Parameters<typeof stubApi>[0] = {}) => {
 /** The list column (the tree), apart from the desktop panel and the detail in it. */
 const list = () => within(document.querySelector('.ct-col') as HTMLElement);
 /** The name of what the desktop panel shows: a category's detail or editor. */
-const shown = () => document.querySelector('#ct-panel .ct-ed-name')?.textContent;
+const shown = () => document.querySelector('#ct-panel .ct-ed-name, #ct-panel .sheet-title')?.textContent;
 
 const kind = (name: 'Uitgaven' | 'Inkomsten') => fireEvent.click(screen.getByRole('radio', { name }));
 const expand = async (top: string) => fireEvent.click(await screen.findByRole('button', { name: 'Subcategorieën van ' + top }));
@@ -2116,7 +2116,7 @@ describe('Categorieën en regels · rule editor', () => {
     expect(dialog.getByText('Vul minstens één voorwaarde in.', { selector: '.ct-preview span' })).toBeTruthy();
     expect(dialog.queryByRole('combobox', { name: 'Prioriteit' })).toBeNull();
     fireEvent.click(dialog.getByRole('button', { name: 'Opslaan' }));
-    expect(await dialog.findByText('Vul minstens één voorwaarde in.', { selector: '.ct-err' })).toBeTruthy();
+    expect(await dialog.findByText('Vul minstens één voorwaarde in.', { selector: '.form-error' })).toBeTruthy();
     expect(dialog.getByText('Kies een categorie.')).toBeTruthy();
     expect(dialog.getByRole('combobox', { name: 'Categorie' }).getAttribute('aria-invalid')).toBe('true');
     await waitFor(() => expect(document.activeElement).toBe(dialog.getByRole('textbox', { name: 'Tegenpartij' })));
@@ -2394,7 +2394,7 @@ describe('Categorieën en regels · preview', () => {
       return { matches: 3, changes: 3, skipped: NO_SKIPS };
     });
     for (const v of ['n', 'ne', 'net', 'net(']) fireEvent.change(comm, { target: { value: v } });
-    expect(await dialog.findByText('Deze reguliere expressie klopt niet.', { selector: '.ct-err' })).toBeTruthy();
+    expect(await dialog.findByText('Deze reguliere expressie klopt niet.', { selector: '.form-error' })).toBeTruthy();
     expect(api.previewRule).toHaveBeenCalledTimes(1);
     expect(comm.getAttribute('aria-invalid')).toBe('true');
     expect(comm.getAttribute('aria-describedby')).toBe('ct-p-comm-err');

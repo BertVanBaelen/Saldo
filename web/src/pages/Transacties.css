@@ -148,14 +148,7 @@
 /* ---------- Detail (phone sheet and desktop panel) ---------- */
 
 .tx-detail { display: flex; flex-direction: column; gap: 18px; }
-.tx-detail-head { display: flex; align-items: center; gap: 12px; }
-.tx-detail-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.tx-detail-name { font-size: 17px; font-weight: 600; }
-.tx-close {
-  width: 44px; height: 44px; border-radius: 50%;
-  border: none; background: var(--bg); color: var(--text);
-  display: flex; align-items: center; justify-content: center; flex: none;
-}
+
 .tx-detail-amount { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .tx-detail-amount .mono { font-size: 36px; font-weight: 500; letter-spacing: -0.03em; }
 .tx-status {
@@ -187,7 +180,6 @@
 }
 .tx-rule input { width: 20px; height: 20px; margin: 0; accent-color: var(--green); flex: none; }
 .tx-rule strong { font-weight: 600; }
-.tx-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .tx-action {
   height: 44px;
   border-radius: var(--r-control);
@@ -424,8 +416,7 @@
 
 /* Phone: the same content in a bottom sheet */
 .tx-ddsheet { gap: 10px; }
-.tx-dd-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.tx-dd-head h2 { font-size: 17px; font-weight: 600; }
+
 .tx-ddsheet .tx-opt { min-height: 52px; }
 .tx-ddsheet .tx-month { height: 40px; }
 .tx-ddsheet .tx-year-label { line-height: 40px; }
@@ -592,8 +583,7 @@
 /* Offline: edit controls look disabled and explain themselves with a toast */
 .tx-detail [aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .tx-detail .input[readonly] { background: var(--bg); }
-.tx-offline { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--warn); }
-.tx-offline svg { flex: none; }
+
 
 /* Demo state "leeg": no accounts, no transactions */
 .tx-blank {

@@ -311,12 +311,7 @@
 .ct-ed-title { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .ct-ed-name { font-size: 17px; font-weight: 600; min-height: 1.4em; overflow-wrap: anywhere; }
 .ct-ed-sub { font-size: 13px; color: var(--muted); }
-.chip.ct-ro--head { margin-top: 4px; }
-.ct-close {
-  width: 44px; height: 44px; border-radius: 50%;
-  border: none; background: var(--bg); color: var(--text);
-  display: flex; align-items: center; justify-content: center; flex: none;
-}
+.chip.ct-ro--head { display: flex; width: fit-content; margin-top: 4px; }
 
 .ct-fieldset { margin: 0; padding: 0; border: none; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .ct-legend {
@@ -332,7 +327,6 @@
 .ct-editor .input[aria-invalid="true"] { border-color: var(--neg); }
 .ct-mono { font-family: var(--mono); }
 .ct-help { font-size: 12px; line-height: 1.45; color: var(--muted); }
-.ct-err { font-size: 13px; line-height: 1.4; color: var(--negText); }
 
 /* bevat · is gelijk aan */
 .ct-seg {
@@ -421,7 +415,6 @@
 .ct-check input { width: 20px; height: 20px; margin: 0; accent-color: var(--green); flex: none; }
 .ct-check strong { font-weight: 600; }
 
-.ct-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ct-btn {
   height: 48px; padding: 0 12px;
   border-radius: 14px;
@@ -435,14 +428,6 @@
 .ct-btn--danger { border: 1px solid var(--line); background: var(--surface); color: var(--neg); }
 .ct-btn--dangerfill { border: none; background: var(--neg); color: var(--onNeg); }
 
-.ct-offline {
-  display: flex; align-items: flex-start; gap: 8px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--warnSoft); color: var(--text);
-  font-size: 13px; line-height: 1.4;
-}
-.ct-offline svg { flex: none; margin-top: 1px; color: var(--warn); }
 
 .ct-box {
   padding: 12px 14px;
@@ -500,12 +485,7 @@
 .ct-panel:focus { outline: none; }
 .ct-list, .ct-rules { margin: 0; }
 .ct-rule-main:disabled { opacity: 1; }
-.ct-form-err {
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--negSoft); color: var(--negText);
-  font-size: 13px; line-height: 1.4;
-}
+
 .ct-preview-retry {
   margin-left: auto; padding: 0;
   border: none; background: transparent;

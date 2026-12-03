@@ -18,6 +18,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
 import { CategoryDrawer } from '../components/CategoryDrawer';
 import { Icon } from '../components/Icon';
+import { OfflineHint } from '../components/ui';
 import { accColour } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { assignedItems, budgetWarnings, misplaced, misplacedWarnings, monthlyFixed, topOf, uncategorised } from '../lib/budgetTotal';
@@ -766,7 +767,7 @@ export function BudgetSection({ account, editor, editable, tree, onItemSaved }: 
           )}
         </div>
       )}
-      {editable && !online && <p className="pin-note">Je bent offline. Aanpassen kan weer zodra je verbinding hebt.</p>}
+      {editable && <OfflineHint action="Aanpassen" />}
       <p className="pin-note">Een budget is het totaal per maand: de vaste kosten met deze categorie plus wat je daarnaast uitgeeft. Een wijziging geldt vanaf de gekozen maand. De balk toont wat je naast de vaste kosten uitgaf, tegenover het extra. Zonder budget rekent de planning met het gemiddelde van de laatste 6 maanden.</p>
       {form && (
         <ItemForm

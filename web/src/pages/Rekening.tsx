@@ -11,7 +11,7 @@ import { useApp } from '../app/AppContext';
 import { BalanceLine } from '../components/BalanceLine';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { delay, ErrorState, SheetX, Skel, SkelList, useTitle } from '../components/ui';
+import { AsyncButton, delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel, SkelList, useTitle } from '../components/ui';
 import { accColour, accountState, canManage, carrier, contributionLabel, isCurrent, isShared, manager, memberTint, nextManager, others, STATE_CHIP, staleNote, syncLine, syncProblem, syncReportLine } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { plural } from '../lib/categories';
@@ -263,7 +263,6 @@ function UpdateCard({ a, points, onSaved }: { a: Account; points: BalancePoint[]
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(today);
   const [err, setErr] = useState<{ amount?: string; date?: string; save?: string }>({});
-  const [saving, setSaving] = useState(false);
   const save = () => {
     const v = parseMoney(amount);
     const e: typeof err = {};
@@ -271,19 +270,14 @@ function UpdateCard({ a, points, onSaved }: { a: Account; points: BalancePoint[]
     if (!date || date > today) e.date = 'Kies vandaag of een dag in het verleden.';
     setErr(e);
     if (Object.keys(e).length) return;
-    setSaving(true);
-    api.setBalance(a.id, v, date).then(
+    return api.setBalance(a.id, v, date).then(
       (x) => {
-        setSaving(false);
         setAmount('');
         setDate(today);
         toast('Saldo bijgewerkt · ' + eur(v));
         onSaved(x);
       },
-      (x) => {
-        setSaving(false);
-        setErr({ save: errorMessage(x) });
-      },
+      (x) => setErr({ save: errorMessage(x) }),
     );
   };
   const rows = points.slice().reverse();
@@ -337,21 +331,16 @@ function UpdateCard({ a, points, onSaved }: { a: Account; points: BalancePoint[]
             </span>
           )}
         </div>
-        <button type="button" className="btn btn--primary rkd-upd-save" disabled={!online || ro || saving} onClick={save}>
-          {saving ? 'Opslaan…' : 'Opslaan'}
-        </button>
+        <AsyncButton className="btn btn--primary rkd-upd-save" disabled={!online || ro} onClick={save}>
+          Opslaan
+        </AsyncButton>
       </div>
       {err.save && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {err.save}
-        </p>
+        </FormError>
       )}
-      {!online && (
-        <p className="rk-offline">
-          <Icon name="cloudOff" size={14} stroke={2.2} />
-          Je bent offline. Bijwerken kan weer zodra je verbinding hebt.
-        </p>
-      )}
+      <OfflineHint action="Bijwerken" />
       {rows.length > 0 && (
         <div className="rkd-sub">
           <h3 className="label rkd-sub-label">Geschiedenis</h3>
@@ -552,16 +541,11 @@ function MembersCard({ a, onChanged, onExit }: { a: Account; onChanged: (a: Acco
         ))}
       </ul>
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
-      {isMgr && !online && (
-        <p className="rk-offline">
-          <Icon name="cloudOff" size={14} stroke={2.2} />
-          Je bent offline. Rechten aanpassen kan weer zodra je verbinding hebt.
-        </p>
-      )}
+      {isMgr && <OfflineHint action="Rechten aanpassen" />}
       <p className="rkd-help">
         <strong>Lezen</strong>: alleen bekijken. <strong>Bewerken</strong>: ook categoriseren, splitsen, notities, regels en importeren. {isMgr ? 'Alleen jij als beheerder past de rechten aan.' : 'Alleen de beheerder past de rechten aan.'}
       </p>
@@ -730,23 +714,18 @@ function SyncCard({ a, conn, onRemove }: { a: Account; conn: Connection | undefi
 
 function ConvertRules({ a, onDone }: { a: Account; onDone: () => void }) {
   const { online, toast, refreshShell } = useApp();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const n = a.convertibleRules;
   const convert = () => {
-    setBusy(true);
     setError(null);
-    api.convertRules(a.id).then(
+    return api.convertRules(a.id).then(
       (r) => {
         toast(plural(r.converted, 'regel', 'regels') + ' omgezet');
         // The notice about these rules goes with them.
         refreshShell();
         onDone();
       },
-      (e) => {
-        setBusy(false);
-        setError(errorMessage(e));
-      },
+      (e) => setError(errorMessage(e)),
     );
   };
   return (
@@ -756,14 +735,14 @@ function ConvertRules({ a, onDone }: { a: Account; onDone: () => void }) {
         {n === 1 ? '1 regel van jou geldt' : n + ' regels van jou gelden'} niet op deze gedeelde rekening. Zet je ze om, dan gelden ze voor de rekening zelf.
       </p>
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
       <div className="rkd-actions">
-        <button type="button" className="btn btn--primary btn--block" disabled={!online || busy} aria-busy={busy || undefined} onClick={convert}>
-          {busy ? 'Even geduld…' : 'Zet om naar regels van deze rekening'}
-        </button>
+        <AsyncButton className="btn btn--primary btn--block" disabled={!online} busyText="Even geduld…" onClick={convert}>
+          Zet om naar regels van deze rekening
+        </AsyncButton>
       </div>
     </section>
   );
@@ -782,7 +761,6 @@ export function RemoveLink({ conn, accounts, onClose, onDone }: { conn: Connecti
   const [choice, setChoice] = useState<'keep' | 'delete'>('keep');
   const [step, setStep] = useState<'choose' | 'confirm'>('choose');
   const [sure, setSure] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { gone, kept } = removalSplit(conn, accounts);
   const goneNames = names(gone.map((a) => a.name));
@@ -791,18 +769,14 @@ export function RemoveLink({ conn, accounts, onClose, onDone }: { conn: Connecti
   const blijft = kept.length === 1 ? 'blijft' : 'blijven';
 
   const remove = () => {
-    setBusy(true);
     setError(null);
-    api.removeConnection(conn.id, choice).then(
+    return api.removeConnection(conn.id, choice).then(
       (r) => {
         toast(choice === 'keep' ? 'Koppeling verwijderd · geschiedenis bewaard' : 'Koppeling verwijderd · geschiedenis gewist');
         refreshShell();
         onDone(r.deleted);
       },
-      (e) => {
-        setBusy(false);
-        setError(errorMessage(e));
-      },
+      (e) => setError(errorMessage(e)),
     );
   };
   const opt = (v: 'keep' | 'delete', title: string, sub: string, disabled = false) => (
@@ -828,30 +802,15 @@ export function RemoveLink({ conn, accounts, onClose, onDone }: { conn: Connecti
       </span>
     </button>
   );
-  const head = (title: string, icon: 'link' | 'trash') => (
-    <div className="rkd-dlg-head">
-      <span className="rkd-dlg-icon">
-        <Icon name={icon} size={20} stroke={2.2} />
-      </span>
-      <h2 className="rkd-dlg-title" id="rkd-dlg-title">
-        {title}
-      </h2>
-      <SheetX className="rk-close" onClose={onClose} />
-    </div>
-  );
+  const head = (title: string, icon: 'link' | 'trash') => <SheetHeader id="rkd-dlg-title" title={title} lead={<span className="rkd-dlg-icon"><Icon name={icon} size={20} stroke={2.2} /></span>} onClose={onClose} />;
   const foot = (
     <>
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
-      {!online && (
-        <p className="rk-offline">
-          <Icon name="cloudOff" size={14} stroke={2.2} />
-          Je bent offline. Verwijderen kan weer zodra je verbinding hebt.
-        </p>
-      )}
+      <OfflineHint action="Verwijderen" />
     </>
   );
 
@@ -883,20 +842,20 @@ export function RemoveLink({ conn, accounts, onClose, onDone }: { conn: Connecti
             </div>
           </div>
           {foot}
-          <div className="rk-actions">
+          <SheetActions>
             <button type="button" className="rk-btn rk-btn--ghost" onClick={onClose}>
               Annuleren
             </button>
             {choice === 'keep' ? (
-              <button type="button" className="rk-btn rkd-btn--neg" disabled={!online || busy} onClick={remove}>
-                {busy ? 'Verwijderen…' : 'Koppeling verwijderen'}
-              </button>
+              <AsyncButton className="rk-btn rkd-btn--neg" disabled={!online} busyText="Verwijderen…" onClick={remove}>
+                Koppeling verwijderen
+              </AsyncButton>
             ) : (
               <button type="button" className="rk-btn rkd-btn--neg" disabled={!online} onClick={() => setStep('confirm')}>
                 Verder
               </button>
             )}
-          </div>
+          </SheetActions>
         </>
       ) : (
         <>
@@ -913,14 +872,14 @@ export function RemoveLink({ conn, accounts, onClose, onDone }: { conn: Connecti
             <span>Ik begrijp dat deze geschiedenis weg is</span>
           </label>
           {foot}
-          <div className="rk-actions">
+          <SheetActions>
             <button type="button" className="rk-btn rk-btn--ghost" onClick={() => setStep('choose')}>
               Terug
             </button>
-            <button type="button" className="rk-btn rkd-btn--neg" disabled={!online || !sure || busy} onClick={remove}>
-              {busy ? 'Verwijderen…' : 'Definitief verwijderen'}
-            </button>
-          </div>
+            <AsyncButton className="rk-btn rkd-btn--neg" disabled={!online || !sure} busyText="Verwijderen…" onClick={remove}>
+              Definitief verwijderen
+            </AsyncButton>
+          </SheetActions>
         </>
       )}
     </Sheet>
@@ -929,10 +888,8 @@ export function RemoveLink({ conn, accounts, onClose, onDone }: { conn: Connecti
 
 function DeleteManual({ a, updates, onClose, onDone }: { a: Account; updates: number; onClose: () => void; onDone: () => void }) {
   const { online, toast, refreshShell } = useApp();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const remove = () => {
-    setBusy(true);
+  const remove = () =>
     api.deleteAccount(a.id).then(
       () => {
         toast(a.name + ' is verwijderd');
@@ -940,40 +897,28 @@ function DeleteManual({ a, updates, onClose, onDone }: { a: Account; updates: nu
         refreshShell();
         onDone();
       },
-      (e) => {
-        setBusy(false);
-        setError(errorMessage(e));
-      },
+      (e) => setError(errorMessage(e)),
     );
-  };
   return (
     <Sheet onClose={onClose} labelledBy="rkd-dlg-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
-      <div className="rkd-dlg-head">
-        <span className="rkd-dlg-icon">
-          <Icon name="trash" size={20} stroke={2.2} />
-        </span>
-        <h2 className="rkd-dlg-title" id="rkd-dlg-title">
-          {a.name} verwijderen?
-        </h2>
-        <SheetX className="rk-close" onClose={onClose} />
-      </div>
+      <SheetHeader id="rkd-dlg-title" title={a.name + ' verwijderen?'} lead={<span className="rkd-dlg-icon"><Icon name="trash" size={20} stroke={2.2} /></span>} onClose={onClose} />
       <p className="rkd-dlg-text">
         De rekening en haar saldogeschiedenis ({updates} {updates === 1 ? 'update' : 'updates'}) worden gewist. Dit kan je niet ongedaan maken.
         {a.iban && ' Overschrijvingen naar ' + a.iban + ' tellen daarna niet meer als overschrijving tussen je eigen rekeningen.'}
       </p>
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
-      <div className="rk-actions">
+      <SheetActions>
         <button type="button" className="rk-btn rk-btn--ghost" onClick={onClose}>
           Annuleren
         </button>
-        <button type="button" className="rk-btn rkd-btn--neg" disabled={!online || busy} onClick={remove}>
-          {busy ? 'Verwijderen…' : 'Rekening verwijderen'}
-        </button>
-      </div>
+        <AsyncButton className="rk-btn rkd-btn--neg" disabled={!online} busyText="Verwijderen…" onClick={remove}>
+          Rekening verwijderen
+        </AsyncButton>
+      </SheetActions>
     </Sheet>
   );
 }
@@ -1015,15 +960,7 @@ function ExitSheet({ a, all, onClose }: { a: Account; all: boolean; onClose: () 
   ];
   return (
     <Sheet onClose={() => !busy && onClose()} labelledBy="rkd-dlg-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
-      <div className="rkd-dlg-head">
-        <span className="rkd-dlg-icon">
-          <Icon name={all ? 'trash' : 'logout'} size={20} stroke={2.2} />
-        </span>
-        <h2 className="rkd-dlg-title" id="rkd-dlg-title">
-          {a.name + (all ? ' voor iedereen verwijderen?' : ' verlaten?')}
-        </h2>
-        <SheetX className="rk-close" onClose={onClose} instant={busy} />
-      </div>
+      <SheetHeader id="rkd-dlg-title" title={a.name + (all ? ' voor iedereen verwijderen?' : ' verlaten?')} lead={<span className="rkd-dlg-icon"><Icon name={all ? 'trash' : 'logout'} size={20} stroke={2.2} /></span>} busy={busy} onClose={onClose} />
       {all ? (
         <>
           <div className="rkd-dlg-warn">
@@ -1057,24 +994,19 @@ function ExitSheet({ a, all, onClose }: { a: Account; all: boolean; onClose: () 
         </ul>
       )}
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
-      {!online && (
-        <p className="rk-offline">
-          <Icon name="cloudOff" size={14} stroke={2.2} />
-          Je bent offline. Dit kan weer zodra je verbinding hebt.
-        </p>
-      )}
-      <div className="rk-actions">
+      <OfflineHint action="Dit" />
+      <SheetActions>
         <button type="button" className="rk-btn rk-btn--ghost" onClick={onClose}>
           Annuleren
         </button>
         <button type="button" className="rk-btn rkd-btn--neg" disabled={!online || !ready || busy} onClick={go}>
           {busy ? 'Even geduld…' : all ? 'Verwijder voor iedereen' : 'Rekening verlaten'}
         </button>
-      </div>
+      </SheetActions>
     </Sheet>
   );
 }

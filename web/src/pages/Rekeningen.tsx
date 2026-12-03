@@ -6,7 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Sheet, useSheetClose } from '../components/Sheet';
-import { delay, ErrorState, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
+import { delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
 import { accColour, accountIcon, canManage, COLOURS, isCurrent, isShared, manager, others, syncLine } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { eur, momentLabel, names, parseMoney } from '../lib/format';
@@ -201,22 +201,7 @@ export function Editor({ a, detail, bare, draft, setDraft, mode, saving, error, 
 
   return (
     <div className="rk-editor">
-      {!bare && (
-        <div className="rk-ed-head">
-          <Avatar a={a} size={22} colour={v.colour} />
-          <div className="rk-ed-title">
-            <span className="rk-ed-name" id={id('title')}>
-              {v.name}
-            </span>
-            <Sub a={a} today={today} className="rk-ed-sub" />
-          </div>
-          {inSheet && (
-            <button type="button" className="rk-close" aria-label="Sluiten" onClick={sheetClose ?? onClose}>
-              <Icon name="close" size={18} stroke={2.4} />
-            </button>
-          )}
-        </div>
-      )}
+      {!bare && <SheetHeader id={id('title')} title={v.name} description={<Sub a={a} today={today} className="" />} lead={<Avatar a={a} size={22} colour={v.colour} />} onClose={inSheet ? onClose : undefined} />}
       {detail && (
         <Link className="rk-detail" to={'/rekeningen/' + a.id}>
           <span>{a.source === 'manual' ? 'Details en saldo bijwerken' : 'Details en synchronisatie'}</span>
@@ -384,22 +369,22 @@ export function Editor({ a, detail, bare, draft, setDraft, mode, saving, error, 
       </div>
 
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
 
       {ro ? (
         inSheet && (
-          <div className="rk-actions rk-actions--one">
+          <SheetActions>
             <button type="button" className="rk-btn rk-btn--ghost" onClick={sheetClose ?? onClose}>
               Sluiten
             </button>
-          </div>
+          </SheetActions>
         )
       ) : (
         <>
-          <div className="rk-actions">
+          <SheetActions>
             {inSheet ? (
               <button type="button" className="rk-btn rk-btn--ghost" onClick={onClose}>
                 Annuleren
@@ -412,13 +397,8 @@ export function Editor({ a, detail, bare, draft, setDraft, mode, saving, error, 
             <button type="button" className="rk-btn rk-btn--primary" disabled={!online || saving || bufError} onClick={onSave}>
               {saving ? 'Opslaan…' : 'Opslaan'}
             </button>
-          </div>
-          {!online && (
-            <p className="rk-offline">
-              <Icon name="cloudOff" size={14} stroke={2.2} />
-              Je bent offline. Opslaan kan weer zodra je verbinding hebt.
-            </p>
-          )}
+          </SheetActions>
+          <OfflineHint action="Opslaan" />
         </>
       )}
     </div>

@@ -24,7 +24,7 @@ interface SheetProps {
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/** The exit lasts 250 ms (150 ms as a fade with reduced motion); the timer is the fallback for a missing `animationend`. */
+/** The exit lasts 200 ms (150 ms as a fade with reduced motion); the timer is the fallback for a missing `animationend`. */
 const CLOSE_MS = 300;
 const CLOSE_REDUCED_MS = 160;
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

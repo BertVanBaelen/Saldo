@@ -1,5 +1,5 @@
 // Instellingen: Profiel (name, password), Toestellen (trusted devices), Enable Banking (the viewer's own app for
-// the bank link) and, for admins, Gebruikers. Phone: an index list (Meer style) that opens one section per path
+// the bank link), Gegevens (the export) and, for admins, Gebruikers. Phone: an index list (Meer style) that opens one section per path
 // (/instellingen/toestellen); desktop: a section nav left of the content, /instellingen shows Profiel.
 // Design: finance-mockup/js/screens/instellingen.js; spec: analysis/screens/instellingen.md.
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
@@ -14,9 +14,10 @@ import { api, errorMessage, leave } from '../lib/api';
 import { dateYear, isoDate, momentLabel } from '../lib/format';
 import type { Device, EnableBanking, Invitation, User, UserList } from '../lib/types';
 import { useAsync, type AsyncState } from '../lib/useAsync';
+import { SegmentedControl } from '../ui';
 import './Instellingen.css';
 
-type SectionId = 'profiel' | 'toestellen' | 'enable-banking' | 'gebruikers';
+type SectionId = 'profiel' | 'toestellen' | 'enable-banking' | 'gegevens' | 'gebruikers';
 
 interface Section {
   id: SectionId;
@@ -41,6 +42,7 @@ const SECTIONS: Section[] = [
     ink: 'var(--greenText)',
     intro: 'Je eigen app bij Enable Banking. Daarmee leest Saldo je bank.',
   },
+  { id: 'gegevens', group: 'jij', title: 'Gegevens', icon: 'download', tile: 'var(--c5)', intro: 'Download je eigen gegevens als CSV of JSON.' },
   { id: 'gebruikers', group: 'beheer', title: 'Gebruikers', icon: 'people', tile: 'var(--c4)', admin: true, intro: 'Wie mag inloggen op deze Saldo. Alleen beheerders zien dit.' },
 ];
 const GROUPS = [
@@ -709,6 +711,88 @@ function EnableBankingSection({ eb }: { eb: AsyncState<EnableBanking> }) {
   );
 }
 
+// ---------- Gegevens: the export (GET /api/export, docs/api.md "Export") ----------
+
+const PARTS = [
+  ['accounts', 'Rekeningen en saldi', 'Met de saldogeschiedenis van je manuele rekeningen'],
+  ['transactions', 'Transacties', 'Met categorie, notitie en splitsingen'],
+  ['categories', 'Categorieën', 'De categorieënlijst van Saldo'],
+  ['rules', 'Regels', 'Jouw regels en die van je rekeningen'],
+  ['recurring', 'Terugkerende posten', 'Bevestigde posten met bedrag en dag'],
+  ['planned', 'Eenmalige posten', 'Geplande uitgaven en verwachte inkomsten'],
+] as const;
+const FORMATS = {
+  csv: { label: 'CSV', help: 'Een zip met één CSV-bestand per onderdeel. Opent in Excel of Numbers.' },
+  json: { label: 'JSON', help: 'Eén bestand met alles samen. Bedragen in cent, zoals Saldo ze bewaart.' },
+};
+type Format = keyof typeof FORMATS;
+
+/** A plain download link: the browser fetches the file with the session cookie, so no fetch, no spinner and nothing kept in the app. */
+function Gegevens() {
+  const [off, setOff] = useState<string[]>([]);
+  const [format, setFormat] = useState<Format>('csv');
+  const parts = PARTS.map((p) => p[0]).filter((id) => !off.includes(id));
+  const href = '/api/export?format=' + format + '&parts=' + parts.join(',');
+  return (
+    <>
+      <section className="in-card" aria-labelledby="in-exp-what">
+        <h3 className="in-card-title" id="in-exp-what">
+          Wat zit erin
+        </h3>
+        <div className="in-parts">
+          {PARTS.map(([id, name, sub]) => (
+            <label className="in-part" key={id}>
+              <input type="checkbox" checked={!off.includes(id)} onChange={(e) => setOff(e.target.checked ? off.filter((x) => x !== id) : [...off, id])} />
+              <span className="in-part-text">
+                <span className="in-part-name">{name}</span>
+                <span className="in-part-sub">{sub}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </section>
+      <section className="in-card" aria-labelledby="in-exp-acc">
+        <span className="in-card-text">
+          <h3 className="in-card-title" id="in-exp-acc">
+            Welke rekeningen
+          </h3>
+          <span className="in-card-sub">Alleen je eigen rekeningen, ook de gedeelde rekeningen waar je lid van bent. Rekeningen van andere gebruikers zitten er nooit in.</span>
+        </span>
+      </section>
+      <section className="in-card" aria-labelledby="in-exp-fmt">
+        <h3 className="in-card-title" id="in-exp-fmt">
+          Formaat
+        </h3>
+        <SegmentedControl
+          aria-label="Formaat"
+          options={(Object.keys(FORMATS) as Format[]).map((f) => ({ value: f, label: FORMATS[f].label }))}
+          value={format}
+          onChange={setFormat}
+        />
+        <span className="in-help">{FORMATS[format].help}</span>
+      </section>
+      <InlineNotice icon="info" title="Zo ziet de export eruit.">
+        <p>CSV gebruikt ; als scheidingsteken, zodat een Belgische Excel de kolommen meteen goed zet. IBAN's staan gemaskeerd, zoals in de app.</p>
+        <p>Niet in de export: je aanmeldgegevens, toestellen, pushmeldingen, de sleutel van Enable Banking en de bestanden die je importeerde.</p>
+      </InlineNotice>
+      {parts.length ? (
+        <a className="in-btn in-btn--primary in-btn--block" href={href} download>
+          <Icon name="download" size={18} stroke={2.2} />
+          Exporteren als {FORMATS[format].label}
+        </a>
+      ) : (
+        <a className="in-btn in-btn--primary in-btn--block" role="link" aria-disabled="true">
+          <Icon name="download" size={18} stroke={2.2} />
+          Kies minstens één onderdeel
+        </a>
+      )}
+      <InlineNotice icon="clock">
+        <p>Elke export komt in het logboek van Saldo: wie, wanneer, welk formaat en welke onderdelen. Nooit de inhoud.</p>
+      </InlineNotice>
+    </>
+  );
+}
+
 // ---------- Gebruikers (admin only) ----------
 
 function Gebruikers({ users, inviting, setInviting }: { users: AsyncState<UserList | null>; inviting: boolean; setInviting: (o: boolean) => void }) {
@@ -1010,6 +1094,7 @@ export function Instellingen() {
     if (s.id === 'profiel') return 'Naam en wachtwoord';
     if (s.id === 'toestellen') return devices.data ? (devices.data.length === 1 ? 'Alleen dit toestel' : devices.data.length + ' toestellen aangemeld') : 'Waar je aangemeld blijft';
     if (s.id === 'enable-banking') return bank.data ? (bank.data.configured ? 'Ingesteld · sleutel versleuteld' : 'Nog niet ingesteld') : 'Je eigen app voor je bank';
+    if (s.id === 'gegevens') return 'Exporteren als CSV of JSON';
     const d = users.data;
     return d ? plural(d.users.length, 'gebruiker', 'gebruikers') + (d.invitations.length ? ' · ' + d.invitations.length + ' uitgenodigd' : '') : 'Uitnodigen en wachtwoordlinks';
   };
@@ -1030,7 +1115,7 @@ export function Instellingen() {
             <span className="only-phone">{active ? active.title : 'Instellingen'}</span>
             <span className="only-desktop">Instellingen</span>
           </h1>
-          <span className="in-head-sub only-desktop">{admin ? 'Profiel, toestellen, Enable Banking en gebruikers' : 'Profiel, toestellen en Enable Banking'}</span>
+          <span className="in-head-sub only-desktop">{admin ? 'Profiel, toestellen, Enable Banking, gegevens en gebruikers' : 'Profiel, toestellen, Enable Banking en gegevens'}</span>
         </div>
       </div>
 
@@ -1090,6 +1175,7 @@ export function Instellingen() {
           {shown.id === 'profiel' && <Profiel onPasswordChanged={devices.reload} />}
           {shown.id === 'toestellen' && <Toestellen devices={devices} />}
           {shown.id === 'enable-banking' && <EnableBankingSection eb={bank} />}
+          {shown.id === 'gegevens' && <Gegevens />}
           {shown.id === 'gebruikers' && <Gebruikers users={users} inviting={inviting} setInviting={setInviting} />}
         </div>
       </div>

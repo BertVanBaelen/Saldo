@@ -9,7 +9,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { PasswordInput, PasswordRules } from '../components/Password';
 import { Sheet } from '../components/Sheet';
 import { ROLE_LABEL } from '../components/Shell';
-import { delay, ErrorState, FormError, SheetActions, SheetHeader, SkelList, useTitle } from '../components/ui';
+import { delay, ErrorState, FormError, InlineNotice, SheetActions, SheetHeader, SkelList, useTitle } from '../components/ui';
 import { api, errorMessage, leave } from '../lib/api';
 import { dateYear, isoDate, momentLabel } from '../lib/format';
 import type { Device, EnableBanking, Invitation, User, UserList } from '../lib/types';
@@ -68,18 +68,6 @@ function Tile({ s, size }: { s: Section; size?: 'sm' | 'lg' }) {
 
 function RoleChip({ role }: { role: User['role'] }) {
   return <span className={'chip in-role' + (role === 'admin' ? ' chip--ok' : ' in-role--user')}>{ROLE_LABEL[role]}</span>;
-}
-
-
-function Note({ icon, tone, children }: { icon: IconName; tone?: 'warn'; children: ReactNode }) {
-  return (
-    <div className={'in-note' + (tone ? ' in-note--' + tone : '')}>
-      <span className="in-note-icon" aria-hidden="true">
-        <Icon name={icon} size={18} />
-      </span>
-      <p>{children}</p>
-    </div>
-  );
 }
 
 
@@ -400,10 +388,9 @@ function RedirectUrl({ url }: { url: string | null }) {
   const { toast } = useApp();
   if (!url) {
     return (
-      <Note icon="warning" tone="warn">
-        <strong>Saldo kent zijn publieke adres nog niet.</strong> Vul <code>public_url</code> in bij de opties van de Saldo-add-on (in Docker: <code>SALDO_PUBLIC_URL</code>) en
-        herstart Saldo. Daarna staat de redirect-URL hier, en kan je je bank koppelen.
-      </Note>
+      <InlineNotice tone="warn" icon="warning" title="Saldo kent zijn publieke adres nog niet.">
+        Vul <code>public_url</code> in bij de opties van de Saldo-add-on (in Docker: <code>SALDO_PUBLIC_URL</code>) en herstart Saldo. Daarna staat de redirect-URL hier, en kan je je bank koppelen.
+      </InlineNotice>
     );
   }
   const copy = () =>
@@ -714,9 +701,9 @@ function EnableBankingSection({ eb }: { eb: AsyncState<EnableBanking> }) {
         <BankForm current={data} onSaved={saved} onCancel={data.configured ? () => setReplacing(false) : undefined} />
       )}
       <div className="in-notes">
-        <Note icon="people">
-          <strong>Elke gebruiker gebruikt een eigen app.</strong> Wie Saldo mee gebruikt, stelt die zelf in bij de eigen login. Jullie zien elkaars sleutel nooit.
-        </Note>
+        <InlineNotice icon="people" title="Elke gebruiker gebruikt een eigen app.">
+          Wie Saldo mee gebruikt, stelt die zelf in bij de eigen login. Jullie zien elkaars sleutel nooit.
+        </InlineNotice>
       </div>
     </>
   );
@@ -838,9 +825,9 @@ function Gebruikers({ users, inviting, setInviting }: { users: AsyncState<UserLi
         Gebruiker uitnodigen
       </button>
       <div className="in-notes">
-        <Note icon="shield">
-          <strong>Een beheerder beheert alleen gebruikers.</strong> Je ziet nooit de rekeningen, saldi of transacties van een andere gebruiker. Alleen bij het verwijderen van een gebruiker zie je hoeveel rekeningen en bankkoppelingen er meegaan.
-        </Note>
+        <InlineNotice icon="shield" title="Een beheerder beheert alleen gebruikers.">
+          Je ziet nooit de rekeningen, saldi of transacties van een andere gebruiker. Alleen bij het verwijderen van een gebruiker zie je hoeveel rekeningen en bankkoppelingen er meegaan.
+        </InlineNotice>
       </div>
       {inviting && <InviteSheet onClose={() => setInviting(false)} onInvited={invited} />}
       {removing && (

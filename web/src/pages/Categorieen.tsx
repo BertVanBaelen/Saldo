@@ -7,9 +7,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { EmptyState } from '../components/EmptyState';
-import { Icon, type IconName } from '../components/Icon';
+import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { delay, ErrorState, OfflineHint, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
+import { delay, ErrorState, InlineNotice, OfflineHint, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { lowerFirst, plural, ruleConditions, ruleLabel } from '../lib/categories';
 import { archivedRows, orderBody, siblings } from '../lib/categoryList';
@@ -50,20 +50,6 @@ type Modal = Extract<Ed, Back>;
 
 /** Shown in the Sheet on the desktop too; every other kind is the desktop's side panel. */
 const modal = (e: Ed): e is Modal => 'back' in e;
-
-function Note({ icon, title, text }: { icon: IconName; title: string; text?: string }) {
-  return (
-    <div className="ct-note anim-in" style={delay(30)}>
-      <span className="ct-note-icon">
-        <Icon name={icon} size={18} stroke={2.2} />
-      </span>
-      <span className="ct-note-text">
-        <strong>{title}</strong>
-        {text && <span>{text}</span>}
-      </span>
-    </div>
-  );
-}
 
 function Skeleton() {
   return (
@@ -334,11 +320,9 @@ export function Categorieen() {
     const selId = desktop && (shown.kind === 'cat' || shown.kind === 'detail') ? shown.id : null;
     return (
       <>
-        <Note
-          icon="people"
-          title="Gedeeld met alle gebruikers · alleen namen, nooit bedragen"
-          text={hasTx ? 'De aantallen tellen alleen jouw eigen transacties.' : 'Nog geen transacties. De aantallen verschijnen zodra je een rekening koppelt of importeert.'}
-        />
+        <InlineNotice icon="people" title="Gedeeld met alle gebruikers · alleen namen, nooit bedragen">
+          {hasTx ? 'De aantallen tellen alleen jouw eigen transacties.' : 'Nog geen transacties. De aantallen verschijnen zodra je een rekening koppelt of importeert.'}
+        </InlineNotice>
         {list.length ? (
           <CategorieenLijst
             tree={list}
@@ -522,7 +506,11 @@ export function Categorieen() {
 
   const ruleTab = () => {
     const list = ruleList!;
-    const intro = <Note icon="info" title="Een handmatige keuze wint altijd, dan de regel met de hoogste prioriteit, dan een suggestie." text="De volgorde telt alleen tussen regels die op dezelfde rekening gelden." />;
+    const intro = (
+      <InlineNotice icon="info" title="Een handmatige keuze wint altijd, dan de regel met de hoogste prioriteit, dan een suggestie.">
+        De volgorde telt alleen tussen regels die op dezelfde rekening gelden.
+      </InlineNotice>
+    );
     const addBtn = (
       <button type="button" className="btn btn--dashed btn--block only-phone ct-add-phone anim-in" style={delay(110)} data-key="add-rule" aria-haspopup="dialog" onClick={() => open({ kind: 'rule', id: null }, 'add-rule')}>
         <Icon name="plus" size={16} stroke={2.6} />
@@ -662,11 +650,9 @@ export function Categorieen() {
   const suggTab = () => {
     const list = sugg.data!;
     const intro = (
-      <Note
-        icon="spark"
-        title="Saldo leert van je keuzes"
-        text="Een tegenpartij krijgt de categorie die je er het vaakst voor koos. Een suggestie met lage zekerheid wordt nooit toegepast zonder jouw bevestiging. Bevestigen categoriseert de transacties die nu wachten en maakt een regel voor nieuwe transacties op je persoonlijke rekeningen. Bij hoge zekerheid kan je met ‘Maak regel’ de regel eerst aanpassen."
-      />
+      <InlineNotice icon="spark" title="Saldo leert van je keuzes">
+        Een tegenpartij krijgt de categorie die je er het vaakst voor koos. Een suggestie met lage zekerheid wordt nooit toegepast zonder jouw bevestiging. Bevestigen categoriseert de transacties die nu wachten en maakt een regel voor nieuwe transacties op je persoonlijke rekeningen. Bij hoge zekerheid kan je met ‘Maak regel’ de regel eerst aanpassen.
+      </InlineNotice>
     );
     if (!list.length) {
       return (

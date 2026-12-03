@@ -123,6 +123,32 @@ export function OfflineHint({ action }: { action: string }) {
   );
 }
 
+/**
+ * A quiet note beside the content: an icon, a bold title, the text, an `action` at the end (a small button) and, with `onDismiss`, a ×.
+ * `warn` and `neg` tint it. Not for Start's urgent financial alerts, which stay `.alert`. Text lines are `<p>`s; a button goes after them.
+ */
+export function InlineNotice({ tone = 'info', icon, title, children, action, onDismiss }: { tone?: 'info' | 'warn' | 'neg'; icon?: IconName; title?: string; children?: ReactNode; action?: ReactNode; onDismiss?: () => void }) {
+  return (
+    <div className={'notice notice--' + tone}>
+      {icon && (
+        <span className="notice-icon" aria-hidden="true">
+          <Icon name={icon} size={17} stroke={2.2} />
+        </span>
+      )}
+      <div className="notice-text">
+        {title && <strong className="notice-title">{title}</strong>}
+        {children && <div className="notice-body">{children}</div>}
+      </div>
+      {action}
+      {onDismiss && (
+        <button type="button" className="notice-x" aria-label="Melding sluiten" onClick={onDismiss}>
+          <Icon name="close" size={16} stroke={2.4} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** A button for one request: disabled and `aria-busy` while it runs, a short vibration when it succeeded. Its errors are the caller's. */
 export function AsyncButton({ onClick, busyText = 'Opslaan…', disabled, children, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & { onClick: () => Promise<unknown> | void; busyText?: string }) {
   const [busy, run] = useMutationGuard();

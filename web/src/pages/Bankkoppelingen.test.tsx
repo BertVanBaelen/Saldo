@@ -280,7 +280,7 @@ describe('Back from the bank · accounts the consent left out', () => {
     expect(screen.getByText('Koppel opnieuw en vink alle rekeningen aan.')).toBeTruthy();
     expect(screen.queryByText(/Klaar\./)).toBeNull();
     // The notice comes before the account list and the rest of the success text.
-    const notice = screen.getByText('Je hebt bij Argenta niet alle rekeningen gedeeld.').closest('.bk-notice') as HTMLElement;
+    const notice = screen.getByText('Je hebt bij Argenta niet alle rekeningen gedeeld.').closest('.notice') as HTMLElement;
     expect(notice.compareDocumentPosition(screen.getByText(ZICHT.name)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(notice.compareDocumentPosition(screen.getByText('Toestemming tot 17 mei 2027.')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

@@ -8,7 +8,7 @@ import { useApp } from '../app/AppContext';
 import { EmptyState, StackedCards } from '../components/EmptyState';
 import { Icon, type IconName } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, SkelList, useTitle } from '../components/ui';
+import { delay, ErrorState, FormError, InlineNotice, OfflineHint, SheetActions, SheetHeader, SkelList, useTitle } from '../components/ui';
 import { accColour, accountIcon, carrier, syncProblem, syncReportLine } from '../lib/accounts';
 import { api, browser, errorMessage } from '../lib/api';
 import { dateYear, eur, momentLabel, names } from '../lib/format';
@@ -30,35 +30,6 @@ const daysLeft = (c: Connection) => {
 const linkPath = (c?: Connection) => '/bankkoppelingen/koppelen' + (c ? '?koppeling=' + c.id : '');
 
 // ---------- Small pieces ----------
-
-function Notice({ tone, icon, title, children }: { tone: 'warn' | 'neg'; icon: IconName; title: string; children?: ReactNode }) {
-  return (
-    <div className={'bk-notice bk-notice--' + tone}>
-      <span className="bk-notice-icon" aria-hidden="true">
-        <Icon name={icon} size={17} stroke={2.2} />
-      </span>
-      <span className="bk-notice-text">
-        <strong>{title}</strong>
-        {children}
-      </span>
-    </div>
-  );
-}
-
-function Fact({ icon, text, small, tone, children }: { icon: IconName; text: string; small?: string; tone?: 'warn' | 'neg'; children?: ReactNode }) {
-  return (
-    <div className={'bk-fact' + (tone ? ' bk-fact--' + tone : '')}>
-      <span className="bk-fact-icon" aria-hidden="true">
-        <Icon name={icon} size={17} stroke={2.2} />
-      </span>
-      <span className="bk-fact-text">
-        <span>{text}</span>
-        {small && <small>{small}</small>}
-      </span>
-      {children}
-    </div>
-  );
-}
 
 interface ItemDef {
   icon?: IconName;
@@ -251,27 +222,27 @@ function ConnectionCard({ c, accounts, index, onRemove }: { c: Connection; accou
       </div>
 
       {expired && (
-        <Notice tone="neg" icon="warning" title="Synchronisatie gestopt">
-          <span>De toestemming bij {c.bank} is verlopen. Je rekeningen worden niet meer bijgewerkt tot je opnieuw autoriseert.</span>
-        </Notice>
+        <InlineNotice tone="neg" icon="warning" title="Synchronisatie gestopt">
+          De toestemming bij {c.bank} is verlopen. Je rekeningen worden niet meer bijgewerkt tot je opnieuw autoriseert.
+        </InlineNotice>
       )}
       {failed && (
-        <Notice tone="neg" icon="warning" title="De laatste synchronisatie is mislukt">
-          <span>Er gaat niets verloren{when ? ': je ziet de stand van ' + when : ''}.</span>
+        <InlineNotice tone="neg" icon="warning" title="De laatste synchronisatie is mislukt">
+          <p>Er gaat niets verloren{when ? ': je ziet de stand van ' + when : ''}.</p>
           <button type="button" className="bk-btn bk-btn--negline bk-btn--sm" aria-disabled={!online || syncing || undefined} onClick={startSync}>
             {syncing ? 'Bezig…' : 'Opnieuw proberen'}
           </button>
-        </Notice>
+        </InlineNotice>
       )}
       {stale && (
-        <Notice tone="warn" icon="clock" title={when ? 'Niet bijgewerkt sinds ' + when : 'Niet bijgewerkt'}>
-          <span>Saldo kon je rekeningen al even niet bijwerken. Je saldo kan achterlopen.</span>
-        </Notice>
+        <InlineNotice tone="warn" icon="clock" title={when ? 'Niet bijgewerkt sinds ' + when : 'Niet bijgewerkt'}>
+          Saldo kon je rekeningen al even niet bijwerken. Je saldo kan achterlopen.
+        </InlineNotice>
       )}
       {pending && (
-        <Notice tone="warn" icon="clock" title="Koppelen niet afgerond">
-          <span>De toestemming bij {c.bank} is nog niet bevestigd. Autoriseer opnieuw om het koppelen af te ronden.</span>
-        </Notice>
+        <InlineNotice tone="warn" icon="clock" title="Koppelen niet afgerond">
+          De toestemming bij {c.bank} is nog niet bevestigd. Autoriseer opnieuw om het koppelen af te ronden.
+        </InlineNotice>
       )}
 
       {feeds.length > 0 && (
@@ -301,36 +272,45 @@ function ConnectionCard({ c, accounts, index, onRemove }: { c: Connection; accou
 
       <div className="bk-facts">
         {expired ? (
-          <Fact icon="clock" tone="neg" text={'Toestemming verlopen op ' + until} small="Na het opnieuw autoriseren haalt Saldo de gemiste transacties vanzelf op." />
+          <InlineNotice icon="clock" title={'Toestemming verlopen op ' + until}>
+            Na het opnieuw autoriseren haalt Saldo de gemiste transacties vanzelf op.
+          </InlineNotice>
         ) : pending ? null : warnConsent ? (
-          <Notice tone="warn" icon="clock" title={'Toestemming tot ' + until + ' · ' + daysLeft(c)}>
-            <span>Banken vragen elke 180 dagen opnieuw toestemming. Bevestig opnieuw bij {c.bank}, dan loopt alles gewoon door.</span>
-          </Notice>
+          <InlineNotice tone="warn" icon="clock" title={'Toestemming tot ' + until + ' · ' + daysLeft(c)}>
+            Banken vragen elke 180 dagen opnieuw toestemming. Bevestig opnieuw bij {c.bank}, dan loopt alles gewoon door.
+          </InlineNotice>
         ) : (
-          <Fact icon="clock" text={'Toestemming tot ' + until + ' · ' + daysLeft(c)} small="Banken vragen elke 180 dagen opnieuw toestemming." />
+          <InlineNotice icon="clock" title={'Toestemming tot ' + until + ' · ' + daysLeft(c)}>
+            Banken vragen elke 180 dagen opnieuw toestemming.
+          </InlineNotice>
         )}
-        <Fact
+        <InlineNotice
           icon="sync"
-          tone={stale ? 'warn' : undefined}
-          text={when ? 'Laatst gesynchroniseerd ' + when : 'Nog niet gesynchroniseerd'}
-          small={syncing ? 'Synchroniseren…' : failed ? 'De laatste poging is mislukt' : undefined}
+          title={when ? 'Laatst gesynchroniseerd ' + when : 'Nog niet gesynchroniseerd'}
+          action={
+            canSync && (
+              <button
+                type="button"
+                className={'bk-sync' + (stale ? ' bk-sync--accent' : '')}
+                aria-label={!online ? 'Synchroniseren kan niet: je bent offline' : syncing ? 'Bezig met synchroniseren' : 'Nu synchroniseren'}
+                aria-disabled={!online || syncing || undefined}
+                onClick={startSync}
+              >
+                <span className={'bk-spin' + (syncing ? ' is-on' : '')}>
+                  <Icon name="sync" size={18} stroke={2.2} />
+                </span>
+                <span className="only-desktop">Nu synchroniseren</span>
+              </button>
+            )
+          }
         >
-          {canSync && (
-            <button
-              type="button"
-              className={'bk-sync' + (stale ? ' bk-sync--accent' : '')}
-              aria-label={!online ? 'Synchroniseren kan niet: je bent offline' : syncing ? 'Bezig met synchroniseren' : 'Nu synchroniseren'}
-              aria-disabled={!online || syncing || undefined}
-              onClick={startSync}
-            >
-              <span className={'bk-spin' + (syncing ? ' is-on' : '')}>
-                <Icon name="sync" size={18} stroke={2.2} />
-              </span>
-              <span className="only-desktop">Nu synchroniseren</span>
-            </button>
-          )}
-        </Fact>
-        {c.since && <Fact icon="link" text={'Gekoppeld sinds ' + dateYear(c.since)} small="Door jou, met je eigen Enable Banking-app" />}
+          {syncing ? 'Synchroniseren…' : failed ? 'De laatste poging is mislukt' : undefined}
+        </InlineNotice>
+        {c.since && (
+          <InlineNotice icon="link" title={'Gekoppeld sinds ' + dateYear(c.since)}>
+            Door jou, met je eigen Enable Banking-app
+          </InlineNotice>
+        )}
       </div>
 
       <div className="bk-actions">
@@ -461,10 +441,7 @@ export function Bankkoppelingen() {
       {!!offers?.length && <JoinOffers offers={offers} onDecided={page.reload} />}
       {body}
       {page.data && (
-        <p className="bk-info anim-in" style={delay(130)}>
-          <Icon name="eye" size={18} stroke={2.2} />
-          <span>Saldo leest alleen: het kan nooit betalen of geld verplaatsen. Banken vragen elke 180 dagen opnieuw toestemming.</span>
-        </p>
+        <InlineNotice icon="eye">Saldo leest alleen: het kan nooit betalen of geld verplaatsen. Banken vragen elke 180 dagen opnieuw toestemming.</InlineNotice>
       )}
       {removing && (
         <RemoveLink
@@ -708,17 +685,17 @@ function Linked({ result, first, offers, onDecided }: { result: BankLinkResult; 
         {title}
       </h1>
       {missing.length > 0 && (
-        <Notice tone="warn" icon="warning" title={'Je hebt bij ' + c.bank + ' niet alle rekeningen gedeeld.'}>
+        <InlineNotice tone="warn" icon="warning" title={'Je hebt bij ' + c.bank + ' niet alle rekeningen gedeeld.'}>
           {missing.map((m) => (
-            <span key={m.iban + m.name}>
+            <p key={m.iban + m.name}>
               {m.name} ({m.iban}) ontbreekt.
-            </span>
+            </p>
           ))}
-          <span>Koppel opnieuw en vink alle rekeningen aan.</span>
+          <p>Koppel opnieuw en vink alle rekeningen aan.</p>
           <Link className="bk-btn bk-btn--ghost bk-btn--sm" to={linkPath(c)}>
             Opnieuw koppelen
           </Link>
-        </Notice>
+        </InlineNotice>
       )}
       {n > 0 && (
         <ul className="bk-box bk-accs bk-accs--box">
@@ -752,16 +729,14 @@ function Linked({ result, first, offers, onDecided }: { result: BankLinkResult; 
       )}
       <JoinOffers offers={offers} autoOpen onDecided={onDecided} />
       {skipped.length > 0 && (
-        <Notice tone="warn" icon="warning" title={skipped.length === 1 ? 'Eén rekening is overgeslagen' : skipped.length + ' rekeningen zijn overgeslagen'}>
-          <span>
-            {names(skipped.map((s) => s.iban))} konden we niet koppelen.
-          </span>
-        </Notice>
+        <InlineNotice tone="warn" icon="warning" title={skipped.length === 1 ? 'Eén rekening is overgeslagen' : skipped.length + ' rekeningen zijn overgeslagen'}>
+          {names(skipped.map((s) => s.iban))} konden we niet koppelen.
+        </InlineNotice>
       )}
       {n > 0 && (after?.status === 'failed' || after?.status === 'expired') ? (
-        <Notice tone="neg" icon="warning" title="De eerste synchronisatie is mislukt">
-          <span>De koppeling is bewaard. Probeer het straks opnieuw bij Bankkoppelingen.</span>
-        </Notice>
+        <InlineNotice tone="neg" icon="warning" title="De eerste synchronisatie is mislukt">
+          De koppeling is bewaard. Probeer het straks opnieuw bij Bankkoppelingen.
+        </InlineNotice>
       ) : (
         n > 0 && (
           <p className="bk-okline" role="status">

@@ -88,38 +88,14 @@
 .bk-acc-sub--line { display: block; }
 .bk-acc-sub--neg { display: block; color: var(--negText); }
 
-/* Notices inside a card: warn (consent, stale, pending) and neg (failed, stopped) */
-.bk-notice { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 16px; }
-.bk-notice-icon {
-  width: 34px; height: 34px; flex: none;
-  border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-}
-.bk-notice--warn { background: var(--warnSoft); }
-.bk-notice--warn .bk-notice-icon { background: var(--warnChip); color: var(--warn); }
-.bk-notice--neg { background: var(--negSoft); }
-.bk-notice--neg .bk-notice-icon { background: var(--neg); color: var(--onNeg); }
-.bk-notice-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-top: 1px; font-size: 14px; line-height: 1.4; }
-.bk-notice-text strong { font-weight: 600; }
-.bk-notice-text > span { font-size: 13px; line-height: 1.45; color: var(--muted); }
-.bk-notice-text .bk-btn { align-self: flex-start; margin-top: 8px; }
-
-/* Facts: consent, last sync, linked since */
+/* The facts of a connection (consent, last sync, linked since) are InlineNotices of the info tone drawn as list rows: no box, a line between them */
 .bk-facts { display: flex; flex-direction: column; gap: 4px; }
-.bk-fact { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0; }
-.bk-facts > .bk-fact + .bk-fact { border-top: 1px solid var(--line); }
-.bk-fact-icon {
-  width: 34px; height: 34px; flex: none;
-  border-radius: 10px;
-  background: var(--bg); color: var(--muted);
-  display: flex; align-items: center; justify-content: center;
-}
-.bk-fact-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
-.bk-fact-text small { font-size: 12px; line-height: 1.4; color: var(--muted); }
-.bk-fact--neg .bk-fact-icon { background: var(--negSoft); color: var(--negText); }
-.bk-fact--neg .bk-fact-text > span { color: var(--negText); font-weight: 600; }
-.bk-fact--warn .bk-fact-icon { background: var(--warnSoft); color: var(--warn); }
-.bk-fact--warn .bk-fact-text > span { color: var(--warn); font-weight: 600; }
+.bk-facts > .notice--info { align-items: center; min-height: 52px; padding: 4px 0; background: none; border: none; border-radius: 0; }
+.bk-facts > .notice--info + .notice--info { border-top: 1px solid var(--line); }
+.bk-facts > .notice--info .notice-icon { border-radius: 10px; }
+.bk-facts > .notice--info .notice-title { font-weight: 400; }
+.bk-facts > .notice--info .notice-body { font-size: 12px; line-height: 1.4; }
+.notice-body .bk-btn { margin-top: 8px; }
 
 .bk-sync {
   height: 44px; min-width: 44px; padding: 0 12px; flex: none;
@@ -165,15 +141,6 @@
 
 /* ---------- Notes ---------- */
 
-.bk-info, .bk-tip {
-  display: flex; align-items: flex-start; gap: 10px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  font-size: 13px; line-height: 1.45; color: var(--muted);
-}
-.bk-info svg, .bk-tip svg { flex: none; margin-top: 1px; color: var(--muted); }
 .bk-small { font-size: 13px; line-height: 1.45; color: var(--muted); }
 .bk-small a { font-weight: 600; }
 
@@ -227,7 +194,6 @@
 }
 @media (min-width: 1024px) {
   .bk-wiz .bk-box { background: transparent; }
-  .bk-wiz .bk-tip { background: var(--bg); border-color: transparent; }
 }
 
 .bk-foot { display: flex; flex-direction: column; gap: 8px; }

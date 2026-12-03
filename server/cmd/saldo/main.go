@@ -145,7 +145,7 @@ func serve() error {
 			opts.Push = web
 		}
 	default:
-		log.Warn("public_url is not https: push notifications are off (a phone subscribes only on an https address)")
+		log.Warn("public_url is not https: push notifications are off (a phone subscribes only on an https address) and the sign-in cookie is not marked Secure unless Cloudflared reports https")
 	}
 	if cfg.Demo {
 		if _, err := demo.Seed(ctx, database, fake.Provider{}, log); err != nil {

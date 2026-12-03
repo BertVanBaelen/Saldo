@@ -23,7 +23,7 @@ Result per item: **ok** (checked, nothing to change), **fixed** (in this phase, 
 | Code: 8 digits from `crypto/rand`, hashed together with the challenge, 10 minutes, 5 attempts, single use, newest code only; verify runs in one `BEGIN IMMEDIATE` transaction, so two verifies cannot both win | ok |
 | Device, setup, invitation and reset tokens: 32 random bytes, stored as SHA-256, single use, re-checked inside the redeeming transaction | ok |
 | Rate limits per IP, per address, per user (codes, wrong current password, bank links) | ok; in memory, a restart resets them (accepted) |
-| Client IP: `CF-Connecting-IP` is believed from any private or loopback peer | accepted: other add-ons on the Home Assistant network could fake an IP and slip past the per-IP limit, but the per-address and per-user limits still hold |
+| Client IP: `CF-Connecting-IP` is believed from a loopback peer or one on the Supervisor's add-on network (`172.30.32.0/23`) only, not from every private address | fixed (1.0-2, D1): `trustedPeer`, `TestClientIP`. The subnet is hard-coded (an option if Saldo runs outside Home Assistant). Accepted: another add-on on that network can still fake the per-IP dimension of the rate limit, but the per-address and per-user limits still hold |
 | Device cookie `Secure` behind Cloudflared, which reaches Saldo over plain http | fixed: `Secure` with an https `public_url`, or when a trusted peer says the edge was https (`X-Forwarded-Proto`, `CF-Visitor`); a public peer cannot claim it. `TestDeviceCookieSecureBehindProxy` |
 | `HttpOnly`, `SameSite=Strict`, 90 days idle, password change and reset sign out the other devices | ok |
 | Sign-in links in the request log (`/setup/…`, `/uitnodiging/…`, `/nieuw-wachtwoord/…`, `/api/auth/token/…`): anyone who can read the add-on log could use them | fixed: `logPath` leaves the token out. `TestTokensNotLogged` |
@@ -68,21 +68,17 @@ Result per item: **ok** (checked, nothing to change), **fixed** (in this phase, 
 | Request bodies at most 64 KiB, unknown fields refused; provider answers read up to 32 MiB | ok |
 | Timeouts: `ReadHeaderTimeout` 10 s, `ReadTimeout` 30 s, `WriteTimeout` 60 s (bank calls extend their own), `IdleTimeout` 120 s; SMTP 30 s; Enable Banking 60 s | ok |
 | SMTP: STARTTLS or TLS only, certificate checked (`ServerName`, TLS 1.2+); subjects Q-encoded, addresses parsed, names without control characters | ok |
-| Dockerfile: multi-stage, static binary, `ca-certificates` and `tzdata` only, healthcheck | ok. Runs as root: accepted for a Home Assistant add-on (`/data` is root-owned, the Supervisor sandboxes the container); 1.0-2. `alpine:3` not pinned by digest: 1.0-2 |
-| CI: actions pinned by commit, `persist-credentials: false`, read-only token, gitleaks on the full history | ok. The gitleaks download has no checksum check: 1.0-2 |
+| Dockerfile: multi-stage, static binary, `ca-certificates` and `tzdata` only, healthcheck | ok. Runs as root: accepted for a Home Assistant add-on (`/data` is root-owned, the Supervisor sandboxes the container); 1.0-2. The `node`, `golang` and `alpine` base images are pinned by digest (the multi-arch index; Dependabot's `docker` ecosystem keeps them current) |
+| CI: actions pinned by commit, `persist-credentials: false`, read-only token, gitleaks on the full history | ok. The gitleaks download is checked against its published sha256, pinned in `ci.yml` |
 | `govulncheck ./...` | fixed: 14 standard-library findings in Go 1.27.0 (`net/http`, `html/template`, `crypto/tls`, `crypto/x509`, ...); `go.mod` now asks for toolchain 1.27.3, then 0 findings |
-| `npm audit --omit=dev` | ok: 0 vulnerabilities. This is the blocking CI check: it covers what ships (React, the router, the fonts) |
+| `npm audit --audit-level=high` | ok: 0 vulnerabilities on 3 Dec 2026. This is the blocking CI check, for every dependency: what ships (React, the router, the fonts) and the build and test tools |
 | UI libraries of the Planning screens (0.8-5a): `react-aria-components` 1.22 and `@internationalized/date` (Apache-2.0, shipped), `tailwindcss` 4.3 + `@tailwindcss/vite` + `@react-aria/optimize-locales-plugin` (build only); components copied from Untitled UI React and Kokonut UI (MIT), see [third-party-ui.md](third-party-ui.md) | ok: `npm audit --omit=dev` 0 vulnerabilities on 18 Nov 2026 (the build-only locales plugin joins the known `picomatch` chain below through `unplugin`); CSP unchanged (React Aria positions popovers with inline `style` attributes, covered by `style-src 'unsafe-inline'`; no inline script) |
-| `npm audit` (all dependencies) | warns only, see "Known advisories in build and test tools" below |
 | Audit log has no screen yet | 1.0-2 (planned with Instellingen) |
 
 ## Known advisories in build and test tools
-**Warning.** `npm audit` of all dependencies currently reports one high advisory that CI does not block on: `picomatch` ReDoS (GHSA-fc5q-39xc-vjpf, CVSS 7.5, availability only), reached through `vite`, `vitest`, `tinyglobby` and `fdir`. Found 17 Nov 2026 while releasing 0.6.0.
-- **No patched version exists.** The advisory covers every `picomatch` version up to 4.0.7, the newest. Older versions are worse (they also hit GHSA-c2c7-rcm5-vvqj), so downgrading does not help; checked with `overrides` in a scratch copy.
-- **It does not ship.** `picomatch` is installed only in the `web` stage of the Dockerfile (`node:26-alpine`) while `npm run build` runs on the build machine. The final image is `alpine:3` with the Go binary and `web/dist` only: no Node.js, no `node_modules`, and the built JavaScript does not contain `picomatch`.
-- **Why the risk is small.** An attacker would have to control a glob pattern given to `picomatch`. Here the patterns are in our own build and test configuration; no user input or bank data reaches it. The worst case is a hung build or test run.
-- **How CI treats it.** The blocking step is `npm audit --omit=dev --audit-level=high` (what ships). A second step runs the full `npm audit` and only warns. A new high advisory in a shipped dependency still stops the release.
-- **To undo.** When `picomatch` publishes a patched version and `package-lock.json` has it, make the full `npm audit --audit-level=high` blocking again (one step in `.github/workflows/ci.yml`). Check this in 1.0-2 at the latest.
+**Resolved on 3 Dec 2026.** The one advisory of this kind, `picomatch` ReDoS (GHSA-fc5q-39xc-vjpf, CVSS 7.5, availability only; found 17 Nov 2026 while releasing 0.6.0, reached through `vite`, `vitest`, `tinyglobby` and `fdir`), is patched: `package-lock.json` has `picomatch` 4.0.7 and the full `npm audit` is clean.
+- **It never shipped.** `picomatch` is installed only in the `web` stage of the Dockerfile (`node:26-alpine`) while `npm run build` runs on the build machine. The final image is `alpine:3` with the Go binary and `web/dist` only: no Node.js, no `node_modules`.
+- **How CI treats it now.** The one blocking step is the full `npm audit --audit-level=high` (every dependency, the build and test tools included); the warn-only step is gone. A new high advisory anywhere stops the release until it is patched or accepted here with a reason.
 
 ## Needs the user
 1. Cloudflared route to the add-on and `public_url` set to the https address (`saldo/DOCS.md`, "Public access").

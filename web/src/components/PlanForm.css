@@ -34,7 +34,6 @@
 .pf-preview--warn { color: var(--warn); }
 .pf-preview--neg { color: var(--neg); }
 .pf-err { font-size: 13px; color: var(--neg); }
-.pf-offline { font-size: 13px; color: var(--muted); }
 
 .pf-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .pf-actions .btn { font-size: 14px; padding: 0 10px; }

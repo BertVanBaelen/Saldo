@@ -196,10 +196,7 @@
 .bk-info svg, .bk-tip svg { flex: none; margin-top: 1px; color: var(--muted); }
 .bk-small { font-size: 13px; line-height: 1.45; color: var(--muted); }
 .bk-small a { font-weight: 600; }
-.bk-offline { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.4; color: var(--warn); }
-.bk-offline svg { flex: none; margin-top: 1px; }
-.bk-error { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.45; font-weight: 500; color: var(--negText); }
-.bk-error svg { flex: none; margin-top: 2px; }
+
 
 /* ---------- Wizard frame ---------- */
 

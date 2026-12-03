@@ -2,6 +2,7 @@
 // one day, with a live preview of that account's end-of-day balance. Spec: analysis/concepts/planned-item.md.
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useApp } from '../app/AppContext';
+import { OfflineHint } from './ui';
 import { accColour } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { dateShort, eur, parseMoney } from '../lib/format';
@@ -159,7 +160,7 @@ export function PlanForm({ date, entries, onCancel, onSaved }: PlanFormProps) {
           {error}
         </span>
       )}
-      {!online && <span className="pf-offline">Je bent offline. Toevoegen kan weer zodra je verbinding hebt.</span>}
+      <OfflineHint action="Toevoegen" />
       <div className="pf-actions">
         <button type="button" className="btn btn--ghost" onClick={onCancel} disabled={busy}>
           Annuleren

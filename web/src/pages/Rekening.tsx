@@ -11,7 +11,7 @@ import { useApp } from '../app/AppContext';
 import { BalanceLine } from '../components/BalanceLine';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { delay, ErrorState, SheetActions, SheetHeader, Skel, SkelList, useTitle } from '../components/ui';
+import { delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel, SkelList, useTitle } from '../components/ui';
 import { accColour, accountState, canManage, carrier, contributionLabel, isCurrent, isShared, manager, memberTint, nextManager, others, STATE_CHIP, staleNote, syncLine, syncProblem, syncReportLine } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { plural } from '../lib/categories';
@@ -342,16 +342,11 @@ function UpdateCard({ a, points, onSaved }: { a: Account; points: BalancePoint[]
         </button>
       </div>
       {err.save && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {err.save}
-        </p>
+        </FormError>
       )}
-      {!online && (
-        <p className="rk-offline">
-          <Icon name="cloudOff" size={14} stroke={2.2} />
-          Je bent offline. Bijwerken kan weer zodra je verbinding hebt.
-        </p>
-      )}
+      <OfflineHint action="Bijwerken" />
       {rows.length > 0 && (
         <div className="rkd-sub">
           <h3 className="label rkd-sub-label">Geschiedenis</h3>
@@ -552,16 +547,11 @@ function MembersCard({ a, onChanged, onExit }: { a: Account; onChanged: (a: Acco
         ))}
       </ul>
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
-      {isMgr && !online && (
-        <p className="rk-offline">
-          <Icon name="cloudOff" size={14} stroke={2.2} />
-          Je bent offline. Rechten aanpassen kan weer zodra je verbinding hebt.
-        </p>
-      )}
+      {isMgr && <OfflineHint action="Rechten aanpassen" />}
       <p className="rkd-help">
         <strong>Lezen</strong>: alleen bekijken. <strong>Bewerken</strong>: ook categoriseren, splitsen, notities, regels en importeren. {isMgr ? 'Alleen jij als beheerder past de rechten aan.' : 'Alleen de beheerder past de rechten aan.'}
       </p>
@@ -756,9 +746,9 @@ function ConvertRules({ a, onDone }: { a: Account; onDone: () => void }) {
         {n === 1 ? '1 regel van jou geldt' : n + ' regels van jou gelden'} niet op deze gedeelde rekening. Zet je ze om, dan gelden ze voor de rekening zelf.
       </p>
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
       <div className="rkd-actions">
         <button type="button" className="btn btn--primary btn--block" disabled={!online || busy} aria-busy={busy || undefined} onClick={convert}>
@@ -832,16 +822,11 @@ export function RemoveLink({ conn, accounts, onClose, onDone }: { conn: Connecti
   const foot = (
     <>
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
-      {!online && (
-        <p className="rk-offline">
-          <Icon name="cloudOff" size={14} stroke={2.2} />
-          Je bent offline. Verwijderen kan weer zodra je verbinding hebt.
-        </p>
-      )}
+      <OfflineHint action="Verwijderen" />
     </>
   );
 
@@ -944,9 +929,9 @@ function DeleteManual({ a, updates, onClose, onDone }: { a: Account; updates: nu
         {a.iban && ' Overschrijvingen naar ' + a.iban + ' tellen daarna niet meer als overschrijving tussen je eigen rekeningen.'}
       </p>
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
       <SheetActions>
         <button type="button" className="rk-btn rk-btn--ghost" onClick={onClose}>
@@ -1031,16 +1016,11 @@ function ExitSheet({ a, all, onClose }: { a: Account; all: boolean; onClose: () 
         </ul>
       )}
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
-      {!online && (
-        <p className="rk-offline">
-          <Icon name="cloudOff" size={14} stroke={2.2} />
-          Je bent offline. Dit kan weer zodra je verbinding hebt.
-        </p>
-      )}
+      <OfflineHint action="Dit" />
       <SheetActions>
         <button type="button" className="rk-btn rk-btn--ghost" onClick={onClose}>
           Annuleren

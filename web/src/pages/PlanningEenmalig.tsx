@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { ErrorState, SheetActions, SheetHeader, SkelList } from '../components/ui';
+import { ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, SkelList } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { eur, MONTHS, parseMoney } from '../lib/format';
 import type { PlannedItem } from '../lib/planning';
@@ -121,12 +121,12 @@ function OneOffSheet({ mode, account, today, onClose, onSaved }: { mode: SheetMo
         />
         <FixedAccount name={account.name} />
         {error && (
-          <p className="pi-err" role="alert">
+          <FormError>
             {error}
-          </p>
+          </FormError>
         )}
         <p className="pi-preview">{previewLine(cents, direction, ...when, account.name)}</p>
-        {!online && <p className="pi-offline">Je bent offline. Opslaan kan weer zodra je verbinding hebt.</p>}
+        <OfflineHint action="Opslaan" />
         <SheetActions>
           <button type="button" className="btn btn--ghost" disabled={busy} onClick={guard}>
             Annuleren

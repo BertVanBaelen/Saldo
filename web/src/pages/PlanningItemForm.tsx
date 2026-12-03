@@ -11,7 +11,7 @@ import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { CategoryField } from '../components/CategoryField';
 import { Sheet } from '../components/Sheet';
-import { SheetActions, SheetHeader } from '../components/ui';
+import { FormError, OfflineHint, SheetActions, SheetHeader } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { categoryLabel } from '../lib/categories';
 import { cap, MONTHS, parseMoney } from '../lib/format';
@@ -284,12 +284,12 @@ export function ItemForm({ mode, accounts, today, tree, pickCategory, onClose, o
           )}
         </div>
         {error && (
-          <p className="pi-err" role="alert">
+          <FormError>
             {error}
-          </p>
+          </FormError>
         )}
         <p className="pi-preview">{previewLine(cents, f.incoming ? 'in' : 'out', FREQUENCY_LABEL[f.frequency].toLowerCase(), account.name, ...(categorised && own ? [own] : []))}</p>
-        {!online && <p className="pi-offline">Je bent offline. Opslaan kan weer zodra je verbinding hebt.</p>}
+        <OfflineHint action="Opslaan" />
         {confirming ? (
           <div className="pi-confirm" role="group" aria-labelledby={confirmId}>
             <h3 className="pi-confirm-title" id={confirmId}>

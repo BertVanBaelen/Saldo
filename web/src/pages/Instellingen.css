@@ -167,11 +167,6 @@
   .in-actions .in-btn { height: 48px; border-radius: 14px; }
 }
 
-.in-error {
-  display: flex; align-items: flex-start; gap: 8px;
-  font-size: 13px; line-height: 1.45; font-weight: 500; color: var(--negText);
-}
-.in-error svg { flex: none; margin-top: 1px; }
 
 /* ---------- Profiel ---------- */
 

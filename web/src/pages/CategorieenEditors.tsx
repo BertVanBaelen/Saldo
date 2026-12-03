@@ -8,13 +8,14 @@ import { CatEmoji } from '../components/CatIcon';
 import { EmojiPicker } from '../components/EmojiPicker';
 import { Select } from '../components/Select';
 import { useSheetClose } from '../components/Sheet';
-import { SheetHeader } from '../components/ui';
+import { FormError, OfflineHint, SheetHeader } from '../components/ui';
 import { accColour, isShared, manager, others } from '../lib/accounts';
 import { api, ApiError, errorMessage, isAbort } from '../lib/api';
 import { catColours, categoryLabel, plural, ruleConditions, skippedText } from '../lib/categories';
 import { categoryEmoji, sameEmoji } from '../lib/emoji';
 import { names, parseMoney } from '../lib/format';
 import type { Account, CategoryColour, CategoryPatch, PaletteColour, Rule, RuleInput, RulePreview, Suggestion, TreeCategory } from '../lib/types';
+import { useMutationGuard } from '../lib/useMutationGuard';
 import { SegmentedControl } from '../ui';
 
 export type Mode = 'p' | 'd';
@@ -47,7 +48,6 @@ export const BAD_REGEX = 'Deze reguliere expressie klopt niet.';
 const PAUSED_APPLY = 'Die categorie is gearchiveerd. Zet haar terug om de regel toe te passen.';
 /** The two 400s of the "Telt als gespaard" flag (a subcategory, an income category): shown at the switch, not at the name. */
 const SAVING_REFUSED = ['Een subcategorie telt mee via haar hoofdcategorie.', 'Een inkomstencategorie kan niet als gespaard tellen.'];
-const OFFLINE = 'Je bent offline. Opslaan kan weer zodra je verbinding hebt.';
 
 // ---------- Small pieces ----------
 
@@ -110,43 +110,16 @@ export function Head({ look, icon, emoji, title, sub, inSheet, onClose, extra }:
   return <SheetHeader title={title} description={<><span>{sub}</span>{extra}</>} lead={lead} onClose={inSheet ? (onClose ?? (() => {})) : undefined} />;
 }
 
-export function Offline() {
-  const { online } = useApp();
-  if (online) return null;
-  return (
-    <p className="ct-offline">
-      <Icon name="cloudOff" size={16} stroke={2.2} />
-      <span>{OFFLINE}</span>
-    </p>
-  );
-}
-
+/** A field's error in FormError's style, without its alert: the field points at it with aria-describedby. */
 export const Err = ({ id, msg }: { id: string; msg?: string | null }) =>
   msg ? (
-    <p className="ct-err" id={id}>
+    <p className="form-error" id={id}>
       {msg}
     </p>
   ) : null;
 
 export const invalid = (id: string, msg?: string | null) => (msg ? { 'aria-invalid': true as const, 'aria-describedby': id } : {});
 
-/** One request at a time, also for a double press in the same tick; `busy` disables the buttons meanwhile. */
-export function useBusy() {
-  const ref = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const run = async (fn: () => Promise<void>) => {
-    if (ref.current) return;
-    ref.current = true;
-    setBusy(true);
-    try {
-      await fn();
-    } finally {
-      ref.current = false;
-      setBusy(false);
-    }
-  };
-  return { busy, run };
-}
 
 /** Focus the first field with an error, after it rendered. */
 export function focusFirst(root: HTMLElement | null, keys: string[]) {
@@ -228,7 +201,7 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
   const [savingPicked, setSavingPicked] = useState<boolean | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [savingErr, setSavingErr] = useState<string | null>(null);
-  const { busy, run } = useBusy();
+  const [busy, run] = useMutationGuard();
   const root = useRef<HTMLDivElement>(null);
   const id = (k: string) => 'ct-' + mode + '-' + k;
 
@@ -427,9 +400,9 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
             />
           </div>
           {savingErr && (
-            <p className="ct-form-err" id={id('saving-err')} role="alert">
+            <FormError id={id('saving-err')}>
               {savingErr}
-            </p>
+            </FormError>
           )}
           <span className="ct-help" id={id('saving-help')}>
             Wat je in deze categorie boekt, telt in Overzicht mee als gespaard, niet als uitgave. Ook de subcategorieën.
@@ -481,7 +454,7 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
           Opslaan
         </button>
       </div>
-      <Offline />
+      <OfflineHint action="Opslaan" />
     </div>
   );
 }
@@ -617,7 +590,7 @@ export function RuleEditor({ mode, rule: r, from, categoryId, rules, tree, accou
   const [err, setErr] = useState<{ cond?: string; amt?: string; comm?: string; cat?: string; form?: string }>({});
   const [pv, setPv] = useState<PreviewState>({ kind: 'idle', text: IDLE });
   const [retry, setRetry] = useState(0);
-  const { busy, run } = useBusy();
+  const [busy, run] = useMutationGuard();
   const root = useRef<HTMLDivElement>(null);
   const id = (k: string) => 'ct-' + mode + '-' + k;
   const byId = new Map(tree.map((x) => [x.id, x]));
@@ -917,11 +890,7 @@ export function RuleEditor({ mode, rule: r, from, categoryId, rules, tree, accou
           </div>
         )}
       </fieldset>
-      {err.cond && (
-        <p className="ct-err" id={id('cond-err')}>
-          {err.cond}
-        </p>
-      )}
+      <Err id={id('cond-err')} msg={err.cond} />
       <div className={pvClass} role="status">
         <Icon name="search" size={16} stroke={2.4} />
         {pv.kind === 'neterr' ? (
@@ -951,9 +920,9 @@ export function RuleEditor({ mode, rule: r, from, categoryId, rules, tree, accou
         </span>
       </label>
       {err.form && (
-        <p className="ct-form-err" role="alert">
+        <FormError>
           {err.form}
-        </p>
+        </FormError>
       )}
       <div className="ct-actions">
         {r ? (
@@ -971,7 +940,7 @@ export function RuleEditor({ mode, rule: r, from, categoryId, rules, tree, accou
         </button>
       </div>
       {r && <span className="ct-help">Verwijder je een regel, dan houden transacties de categorie die ze ervan kregen.</span>}
-      <Offline />
+      <OfflineHint action="Opslaan" />
     </div>
   );
 }

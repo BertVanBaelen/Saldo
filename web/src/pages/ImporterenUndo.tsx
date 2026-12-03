@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { SheetActions, SheetHeader } from '../components/ui';
+import { OfflineHint, SheetActions, SheetHeader } from '../components/ui';
 import { api, errorMessage, isAbort } from '../lib/api';
 import { sourceLabel, type ImportBatch, type UndoPreview } from '../lib/imports';
 
@@ -99,14 +99,7 @@ export function UndoDialog({ batches, where, onClose, onDone }: UndoProps) {
             </div>
           </div>
         )}
-        {!online && (
-          <p className="im-off">
-            <Icon name="cloudOff" size={16} stroke={2.2} />
-            <span>
-              <strong>Je bent offline.</strong> Ongedaan maken kan weer zodra je verbinding hebt.
-            </span>
-          </p>
-        )}
+        <OfflineHint action="Ongedaan maken" />
         <SheetActions>
           <button type="button" className="im-btn im-btn--ghost" onClick={onClose}>
             Annuleren

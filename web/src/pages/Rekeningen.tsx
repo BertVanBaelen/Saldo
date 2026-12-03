@@ -6,7 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Sheet, useSheetClose } from '../components/Sheet';
-import { delay, ErrorState, SheetActions, SheetHeader, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
+import { delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
 import { accColour, accountIcon, canManage, COLOURS, isCurrent, isShared, manager, others, syncLine } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { eur, momentLabel, names, parseMoney } from '../lib/format';
@@ -369,9 +369,9 @@ export function Editor({ a, detail, bare, draft, setDraft, mode, saving, error, 
       </div>
 
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
 
       {ro ? (
@@ -398,12 +398,7 @@ export function Editor({ a, detail, bare, draft, setDraft, mode, saving, error, 
               {saving ? 'Opslaan…' : 'Opslaan'}
             </button>
           </SheetActions>
-          {!online && (
-            <p className="rk-offline">
-              <Icon name="cloudOff" size={14} stroke={2.2} />
-              Je bent offline. Opslaan kan weer zodra je verbinding hebt.
-            </p>
-          )}
+          <OfflineHint action="Opslaan" />
         </>
       )}
     </div>

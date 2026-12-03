@@ -2,6 +2,7 @@
 import { useEffect, useSyncExternalStore, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
 import { useApp } from '../app/AppContext';
 import type { Scope } from '../lib/types';
+import { useMutationGuard } from '../lib/useMutationGuard';
 import { Icon, type IconName } from './Icon';
 import { useSheetClose } from './Sheet';
 
@@ -92,7 +93,54 @@ export function SheetHeader({ id, title, description, lead, busy, onClose }: { i
 
 /** The action row of a sheet: secondary first, primary last; one child takes the full width. */
 export function SheetActions({ children }: { children: ReactNode }) {
-  return <div className="sheet-actions">{children}</div>;
+  return <FormActions>{children}</FormActions>;
+}
+
+/** Cancel or back, then the primary action. `one`: always stacked; `mobileStack`: stacked on a phone only. */
+export function FormActions({ children, one, mobileStack }: { children: ReactNode; one?: boolean; mobileStack?: boolean }) {
+  return <div className={'sheet-actions' + (one ? ' form-actions--one' : '') + (mobileStack ? ' form-actions--stack' : '')}>{children}</div>;
+}
+
+/** The one style of a failed save or request. */
+export function FormError({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <p className="form-error" role="alert" id={id}>
+      {children}
+    </p>
+  );
+}
+
+/** Why an action waits while offline; nothing while online. */
+export function OfflineHint({ action }: { action: string }) {
+  const { online } = useApp();
+  if (online) return null;
+  return (
+    <p className="offline-hint">
+      <Icon name="cloudOff" size={14} stroke={2.2} />
+      <span>Je bent offline. {action} kan weer zodra je verbinding hebt.</span>
+    </p>
+  );
+}
+
+/** A button for one request: disabled and `aria-busy` while it runs, a short vibration when it succeeded. Its errors are the caller's. */
+export function AsyncButton({ onClick, busyText = 'Opslaan…', disabled, children, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & { onClick: () => Promise<unknown> | void; busyText?: string }) {
+  const [busy, run] = useMutationGuard();
+  return (
+    <button
+      type="button"
+      {...rest}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
+      onClick={() =>
+        void run(async () => {
+          await onClick();
+          navigator.vibrate?.(8);
+        })
+      }
+    >
+      {busy ? busyText : children}
+    </button>
+  );
 }
 
 export function ErrorState({ message, onRetry, title = 'Laden lukt niet' }: { message: string; onRetry: () => void; title?: string }) {

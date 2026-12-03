@@ -7,7 +7,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Sheet, useSheetClose } from '../components/Sheet';
-import { delay, ErrorState, SheetActions, SheetHeader, SkelList } from '../components/ui';
+import { delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, SkelList } from '../components/ui';
 import { isShared, others } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { names } from '../lib/format';
@@ -15,12 +15,6 @@ import type { Account, InvitableUser } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import './RekeningUitnodigen.css';
 
-const OFFLINE = (
-  <p className="rk-offline">
-    <Icon name="cloudOff" size={14} stroke={2.2} />
-    Je bent offline. Dit kan weer zodra je verbinding hebt.
-  </p>
-);
 
 // ---------- Invite sheet ----------
 
@@ -117,11 +111,11 @@ function Picker({ a, onClose, onChanged }: { a: Account; onClose: () => void; on
         )
       )}
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
-      {!online && OFFLINE}
+      <OfflineHint action="Dit" />
       {users?.some((u) => u.state === 'free') && (
         <SheetActions>
           <button type="button" className="rk-btn rk-btn--primary" disabled={!online || busy || pick === null} aria-busy={busy || undefined} onClick={invite}>
@@ -218,9 +212,9 @@ export function SharedCard({ a, onAccount, onInvitations }: CardProps) {
         </p>
       )}
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
       {on && (
         <div className="rkd-actions">
@@ -230,7 +224,7 @@ export function SharedCard({ a, onAccount, onInvitations }: CardProps) {
           </button>
         </div>
       )}
-      {!online && OFFLINE}
+      <OfflineHint action="Dit" />
       {inviting && (
         <Sheet onClose={() => setInviting(false)} labelledBy="ri-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
           <Picker a={a} onClose={() => setInviting(false)} onChanged={onInvitations} />
@@ -275,11 +269,11 @@ export function InviteeDialog({ id, title, onClose, onDone }: { id: number; titl
         Als je ze toevoegt, zie je haar saldo en geschiedenis, en zien de andere leden wat je op deze rekening doet. Je persoonlijke rekeningen blijven van jou.
       </p>
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
-      {!online && OFFLINE}
+      <OfflineHint action="Dit" />
       <SheetActions>
         <button type="button" className="rk-btn rk-btn--ghost" disabled={busy} onClick={decline}>
           Niet nu

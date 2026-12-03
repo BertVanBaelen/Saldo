@@ -7,6 +7,7 @@ import { useApp } from '../app/AppContext';
 import { CatIcon } from '../components/CatIcon';
 import { CategoryPicker } from '../components/CategoryPicker';
 import { useSheetClose } from '../components/Sheet';
+import { FormError, OfflineHint } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { catColours, categoryLabel } from '../lib/categories';
 import {
@@ -17,7 +18,8 @@ import { categoryEmoji } from '../lib/emoji';
 import type { SavedBudget } from '../lib/planning';
 import type { Rule, TreeCategory } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
-import { Err, Head, invalid, Offline, useBusy } from './CategorieenEditors';
+import { useMutationGuard } from '../lib/useMutationGuard';
+import { Err, Head, invalid } from './CategorieenEditors';
 
 interface Props {
   cat: TreeCategory;
@@ -62,9 +64,9 @@ function Frame({ cat: c, tree, title, danger, ok, err, onClose, children }: Fram
       <Head {...head} title={title} sub={parent ? 'in ' + parent.name : 'Hoofdcategorie'} inSheet onClose={onClose} />
       {children}
       {err && (
-        <p className="ct-form-err" role="alert">
+        <FormError>
           {err}
-        </p>
+        </FormError>
       )}
       <div className="ct-actions">
         <button type="button" className="ct-btn ct-btn--ghost" data-key="cancel" onClick={close}>
@@ -74,7 +76,7 @@ function Frame({ cat: c, tree, title, danger, ok, err, onClose, children }: Fram
           {ok.label}
         </button>
       </div>
-      <Offline />
+      <OfflineHint action="Opslaan" />
     </div>
   );
 }
@@ -113,7 +115,7 @@ export function PickDialog({ mode, cat: c, tree, rules, hasTx, onClash, onClose,
   const budgets = useBudgets(mode === 'demote');
   const [to, setTo] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const { busy, run } = useBusy();
+  const [busy, run] = useMutationGuard();
   const cur = c.parentId ?? c.id;
   const choices = tree.filter((x) => x.parentId === null && !x.archived && x.type === c.type);
   const target = tree.find((x) => x.id === to);
@@ -173,7 +175,7 @@ export function MergeDialog({ cat: c, tree, rules, hasTx, onClose, onDone }: Pro
   const budgets = useBudgets(c.parentId === null);
   const [to, setTo] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const { busy, run } = useBusy();
+  const [busy, run] = useMutationGuard();
   const topOnly = tree.some((x) => x.parentId === c.id && !x.archived);
   // Live, of the same type (the panel leaves out the archived), not the category itself nor anything in its branch.
   const only = useCallback((x: TreeCategory) => x.type === c.type && x.id !== c.id && x.parentId !== c.id && (!topOnly || x.parentId === null), [c, topOnly]);
@@ -213,7 +215,7 @@ export function DeleteDialog({ cat: c, tree, rules, hasTx, onClose, onDone }: Pr
   /** The server refused "none": a split part uses the category. Only the other option is left. */
   const [noNone, setNoNone] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const { busy, run } = useBusy();
+  const [busy, run] = useMutationGuard();
   const group = useId();
   const only = useCallback((x: TreeCategory) => x.type === c.type && x.id !== c.id && x.parentId !== c.id, [c]);
   const byId = new Map(tree.map((x) => [x.id, x]));
@@ -265,7 +267,7 @@ export function ClashDialog({ mode, target, cat: c, tree, rules, hasTx, onClose,
   const [choice, setChoice] = useState<'merge' | 'rename'>(k?.canMerge ? 'merge' : 'rename');
   const [name, setName] = useState(k ? defaultName(c, k) : c.name);
   const [err, setErr] = useState<string | null>(null);
-  const { busy, run } = useBusy();
+  const [busy, run] = useMutationGuard();
   const group = useId();
   const field = useId();
 

@@ -667,4 +667,3 @@
 .im-dlg-icon { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; }
 .im-dlg-icon--neg { background: var(--negSoft); color: var(--negText); }
 .im-dlg .sheet-actions .im-btn { height: 48px; border-radius: 14px; }
-.im-dlg .im-off { margin: 0; }

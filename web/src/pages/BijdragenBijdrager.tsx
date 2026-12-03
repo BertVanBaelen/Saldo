@@ -8,7 +8,7 @@ import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Select } from '../components/Select';
 import { Sheet } from '../components/Sheet';
-import { SheetActions, SheetHeader } from '../components/ui';
+import { FormError, OfflineHint, SheetActions, SheetHeader } from '../components/ui';
 import { canManage } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import type { Account, ContributionMember, Contributions, Contributor } from '../lib/types';
@@ -102,16 +102,11 @@ export function ContributorSheet({ a, contributor, transactionId, members, onClo
   const nameId = uid + '-name';
   const ibanId = uid + '-iban';
   const hintId = uid + '-hint';
-  const offline = !online && (
-    <p className="rk-offline">
-      <Icon name="cloudOff" size={14} stroke={2.2} />
-      Je bent offline. Opslaan kan weer zodra je verbinding hebt.
-    </p>
-  );
+  const offline = <OfflineHint action="Opslaan" />;
   const alert = error && (
-    <p className="rk-err rk-save-err" role="alert">
+    <FormError>
       {error}
-    </p>
+    </FormError>
   );
 
   if (step === 'confirm' && contributor) {

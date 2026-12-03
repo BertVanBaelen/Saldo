@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { SheetActions, SheetHeader } from '../components/ui';
+import { FormError, OfflineHint, SheetActions, SheetHeader } from '../components/ui';
 import { accColour, COLOURS } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { dateLong, parseMoney } from '../lib/format';
@@ -267,9 +267,9 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
               <Icon name="lock" size={14} stroke={2.2} /> Alleen jij ziet handmatige rekeningen.
             </p>
             {err.save && (
-              <p className="rk-err rk-save-err" role="alert">
+              <FormError>
                 {err.save}
-              </p>
+              </FormError>
             )}
             <SheetActions>
               <button type="button" className="rk-btn rk-btn--ghost" onClick={first === 'kies' ? () => setStep('kies') : onClose}>
@@ -279,12 +279,7 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
                 {saving ? 'Toevoegen…' : 'Toevoegen'}
               </button>
             </SheetActions>
-            {!online && (
-              <p className="rk-offline">
-                <Icon name="cloudOff" size={14} stroke={2.2} />
-                Je bent offline. Toevoegen kan weer zodra je verbinding hebt.
-              </p>
-            )}
+            <OfflineHint action="Toevoegen" />
           </div>
         </>
       )}

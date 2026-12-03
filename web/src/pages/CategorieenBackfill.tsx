@@ -5,7 +5,7 @@ import { useApp } from '../app/AppContext';
 import { CatEmoji } from '../components/CatIcon';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { SheetHeader } from '../components/ui';
+import { FormError, OfflineHint, SheetHeader } from '../components/ui';
 import { api, errorMessage, isAbort } from '../lib/api';
 import { catColours, plural } from '../lib/categories';
 import { dateShort, eur } from '../lib/format';
@@ -124,16 +124,11 @@ export function BackfillSheet({ onClose, onDone }: Props) {
           </p>
         )}
         {error && (
-          <p className="ct-form-err" role="alert">
+          <FormError>
             {error}
-          </p>
+          </FormError>
         )}
-        {!online && (
-          <p className="ct-offline">
-            <Icon name="cloudOff" size={16} stroke={2.2} />
-            <span>Je bent offline. Toepassen kan weer zodra je verbinding hebt.</span>
-          </p>
-        )}
+        <OfflineHint action="Toepassen" />
         <div className="ct-actions">
           <button type="button" className="ct-btn ct-btn--ghost" onClick={onClose}>
             Annuleren

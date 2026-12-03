@@ -24,7 +24,6 @@
   background: var(--surface); border: 1px solid var(--line);
   font-size: 14px; color: var(--muted);
 }
-.pl-err { font-size: 13px; font-weight: 600; color: var(--negText); }
 .btn.pl-btn-sm { height: 40px; border-radius: 10px; font-size: 14px; }
 .btn.pl-btn-sm:disabled { opacity: 0.6; }
 
@@ -139,8 +138,6 @@
   border: none; background: transparent;
   color: var(--greenText); font-size: 14px; font-weight: 600; text-decoration: underline;
 }
-.pi-err { font-size: 13px; font-weight: 600; color: var(--negText); }
-.pi-offline { font-size: 13px; color: var(--muted); }
 .pi-neg { background: var(--neg); color: var(--onNeg); }
 .pi-confirm { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: var(--negSoft); }
 .pi-confirm-title { font-size: 16px; font-weight: 600; }

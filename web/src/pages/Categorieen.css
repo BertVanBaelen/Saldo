@@ -327,7 +327,6 @@
 .ct-editor .input[aria-invalid="true"] { border-color: var(--neg); }
 .ct-mono { font-family: var(--mono); }
 .ct-help { font-size: 12px; line-height: 1.45; color: var(--muted); }
-.ct-err { font-size: 13px; line-height: 1.4; color: var(--negText); }
 
 /* bevat · is gelijk aan */
 .ct-seg {
@@ -430,14 +429,6 @@
 .ct-btn--danger { border: 1px solid var(--line); background: var(--surface); color: var(--neg); }
 .ct-btn--dangerfill { border: none; background: var(--neg); color: var(--onNeg); }
 
-.ct-offline {
-  display: flex; align-items: flex-start; gap: 8px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--warnSoft); color: var(--text);
-  font-size: 13px; line-height: 1.4;
-}
-.ct-offline svg { flex: none; margin-top: 1px; color: var(--warn); }
 
 .ct-box {
   padding: 12px 14px;
@@ -495,12 +486,7 @@
 .ct-panel:focus { outline: none; }
 .ct-list, .ct-rules { margin: 0; }
 .ct-rule-main:disabled { opacity: 1; }
-.ct-form-err {
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--negSoft); color: var(--negText);
-  font-size: 13px; line-height: 1.4;
-}
+
 .ct-preview-retry {
   margin-left: auto; padding: 0;
   border: none; background: transparent;

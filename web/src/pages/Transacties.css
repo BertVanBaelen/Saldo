@@ -583,8 +583,7 @@
 /* Offline: edit controls look disabled and explain themselves with a toast */
 .tx-detail [aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .tx-detail .input[readonly] { background: var(--bg); }
-.tx-offline { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--warn); }
-.tx-offline svg { flex: none; }
+
 
 /* Demo state "leeg": no accounts, no transactions */
 .tx-blank {

@@ -3,7 +3,7 @@
 // Design: finance-mockup/js/screens/categorieen.js; spec: analysis/screens/categorieen.md.
 // Deep links: ?tab=categorieen|regels|suggesties, &regel=<id> (opens that rule) and ?categorie=<id> (a category's detail: the phone's
 // screen instead of the list, the desktop panel; 0.9.2-12).
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon, type IconName } from '../components/Icon';
@@ -15,6 +15,7 @@ import { archivedRows, orderBody, siblings } from '../lib/categoryList';
 import { findClash, neighbour, onlyName, undoArchive, undoMove, undoRename, type ClashMode, type Outcome, type PickMode, type Undo } from '../lib/categoryOps';
 import type { Rule, Suggestion, TreeCategory } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
+import { Tab, TabList, TabPanel, Tabs } from '../ui';
 import { BackfillSheet } from './CategorieenBackfill';
 import { CategorieDetail } from './CategorieDetail';
 import { ClashDialog, DeleteDialog, MergeDialog, PickDialog } from './CategorieenDialogen';
@@ -28,7 +29,7 @@ const TABS = [
   ['regels', 'Regels'],
   ['suggesties', 'Suggesties'],
 ] as const;
-type Tab = (typeof TABS)[number][0];
+type TabId = (typeof TABS)[number][0];
 
 // The ⋯ menu (0.9.2-10a) and the dialogs after it (0.9.2-11) are `Modal` kinds: one Sheet on phone and desktop (the board's centred dialog)
 // whose content is swapped, never a second Sheet over it. `back` is what the desktop panel keeps showing behind it.
@@ -97,7 +98,7 @@ export function Categorieen() {
   const desktop = useIsDesktop();
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
-  const tab: Tab = TABS.some((t) => t[0] === tabParam) ? (tabParam as Tab) : 'categorieen';
+  const tab: TabId = TABS.some((t) => t[0] === tabParam) ? (tabParam as TabId) : 'categorieen';
 
   const navigate = useNavigate();
   const loc = useLocation();
@@ -220,7 +221,7 @@ export function Categorieen() {
   // Behind a dialog the desktop panel keeps what it showed.
   const shown: Ed = (ed && modal(ed) ? ed.back : ed) ?? defaultEd();
 
-  const setTab = (t: Tab) => {
+  const setTab = (t: TabId) => {
     afterLoad.current = null;
     focusKey.current = 'tab-' + t;
     if (t === tab) return;
@@ -319,39 +320,19 @@ export function Categorieen() {
     </div>
   );
 
-  const counts: Partial<Record<Tab, number>> = { regels: ruleList?.length, suggesties: sugg.data?.length };
-  const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
-    const n = { ArrowLeft: (i + TABS.length - 1) % TABS.length, ArrowRight: (i + 1) % TABS.length, Home: 0, End: TABS.length - 1 }[e.key];
-    if (n === undefined) return;
-    e.preventDefault();
-    setTab(TABS[n][0]);
-    if (TABS[n][0] === tab) page.current?.querySelector<HTMLElement>('[data-key="tab-' + tab + '"]')?.focus();
-  };
+  const counts: Partial<Record<TabId, number>> = { regels: ruleList?.length, suggesties: sugg.data?.length };
   const tabs = (
-    <div className="ct-tabs anim-fade" style={delay(20)} role="tablist" aria-label="Categorieën en regels">
-      {TABS.map(([key, label], i) => {
-        const on = key === tab;
+    <TabList aria-label="Categorieën en regels" className="ct-tabs anim-fade">
+      {TABS.map(([key, label]) => {
         const n = counts[key];
         return (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            className="ct-tab"
-            id={'ct-tab-' + key}
-            aria-selected={on}
-            aria-controls="ct-tabpanel"
-            tabIndex={on ? 0 : -1}
-            data-key={'tab-' + key}
-            onClick={() => setTab(key)}
-            onKeyDown={(e) => onTabKey(e, i)}
-          >
+          <Tab key={key} id={key} className="ct-tab" data-key={'tab-' + key}>
             {label}
             {!!n && <span className={'ct-tab-count' + (key === 'suggesties' ? '' : ' ct-tab-count--muted')}>{n}</span>}
-          </button>
+          </Tab>
         );
       })}
-    </div>
+    </TabList>
   );
 
   // ---------- Categorieën ----------
@@ -927,9 +908,11 @@ export function Categorieen() {
   const failed = need.find((x) => x.error && x.data === undefined);
   const ready = need.every((x) => x.data !== undefined);
 
-  let body: ReactNode;
+  // The error or the skeleton take the place of the tab's layout, not of the tabs.
+  let fallback: ReactNode = null;
+  let layout: ReactNode = null;
   if (failed) {
-    body = (
+    fallback = (
       <ErrorState
         message={failed.error!}
         onRetry={() => {
@@ -937,16 +920,12 @@ export function Categorieen() {
         }}
       />
     );
-  } else if (!ready) body = <Skeleton />;
+  } else if (!ready) fallback = <Skeleton />;
   else {
     const content = tab === 'regels' ? ruleTab() : tab === 'suggesties' ? suggTab() : catTab();
-    body = (
-      <div className="ct-layout" {...(phoneDetail ? {} : { role: 'tabpanel', id: 'ct-tabpanel', 'aria-labelledby': 'ct-tab-' + tab })}>
-        {/* The phone's detail takes the place of the list; the list stays mounted (hidden) so Back finds it as it was: segment, search and the opened tops. */}
-        <div className="ct-col" hidden={phoneDetail}>
-          {content}
-        </div>
-        {phoneDetail && <div className="ct-col">{detail(detailCat!, false)}</div>}
+    layout = (
+      <>
+        <div className="ct-col">{content}</div>
         {desktop && (
           <div className="ct-aside">
             <section className="ct-panel anim-in" style={delay(60)} id="ct-panel" aria-label={edLabel(shown)}>
@@ -956,7 +935,7 @@ export function Categorieen() {
             </section>
           </div>
         )}
-      </div>
+      </>
     );
   }
 
@@ -964,8 +943,21 @@ export function Categorieen() {
     <div className="page ct-page" ref={page}>
       {/* The phone's detail is a screen of its own, with its own back control. */}
       {!phoneDetail && header}
-      {!phoneDetail && tabs}
-      {body}
+      {/* Behind the phone's detail the tabs and the list stay mounted (hidden), so Back finds the list as it was: segment, search and the opened tops. The tabs only wrap the TabPanel's content: React Aria builds its tab collection from a second, hidden render of everything else in here. */}
+      <Tabs className="ct-root" selectedKey={tab} onSelectionChange={(k) => setTab(String(k) as TabId)} hidden={phoneDetail}>
+        {tabs}
+        {layout && (
+          <TabPanel id={tab} className="ct-layout">
+            {layout}
+          </TabPanel>
+        )}
+      </Tabs>
+      {fallback}
+      {phoneDetail && layout && (
+        <div className="ct-layout">
+          <div className="ct-col">{detail(detailCat!, false)}</div>
+        </div>
+      )}
       {(!desktop || (ed && modal(ed))) && sheet && ed && ready && (
         <Sheet onClose={() => close()} label={edLabel(ed)} className={'ct-sheet' + (modal(ed) ? ' ct-sheet--modal' : '')} backdropClassName="ct-backdrop">
           {editor(ed, 'p')}

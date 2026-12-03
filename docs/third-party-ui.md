@@ -31,7 +31,7 @@ The Planning screens (0.8-5, 0.8-6, 0.8-7) use a few controls that were copied i
 
 | File | Source | Licence | Copied | Changed |
 |---|---|---|---|---|
-| `web/src/ui/Tabs.tsx` | Untitled UI `components/application/tabs/tabs.tsx`; indicator idea from Kokonut `components/kokonutui/smooth-tab.tsx` | MIT (both) | 18 Nov 2026 | one style (underline), sliding green indicator, 44 px tabs, automatic keyboard activation |
+| `web/src/ui/Tabs.tsx` | Untitled UI `components/application/tabs/tabs.tsx`; indicator idea from Kokonut `components/kokonutui/smooth-tab.tsx` | MIT (both) | 18 Nov 2026 | one style (underline), sliding green indicator, 44 px tabs, automatic keyboard activation; `Tab` passes `aria-label` and `data-key` on (1.0: Categorieën and Planning instellen use it too, the latter restyled as a segmented pill) |
 | `web/src/ui/Input.tsx` (`Input`, `AmountInput`) | Untitled UI `components/base/input/input.tsx`, `label.tsx`, `hint-text.tsx` | MIT | 18 Nov 2026 | label, hint, error; the amount field is a string field with `€`, mono font, `inputMode="decimal"` |
 | `web/src/ui/Select.tsx` | Untitled UI `components/base/select/select-native.tsx` | MIT | 18 Nov 2026 | native select, 44 px, inline chevron |
 | `web/src/ui/Switch.tsx` | Untitled UI `components/base/toggle/toggle.tsx` | MIT | 18 Nov 2026 | one size, 44 px row |

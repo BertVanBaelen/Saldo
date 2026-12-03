@@ -17,6 +17,7 @@ import { eur0 } from '../lib/format';
 import type { Horizon } from '../lib/planning';
 import { useAsync } from '../lib/useAsync';
 import type { Account } from '../lib/types';
+import { Tab, TabList, TabPanel, Tabs } from '../ui';
 import { BudgetSection, MonthStepper, useBudgetEditor, type BudgetEditor } from './PlanningInstellenBudget';
 import { PlanningEenmalig } from './PlanningEenmalig';
 import { PlanningTerugkerend } from './PlanningTerugkerend';
@@ -106,55 +107,6 @@ function AccountTiles({ accounts, selected, editor, onPick }: { accounts: Accoun
     <div className="pin-who" role="radiogroup" aria-label="Instellen voor" onKeyDown={onKey}>
       {personal.length > 0 && group('Persoonlijk', personal)}
       {shared.length > 0 && group('Gedeeld', shared)}
-    </div>
-  );
-}
-
-/** The three-part control of the phone: a tablist whose tabs carry the counts; arrow keys move and pick. */
-function SectionControl({ uid, section, counts, onPick }: { uid: string; section: InstellenSection; counts: Record<InstellenSection, number | null>; onPick: (s: InstellenSection) => void }) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const at = SECTIONS.indexOf(section);
-  const move = (e: KeyboardEvent, to: number) => {
-    e.preventDefault();
-    const next = (to + SECTIONS.length) % SECTIONS.length;
-    onPick(SECTIONS[next]);
-    refs.current[next]?.focus();
-  };
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'ArrowRight') move(e, at + 1);
-    else if (e.key === 'ArrowLeft') move(e, at - 1);
-    else if (e.key === 'Home') move(e, 0);
-    else if (e.key === 'End') move(e, SECTIONS.length - 1);
-  };
-  return (
-    <div className="pin-seg" role="tablist" aria-label="Onderdeel" onKeyDown={onKey}>
-      {SECTIONS.map((s, i) => {
-        const n = counts[s];
-        return (
-          <button
-            type="button"
-            key={s}
-            role="tab"
-            id={uid + '-tab-' + s}
-            aria-selected={s === section}
-            aria-controls={uid + '-panel-' + s}
-            aria-label={LABEL[s] + (n === null ? '' : ' (' + n + ')')}
-            tabIndex={s === section ? 0 : -1}
-            ref={(el) => {
-              refs.current[i] = el;
-            }}
-            className="pin-seg-btn"
-            onClick={() => onPick(s)}
-          >
-            {LABEL[s]}
-            {n !== null && (
-              <span className="pin-seg-count" aria-hidden="true">
-                {n}
-              </span>
-            )}
-          </button>
-        );
-      })}
     </div>
   );
 }
@@ -302,12 +254,27 @@ export function PlanningInstellen() {
         </section>
       </div>
     ) : (
-      <>
-        <SectionControl uid={uid} section={section} counts={counts} onPick={(s) => go({ section: s })} />
-        <div className="pin-panel anim-in" role="tabpanel" id={uid + '-panel-' + section} aria-labelledby={uid + '-tab-' + section} key={section + account.id}>
+      // The three-part control of the phone: tabs that carry the counts, the section in the hash.
+      <Tabs selectedKey={section} onSelectionChange={(k) => String(k) !== section && go({ section: String(k) as InstellenSection })}>
+        <TabList aria-label="Onderdeel" className="pin-seg">
+          {SECTIONS.map((s) => {
+            const n = counts[s];
+            return (
+              <Tab key={s} id={s} className="pin-seg-btn" aria-label={LABEL[s] + (n === null ? '' : ' (' + n + ')')}>
+                {LABEL[s]}
+                {n !== null && (
+                  <span className="pin-seg-count" aria-hidden="true">
+                    {n}
+                  </span>
+                )}
+              </Tab>
+            );
+          })}
+        </TabList>
+        <TabPanel id={section} className="pin-panel anim-in" key={section + account.id}>
           {content[section]}
-        </div>
-      </>
+        </TabPanel>
+      </Tabs>
     );
   }
 

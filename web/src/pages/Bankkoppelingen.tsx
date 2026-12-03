@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { EmptyState, StackedCards } from '../components/EmptyState';
 import { Icon, type IconName } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, SkelList, useTitle } from '../components/ui';
@@ -349,32 +350,34 @@ function ConnectionCard({ c, accounts, index, onRemove }: { c: Connection; accou
 /** No Enable Banking app yet: that comes first (mockup step "start"). */
 function SetupFirst() {
   return (
-    <section className="bk-empty anim-in" style={delay(40)} aria-labelledby="bk-setup-title">
-      <span className="bk-empty-tile" aria-hidden="true">
-        <Icon name="key" size={30} />
-      </span>
-      <h2 id="bk-setup-title">Eerst je eigen app bij Enable Banking</h2>
-      <p>Saldo leest je rekeningen via Enable Banking. Daarvoor maak je één keer een eigen, gratis app aan. Zo loopt de toegang tot je bank alleen via jou.</p>
-      <Items
-        numbered
-        list={[
-          {
-            title: 'Maak een gratis app',
-            text: (
-              <>
-                Registreer op <strong>enablebanking.com</strong> een app in de beperkte productiemodus. Die leest alleen je eigen rekeningen.
-              </>
-            ),
-          },
-          { title: 'Vul het terugkeeradres in', text: 'Enable Banking stuurt je na de bank naar Saldo terug. Het adres staat bij Instellingen → Enable Banking.' },
-          { title: 'Zet de app in Saldo', text: 'Vul het application ID in en laad de privésleutel (.pem) op bij Instellingen → Enable Banking. Saldo bewaart de sleutel versleuteld.' },
-        ]}
-      />
-      <Link className="bk-btn bk-btn--primary bk-empty-btn" to="/instellingen/enable-banking">
-        Naar Instellingen
-        <Icon name="chevron" size={16} stroke={2.4} />
-      </Link>
-    </section>
+    <EmptyState
+      visual={<StackedCards icon="key" />}
+      title="Eerst je eigen app bij Enable Banking"
+      description="Saldo leest je rekeningen via Enable Banking. Daarvoor maak je één keer een eigen, gratis app aan. Zo loopt de toegang tot je bank alleen via jou."
+      steps={
+        <Items
+          numbered
+          list={[
+            {
+              title: 'Maak een gratis app',
+              text: (
+                <>
+                  Registreer op <strong>enablebanking.com</strong> een app in de beperkte productiemodus. Die leest alleen je eigen rekeningen.
+                </>
+              ),
+            },
+            { title: 'Vul het terugkeeradres in', text: 'Enable Banking stuurt je na de bank naar Saldo terug. Het adres staat bij Instellingen → Enable Banking.' },
+            { title: 'Zet de app in Saldo', text: 'Vul het application ID in en laad de privésleutel (.pem) op bij Instellingen → Enable Banking. Saldo bewaart de sleutel versleuteld.' },
+          ]}
+        />
+      }
+      actions={
+        <Link className="bk-btn bk-btn--primary" to="/instellingen/enable-banking">
+          Naar Instellingen
+          <Icon name="chevron" size={16} stroke={2.4} />
+        </Link>
+      }
+    />
   );
 }
 
@@ -385,25 +388,27 @@ function Empty() {
     ['download', 'Zo veel mogelijk geschiedenis bij de eerste keer'],
   ];
   return (
-    <section className="bk-empty anim-in" style={delay(40)} aria-labelledby="bk-empty-title">
-      <span className="bk-empty-tile" aria-hidden="true">
-        <Icon name="link" size={30} />
-      </span>
-      <h2 id="bk-empty-title">Nog geen bank gekoppeld</h2>
-      <p>Koppel je Argenta-rekeningen, dan haalt Saldo je transacties en je saldo op. Saldo leest alleen: betalen of geld verplaatsen kan het nooit.</p>
-      <ul className="bk-empty-facts">
-        {facts.map(([icon, text]) => (
-          <li key={icon}>
-            <Icon name={icon} size={18} stroke={2.2} />
-            <span>{text}</span>
-          </li>
-        ))}
-      </ul>
-      <Link className="bk-btn bk-btn--primary bk-empty-btn" to={linkPath()}>
-        <Icon name="plus" size={18} stroke={2.4} />
-        Bank koppelen
-      </Link>
-    </section>
+    <EmptyState
+      visual={<StackedCards icon="link" />}
+      title="Nog geen bank gekoppeld"
+      description="Koppel je Argenta-rekeningen, dan haalt Saldo je transacties en je saldo op. Saldo leest alleen: betalen of geld verplaatsen kan het nooit."
+      steps={
+        <ul className="bk-empty-facts">
+          {facts.map(([icon, text]) => (
+            <li key={icon}>
+              <Icon name={icon} size={18} stroke={2.2} />
+              <span>{text}</span>
+            </li>
+          ))}
+        </ul>
+      }
+      actions={
+        <Link className="bk-btn bk-btn--primary" to={linkPath()}>
+          <Icon name="plus" size={18} stroke={2.4} />
+          Bank koppelen
+        </Link>
+      }
+    />
   );
 }
 

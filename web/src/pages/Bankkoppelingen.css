@@ -142,25 +142,8 @@
   .bk-actions .bk-btn { width: auto; }
 }
 
-/* ---------- Empty state and "set up Enable Banking first" ---------- */
+/* ---------- The three facts of the empty state (the frame is EmptyState) ---------- */
 
-.bk-empty {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  padding: 28px 20px 22px;
-  display: flex; flex-direction: column; align-items: center; gap: 14px;
-  text-align: center;
-}
-.bk-empty-tile {
-  width: 64px; height: 64px;
-  border-radius: 18px;
-  background: var(--c1); color: var(--onPastel);
-  display: flex; align-items: center; justify-content: center;
-}
-.bk-empty h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
-.bk-empty > p { max-width: 460px; font-size: 14px; line-height: 1.5; color: var(--muted); }
-.bk-empty .bk-items { width: 100%; text-align: left; }
 .bk-empty-facts {
   list-style: none; margin: 4px 0 0; padding: 0;
   width: 100%;
@@ -175,12 +158,9 @@
   font-size: 13px; line-height: 1.35;
 }
 .bk-empty-facts svg { flex: none; color: var(--greenText); }
-.bk-empty-btn { width: 100%; }
 @media (min-width: 1024px) {
-  .bk-empty { padding: 36px 32px 28px; }
   .bk-empty-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .bk-empty-facts li { flex-direction: column; align-items: flex-start; }
-  .bk-empty-btn { width: auto; min-width: 260px; }
 }
 
 /* ---------- Notes ---------- */

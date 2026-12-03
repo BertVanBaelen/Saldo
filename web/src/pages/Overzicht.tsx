@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { ResponsivePicker } from '../components/ResponsivePicker';
 import { delay, ErrorState, ScopeSwitch, useIsDesktop, useTitle } from '../components/ui';
@@ -449,22 +450,25 @@ function NoHistory() {
   );
 }
 
-/** A scope without current accounts (the Start card). */
+/** A scope without current accounts (as the Start card). */
 function NoAccounts({ scope, savingsOnly }: { scope: Scope; savingsOnly: boolean }) {
   const shared = scope === 'gedeeld';
   return (
-    <div className="card ov-none anim-in" style={delay(40)}>
-      <span className={'group-head-icon group-head-icon--' + (shared ? 'ged' : 'pers')} aria-hidden="true">
-        <Icon name={savingsOnly ? 'card' : shared ? 'people' : 'person'} size={17} stroke={2.2} />
-      </span>
-      <span className="ov-none-text">
-        <strong>{savingsOnly ? 'Nog geen zichtrekening' : 'Nog geen ' + (shared ? 'gedeelde' : 'persoonlijke') + ' rekening'}</strong>
-        <span>Koppel je bank om ze hier te zien.</span>
-      </span>
-      <Link className="btn btn--secondary" to="/bankkoppelingen">
-        Bank koppelen
-      </Link>
-    </div>
+    <EmptyState
+      compact
+      visual={
+        <span className={'group-head-icon group-head-icon--' + (shared ? 'ged' : 'pers')} aria-hidden="true">
+          <Icon name={savingsOnly ? 'card' : shared ? 'people' : 'person'} size={17} stroke={2.2} />
+        </span>
+      }
+      title={savingsOnly ? 'Nog geen zichtrekening' : 'Nog geen ' + (shared ? 'gedeelde' : 'persoonlijke') + ' rekening'}
+      description="Koppel je bank om ze hier te zien."
+      actions={
+        <Link className="btn btn--secondary" to="/bankkoppelingen">
+          Bank koppelen
+        </Link>
+      }
+    />
   );
 }
 

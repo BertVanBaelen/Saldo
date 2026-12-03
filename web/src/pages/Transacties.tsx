@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { CatEmoji, CatIcon } from '../components/CatIcon';
+import { EmptyState, StackedCards } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { ResponsivePicker } from '../components/ResponsivePicker';
 import { Sheet } from '../components/Sheet';
@@ -289,23 +290,23 @@ function ListSkeleton() {
 
 function Blank() {
   return (
-    <section className="tx-blank anim-in" style={delay(40)} aria-labelledby="tx-blank-title">
-      <span className="tx-blank-icon" aria-hidden="true">
-        <Icon name="list" size={26} stroke={2.2} />
-      </span>
-      <h2 id="tx-blank-title">Nog geen transacties</h2>
-      <p>Koppel je bank om je transacties elke nacht op te halen, of importeer een CSV-bestand, bijvoorbeeld je export uit Argenta.</p>
-      <div className="tx-blank-actions">
-        <Link className="btn btn--primary" to="/bankkoppelingen">
-          <Icon name="bank" size={18} stroke={2.2} />
-          Bank koppelen
-        </Link>
-        <Link className="btn btn--ghost" to="/importeren">
-          <Icon name="upload" size={18} stroke={2.2} />
-          CSV importeren
-        </Link>
-      </div>
-    </section>
+    <EmptyState
+      visual={<StackedCards icon="list" />}
+      title="Nog geen transacties"
+      description="Koppel je bank om je transacties elke nacht op te halen, of importeer een CSV-bestand, bijvoorbeeld je export uit Argenta."
+      actions={
+        <>
+          <Link className="btn btn--primary" to="/bankkoppelingen">
+            <Icon name="bank" size={18} stroke={2.2} />
+            Bank koppelen
+          </Link>
+          <Link className="btn btn--ghost" to="/importeren">
+            <Icon name="upload" size={18} stroke={2.2} />
+            CSV importeren
+          </Link>
+        </>
+      }
+    />
   );
 }
 
@@ -589,15 +590,18 @@ export function Transacties() {
       note = 'Niets dat past bij deze filters.';
     }
     list = (
-      <div className="tx-empty">
-        <strong>{title}</strong>
-        <span>{note}</span>
-        {filtersSet && (
-          <button type="button" className="tx-clear tx-clear--empty" onClick={clearFilters}>
-            Wis filters
-          </button>
-        )}
-      </div>
+      <EmptyState
+        compact
+        title={title}
+        description={note}
+        actions={
+          filtersSet && (
+            <button type="button" className="tx-clear tx-clear--empty" onClick={clearFilters}>
+              Wis filters
+            </button>
+          )
+        }
+      />
     );
   } else {
     const base = desktop ? 60 : 90;

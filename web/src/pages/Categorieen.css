@@ -73,16 +73,6 @@
 .ct-add-phone { gap: 8px; font-size: 15px; font-weight: 600; }
 .ct-foot { padding: 0 4px; font-size: 13px; line-height: 1.45; color: var(--muted); }
 
-.ct-empty {
-  display: flex; flex-direction: column; gap: 4px;
-  padding: 24px 16px;
-  border-radius: var(--r-card);
-  border: 1px dashed var(--lineStrong);
-  text-align: center;
-  font-size: 14px; line-height: 1.4; color: var(--muted);
-}
-.ct-empty strong { font-size: 15px; font-weight: 600; color: var(--text); }
-
 /* ---------- Category tree ---------- */
 
 /* A row is `li.ct-row`: the chevron (tops with subcategories), the row button, then the ⋯ menu or, in Volgorde, up and down. All targets 44 px. */

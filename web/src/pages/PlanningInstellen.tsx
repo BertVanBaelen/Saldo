@@ -9,6 +9,7 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { ErrorState, Skel, useIsDesktop, useTitle } from '../components/ui';
 import { accColour, inScope, isCurrent, isShared } from '../lib/accounts';
@@ -195,15 +196,16 @@ export function PlanningInstellen() {
   if (!accounts.data) body = accounts.error ? <ErrorState message={accounts.error} onRetry={accounts.reload} /> : <Skeleton />;
   else if (!account) {
     body = (
-      <div className="card pin-none anim-in">
-        <span className="pin-none-text">
-          <strong>Nog geen betaalrekening</strong>
-          <span>Koppel je bank om hier budgetten en posten in te stellen.</span>
-        </span>
-        <Link className="btn btn--secondary" to="/bankkoppelingen">
-          Bank koppelen
-        </Link>
-      </div>
+      <EmptyState
+        compact
+        title="Nog geen betaalrekening"
+        description="Koppel je bank om hier budgetten en posten in te stellen."
+        actions={
+          <Link className="btn btn--secondary" to="/bankkoppelingen">
+            Bank koppelen
+          </Link>
+        }
+      />
     );
   } else if (plan.error) body = <ErrorState message={plan.error} onRetry={plan.reload} />;
   else {

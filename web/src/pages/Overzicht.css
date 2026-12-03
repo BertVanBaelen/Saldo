@@ -369,11 +369,6 @@
 /* "Niet gecategoriseerd": a dashed dot, as .tx-dot--uncat in Transacties */
 .ov-cat-dot--uncat { border: 1.5px dashed var(--muted); background: transparent; }
 .ov-cat-empty { padding: 14px 0; font-size: 14px; }
-/* A scope without current accounts (the Start card, .start-none) */
-.ov-none { flex-direction: row; align-items: center; gap: 12px; }
-.ov-none-text { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
-.ov-none-text strong { font-size: 15px; font-weight: 600; color: var(--text); }
-
 /* ---------- Content sheets: the rows behind a number, one account's figures (plan 0.8-0c) ---------- */
 
 /* The category rows and the Gespaard tile are buttons that open a sheet */

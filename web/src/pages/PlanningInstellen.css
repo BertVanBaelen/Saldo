@@ -48,9 +48,6 @@
 .pin-panel { display: flex; flex-direction: column; gap: 10px; }
 .pin-page .pin-panel { padding-top: 14px; }
 .pin-skel { display: flex; flex-direction: column; gap: 14px; }
-.pin-none { flex-direction: row; align-items: center; gap: 12px; }
-.pin-none-text { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
-.pin-none-text strong { font-size: 15px; font-weight: 600; color: var(--text); }
 
 /* ---------- Budgetten ---------- */
 

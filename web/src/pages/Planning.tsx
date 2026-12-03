@@ -9,8 +9,9 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
-import { delay, ErrorState, ScopeSwitch, Skel, useTitle } from '../components/ui';
+import { ErrorState, ScopeSwitch, Skel, useTitle } from '../components/ui';
 import { inScope, isCurrent } from '../lib/accounts';
 import { api } from '../lib/api';
 import { eur } from '../lib/format';
@@ -55,18 +56,21 @@ function NoAccounts({ scope, savingsOnly }: { scope: Scope; savingsOnly: boolean
   const shared = scope === 'gedeeld';
   const title = savingsOnly || scope === 'alles' ? 'Nog geen zichtrekening' : 'Nog geen ' + (shared ? 'gedeelde' : 'persoonlijke') + ' rekening';
   return (
-    <div className="card pl-none anim-in" style={delay(40)}>
-      <span className={'group-head-icon group-head-icon--' + (shared ? 'ged' : 'pers')} aria-hidden="true">
-        <Icon name={savingsOnly ? 'card' : shared ? 'people' : 'person'} size={17} stroke={2.2} />
-      </span>
-      <span className="pl-none-text">
-        <strong>{title}</strong>
-        <span>Koppel je bank om hier de komende maanden te zien.</span>
-      </span>
-      <Link className="btn btn--secondary" to="/bankkoppelingen">
-        Bank koppelen
-      </Link>
-    </div>
+    <EmptyState
+      compact
+      visual={
+        <span className={'group-head-icon group-head-icon--' + (shared ? 'ged' : 'pers')} aria-hidden="true">
+          <Icon name={savingsOnly ? 'card' : shared ? 'people' : 'person'} size={17} stroke={2.2} />
+        </span>
+      }
+      title={title}
+      description="Koppel je bank om hier de komende maanden te zien."
+      actions={
+        <Link className="btn btn--secondary" to="/bankkoppelingen">
+          Bank koppelen
+        </Link>
+      }
+    />
   );
 }
 

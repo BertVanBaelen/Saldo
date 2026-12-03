@@ -6,6 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { EmptyState } from '../components/EmptyState';
 import { Icon, type IconName } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { delay, ErrorState, OfflineHint, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
@@ -63,16 +64,6 @@ function Note({ icon, title, text }: { icon: IconName; title: string; text?: str
     </div>
   );
 }
-
-function EmptyCard({ title, text }: { title: string; text: string }) {
-  return (
-    <div className="ct-empty anim-in" style={delay(60)}>
-      <strong>{title}</strong>
-      <span>{text}</span>
-    </div>
-  );
-}
-
 
 function Skeleton() {
   return (
@@ -373,7 +364,7 @@ export function Categorieen() {
             onAllSuggestions={() => setTab('suggesties')}
           />
         ) : (
-          <EmptyCard title="Nog geen categorieën" text="Voeg een categorie toe, dan kun je transacties ordenen. Ze geldt meteen voor alle gebruikers." />
+          <EmptyState compact title="Nog geen categorieën" description="Voeg een categorie toe, dan kun je transacties ordenen. Ze geldt meteen voor alle gebruikers." />
         )}
         {!ordering && (
           <button type="button" className="btn btn--dashed btn--block only-phone ct-add-phone anim-in" style={delay(110)} data-key="add-cat" aria-haspopup="dialog" onClick={() => open({ kind: 'cat', id: null }, 'add-cat')}>
@@ -542,7 +533,7 @@ export function Categorieen() {
       return (
         <>
           {intro}
-          <EmptyCard title="Nog geen regels" text="Een regel geeft transacties vanzelf een categorie, bijvoorbeeld alles van Colruyt naar Boodschappen." />
+          <EmptyState compact title="Nog geen regels" description="Een regel geeft transacties vanzelf een categorie, bijvoorbeeld alles van Colruyt naar Boodschappen." />
           {addBtn}
         </>
       );
@@ -681,7 +672,7 @@ export function Categorieen() {
       return (
         <>
           {intro}
-          <EmptyCard title="Geen suggesties" text="Saldo stelt een categorie voor zodra het een tegenpartij vaak genoeg ziet." />
+          <EmptyState compact title="Geen suggesties" description="Saldo stelt een categorie voor zodra het een tegenpartij vaak genoeg ziet." />
         </>
       );
     }

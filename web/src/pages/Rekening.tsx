@@ -9,6 +9,7 @@ import { useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { BalanceLine } from '../components/BalanceLine';
+import { EmptyState, StackedCards } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { AsyncButton, delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel, SkelList, useTitle } from '../components/ui';
@@ -1055,20 +1056,17 @@ export function Rekening() {
     return (
       <div className="page rkd-page">
         <Back />
-        <section className="card rk-empty rkd-missing anim-in" style={delay(30)} aria-labelledby="rkd-missing-title">
-          <span className="rk-empty-icon" aria-hidden="true">
-            <Icon name="card" size={28} stroke={2} />
-          </span>
-          <h1 className="rk-empty-title" id="rkd-missing-title">
-            {empty ? 'Nog geen rekeningen' : 'Deze rekening bestaat niet (meer)'}
-          </h1>
-          <p className="rk-empty-text">{empty ? 'Koppel je zichtrekening bij de bank of voeg een handmatige rekening toe.' : 'Misschien is ze verwijderd, of heb je er geen toegang meer toe.'}</p>
-          <div className="rk-empty-actions">
+        <h1 className="visually-hidden">Rekening</h1>
+        <EmptyState
+          visual={<StackedCards icon="card" />}
+          title={empty ? 'Nog geen rekeningen' : 'Deze rekening bestaat niet (meer)'}
+          description={empty ? 'Koppel je zichtrekening bij de bank of voeg een handmatige rekening toe.' : 'Misschien is ze verwijderd, of heb je er geen toegang meer toe.'}
+          actions={
             <Link className="btn btn--primary" to="/rekeningen">
               Naar Rekeningen
             </Link>
-          </div>
-        </section>
+          }
+        />
       </div>
     );
   }

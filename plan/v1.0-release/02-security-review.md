@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | [1.0 Release](README.md) |
-| Status | planned |
+| Status | written: docs/security-review-v1.md, fixes built (1.0.0-dev) |
 | Size | M |
 | Features | SEC-1 |
 | Concepts | [authentication](../../analysis/concepts/authentication.md), [user-and-visibility](../../analysis/concepts/user-and-visibility.md), [bank-connection](../../analysis/concepts/bank-connection.md) |

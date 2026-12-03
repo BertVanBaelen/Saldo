@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | [1.0 Release](README.md) |
-| Status | planned |
+| Status | routine and documentation written (1.0.0-dev); the restore test is open, yours |
 | Size | S |
 | Features | REL-1 |
 | Concepts | [bank-connection](../../analysis/concepts/bank-connection.md), [account](../../analysis/concepts/account.md) |

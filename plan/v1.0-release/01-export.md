@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | [1.0 Release](README.md) |
-| Status | planned |
+| Status | built (1.0.0-dev), to verify |
 | Size | S |
 | Features | DATA-1 |
 | Concepts | [user-and-visibility](../../analysis/concepts/user-and-visibility.md), [account](../../analysis/concepts/account.md) |

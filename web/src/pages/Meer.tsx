@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon, type IconName } from '../components/Icon';
 import { ROLE_LABEL } from '../components/Shell';
-import { delay, useTitle } from '../components/ui';
+import { AsyncButton, delay, useTitle } from '../components/ui';
 import { api, errorMessage, leave } from '../lib/api';
 import type { Account, Connection, Theme } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
@@ -85,7 +85,6 @@ export function Meer() {
   useTitle('Meer');
   const { me, theme, setTheme, dataVersion, toast } = useApp();
   const [themeOpen, setThemeOpen] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const accounts = useAsync((signal) => api.accounts(signal), [dataVersion]);
   const connections = useAsync((signal) => api.connections(signal), [dataVersion]);
   // A failed call keeps the plain line.
@@ -94,13 +93,7 @@ export function Meer() {
   const bank = connectionsSub(connections.data);
   const current = THEMES.find((t) => t.id === theme) || THEMES[0];
 
-  const signOut = () => {
-    setLeaving(true);
-    leave(api.logout()).catch((e) => {
-      setLeaving(false);
-      toast(errorMessage(e));
-    });
-  };
+  const signOut = () => leave(api.logout()).catch((e) => toast(errorMessage(e)));
 
   const geld: Item[] = [
     { to: '/rekeningen', icon: 'card', tile: 'var(--soft)', ink: 'var(--greenText)', name: 'Rekeningen', sub: accountsSub(accounts.data) },
@@ -168,9 +161,9 @@ export function Meer() {
         </div>
       </section>
       <div className="mr-logout anim-in" style={delay(120)}>
-        <button type="button" className="btn btn--danger btn--block" disabled={leaving} aria-busy={leaving || undefined} onClick={signOut}>
+        <AsyncButton className="btn btn--danger btn--block" busyText="Afmelden" onClick={signOut}>
           Afmelden
-        </button>
+        </AsyncButton>
       </div>
     </div>
   );

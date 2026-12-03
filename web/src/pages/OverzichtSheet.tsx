@@ -201,7 +201,7 @@ export function RowLead({ colour, icon, dot }: { colour: string; icon: string | 
 function Frame({ lead, title, sub, onClose, children }: { lead: ReactNode; title: string; sub: string; onClose: () => void; children: ReactNode }) {
   const desktop = useIsDesktop();
   return (
-    <Sheet variant={desktop ? 'panel' : 'sheet'} onClose={onClose} labelledBy="ov-blad-title" className="ov-blad">
+    <Sheet variant={desktop ? 'panel' : 'sheet'} onClose={onClose} label={title + ' · ' + sub} className="ov-blad">
       <Head lead={lead} title={title} sub={sub} onClose={onClose} />
       {children}
     </Sheet>
@@ -209,7 +209,7 @@ function Frame({ lead, title, sub, onClose, children }: { lead: ReactNode; title
 }
 
 function Head({ lead, title, sub, onClose }: { lead: ReactNode; title: string; sub: string; onClose: () => void }) {
-  return <SheetHeader id="ov-blad-title" title={title + ' · ' + sub} lead={lead} onClose={onClose} />;
+  return <SheetHeader title={title} description={sub} lead={lead} onClose={onClose} />;
 }
 
 // ---------- Transactions behind a category or the Gespaard tile ----------

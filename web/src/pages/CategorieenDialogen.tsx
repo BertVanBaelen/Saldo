@@ -7,7 +7,7 @@ import { useApp } from '../app/AppContext';
 import { CatIcon } from '../components/CatIcon';
 import { CategoryPicker } from '../components/CategoryPicker';
 import { useSheetClose } from '../components/Sheet';
-import { FormError, OfflineHint } from '../components/ui';
+import { FormActions, FormError, OfflineHint } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { catColours, categoryLabel } from '../lib/categories';
 import {
@@ -68,14 +68,14 @@ function Frame({ cat: c, tree, title, danger, ok, err, onClose, children }: Fram
           {err}
         </FormError>
       )}
-      <div className="ct-actions">
+      <FormActions>
         <button type="button" className="ct-btn ct-btn--ghost" data-key="cancel" onClick={close}>
           Annuleren
         </button>
         <button type="button" className={'ct-btn ' + (ok.danger ? 'ct-btn--dangerfill' : 'ct-btn--primary')} data-key="ok" disabled={!online || ok.busy || ok.disabled} aria-busy={ok.busy || undefined} onClick={ok.run}>
           {ok.label}
         </button>
-      </div>
+      </FormActions>
       <OfflineHint action="Opslaan" />
     </div>
   );

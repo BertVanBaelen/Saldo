@@ -8,7 +8,7 @@ import { CatEmoji } from '../components/CatIcon';
 import { EmojiPicker } from '../components/EmojiPicker';
 import { Select } from '../components/Select';
 import { useSheetClose } from '../components/Sheet';
-import { FormError, OfflineHint, SheetHeader } from '../components/ui';
+import { FormActions, FormError, OfflineHint, SheetHeader } from '../components/ui';
 import { accColour, isShared, manager, others } from '../lib/accounts';
 import { api, ApiError, errorMessage, isAbort } from '../lib/api';
 import { catColours, categoryLabel, plural, ruleConditions, skippedText } from '../lib/categories';
@@ -439,7 +439,7 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
           Subcategorie toevoegen
         </button>
       )}
-      <div className="ct-actions">
+      <FormActions>
         {c ? (
           <button type="button" className="ct-btn ct-btn--danger" data-key="del" disabled={!online || busy} aria-haspopup="dialog" onClick={onRemove}>
             <Icon name="trash" size={16} stroke={2.2} />
@@ -453,7 +453,7 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
         <button type="button" className="ct-btn ct-btn--primary" data-key="save" disabled={!online || busy} aria-busy={busy || undefined} onClick={() => void save()}>
           Opslaan
         </button>
-      </div>
+      </FormActions>
       <OfflineHint action="Opslaan" />
     </div>
   );
@@ -924,7 +924,7 @@ export function RuleEditor({ mode, rule: r, from, categoryId, rules, tree, accou
           {err.form}
         </FormError>
       )}
-      <div className="ct-actions">
+      <FormActions>
         {r ? (
           <button type="button" className="ct-btn ct-btn--danger" disabled={!online || busy} onClick={() => void remove()}>
             <Icon name="trash" size={16} stroke={2.2} />
@@ -938,7 +938,7 @@ export function RuleEditor({ mode, rule: r, from, categoryId, rules, tree, accou
         <button type="button" className="ct-btn ct-btn--primary" data-key="save" disabled={!online || busy} aria-busy={busy || undefined} onClick={() => void save()}>
           Opslaan
         </button>
-      </div>
+      </FormActions>
       {r && <span className="ct-help">Verwijder je een regel, dan houden transacties de categorie die ze ervan kregen.</span>}
       <OfflineHint action="Opslaan" />
     </div>

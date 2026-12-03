@@ -180,7 +180,6 @@
 }
 .tx-rule input { width: 20px; height: 20px; margin: 0; accent-color: var(--green); flex: none; }
 .tx-rule strong { font-weight: 600; }
-.tx-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .tx-action {
   height: 44px;
   border-radius: var(--r-control);
@@ -516,6 +515,7 @@
 
 /* Split editor */
 .tx-help { font-size: 13px; line-height: 1.45; color: var(--muted); }
+.tx-split-total { font-size: 17px; font-weight: 500; white-space: nowrap; }
 .tx-parts { display: flex; flex-direction: column; gap: 8px; }
 .tx-part { display: grid; grid-template-columns: minmax(0, 1fr) 96px 44px; gap: 8px; align-items: center; }
 .tx-part-cat {

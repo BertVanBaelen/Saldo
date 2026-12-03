@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { SheetHeader, useIsDesktop } from '../components/ui';
+import { FormActions, SheetHeader, useIsDesktop } from '../components/ui';
 import { accColour, accountIcon, isShared, others } from '../lib/accounts';
 import { MONTHS, MONTHS_SHORT, names } from '../lib/format';
 import { monthIndex, monthKey, monthState, monthTitle, pickMonth, presets, rangeStatus, type Draft } from '../lib/reports';
@@ -197,14 +197,14 @@ export function RangePicker({
       <p className="ov-pick-status" role="status">
         {rangeStatus(d.from, d.to, today)}
       </p>
-      <div className="ov-panel-actions">
+      <FormActions>
         <button type="button" className="btn btn--ghost" onClick={onClose}>
           Annuleren
         </button>
         <button type="button" className="btn btn--primary" onClick={() => onApply(monthKey(d.from), monthKey(d.to))}>
           Toepassen
         </button>
-      </div>
+      </FormActions>
     </>
   );
 }

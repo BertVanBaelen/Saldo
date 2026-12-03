@@ -334,8 +334,8 @@
 .ov-month:disabled { color: var(--muted); opacity: 0.45; }
 .ov-pick-status { padding: 10px 12px; border-radius: 12px; background: var(--bg); font-size: 14px; font-weight: 600; text-align: center; }
 /* Sticky: with several years of history the month grids make the panel scroll (popover and sheet); Toepassen stays in reach. */
-.ov-panel-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; position: sticky; bottom: 0; background: var(--surface); padding-top: 6px; }
-.ov-panel-actions .btn { height: 48px; border-radius: 14px; }
+/* The range picker's Annuleren / Toepassen stay in view while the months scroll */
+.ov-pop .sheet-actions, .ov-panel-body .sheet-actions { position: sticky; bottom: 0; background: var(--surface); padding-top: 6px; }
 
 /* Account filter options */
 .ov-opts { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }

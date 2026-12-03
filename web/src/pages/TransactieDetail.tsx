@@ -318,9 +318,10 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
           title="Splitsen"
           description={
             <span className="tx-row-sub">
-              <span className="tx-row-sub-text">{t.counterparty}</span>·<span className={'mono ' + amountClass(t)}>{eur(t.amount, true)}</span>
+              <span className="tx-row-sub-text">{t.counterparty}</span>
             </span>
           }
+          aside={<span className={'mono tx-split-total ' + amountClass(t)}>{eur(t.amount, true)}</span>}
           lead={
             <button type="button" className="sheet-close sheet-back" data-key="back" aria-label="Terug naar de transactie" onClick={closeSplit}>
               <Icon name="back" size={20} stroke={2.4} />

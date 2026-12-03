@@ -5,7 +5,7 @@ import { useApp } from '../app/AppContext';
 import { CatEmoji } from '../components/CatIcon';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { FormError, OfflineHint, SheetHeader } from '../components/ui';
+import { FormActions, FormError, OfflineHint, SheetHeader } from '../components/ui';
 import { api, errorMessage, isAbort } from '../lib/api';
 import { catColours, plural } from '../lib/categories';
 import { dateShort, eur } from '../lib/format';
@@ -129,7 +129,7 @@ export function BackfillSheet({ onClose, onDone }: Props) {
           </FormError>
         )}
         <OfflineHint action="Toepassen" />
-        <div className="ct-actions">
+        <FormActions>
           <button type="button" className="ct-btn ct-btn--ghost" onClick={onClose}>
             Annuleren
           </button>
@@ -142,7 +142,7 @@ export function BackfillSheet({ onClose, onDone }: Props) {
               Toepassen
             </button>
           )}
-        </div>
+        </FormActions>
       </div>
     </Sheet>
   );

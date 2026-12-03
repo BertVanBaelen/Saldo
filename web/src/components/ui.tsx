@@ -76,8 +76,8 @@ export function SheetX({ onClose, ...rest }: { onClose: () => void } & Omit<Butt
   );
 }
 
-/** The head of every sheet: optional lead (icon, back button), the title (`id` for the Sheet's `labelledBy`), a description and the ×, disabled while busy. */
-export function SheetHeader({ id, title, description, lead, busy, onClose }: { id?: string; title: string; description?: ReactNode; lead?: ReactNode; busy?: boolean; onClose?: () => void }) {
+/** The head of every sheet: optional lead (icon, back button), the title (`id` for the Sheet's `labelledBy`), a description, an `aside` at the end (a total) and the ×, disabled while busy. */
+export function SheetHeader({ id, title, description, lead, aside, busy, onClose }: { id?: string; title: string; description?: ReactNode; lead?: ReactNode; aside?: ReactNode; busy?: boolean; onClose?: () => void }) {
   return (
     <div className="sheet-head">
       {lead}
@@ -85,6 +85,7 @@ export function SheetHeader({ id, title, description, lead, busy, onClose }: { i
         <h2 className="sheet-title" id={id}>{title}</h2>
         {description && <div className="sheet-desc">{description}</div>}
       </div>
+      {aside}
       {/* data-key: the pages' focus return can aim at the × */}
       {onClose && <SheetX className="sheet-close" data-key="close" onClose={onClose} disabled={busy} />}
     </div>

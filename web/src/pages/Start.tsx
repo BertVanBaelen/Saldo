@@ -6,6 +6,7 @@
 import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { EmptyState } from '../components/EmptyState';
 import { Icon, Logo, type IconName } from '../components/Icon';
 import { delay, ErrorState, ScopeSwitch, Skel, SkelList, useTitle } from '../components/ui';
 import {
@@ -371,18 +372,21 @@ function Shared({ list, today, contributions }: { list: Account[]; today: string
 function NoAccounts({ scope, savingsOnly = false }: { scope: Scope; savingsOnly?: boolean }) {
   const shared = scope === 'gedeeld';
   return (
-    <div className="card start-none anim-in" style={delay(40)}>
-      <span className={'group-head-icon group-head-icon--' + (shared ? 'ged' : 'pers')} aria-hidden="true">
-        <Icon name={savingsOnly ? 'card' : shared ? 'people' : 'person'} size={17} stroke={2.2} />
-      </span>
-      <span className="start-none-text">
-        <strong>{savingsOnly ? 'Nog geen zichtrekening' : 'Nog geen ' + (shared ? 'gedeelde' : 'persoonlijke') + ' rekening'}</strong>
-        <span>{savingsOnly ? 'Koppel je bank om hier je saldo tegen je buffer te zien.' : 'Koppel je bank om ze hier te zien.'}</span>
-      </span>
-      <Link className="btn btn--secondary" to="/bankkoppelingen">
-        Bank koppelen
-      </Link>
-    </div>
+    <EmptyState
+      compact
+      visual={
+        <span className={'group-head-icon group-head-icon--' + (shared ? 'ged' : 'pers')} aria-hidden="true">
+          <Icon name={savingsOnly ? 'card' : shared ? 'people' : 'person'} size={17} stroke={2.2} />
+        </span>
+      }
+      title={savingsOnly ? 'Nog geen zichtrekening' : 'Nog geen ' + (shared ? 'gedeelde' : 'persoonlijke') + ' rekening'}
+      description={savingsOnly ? 'Koppel je bank om hier je saldo tegen je buffer te zien.' : 'Koppel je bank om ze hier te zien.'}
+      actions={
+        <Link className="btn btn--secondary" to="/bankkoppelingen">
+          Bank koppelen
+        </Link>
+      }
+    />
   );
 }
 

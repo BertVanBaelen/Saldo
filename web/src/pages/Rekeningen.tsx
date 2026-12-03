@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { EmptyState, StackedCards } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { Sheet, useSheetClose } from '../components/Sheet';
 import { delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
@@ -409,28 +410,24 @@ export function Editor({ a, detail, bare, draft, setDraft, mode, saving, error, 
 
 function Empty({ onManual }: { onManual: () => void }) {
   return (
-    <section className="card rk-empty anim-in" style={delay(30)} aria-labelledby="rk-empty-title">
-      <span className="rk-empty-icon" aria-hidden="true">
-        <Icon name="card" size={28} stroke={2} />
-      </span>
-      <h2 className="rk-empty-title" id="rk-empty-title">
-        Nog geen rekeningen
-      </h2>
-      <p className="rk-empty-text">
-        Koppel je zichtrekening bij de bank, dan komen saldo en transacties vanzelf binnen. Spaargeld of een rekening zonder koppeling voeg je met de hand toe.
-      </p>
-      <div className="rk-empty-actions">
-        <Link className="btn btn--primary" to="/bankkoppelingen">
-          <Icon name="bank" size={18} stroke={2.2} />
-          Bankrekening koppelen
-        </Link>
-        <button type="button" className="btn btn--ghost" aria-haspopup="dialog" onClick={onManual}>
-          <Icon name="edit" size={18} stroke={2.2} />
-          Handmatige rekening
-        </button>
-      </div>
-      <p className="rk-empty-note">Een gedeelde rekening voeg je toe door ze te koppelen. Staat ze al in Saldo bij een mede-houder, dan krijg je daarna de vraag of je wilt aansluiten.</p>
-    </section>
+    <EmptyState
+      visual={<StackedCards icon="card" />}
+      title="Nog geen rekeningen"
+      description="Koppel je zichtrekening bij de bank, dan komen saldo en transacties vanzelf binnen. Spaargeld of een rekening zonder koppeling voeg je met de hand toe."
+      actions={
+        <>
+          <Link className="btn btn--primary" to="/bankkoppelingen">
+            <Icon name="bank" size={18} stroke={2.2} />
+            Bankrekening koppelen
+          </Link>
+          <button type="button" className="btn btn--ghost" aria-haspopup="dialog" onClick={onManual}>
+            <Icon name="edit" size={18} stroke={2.2} />
+            Handmatige rekening
+          </button>
+        </>
+      }
+      note="Een gedeelde rekening voeg je toe door ze te koppelen. Staat ze al in Saldo bij een mede-houder, dan krijg je daarna de vraag of je wilt aansluiten."
+    />
   );
 }
 

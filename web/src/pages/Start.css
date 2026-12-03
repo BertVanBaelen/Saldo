@@ -143,11 +143,6 @@
   .group-head-icon { width: 30px; height: 30px; }
 }
 
-/* A scope without accounts of its kind */
-.start-none { flex-direction: row; align-items: center; gap: 12px; }
-.start-none-text { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
-.start-none-text strong { font-size: 15px; font-weight: 600; color: var(--text); }
-
 /* ---------- Empty state: welcome and first steps (demo state "leeg") ---------- */
 
 .start-welcome, .start-welcome-side { display: flex; flex-direction: column; gap: 14px; }

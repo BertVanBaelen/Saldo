@@ -5,9 +5,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { EmptyState, StackedCards } from '../components/EmptyState';
 import { Icon, type IconName } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, SkelList, useTitle } from '../components/ui';
+import { delay, ErrorState, FormError, InlineNotice, OfflineHint, SheetActions, SheetHeader, SkelList, useTitle } from '../components/ui';
 import { accColour, accountIcon, carrier, syncProblem, syncReportLine } from '../lib/accounts';
 import { api, browser, errorMessage } from '../lib/api';
 import { dateYear, eur, momentLabel, names } from '../lib/format';
@@ -29,35 +30,6 @@ const daysLeft = (c: Connection) => {
 const linkPath = (c?: Connection) => '/bankkoppelingen/koppelen' + (c ? '?koppeling=' + c.id : '');
 
 // ---------- Small pieces ----------
-
-function Notice({ tone, icon, title, children }: { tone: 'warn' | 'neg'; icon: IconName; title: string; children?: ReactNode }) {
-  return (
-    <div className={'bk-notice bk-notice--' + tone}>
-      <span className="bk-notice-icon" aria-hidden="true">
-        <Icon name={icon} size={17} stroke={2.2} />
-      </span>
-      <span className="bk-notice-text">
-        <strong>{title}</strong>
-        {children}
-      </span>
-    </div>
-  );
-}
-
-function Fact({ icon, text, small, tone, children }: { icon: IconName; text: string; small?: string; tone?: 'warn' | 'neg'; children?: ReactNode }) {
-  return (
-    <div className={'bk-fact' + (tone ? ' bk-fact--' + tone : '')}>
-      <span className="bk-fact-icon" aria-hidden="true">
-        <Icon name={icon} size={17} stroke={2.2} />
-      </span>
-      <span className="bk-fact-text">
-        <span>{text}</span>
-        {small && <small>{small}</small>}
-      </span>
-      {children}
-    </div>
-  );
-}
 
 interface ItemDef {
   icon?: IconName;
@@ -250,27 +222,27 @@ function ConnectionCard({ c, accounts, index, onRemove }: { c: Connection; accou
       </div>
 
       {expired && (
-        <Notice tone="neg" icon="warning" title="Synchronisatie gestopt">
-          <span>De toestemming bij {c.bank} is verlopen. Je rekeningen worden niet meer bijgewerkt tot je opnieuw autoriseert.</span>
-        </Notice>
+        <InlineNotice tone="neg" icon="warning" title="Synchronisatie gestopt">
+          De toestemming bij {c.bank} is verlopen. Je rekeningen worden niet meer bijgewerkt tot je opnieuw autoriseert.
+        </InlineNotice>
       )}
       {failed && (
-        <Notice tone="neg" icon="warning" title="De laatste synchronisatie is mislukt">
-          <span>Er gaat niets verloren{when ? ': je ziet de stand van ' + when : ''}.</span>
+        <InlineNotice tone="neg" icon="warning" title="De laatste synchronisatie is mislukt">
+          <p>Er gaat niets verloren{when ? ': je ziet de stand van ' + when : ''}.</p>
           <button type="button" className="bk-btn bk-btn--negline bk-btn--sm" aria-disabled={!online || syncing || undefined} onClick={startSync}>
             {syncing ? 'Bezig…' : 'Opnieuw proberen'}
           </button>
-        </Notice>
+        </InlineNotice>
       )}
       {stale && (
-        <Notice tone="warn" icon="clock" title={when ? 'Niet bijgewerkt sinds ' + when : 'Niet bijgewerkt'}>
-          <span>Saldo kon je rekeningen al even niet bijwerken. Je saldo kan achterlopen.</span>
-        </Notice>
+        <InlineNotice tone="warn" icon="clock" title={when ? 'Niet bijgewerkt sinds ' + when : 'Niet bijgewerkt'}>
+          Saldo kon je rekeningen al even niet bijwerken. Je saldo kan achterlopen.
+        </InlineNotice>
       )}
       {pending && (
-        <Notice tone="warn" icon="clock" title="Koppelen niet afgerond">
-          <span>De toestemming bij {c.bank} is nog niet bevestigd. Autoriseer opnieuw om het koppelen af te ronden.</span>
-        </Notice>
+        <InlineNotice tone="warn" icon="clock" title="Koppelen niet afgerond">
+          De toestemming bij {c.bank} is nog niet bevestigd. Autoriseer opnieuw om het koppelen af te ronden.
+        </InlineNotice>
       )}
 
       {feeds.length > 0 && (
@@ -300,36 +272,45 @@ function ConnectionCard({ c, accounts, index, onRemove }: { c: Connection; accou
 
       <div className="bk-facts">
         {expired ? (
-          <Fact icon="clock" tone="neg" text={'Toestemming verlopen op ' + until} small="Na het opnieuw autoriseren haalt Saldo de gemiste transacties vanzelf op." />
+          <InlineNotice icon="clock" title={'Toestemming verlopen op ' + until}>
+            Na het opnieuw autoriseren haalt Saldo de gemiste transacties vanzelf op.
+          </InlineNotice>
         ) : pending ? null : warnConsent ? (
-          <Notice tone="warn" icon="clock" title={'Toestemming tot ' + until + ' · ' + daysLeft(c)}>
-            <span>Banken vragen elke 180 dagen opnieuw toestemming. Bevestig opnieuw bij {c.bank}, dan loopt alles gewoon door.</span>
-          </Notice>
+          <InlineNotice tone="warn" icon="clock" title={'Toestemming tot ' + until + ' · ' + daysLeft(c)}>
+            Banken vragen elke 180 dagen opnieuw toestemming. Bevestig opnieuw bij {c.bank}, dan loopt alles gewoon door.
+          </InlineNotice>
         ) : (
-          <Fact icon="clock" text={'Toestemming tot ' + until + ' · ' + daysLeft(c)} small="Banken vragen elke 180 dagen opnieuw toestemming." />
+          <InlineNotice icon="clock" title={'Toestemming tot ' + until + ' · ' + daysLeft(c)}>
+            Banken vragen elke 180 dagen opnieuw toestemming.
+          </InlineNotice>
         )}
-        <Fact
+        <InlineNotice
           icon="sync"
-          tone={stale ? 'warn' : undefined}
-          text={when ? 'Laatst gesynchroniseerd ' + when : 'Nog niet gesynchroniseerd'}
-          small={syncing ? 'Synchroniseren…' : failed ? 'De laatste poging is mislukt' : undefined}
+          title={when ? 'Laatst gesynchroniseerd ' + when : 'Nog niet gesynchroniseerd'}
+          action={
+            canSync && (
+              <button
+                type="button"
+                className={'bk-sync' + (stale ? ' bk-sync--accent' : '')}
+                aria-label={!online ? 'Synchroniseren kan niet: je bent offline' : syncing ? 'Bezig met synchroniseren' : 'Nu synchroniseren'}
+                aria-disabled={!online || syncing || undefined}
+                onClick={startSync}
+              >
+                <span className={'bk-spin' + (syncing ? ' is-on' : '')}>
+                  <Icon name="sync" size={18} stroke={2.2} />
+                </span>
+                <span className="only-desktop">Nu synchroniseren</span>
+              </button>
+            )
+          }
         >
-          {canSync && (
-            <button
-              type="button"
-              className={'bk-sync' + (stale ? ' bk-sync--accent' : '')}
-              aria-label={!online ? 'Synchroniseren kan niet: je bent offline' : syncing ? 'Bezig met synchroniseren' : 'Nu synchroniseren'}
-              aria-disabled={!online || syncing || undefined}
-              onClick={startSync}
-            >
-              <span className={'bk-spin' + (syncing ? ' is-on' : '')}>
-                <Icon name="sync" size={18} stroke={2.2} />
-              </span>
-              <span className="only-desktop">Nu synchroniseren</span>
-            </button>
-          )}
-        </Fact>
-        {c.since && <Fact icon="link" text={'Gekoppeld sinds ' + dateYear(c.since)} small="Door jou, met je eigen Enable Banking-app" />}
+          {syncing ? 'Synchroniseren…' : failed ? 'De laatste poging is mislukt' : undefined}
+        </InlineNotice>
+        {c.since && (
+          <InlineNotice icon="link" title={'Gekoppeld sinds ' + dateYear(c.since)}>
+            Door jou, met je eigen Enable Banking-app
+          </InlineNotice>
+        )}
       </div>
 
       <div className="bk-actions">
@@ -349,32 +330,34 @@ function ConnectionCard({ c, accounts, index, onRemove }: { c: Connection; accou
 /** No Enable Banking app yet: that comes first (mockup step "start"). */
 function SetupFirst() {
   return (
-    <section className="bk-empty anim-in" style={delay(40)} aria-labelledby="bk-setup-title">
-      <span className="bk-empty-tile" aria-hidden="true">
-        <Icon name="key" size={30} />
-      </span>
-      <h2 id="bk-setup-title">Eerst je eigen app bij Enable Banking</h2>
-      <p>Saldo leest je rekeningen via Enable Banking. Daarvoor maak je één keer een eigen, gratis app aan. Zo loopt de toegang tot je bank alleen via jou.</p>
-      <Items
-        numbered
-        list={[
-          {
-            title: 'Maak een gratis app',
-            text: (
-              <>
-                Registreer op <strong>enablebanking.com</strong> een app in de beperkte productiemodus. Die leest alleen je eigen rekeningen.
-              </>
-            ),
-          },
-          { title: 'Vul het terugkeeradres in', text: 'Enable Banking stuurt je na de bank naar Saldo terug. Het adres staat bij Instellingen → Enable Banking.' },
-          { title: 'Zet de app in Saldo', text: 'Vul het application ID in en laad de privésleutel (.pem) op bij Instellingen → Enable Banking. Saldo bewaart de sleutel versleuteld.' },
-        ]}
-      />
-      <Link className="bk-btn bk-btn--primary bk-empty-btn" to="/instellingen/enable-banking">
-        Naar Instellingen
-        <Icon name="chevron" size={16} stroke={2.4} />
-      </Link>
-    </section>
+    <EmptyState
+      visual={<StackedCards icon="key" />}
+      title="Eerst je eigen app bij Enable Banking"
+      description="Saldo leest je rekeningen via Enable Banking. Daarvoor maak je één keer een eigen, gratis app aan. Zo loopt de toegang tot je bank alleen via jou."
+      steps={
+        <Items
+          numbered
+          list={[
+            {
+              title: 'Maak een gratis app',
+              text: (
+                <>
+                  Registreer op <strong>enablebanking.com</strong> een app in de beperkte productiemodus. Die leest alleen je eigen rekeningen.
+                </>
+              ),
+            },
+            { title: 'Vul het terugkeeradres in', text: 'Enable Banking stuurt je na de bank naar Saldo terug. Het adres staat bij Instellingen → Enable Banking.' },
+            { title: 'Zet de app in Saldo', text: 'Vul het application ID in en laad de privésleutel (.pem) op bij Instellingen → Enable Banking. Saldo bewaart de sleutel versleuteld.' },
+          ]}
+        />
+      }
+      actions={
+        <Link className="bk-btn bk-btn--primary" to="/instellingen/enable-banking">
+          Naar Instellingen
+          <Icon name="chevron" size={16} stroke={2.4} />
+        </Link>
+      }
+    />
   );
 }
 
@@ -385,25 +368,27 @@ function Empty() {
     ['download', 'Zo veel mogelijk geschiedenis bij de eerste keer'],
   ];
   return (
-    <section className="bk-empty anim-in" style={delay(40)} aria-labelledby="bk-empty-title">
-      <span className="bk-empty-tile" aria-hidden="true">
-        <Icon name="link" size={30} />
-      </span>
-      <h2 id="bk-empty-title">Nog geen bank gekoppeld</h2>
-      <p>Koppel je Argenta-rekeningen, dan haalt Saldo je transacties en je saldo op. Saldo leest alleen: betalen of geld verplaatsen kan het nooit.</p>
-      <ul className="bk-empty-facts">
-        {facts.map(([icon, text]) => (
-          <li key={icon}>
-            <Icon name={icon} size={18} stroke={2.2} />
-            <span>{text}</span>
-          </li>
-        ))}
-      </ul>
-      <Link className="bk-btn bk-btn--primary bk-empty-btn" to={linkPath()}>
-        <Icon name="plus" size={18} stroke={2.4} />
-        Bank koppelen
-      </Link>
-    </section>
+    <EmptyState
+      visual={<StackedCards icon="link" />}
+      title="Nog geen bank gekoppeld"
+      description="Koppel je Argenta-rekeningen, dan haalt Saldo je transacties en je saldo op. Saldo leest alleen: betalen of geld verplaatsen kan het nooit."
+      steps={
+        <ul className="bk-empty-facts">
+          {facts.map(([icon, text]) => (
+            <li key={icon}>
+              <Icon name={icon} size={18} stroke={2.2} />
+              <span>{text}</span>
+            </li>
+          ))}
+        </ul>
+      }
+      actions={
+        <Link className="bk-btn bk-btn--primary" to={linkPath()}>
+          <Icon name="plus" size={18} stroke={2.4} />
+          Bank koppelen
+        </Link>
+      }
+    />
   );
 }
 
@@ -456,10 +441,7 @@ export function Bankkoppelingen() {
       {!!offers?.length && <JoinOffers offers={offers} onDecided={page.reload} />}
       {body}
       {page.data && (
-        <p className="bk-info anim-in" style={delay(130)}>
-          <Icon name="eye" size={18} stroke={2.2} />
-          <span>Saldo leest alleen: het kan nooit betalen of geld verplaatsen. Banken vragen elke 180 dagen opnieuw toestemming.</span>
-        </p>
+        <InlineNotice icon="eye">Saldo leest alleen: het kan nooit betalen of geld verplaatsen. Banken vragen elke 180 dagen opnieuw toestemming.</InlineNotice>
       )}
       {removing && (
         <RemoveLink
@@ -703,17 +685,17 @@ function Linked({ result, first, offers, onDecided }: { result: BankLinkResult; 
         {title}
       </h1>
       {missing.length > 0 && (
-        <Notice tone="warn" icon="warning" title={'Je hebt bij ' + c.bank + ' niet alle rekeningen gedeeld.'}>
+        <InlineNotice tone="warn" icon="warning" title={'Je hebt bij ' + c.bank + ' niet alle rekeningen gedeeld.'}>
           {missing.map((m) => (
-            <span key={m.iban + m.name}>
+            <p key={m.iban + m.name}>
               {m.name} ({m.iban}) ontbreekt.
-            </span>
+            </p>
           ))}
-          <span>Koppel opnieuw en vink alle rekeningen aan.</span>
+          <p>Koppel opnieuw en vink alle rekeningen aan.</p>
           <Link className="bk-btn bk-btn--ghost bk-btn--sm" to={linkPath(c)}>
             Opnieuw koppelen
           </Link>
-        </Notice>
+        </InlineNotice>
       )}
       {n > 0 && (
         <ul className="bk-box bk-accs bk-accs--box">
@@ -747,16 +729,14 @@ function Linked({ result, first, offers, onDecided }: { result: BankLinkResult; 
       )}
       <JoinOffers offers={offers} autoOpen onDecided={onDecided} />
       {skipped.length > 0 && (
-        <Notice tone="warn" icon="warning" title={skipped.length === 1 ? 'Eén rekening is overgeslagen' : skipped.length + ' rekeningen zijn overgeslagen'}>
-          <span>
-            {names(skipped.map((s) => s.iban))} konden we niet koppelen.
-          </span>
-        </Notice>
+        <InlineNotice tone="warn" icon="warning" title={skipped.length === 1 ? 'Eén rekening is overgeslagen' : skipped.length + ' rekeningen zijn overgeslagen'}>
+          {names(skipped.map((s) => s.iban))} konden we niet koppelen.
+        </InlineNotice>
       )}
       {n > 0 && (after?.status === 'failed' || after?.status === 'expired') ? (
-        <Notice tone="neg" icon="warning" title="De eerste synchronisatie is mislukt">
-          <span>De koppeling is bewaard. Probeer het straks opnieuw bij Bankkoppelingen.</span>
-        </Notice>
+        <InlineNotice tone="neg" icon="warning" title="De eerste synchronisatie is mislukt">
+          De koppeling is bewaard. Probeer het straks opnieuw bij Bankkoppelingen.
+        </InlineNotice>
       ) : (
         n > 0 && (
           <p className="bk-okline" role="status">

@@ -275,7 +275,7 @@ describe('Instellingen · Gebruikers verwijderen', () => {
   it('never shows an account name of the user, and the note says only counts are shown when removing', async () => {
     stubApi();
     renderAt('/instellingen/gebruikers');
-    const note = (await screen.findByText(/Een beheerder beheert alleen gebruikers/)).closest('p') as HTMLElement;
+    const note = (await screen.findByText(/Een beheerder beheert alleen gebruikers/)).closest('.notice') as HTMLElement;
     expect(note.textContent).toContain('Je ziet nooit de rekeningen, saldi of transacties van een andere gebruiker.');
     expect(note.textContent).toContain('Alleen bij het verwijderen van een gebruiker zie je hoeveel rekeningen en bankkoppelingen er meegaan.');
     const dialog = await open();

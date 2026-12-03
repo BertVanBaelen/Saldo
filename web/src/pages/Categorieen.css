@@ -13,26 +13,16 @@
   .ct-head-title h1 { font-size: 28px; line-height: 1.2; }
 }
 
-/* ---------- Tabs (as Planning) ---------- */
+/* ---------- Tabs: the library Tabs (src/ui) with Saldo's phone and desktop sizes, as Planning ---------- */
 
-.ct-tabs {
-  display: flex; gap: 2px;
-  margin: 0 -20px; padding: 0 10px;
-  border-bottom: 1px solid var(--line);
-}
-.ct-tab {
-  flex: 1 1 0;
-  height: 44px; padding: 0 4px;
-  border: none;
-  border-bottom: 3px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: 15px; font-weight: 500;
-  white-space: nowrap;
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  transition: color 200ms ease, border-color 200ms ease;
-}
-.ct-tab[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--green); }
+/* The tabs and their panel are hidden together behind the phone's category detail (the Tabs root is a flex utility, which beats [hidden]) */
+.ct-root[hidden] { display: none; }
+.ct-tabs { margin: 0 -20px; padding: 0 10px; }
+.ct-tabs [role="tablist"] { justify-content: space-between; gap: 2px; }
+.ct-tabs .ct-tab { flex: 1 1 0; justify-content: center; gap: 6px; padding: 0 4px; font-size: 15px; font-weight: 500; }
+.ct-tabs .ct-tab[aria-selected="true"] { font-weight: 600; }
+.ct-tabs > span[aria-hidden] { height: 3px; }
+.ct-root .ct-layout { padding-top: 14px; }
 .ct-tab-count {
   min-width: 20px; height: 20px; padding: 0 6px;
   border-radius: 10px;
@@ -42,8 +32,9 @@
 }
 .ct-tab-count--muted { background: var(--track); color: var(--muted); }
 @media (min-width: 1024px) {
-  .ct-tabs { margin: 0; padding: 0; gap: 4px; }
-  .ct-tab { flex: none; padding: 0 14px; }
+  .ct-tabs { margin: 0; padding: 0; }
+  .ct-tabs [role="tablist"] { justify-content: flex-start; gap: 4px; }
+  .ct-tabs .ct-tab { flex: none; padding: 0 14px; }
 }
 
 /* ---------- Layout: list column + side panel (desktop) ---------- */
@@ -58,22 +49,6 @@
   .ct-layout { grid-template-columns: minmax(0, 1fr) 400px; }
 }
 
-/* Note strip at the top of each tab */
-.ct-note {
-  display: flex; align-items: flex-start; gap: 12px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-}
-.ct-note-icon {
-  width: 32px; height: 32px; border-radius: 50%;
-  background: var(--bg); color: var(--muted);
-  display: flex; align-items: center; justify-content: center; flex: none;
-}
-.ct-note-text { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.4; color: var(--muted); }
-.ct-note-text strong { font-size: 14px; font-weight: 600; color: var(--text); }
-
 .ct-group { display: flex; flex-direction: column; gap: 8px; }
 .ct-group-head { display: flex; align-items: baseline; gap: 8px; padding: 0 4px; }
 .ct-group-right { margin-left: auto; font-size: 12px; color: var(--muted); }
@@ -81,16 +56,6 @@
 
 .ct-add-phone { gap: 8px; font-size: 15px; font-weight: 600; }
 .ct-foot { padding: 0 4px; font-size: 13px; line-height: 1.45; color: var(--muted); }
-
-.ct-empty {
-  display: flex; flex-direction: column; gap: 4px;
-  padding: 24px 16px;
-  border-radius: var(--r-card);
-  border: 1px dashed var(--lineStrong);
-  text-align: center;
-  font-size: 14px; line-height: 1.4; color: var(--muted);
-}
-.ct-empty strong { font-size: 15px; font-weight: 600; color: var(--text); }
 
 /* ---------- Category tree ---------- */
 
@@ -629,7 +594,6 @@
 .ct-help--text { font-size: 14px; }
 
 /* The category detail (0.9.2-12): the phone's screen and the desktop panel. Tokens only; 44 px targets; nothing here animates. */
-.ct-col[hidden] { display: none; }
 .ct-detail { display: flex; flex-direction: column; gap: 14px; }
 .ct-d-top { display: flex; align-items: center; min-height: 44px; }
 .ct-d-back {

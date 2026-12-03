@@ -22,7 +22,7 @@
   .ml-chan { grid-area: chan; }
   .ml-types { grid-area: types; gap: 16px; }
   .ml-quiet { grid-area: quiet; }
-  .ml-always { grid-area: always; }
+  .ml-layout > .notice { grid-area: always; }
   .ml-test-wrap { grid-area: test; }
 }
 
@@ -82,32 +82,9 @@
 .ml-look .ml-seg > button[data-selected] { background: var(--green); color: var(--onGreen); box-shadow: none; }
 .ml-hint { font-size: 12px; line-height: 1.4; color: var(--muted); }
 
-/* The note that login codes, invitations and password links always come by e-mail. */
-.ml-always {
-  margin: 0 4px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  display: flex; align-items: flex-start; gap: 8px;
-  font-size: 13px; line-height: 1.45; color: var(--muted);
-}
-.ml-always svg { flex: none; margin-top: 2px; color: var(--greenText); }
-@media (min-width: 1024px) { .ml-always { margin: 0; } }
-
-/* Instruction cards: iPhone install, blocked, not available. */
-.ml-notice {
-  margin: 0 4px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  display: flex; align-items: flex-start; gap: 8px;
-  font-size: 13px; line-height: 1.45; color: var(--muted);
-}
-.ml-notice svg { flex: none; margin-top: 2px; color: var(--greenText); }
-.ml-notice--warn svg { color: var(--warn); }
-@media (min-width: 1024px) { .ml-notice { margin: 0; } }
+/* The InlineNotices under the channel card (iPhone install, blocked, https, not supported) and the one about e-mail sit 4 px inside the cards on a phone. */
+.ml-chan > .notice, .ml-layout > .notice { margin: 0 4px; }
+@media (min-width: 1024px) { .ml-chan > .notice, .ml-layout > .notice { margin: 0; } }
 
 .ml-test { font-size: 15px; font-weight: 600; }
 .ml-demo { margin: -6px 4px 0; font-size: 12px; line-height: 1.4; color: var(--muted); text-align: center; }

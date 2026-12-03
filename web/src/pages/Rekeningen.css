@@ -133,26 +133,12 @@
   white-space: nowrap;
 }
 
-/* ---------- Empty state (demo state "leeg") ---------- */
+/* ---------- Empty state (demo state "leeg"; the card is EmptyState) ---------- */
 
 .rk-layout--empty { display: flex; flex-direction: column; }
-.rk-empty { align-items: center; text-align: center; padding: 28px 20px 22px; gap: 12px; }
-.rk-empty-icon {
-  width: 64px; height: 64px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  background: var(--soft); color: var(--greenText);
-}
-.rk-empty-title { font-size: 19px; font-weight: 600; }
-.rk-empty-text { max-width: 420px; font-size: 14px; line-height: 1.5; color: var(--muted); }
-.rk-empty-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 360px; margin-top: 4px; }
-.rk-empty-actions .btn { height: 48px; border-radius: 14px; }
-.rk-empty-note { max-width: 420px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.45; color: var(--muted); }
 @media (min-width: 1024px) {
-  .rk-layout--empty { align-items: center; padding-top: 24px; }
+  .rk-layout--empty { align-items: center; }
   .rk-layout--empty .rk-col { width: 100%; max-width: 560px; }
-  .rk-empty { padding: 40px 32px 28px; }
-  .rk-empty-actions { flex-direction: row; max-width: none; justify-content: center; }
-  .rk-empty-actions .btn { padding: 0 20px; }
 }
 
 /* ---------- Editor: phone sheet and desktop panel ---------- */

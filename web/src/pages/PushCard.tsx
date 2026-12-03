@@ -4,8 +4,7 @@
 // the instruction card under it, and the test button at the end of the page; the type chips read the state of this device.
 import { useState, type ReactNode } from 'react';
 import { useApp } from '../app/AppContext';
-import { Icon, type IconName } from '../components/Icon';
-import { AsyncButton } from '../components/ui';
+import { AsyncButton, InlineNotice } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { disablePush, enablePush, pushErrorMessage, pushState, type PushState } from '../lib/push';
 import { useAsync } from '../lib/useAsync';
@@ -25,29 +24,20 @@ const BLOCKED = 'Pushmeldingen zijn geblokkeerd voor Saldo in de instellingen va
 const NEEDS_HTTPS = 'Pushmeldingen werken pas als Saldo op een https-adres draait.';
 const NOT_SUPPORTED = 'Dit toestel of deze browser ondersteunt geen pushmeldingen.';
 
-function Notice({ icon, tone, children }: { icon: IconName; tone?: 'warn'; children: ReactNode }) {
-  return (
-    <div className={'ml-notice' + (tone ? ' ml-notice--' + tone : '')}>
-      <Icon name={icon} size={16} stroke={2.2} />
-      <p>{children}</p>
-    </div>
-  );
-}
-
 /** The card that replaces the switch when this device cannot (yet) turn push on; null when the switch works. */
 function notice(s: Snapshot): ReactNode {
-  if (!s.enabled) return <Notice icon="info">{NEEDS_HTTPS}</Notice>;
+  if (!s.enabled) return <InlineNotice icon="info">{NEEDS_HTTPS}</InlineNotice>;
   switch (s.state) {
     case 'ios-install':
-      return <Notice icon="phone">{IOS_INSTALL}</Notice>;
+      return <InlineNotice icon="phone">{IOS_INSTALL}</InlineNotice>;
     case 'unsupported':
       // Without https the browser offers no service worker either: that is the likelier reason.
-      return <Notice icon="info">{window.isSecureContext === false ? NEEDS_HTTPS : NOT_SUPPORTED}</Notice>;
+      return <InlineNotice icon="info">{window.isSecureContext === false ? NEEDS_HTTPS : NOT_SUPPORTED}</InlineNotice>;
     case 'blocked':
       return (
-        <Notice icon="lock" tone="warn">
+        <InlineNotice icon="lock" tone="warn">
           {BLOCKED}
-        </Notice>
+        </InlineNotice>
       );
     default:
       return null;

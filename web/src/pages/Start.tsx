@@ -507,7 +507,7 @@ function StartSkeleton() {
 export function Start() {
   useTitle('Start');
   const { today, scope, alerts, dataVersion } = useApp();
-  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion]);
+  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
   const all = accounts.data;
   const empty = !!all && all.length === 0;
   // Only without accounts: what the first steps need. A request that fails counts as "nothing done yet".
@@ -536,6 +536,7 @@ export function Start() {
           )
         : Promise.resolve(undefined),
     [hasCurrent, scope, month, dataVersion],
+    'start:spend:' + scope + ':' + month,
   );
   // useAsync keeps the last answer while it reloads: an answer for another scope or month is not shown, the card waits.
   const spent = spend.data && spend.data.scope === scope && spend.data.month === month ? spend.data : undefined;

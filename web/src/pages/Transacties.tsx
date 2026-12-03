@@ -326,14 +326,14 @@ export function Transacties() {
   const [query, setQuery] = useState('');
   const q = useDebounced(query.trim(), 250);
 
-  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion]);
+  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
   const byId = useMemo(() => new Map((accounts.data || []).map((a) => [a.id, a])), [accounts.data]);
   const inView = useMemo(() => (accounts.data || []).filter((a) => inScope(a, scope)), [accounts.data, scope]);
   const account = accountParam !== undefined && (!accounts.data || inView.some((a) => a.id === accountParam)) ? accountParam : undefined;
   const filterAccount = account !== undefined ? byId.get(account) : undefined;
 
   const filter = { scope, q, uncategorised: uncat, category, account, from, to, limit: PAGE };
-  const first = useAsync((signal) => api.transactions(filter, signal), [scope, q, uncat, category, account, from, to, dataVersion]);
+  const first = useAsync((signal) => api.transactions(filter, signal), [scope, q, uncat, category, account, from, to, dataVersion], 'transacties:' + JSON.stringify(filter));
   const count = useAsync((signal) => api.transactions({ scope, uncategorised: true, limit: 1 }, signal), [scope, dataVersion]);
   // The detail's category tree and the rules that name the source of a category.
   const cats = useAsync((signal) => api.categories(signal), [dataVersion]);

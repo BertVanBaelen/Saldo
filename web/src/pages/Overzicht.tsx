@@ -493,7 +493,7 @@ export function Overzicht() {
   const rekening = params.get('rekening');
   const blad = parseBlad(params.get('blad'));
 
-  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion]);
+  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
   const cats = useAsync((signal) => api.categories(signal), [dataVersion]);
   const all = accounts.data;
   const inView = (all ?? []).filter((a) => inScope(a, scope));
@@ -519,6 +519,7 @@ export function Overzicht() {
   const report = useAsync<Loaded | null>(
     (signal) => (ready ? api.reportMonths({ scope, account, detail: true }, signal).then((r) => ({ scope, account, r })) : Promise.resolve(null)),
     [ready, scope, account, dataVersion],
+    'overzicht:report:' + scope + ':' + account,
   );
   const fresh = report.data && report.data.scope === scope && report.data.account === account ? report.data.r : null;
   // What each category is read against: its budget, else the 6-month average. Asked beside the report (no `from`: the report's own range);
@@ -526,6 +527,7 @@ export function Overzicht() {
   const budgets = useAsync<LoadedBudgets | null>(
     (signal) => (ready ? api.reportBudgets({ scope, account }, signal).then((b) => ({ scope, account, b })) : Promise.resolve(null)),
     [ready, scope, account, dataVersion],
+    'overzicht:budgets:' + scope + ':' + account,
   );
   const refs = budgets.data && budgets.data.scope === scope && budgets.data.account === account ? budgets.data.b : null;
 

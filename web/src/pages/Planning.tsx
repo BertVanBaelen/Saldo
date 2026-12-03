@@ -123,11 +123,11 @@ function PlanningPage() {
   const eff = Math.max(horizon, horizonFor(asking)) as Horizon;
   const tab = TABS.find((t) => '#' + t.id === hash)?.id ?? 'kalender';
 
-  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion]);
+  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
   // The forecast per scope, horizon, month and dataVersion; its key tells an answer for another one (useAsync keeps the last answer while it reloads).
   const monthParam = asking === 0 ? undefined : addMonths(shellMonth, asking);
   const key = scope + '|' + eff + '|' + (monthParam ?? '');
-  const plan = useAsync(async (signal) => ({ key, planning: await api.planning(scope, eff, monthParam, signal) }), [key, dataVersion]);
+  const plan = useAsync(async (signal) => ({ key, planning: await api.planning(scope, eff, monthParam, signal) }), [key, dataVersion], 'planning:' + key);
   const answer = plan.data?.key === key ? plan.data.planning : undefined;
 
   const running = (answer?.today ?? today).slice(0, 7);

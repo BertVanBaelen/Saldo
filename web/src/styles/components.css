@@ -47,7 +47,9 @@ a.row:active, button.row:active, a.card:active { box-shadow: inset 0 0 0 999px c
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
-.anim-in { animation: sIn 260ms ease-out both; animation-delay: var(--d, 0ms); }
+/* Inside the shell a route change fades the whole content once (Shell.tsx) instead of this staggered entrance;
+   the pages without the shell (boot, sign-in, links from e-mails) keep it. */
+.main--bare .anim-in { animation: sIn 260ms ease-out both; animation-delay: var(--d, 0ms); }
 .anim-fade { animation: sFade 200ms ease-out both; }
 
 /* ---------- Shell ---------- */

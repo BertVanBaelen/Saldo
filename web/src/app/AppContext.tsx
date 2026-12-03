@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, errorMessage } from '../lib/api';
 import { syncPush } from '../lib/push';
+import { clearAsyncCache } from '../lib/useAsync';
 import type { Alert, Me, Scope, SyncStatus, Theme, User } from '../lib/types';
 
 /** A link or a button in the toast (longer on screen): `to` is a router path, `run` an undo, a retry or similar. */
@@ -124,6 +125,8 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
   useEffect(() => {
     void syncPush(initial.user.id);
   }, [initial.user.id]);
+  // The screens' cached answers belong to this viewer: gone when the user changes, signs out or the app closes.
+  useEffect(() => () => clearAsyncCache(), [initial.user.id]);
 
   // A shown or finished toast moves to the front; a finished one leaves after 2.7 s (6 s with an action).
   const show = useCallback((t: Toast) => {

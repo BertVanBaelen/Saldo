@@ -61,6 +61,7 @@ const (
 	EventMemberPermission   = "member_permission"
 	EventImportDone         = "import_done"
 	EventImportUndone       = "import_undone"
+	EventDataExported       = "data_exported"
 	EventCategoryRemoved    = "category_removed"
 	EventCategoryMerged     = "category_merged" // 0.9.2-8: ids only, never names or counts
 	EventCategoryArchived   = "category_archived"

@@ -193,6 +193,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/accounts/{id}/balances", s.listBalances)
 	m.HandleFunc("GET /api/accounts/{id}/transfers", s.listIncomingTransfers)
 	m.HandleFunc("GET /api/transactions", s.listTransactions)
+	m.HandleFunc("GET /api/export", s.getExport)
 	m.HandleFunc("GET /api/reports/months", s.getReportMonths)
 	m.HandleFunc("GET /api/reports/budgets", s.getReportBudgets)
 	m.HandleFunc("GET /api/reports/balances", s.getReportBalances)

@@ -369,7 +369,7 @@ Deletes a user; `204`. A caller who is not an admin gets `403` "Alleen een behee
 
 Audit-logged (`user_deleted`, by the admin, `user=<id> deleted=<n> left=<n> connections=<n>`); that line survives the user.
 
-Audit log (`audit_log`): code sent, sign-in ok or failed, new device, device signed out, password changed or a wrong current password, invitation sent and accepted, reset sent, setup done, rate limit hit (once per window), a bank link removed, an account deleted, an account joined (`account_joined`), an account left (`account_left`), a user deleted (`user_deleted`), a member's permission changed (`member_permission`), a CSV import done (`import_done`: account, batch and counts, never file content), an import undone (`import_undone`: batch id and counts), a category removed (`category_removed`: the category's id and `moveTo`, never counts), and since 0.9.2-8 a category merged (`category_merged`: `category=<id> into=<id>`), archived (`category_archived`), restored (`category_unarchived`) and moved (`category_moved`: `category=<id> parent=<id|none>`, written when a `PATCH` names `parentId`), ids only, never names or counts, the user being the actor. Rules, categories set by hand, renames, recolouring and the order of categories, notes and splits are not audit-logged. IP from `CF-Connecting-IP` only when the connection comes from a private or loopback address (the Cloudflared add-on), else the remote address.
+Audit log (`audit_log`): code sent, sign-in ok or failed, new device, device signed out, password changed or a wrong current password, invitation sent and accepted, reset sent, setup done, rate limit hit (once per window), a bank link removed, an account deleted, an account joined (`account_joined`), an account left (`account_left`), a user deleted (`user_deleted`), a member's permission changed (`member_permission`), a CSV import done (`import_done`: account, batch and counts, never file content), an import undone (`import_undone`: batch id and counts), an export of the viewer's data (`data_exported`: `format=… parts=…`, never content), a category removed (`category_removed`: the category's id and `moveTo`, never counts), and since 0.9.2-8 a category merged (`category_merged`: `category=<id> into=<id>`), archived (`category_archived`), restored (`category_unarchived`) and moved (`category_moved`: `category=<id> parent=<id|none>`, written when a `PATCH` names `parentId`), ids only, never names or counts, the user being the actor. Rules, categories set by hand, renames, recolouring and the order of categories, notes and splits are not audit-logged. IP from `CF-Connecting-IP` only when the connection comes from a private or loopback address (the Cloudflared add-on), else the remote address.
 
 ## Bank link (phase 0.2-6)
 
@@ -1107,6 +1107,26 @@ A partial update; the answer is the same shape as `GET`, after the change. Every
 - All or nothing: the body is validated first (in this order: `lookahead`, then the type keys in alphabetical order) and applied in **one transaction** with the `users` columns and the type rows. A refused body saves none of its parts.
 - Errors: `400 invalid` "Dit soort melding bestaat niet." (a type key that is not one of the eleven, exact case); `400 invalid` "Deze e-mail kan je niet uitzetten." (`email: false` on `device`; `true` is accepted); `400 invalid` "Kies 1, 3 of 6 maanden." (`lookahead` is a number but not 1, 3 or 6); `400 invalid` "De gegevens kloppen niet." (bad JSON, an unknown field anywhere, such as `channels.push`, a wrong type such as `"lookahead": "3"` or `3.5`, or trailing data); `401 unauthorized`; `413 too_large`; `415 unsupported_media_type`; `403 forbidden` for a cross-origin request.
 - Not a notification: login codes, invitations and password links always go by e-mail and have no setting; `POST /api/notifications/test` is described under "Push".
+
+## Export (1.0-1)
+
+### `GET /api/export?format=csv|json[&parts=accounts,transactions,categories,rules,recurring,planned]`
+Your own data as a download (Instellingen, Gegevens links to it; no body, no upload). `format` is required; `parts` is a comma-separated subset of the six names (all when absent). Anything else answers `400 invalid` in Dutch ("Kies het formaat: csv of json." or "Kies onderdelen uit: …"), before anything is read or logged.
+
+**Scope.** The viewer's own accounts (members of a shared account included) and what derives from them, nothing else. Every part is read through the store method behind its list endpoint, so the rows have the API's shapes (amounts in cents, IBANs masked as everywhere, the viewer's own transfer flags and counts) and nothing is scoped a second time:
+- `accounts`: as `GET /api/accounts`. It also brings `balances`: the saldo history of the manual accounts, one row per point (`accountId`, `date`, `balance`, `origin`) as `GET /api/accounts/{id}/balances` (a bank account's balance comes from its bank).
+- `transactions`: every row of the viewer's accounts, pending and booked, with `splits` (the list endpoint, read page by page).
+- `categories`: the shared tree with `archived` and the viewer's own `count`.
+- `rules`: the viewer's rules and those of their accounts, as `GET /api/rules`.
+- `recurring` and `planned`: the items of the current accounts as `GET /api/planning/items` (without `suggestedCategoryId`, a suggestion and not data) and `GET /api/planning/planned` (from the current month on).
+
+**JSON** (`application/json`, `Content-Disposition: attachment; filename="saldo-export-YYYY-MM-DD.json"`): one object with `exportedAt` (RFC 3339, UTC) and one array per chosen output: `accounts`, `balances`, `transactions`, `categories`, `rules`, `recurring`, `planned`. An array without rows is `[]`.
+
+**CSV** (`application/zip`, `filename="saldo-export-YYYY-MM-DD.zip"`): one file per array (`accounts.csv`, `balances.csv`, `transactions.csv`, …), `;` as delimiter, CRLF line ends, UTF-8 with a byte order mark (a Belgian Excel opens it correctly). The first row is always the header, the JSON keys in the API's order, so an empty part is a header-only file. A nested value (`splits`, `category`, `members`, …) is one cell of JSON and `null` an empty cell. A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so Excel never runs it as a formula; numbers (a negative amount in cents) are left alone.
+
+**Not exported:** `category_notices` (transient: 60 days, names only), sign-in data and the audit log, devices, push subscriptions, secrets (the Enable Banking key, `secret.key`) and raw import rows.
+
+Both formats answer with `Cache-Control: no-store`. The audit event `data_exported` carries `format=csv parts=accounts,transactions` (the parts exported, in output order) and nothing else. Covered by the privacy suite (`TestExportIsPerViewer`).
 
 ## Privacy rules and the route table (0.6-2)
 The rules every route keeps, for every user (analysis 2, risk 7):

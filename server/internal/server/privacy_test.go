@@ -736,6 +736,10 @@ func privacyRows() []privacyRow {
 				hidden("partner", "GET", "/api/transactions?account="+id(w.bertManual)+"&q=x", "", "/api/transactions?account="+none+"&q=x", "", "bert"),
 				hidden("bert", "GET", "/api/transactions?account="+id(w.partnerAcc), "", "/api/transactions?account="+none, "", "partner"))
 		}, []string{"TestPrivacyPagesAndTotals", "TestTransferIsPerViewer"}},
+		{"GET /api/export", "list", "the store reads behind the list endpoints, so the viewer's accounts and what derives from them only (the shared category tree, the viewer's rules, IBANs masked); format and parts are validated before anything is read; audit-logged as data_exported with format and parts only", func(w *world) []probe {
+			return []probe{read("/api/export?format=json", 200), read("/api/export?format=csv", 200), read("/api/export?format=json&parts=transactions,rules", 200),
+				read("/api/export", 400), read("/api/export?format=json&parts=nope", 400)}
+		}, []string{"TestExportIsPerViewer"}},
 		{"GET /api/reports/months", "list", "visibleTx: sums of the viewer's current accounts only, the other side of a transfer only among them; account must be a current account the viewer holds: another user's (current or savings) is the 404 of a missing one, before its type is looked at", func(w *world) []probe {
 			const path = "/api/reports/months"
 			ps := []probe{}

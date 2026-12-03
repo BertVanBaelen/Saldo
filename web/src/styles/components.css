@@ -22,6 +22,21 @@ h1, h2, h3, p { margin: 0; }
 
 :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
+/* Touch (UI report 2-4): no native tap flash and no selection or callout on whole-element actions (copy fields keep
+   their own user-select: all); one short pressed state. Buttons dip a little; rows, cards and tabs only tint, so lists
+   and charts never move under a finger. */
+button, a, [role="button"], [role="tab"], .row { -webkit-tap-highlight-color: transparent; }
+button, .tab, .row, a.card, a.btn, [role="tab"], [role="button"] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.btn, .icon-btn { transition: scale var(--dur-feedback) var(--ease-out), filter var(--dur-feedback) ease; }
+.btn:not(:disabled):active, .icon-btn:not(:disabled):active { scale: 0.98; filter: brightness(0.94); }
+a.row:active, button.row:active, a.card:active { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--text) 6%, transparent); }
+.tab:active .tab-pill { background: color-mix(in srgb, var(--text) 6%, transparent); }
+
+/* Installed app: the page itself never bounces or pulls to refresh; sheets and lists keep their own scroll */
+@media (display-mode: standalone) {
+  html, body { overscroll-behavior: none; }
+}
+
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
 .neg { color: var(--neg); }
@@ -89,7 +104,7 @@ h1, h2, h3, p { margin: 0; }
   width: 56px; height: 30px;
   border-radius: 15px;
   display: flex; align-items: center; justify-content: center;
-  transition: background 200ms ease;
+  transition: background var(--dur-feedback) ease;
 }
 .tab[aria-current="page"] { color: var(--greenText); font-weight: 600; }
 .tab[aria-current="page"] .tab-pill { background: var(--soft); }

@@ -50,7 +50,7 @@ describe('tokens.css, sheet motion', () => {
     expect(f(1)).toBeCloseTo(1, 5);
   });
 
-  it('slides in for 450 ms and out for 250 ms', () => {
-    expect([ms(token('dur-sheet-in')), ms(token('dur-sheet-out'))]).toEqual([450, 250]);
+  it('slides in for 300 ms and out for 200 ms (the overlay role)', () => {
+    expect([ms(token('dur-sheet-in')), ms(token('dur-sheet-out'))]).toEqual([300, 200]);
   });
 });

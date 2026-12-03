@@ -1,0 +1,12 @@
+/* The desktop popover of ResponsivePicker (the phone uses Sheet). The caller's popoverClassName sets its width and padding;
+   the script sets left, top and max-height under the anchor (the top and left here are only the fallback without one). */
+@keyframes rpPop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.rp-pop {
+  position: fixed; top: 96px; left: 16px; z-index: 35;
+  overflow-y: auto;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--pop);
+  animation: rpPop var(--dur-feedback) var(--ease-out) both;
+}

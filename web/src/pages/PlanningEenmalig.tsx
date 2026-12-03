@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { ErrorState, SkelList } from '../components/ui';
+import { ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, SkelList } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { eur, MONTHS, parseMoney } from '../lib/format';
 import type { PlannedItem } from '../lib/planning';
@@ -14,7 +14,7 @@ import { centsText, daysInMonth, monthChip, monthYear, oneOffMonths, plannedDate
 import type { Account } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 import { AmountInput, Badge, Input } from '../ui';
-import { DirectionSwitch, FixedAccount, MonthPicker, previewLine, SheetHead, type Direction } from './PlanningParts';
+import { DirectionSwitch, FixedAccount, MonthPicker, previewLine, type Direction } from './PlanningParts';
 import type { PlanningSectionProps } from './planningTabs';
 
 export interface EenmaligProps extends PlanningSectionProps {
@@ -103,7 +103,7 @@ function OneOffSheet({ mode, account, today, onClose, onSaved }: { mode: SheetMo
   const when = 'date' in placed ? [plannedDate(placed.date)] : 'month' in placed ? [monthYear(month), 'verdeeld over ' + MONTHS[Number(month.slice(5, 7)) - 1]] : [monthYear(month)];
   return (
     <Sheet onClose={guard} labelledBy={titleId}>
-      <SheetHead id={titleId} title={item ? 'Eenmalige post' : 'Nieuwe eenmalige post'} onClose={guard} busy={busy} />
+      <SheetHeader id={titleId} title={item ? 'Eenmalige post' : 'Nieuwe eenmalige post'} onClose={guard} busy={busy} />
       <form className="pi-form" aria-labelledby={titleId} onSubmit={submit} noValidate>
         <DirectionSwitch value={direction} onChange={(v) => { setDirection(v); edited(); }} />
         <div className="pi-grid2">
@@ -121,20 +121,20 @@ function OneOffSheet({ mode, account, today, onClose, onSaved }: { mode: SheetMo
         />
         <FixedAccount name={account.name} />
         {error && (
-          <p className="pi-err" role="alert">
+          <FormError>
             {error}
-          </p>
+          </FormError>
         )}
         <p className="pi-preview">{previewLine(cents, direction, ...when, account.name)}</p>
-        {!online && <p className="pi-offline">Je bent offline. Opslaan kan weer zodra je verbinding hebt.</p>}
-        <div className="pi-actions">
+        <OfflineHint action="Opslaan" />
+        <SheetActions>
           <button type="button" className="btn btn--ghost" disabled={busy} onClick={guard}>
             Annuleren
           </button>
           <button type="submit" className="btn btn--primary" disabled={!online || busy} aria-busy={busy || undefined}>
             Opslaan
           </button>
-        </div>
+        </SheetActions>
       </form>
     </Sheet>
   );

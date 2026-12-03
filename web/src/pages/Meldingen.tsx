@@ -6,7 +6,7 @@
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
-import { delay, ErrorState, Skel, useTitle } from '../components/ui';
+import { delay, ErrorState, InlineNotice, Skel, useTitle } from '../components/ui';
 import type { Lookahead, NotificationType } from '../lib/types';
 import { SegmentedControl, Switch } from '../ui';
 import { Chip, LockedChip } from './MeldingenChip';
@@ -168,10 +168,7 @@ export function Meldingen() {
           </div>
         </section>
 
-        <p className="ml-always anim-in" style={delay(200)}>
-          <Icon name="lock" size={14} stroke={2.2} />
-          <span>Inlogcodes, uitnodigingen en wachtwoordlinks komen altijd per e-mail. Die kan je niet uitzetten.</span>
-        </p>
+        <InlineNotice icon="lock">Inlogcodes, uitnodigingen en wachtwoordlinks komen altijd per e-mail. Die kan je niet uitzetten.</InlineNotice>
 
         <PushTest device={push} />
       </div>

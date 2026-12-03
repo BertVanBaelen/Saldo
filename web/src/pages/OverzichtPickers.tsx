@@ -1,85 +1,22 @@
 // The two pickers of Overzicht (plan 0.7-4): the account filter and the custom range.
-// Design: finance-mockup/js/screens/overzicht.js (`accountsInner`, `eigenInner`, `pickMonth`). A modal Sheet on the phone,
-// an anchored popover from 1024 px; Overzicht owns what is open, where focus returns and what the choice writes to the URL.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+// Design: finance-mockup/js/screens/overzicht.js (`accountsInner`, `eigenInner`, `pickMonth`). Overzicht frames them in a
+// ResponsivePicker (a modal Sheet on the phone, an anchored popover from 1024 px) and owns what is open and what the choice
+// writes to the URL. In the phone sheet the close button plays the exit like Escape does; in the popover it just closes.
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { AccountMark } from '../components/AccountMark';
 import { Icon } from '../components/Icon';
-import { Sheet, useSheetClose } from '../components/Sheet';
-import { useIsDesktop } from '../components/ui';
-import { accColour, accountIcon, isShared, others } from '../lib/accounts';
+import { FormActions, SheetHeader } from '../components/ui';
+import { accountIcon, isShared, others } from '../lib/accounts';
 import { MONTHS, MONTHS_SHORT, names } from '../lib/format';
 import { monthIndex, monthKey, monthState, monthTitle, pickMonth, presets, rangeStatus, type Draft } from '../lib/reports';
 import type { Account, Scope } from '../lib/types';
 
 export type PanelKind = 'eigen' | 'accounts';
 
-const LABEL: Record<PanelKind, string> = { eigen: 'Eigen periode', accounts: 'Rekening kiezen' };
+/** The picker's accessible name. */
+export const LABEL: Record<PanelKind, string> = { eigen: 'Eigen periode', accounts: 'Rekening kiezen' };
 const SCOPE_MENU: Record<Scope, string> = { alles: 'Alle rekeningen die je ziet', persoonlijk: 'Je persoonlijke rekeningen', gedeeld: 'Je gedeelde rekeningen' };
-
-/** Anchored under its trigger by the CSS (it sits inside `.ov-head` or `.ov-tools`); not modal, so no aria-modal. */
-function Popover({ label, kind, onClose, children }: { label: string; kind: PanelKind; onClose: (restoreFocus: boolean) => void; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
-    // A click on a trigger is left to the trigger, which toggles; any other click outside closes without moving focus.
-    const outside = (e: MouseEvent) => {
-      const t = e.target;
-      if (!(t instanceof Element) || ref.current?.contains(t) || t.closest('[aria-haspopup="dialog"]')) return;
-      closeRef.current(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeRef.current(true);
-    };
-    document.addEventListener('mousedown', outside);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', outside);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, []);
-
-  return (
-    <div ref={ref} className={'ov-pop ov-pop--' + kind} role="dialog" aria-label={label}>
-      {children}
-    </div>
-  );
-}
-
-/** The picker's frame: the popover on desktop, the bottom sheet on the phone. `onClose(true)` returns focus to the trigger. */
-export function Panel({ kind, onClose, children }: { kind: PanelKind; onClose: (restoreFocus: boolean) => void; children: ReactNode }) {
-  const desktop = useIsDesktop();
-  if (desktop) {
-    return (
-      <Popover kind={kind} label={LABEL[kind]} onClose={onClose}>
-        {children}
-      </Popover>
-    );
-  }
-  return (
-    <Sheet onClose={() => onClose(true)} label={LABEL[kind]} className="ov-sheet">
-      <div className="ov-panel-body">{children}</div>
-    </Sheet>
-  );
-}
-
-/** In the phone sheet the close button plays the exit like Escape does; in the desktop popover it just closes. */
-function PanelHead({ title, sub, onClose }: { title: string; sub: string; onClose: () => void }) {
-  const sheetClose = useSheetClose();
-  return (
-    <div className="ov-panel-head">
-      <div className="ov-panel-title">
-        <h2>{title}</h2>
-        <span>{sub}</span>
-      </div>
-      <button type="button" className="ov-close" aria-label="Sluiten" onClick={sheetClose ?? onClose}>
-        <Icon name="close" size={18} stroke={2.4} />
-      </button>
-    </div>
-  );
-}
 
 // ---------- Account filter ----------
 
@@ -100,7 +37,7 @@ export function AccountPicker({ scope, accounts, picked, onPick, onClose }: { sc
   };
   return (
     <>
-      <PanelHead title="Rekening" sub={SCOPE_MENU[scope]} onClose={onClose} />
+      <SheetHeader title="Rekening" description={SCOPE_MENU[scope]} onClose={onClose} />
       <div className="ov-opts" role="group" aria-label="Rekening">
         {opt(
           null,
@@ -113,9 +50,7 @@ export function AccountPicker({ scope, accounts, picked, onPick, onClose }: { sc
         {accounts.map((a) =>
           opt(
             a.id,
-            <span className="ov-opt-icon" style={{ background: accColour(a.colour), color: 'var(--onAcc)' }}>
-              <Icon name={accountIcon(a)} size={17} stroke={2.2} />
-            </span>,
+            <AccountMark colour={a.colour} icon={accountIcon(a)} />,
             a.name,
             isShared(a) ? 'Gedeeld' + (others(a).length ? ' · met ' + names(others(a).map((m) => m.name)) : '') : 'Persoonlijk · alleen jij',
           ),
@@ -177,7 +112,7 @@ export function RangePicker({
 
   return (
     <>
-      <PanelHead title="Eigen periode" sub="Kies de eerste en de laatste maand" onClose={onClose} />
+      <SheetHeader title="Eigen periode" description="Kies de eerste en de laatste maand" onClose={onClose} />
       <div className="ov-ends">
         {end('from', 'Van', d.from)}
         {end('to', 'Tot en met', d.to)}
@@ -208,14 +143,14 @@ export function RangePicker({
       <p className="ov-pick-status" role="status">
         {rangeStatus(d.from, d.to, today)}
       </p>
-      <div className="ov-panel-actions">
+      <FormActions>
         <button type="button" className="btn btn--ghost" onClick={onClose}>
           Annuleren
         </button>
         <button type="button" className="btn btn--primary" onClick={() => onApply(monthKey(d.from), monthKey(d.to))}>
           Toepassen
         </button>
-      </div>
+      </FormActions>
     </>
   );
 }

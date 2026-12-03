@@ -681,7 +681,7 @@ func TestSignInRateLimits(t *testing.T) {
 		t.Errorf("a flood is audited once, got %d lines", n)
 	}
 
-	// Per IP. Behind Cloudflared (a private peer) the visitor's address counts.
+	// Per IP. Behind Cloudflared (a peer on the add-on network) the visitor's address counts.
 	for i := range 20 {
 		if r := login("user"+strconv.Itoa(i)+"@example.com", "172.30.32.1:1000", "198.51.100."+strconv.Itoa(i+1)); r.status != 200 {
 			t.Fatalf("via Cloudflared %d: %d", i, r.status)
@@ -751,8 +751,10 @@ func TestClientIP(t *testing.T) {
 		{"203.0.113.9:1234", "198.51.100.1", "203.0.113.9"},
 		{"172.30.32.2:1234", "198.51.100.1", "198.51.100.1"},
 		{"127.0.0.1:1234", "2001:db8::1", "2001:db8::1"},
-		{"[::ffff:10.0.0.1]:1234", "198.51.100.1", "198.51.100.1"},
-		{"10.0.0.1:1234", "geen ip", "10.0.0.1"},
+		{"[::ffff:172.30.33.4]:1234", "198.51.100.1", "198.51.100.1"},
+		{"172.30.32.2:1234", "geen ip", "172.30.32.2"},
+		{"10.0.0.1:1234", "198.51.100.1", "10.0.0.1"}, // private, but not the add-on network: the header is ignored
+		{"192.168.1.5:1234", "198.51.100.1", "192.168.1.5"},
 	}
 	for _, tt := range tests {
 		r := httptest.NewRequest("GET", "/", nil)

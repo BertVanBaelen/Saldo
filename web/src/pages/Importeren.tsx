@@ -7,6 +7,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { AccountMark } from '../components/AccountMark';
 import { Icon, type IconName } from '../components/Icon';
 import { Select } from '../components/Select';
 import { delay, ErrorState, SkelList, useTitle } from '../components/ui';
@@ -1012,9 +1013,7 @@ export function Importeren() {
                 {editable.map((a) => (
                   <label key={a.id} className="im-acc-opt">
                     <input type="radio" name="im-target" value={a.id} checked={single === a.id} onChange={() => setChosen(a.id)} />
-                    <span className="im-acc-av" style={{ background: accColour(a.colour) }} aria-hidden="true">
-                      <Icon name={accountIcon(a)} size={17} stroke={2.2} />
-                    </span>
+                    <AccountMark colour={a.colour} icon={accountIcon(a)} />
                     <span className="im-radio-main">
                       <span className="im-radio-name">{a.name}</span>
                       <span className="im-radio-sub">{syncLine(a, today).text}</span>

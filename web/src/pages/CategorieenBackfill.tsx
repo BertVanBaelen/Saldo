@@ -5,7 +5,7 @@ import { useApp } from '../app/AppContext';
 import { CatEmoji } from '../components/CatIcon';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { SheetX } from '../components/ui';
+import { FormActions, FormError, OfflineHint, SheetHeader } from '../components/ui';
 import { api, errorMessage, isAbort } from '../lib/api';
 import { catColours, plural } from '../lib/categories';
 import { dateShort, eur } from '../lib/format';
@@ -66,18 +66,17 @@ export function BackfillSheet({ onClose, onDone }: Props) {
   return (
     <Sheet onClose={onClose} labelledBy="ct-bf-h" className="ct-sheet" backdropClassName="ct-backdrop">
       <div className="ct-editor">
-        <div className="ct-ed-head">
-          <span className="ct-ed-icon ct-bf-icon" aria-hidden="true">
-            <Icon name="spark" size={20} stroke={2.2} />
-          </span>
-          <span className="ct-ed-title">
-            <h2 className="ct-ed-name" id="ct-bf-h">
-              Geschiedenis toepassen
-            </h2>
-            <span className="ct-ed-sub">Transacties zonder categorie, volgens wat Saldo leerde</span>
-          </span>
-          <SheetX className="ct-close" onClose={onClose} />
-        </div>
+        <SheetHeader
+          id="ct-bf-h"
+          title="Geschiedenis toepassen"
+          description="Transacties zonder categorie, volgens wat Saldo leerde"
+          lead={
+            <span className="ct-ed-icon ct-bf-icon" aria-hidden="true">
+              <Icon name="spark" size={20} stroke={2.2} />
+            </span>
+          }
+          onClose={onClose}
+        />
         <p className="ct-box">
           Je ziet eerst wat er zou gebeuren. Er wordt niets overschreven: alleen transacties zonder categorie krijgen er een, en je kan die op elke transactie nog aanpassen. Groepen met hoge zekerheid staan aangevinkt, de andere kies je zelf.
         </p>
@@ -125,17 +124,12 @@ export function BackfillSheet({ onClose, onDone }: Props) {
           </p>
         )}
         {error && (
-          <p className="ct-form-err" role="alert">
+          <FormError>
             {error}
-          </p>
+          </FormError>
         )}
-        {!online && (
-          <p className="ct-offline">
-            <Icon name="cloudOff" size={16} stroke={2.2} />
-            <span>Je bent offline. Toepassen kan weer zodra je verbinding hebt.</span>
-          </p>
-        )}
-        <div className="ct-actions">
+        <OfflineHint action="Toepassen" />
+        <FormActions>
           <button type="button" className="ct-btn ct-btn--ghost" onClick={onClose}>
             Annuleren
           </button>
@@ -148,7 +142,7 @@ export function BackfillSheet({ onClose, onDone }: Props) {
               Toepassen
             </button>
           )}
-        </div>
+        </FormActions>
       </div>
     </Sheet>
   );

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | [1.0 Release](README.md) |
-| Status | planned |
+| Status | documentation built; 1.0.0 is ready and releases when merged to main |
 | Size | S |
 | Features | REL-2 |
 | Concepts | – |

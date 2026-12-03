@@ -6,7 +6,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CatIcon } from '../components/CatIcon';
 import { Icon } from '../components/Icon';
-import { delay } from '../components/ui';
+import { delay, OfflineHint } from '../components/ui';
 import { categoryLabel, fold, plural } from '../lib/categories';
 import { archivedRows, listRows, ruleCounts, siblings, type ListRow } from '../lib/categoryList';
 import type { Rule, Suggestion, TreeCategory } from '../lib/types';
@@ -278,12 +278,7 @@ export function CategorieenLijst(p: Props) {
           {ordering ? 'Klaar' : 'Volgorde'}
         </button>
       </div>
-      {!online && ordering && (
-        <p className="ct-offline">
-          <Icon name="cloudOff" size={16} stroke={2.2} />
-          <span>Je bent offline. Wijzigen kan weer zodra je verbinding hebt.</span>
-        </p>
-      )}
+      {ordering && <OfflineHint action="Wijzigen" />}
       {ordering ? (
         <>
           {group('expense', 'Uitgaven', 60)}

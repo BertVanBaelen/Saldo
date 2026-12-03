@@ -7,7 +7,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Sheet, useSheetClose } from '../components/Sheet';
-import { delay, ErrorState, SheetX, SkelList } from '../components/ui';
+import { delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, SkelList } from '../components/ui';
 import { isShared, others } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { names } from '../lib/format';
@@ -15,12 +15,6 @@ import type { Account, InvitableUser } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import './RekeningUitnodigen.css';
 
-const OFFLINE = (
-  <p className="rk-offline">
-    <Icon name="cloudOff" size={14} stroke={2.2} />
-    Je bent offline. Dit kan weer zodra je verbinding hebt.
-  </p>
-);
 
 // ---------- Invite sheet ----------
 
@@ -79,15 +73,7 @@ function Picker({ a, onClose, onChanged }: { a: Account; onClose: () => void; on
 
   return (
     <>
-      <div className="rkd-dlg-head">
-        <span className="rkd-dlg-icon ri-icon">
-          <Icon name="userPlus" size={20} stroke={2.2} />
-        </span>
-        <h2 className="rkd-dlg-title" id="ri-title">
-          Wie nodig je uit?
-        </h2>
-        <SheetX className="rk-close" onClose={onClose} />
-      </div>
+      <SheetHeader id="ri-title" title="Wie nodig je uit?" lead={<span className="rkd-dlg-icon ri-icon"><Icon name="userPlus" size={20} stroke={2.2} /></span>} onClose={onClose} />
       {!users ? (
         people.error ? (
           <ErrorState title="Mensen laden lukt niet" message={people.error} onRetry={people.reload} />
@@ -125,17 +111,17 @@ function Picker({ a, onClose, onChanged }: { a: Account; onClose: () => void; on
         )
       )}
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
-      {!online && OFFLINE}
+      <OfflineHint action="Dit" />
       {users?.some((u) => u.state === 'free') && (
-        <div className="rk-actions rk-actions--one">
+        <SheetActions>
           <button type="button" className="rk-btn rk-btn--primary" disabled={!online || busy || pick === null} aria-busy={busy || undefined} onClick={invite}>
             {busy ? 'Even geduld…' : 'Uitnodigen'}
           </button>
-        </div>
+        </SheetActions>
       )}
       <p className="rk-help ri-note">
         Staat de persoon er niet bij? Een beheerder van Saldo nodigt nieuwe mensen uit in{' '}
@@ -226,9 +212,9 @@ export function SharedCard({ a, onAccount, onInvitations }: CardProps) {
         </p>
       )}
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
       {on && (
         <div className="rkd-actions">
@@ -238,7 +224,7 @@ export function SharedCard({ a, onAccount, onInvitations }: CardProps) {
           </button>
         </div>
       )}
-      {!online && OFFLINE}
+      <OfflineHint action="Dit" />
       {inviting && (
         <Sheet onClose={() => setInviting(false)} labelledBy="ri-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
           <Picker a={a} onClose={() => setInviting(false)} onChanged={onInvitations} />
@@ -278,32 +264,24 @@ export function InviteeDialog({ id, title, onClose, onDone }: { id: number; titl
 
   return (
     <Sheet onClose={onClose} labelledBy="ri-inv-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
-      <div className="rkd-dlg-head">
-        <span className="rkd-dlg-icon ri-icon">
-          <Icon name="people" size={20} stroke={2.2} />
-        </span>
-        <h2 className="rkd-dlg-title" id="ri-inv-title">
-          {title}
-        </h2>
-        <SheetX className="rk-close" onClose={onClose} />
-      </div>
+      <SheetHeader id="ri-inv-title" title={title} lead={<span className="rkd-dlg-icon ri-icon"><Icon name="people" size={20} stroke={2.2} /></span>} onClose={onClose} />
       <p className="rkd-dlg-text">
         Als je ze toevoegt, zie je haar saldo en geschiedenis, en zien de andere leden wat je op deze rekening doet. Je persoonlijke rekeningen blijven van jou.
       </p>
       {error && (
-        <p className="rk-err rk-save-err" role="alert">
+        <FormError>
           {error}
-        </p>
+        </FormError>
       )}
-      {!online && OFFLINE}
-      <div className="rk-actions">
+      <OfflineHint action="Dit" />
+      <SheetActions>
         <button type="button" className="rk-btn rk-btn--ghost" disabled={busy} onClick={decline}>
           Niet nu
         </button>
         <button type="button" className="rk-btn rk-btn--primary" disabled={!online || busy} aria-busy={busy || undefined} onClick={accept}>
           {busy ? 'Even geduld…' : 'Toevoegen'}
         </button>
-      </div>
+      </SheetActions>
     </Sheet>
   );
 }

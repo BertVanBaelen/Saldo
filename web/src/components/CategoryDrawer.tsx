@@ -16,7 +16,7 @@ import { useRecentCategories } from '../lib/recentCategories';
 import { CategoryPicker, type CategoryPickerProps } from './CategoryPicker';
 import { Icon } from './Icon';
 import { Sheet, useSheetClose } from './Sheet';
-import { useIsDesktop } from './ui';
+import { SheetHeader, useIsDesktop } from './ui';
 import './CategoryField.css';
 
 type PanelProps = Omit<CategoryPickerProps, 'orientation' | 'autoFocus' | 'label' | 'labelledBy'>;
@@ -32,8 +32,8 @@ export interface CategoryDrawerProps extends PanelProps {
 const GAP = 8; // anchor to popover
 const MARGIN = 16; // popover to viewport edge
 
-/** Title, close button and panel. `close` is the sheet's animated exit on a phone, the plain close in the popover. */
-function Content({ title, close, vertical, ...panel }: PanelProps & { title: string; close: () => void; vertical: boolean }) {
+/** Head (title and close button) and panel. `close` is the sheet's animated exit on a phone, the plain close in the popover. */
+function Content({ head, close, vertical, ...panel }: PanelProps & { head: ReactNode; close: () => void; vertical: boolean }) {
   const { recents, remember } = useRecentCategories();
   const budget = panel.mode === 'budget';
   const done = (id?: number) => {
@@ -44,12 +44,7 @@ function Content({ title, close, vertical, ...panel }: PanelProps & { title: str
   const none = panel.none;
   return (
     <>
-      <div className="cat-drawer-head">
-        <h2 className="cat-drawer-title">{title}</h2>
-        <button type="button" className="cat-drawer-x" aria-label="Sluiten" onClick={close}>
-          <Icon name="close" size={18} stroke={2.4} />
-        </button>
-      </div>
+      {head}
       <div className="cat-drawer-body">
         <CategoryPicker
           {...panel}
@@ -75,10 +70,22 @@ function Content({ title, close, vertical, ...panel }: PanelProps & { title: str
   );
 }
 
-/** Inside the Sheet, so `useSheetClose` is this drawer's own exit (never the item sheet's below it). */
-function PhoneContent(props: PanelProps & { title: string; close: () => void }) {
+/** Inside the Sheet, so `useSheetClose` (and SheetHeader's ×) is this drawer's own exit (never the item sheet's below it). */
+function PhoneContent({ title, ...props }: PanelProps & { title: string; close: () => void }) {
   const exit = useSheetClose();
-  return <Content {...props} close={exit ?? props.close} vertical={false} />;
+  return <Content {...props} head={<SheetHeader title={title} onClose={props.close} />} close={exit ?? props.close} vertical={false} />;
+}
+
+/** The popover's own head: its × must not reach a Sheet the drawer sits in, so no SheetX here. */
+function PopoverHead({ title, close }: { title: string; close: () => void }) {
+  return (
+    <div className="cat-drawer-head">
+      <h2 className="cat-drawer-title">{title}</h2>
+      <button type="button" className="cat-drawer-x" aria-label="Sluiten" onClick={close}>
+        <Icon name="close" size={18} stroke={2.4} />
+      </button>
+    </div>
+  );
 }
 
 /** Not modal; placed like Select's list: under the anchor, above it when that fits better, following scroll and resize. */
@@ -190,7 +197,7 @@ export function CategoryDrawer({ open, onClose, anchor, title = 'Categorie kieze
   }
   return (
     <Popover anchor={anchor} title={title} close={() => shut(true)} leave={() => shut(false)}>
-      <Content {...panel} title={title} close={() => shut(true)} vertical />
+      <Content {...panel} head={<PopoverHead title={title} close={() => shut(true)} />} close={() => shut(true)} vertical />
     </Popover>
   );
 }

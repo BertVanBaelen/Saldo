@@ -32,7 +32,7 @@ const KERST = (account: Account = ZICHT) =>
 
 function Toast() {
   const { current } = useApp();
-  return <output data-testid="toast">{current?.text}</output>;
+  return <output data-testid="toast">{current?.title}</output>;
 }
 const ui = (p: DayCardProps) => (
   <AppProvider me={ME}>

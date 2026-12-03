@@ -3,18 +3,20 @@
 // Design: finance-mockup/js/screens/categorieen.js; spec: analysis/screens/categorieen.md.
 // Deep links: ?tab=categorieen|regels|suggesties, &regel=<id> (opens that rule) and ?categorie=<id> (a category's detail: the phone's
 // screen instead of the list, the desktop panel; 0.9.2-12).
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
-import { Icon, type IconName } from '../components/Icon';
+import { EmptyState } from '../components/EmptyState';
+import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { delay, ErrorState, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
+import { delay, ErrorState, InlineNotice, OfflineHint, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { lowerFirst, plural, ruleConditions, ruleLabel } from '../lib/categories';
 import { archivedRows, orderBody, siblings } from '../lib/categoryList';
 import { findClash, neighbour, onlyName, undoArchive, undoMove, undoRename, type ClashMode, type Outcome, type PickMode, type Undo } from '../lib/categoryOps';
 import type { Rule, Suggestion, TreeCategory } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
+import { Tab, TabList, TabPanel, Tabs } from '../ui';
 import { BackfillSheet } from './CategorieenBackfill';
 import { CategorieDetail } from './CategorieDetail';
 import { ClashDialog, DeleteDialog, MergeDialog, PickDialog } from './CategorieenDialogen';
@@ -28,7 +30,7 @@ const TABS = [
   ['regels', 'Regels'],
   ['suggesties', 'Suggesties'],
 ] as const;
-type Tab = (typeof TABS)[number][0];
+type TabId = (typeof TABS)[number][0];
 
 // The ⋯ menu (0.9.2-10a) and the dialogs after it (0.9.2-11) are `Modal` kinds: one Sheet on phone and desktop (the board's centred dialog)
 // whose content is swapped, never a second Sheet over it. `back` is what the desktop panel keeps showing behind it.
@@ -48,38 +50,6 @@ type Modal = Extract<Ed, Back>;
 
 /** Shown in the Sheet on the desktop too; every other kind is the desktop's side panel. */
 const modal = (e: Ed): e is Modal => 'back' in e;
-
-function Note({ icon, title, text }: { icon: IconName; title: string; text?: string }) {
-  return (
-    <div className="ct-note anim-in" style={delay(30)}>
-      <span className="ct-note-icon">
-        <Icon name={icon} size={18} stroke={2.2} />
-      </span>
-      <span className="ct-note-text">
-        <strong>{title}</strong>
-        {text && <span>{text}</span>}
-      </span>
-    </div>
-  );
-}
-
-function EmptyCard({ title, text }: { title: string; text: string }) {
-  return (
-    <div className="ct-empty anim-in" style={delay(60)}>
-      <strong>{title}</strong>
-      <span>{text}</span>
-    </div>
-  );
-}
-
-function OfflineLine() {
-  return (
-    <p className="ct-offline">
-      <Icon name="cloudOff" size={16} stroke={2.2} />
-      <span>Je bent offline. Wijzigen kan weer zodra je verbinding hebt.</span>
-    </p>
-  );
-}
 
 function Skeleton() {
   return (
@@ -105,7 +75,7 @@ export function Categorieen() {
   const desktop = useIsDesktop();
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
-  const tab: Tab = TABS.some((t) => t[0] === tabParam) ? (tabParam as Tab) : 'categorieen';
+  const tab: TabId = TABS.some((t) => t[0] === tabParam) ? (tabParam as TabId) : 'categorieen';
 
   const navigate = useNavigate();
   const loc = useLocation();
@@ -228,7 +198,7 @@ export function Categorieen() {
   // Behind a dialog the desktop panel keeps what it showed.
   const shown: Ed = (ed && modal(ed) ? ed.back : ed) ?? defaultEd();
 
-  const setTab = (t: Tab) => {
+  const setTab = (t: TabId) => {
     afterLoad.current = null;
     focusKey.current = 'tab-' + t;
     if (t === tab) return;
@@ -327,39 +297,19 @@ export function Categorieen() {
     </div>
   );
 
-  const counts: Partial<Record<Tab, number>> = { regels: ruleList?.length, suggesties: sugg.data?.length };
-  const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
-    const n = { ArrowLeft: (i + TABS.length - 1) % TABS.length, ArrowRight: (i + 1) % TABS.length, Home: 0, End: TABS.length - 1 }[e.key];
-    if (n === undefined) return;
-    e.preventDefault();
-    setTab(TABS[n][0]);
-    if (TABS[n][0] === tab) page.current?.querySelector<HTMLElement>('[data-key="tab-' + tab + '"]')?.focus();
-  };
+  const counts: Partial<Record<TabId, number>> = { regels: ruleList?.length, suggesties: sugg.data?.length };
   const tabs = (
-    <div className="ct-tabs anim-fade" style={delay(20)} role="tablist" aria-label="Categorieën en regels">
-      {TABS.map(([key, label], i) => {
-        const on = key === tab;
+    <TabList aria-label="Categorieën en regels" className="ct-tabs anim-fade">
+      {TABS.map(([key, label]) => {
         const n = counts[key];
         return (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            className="ct-tab"
-            id={'ct-tab-' + key}
-            aria-selected={on}
-            aria-controls="ct-tabpanel"
-            tabIndex={on ? 0 : -1}
-            data-key={'tab-' + key}
-            onClick={() => setTab(key)}
-            onKeyDown={(e) => onTabKey(e, i)}
-          >
+          <Tab key={key} id={key} className="ct-tab" data-key={'tab-' + key}>
             {label}
             {!!n && <span className={'ct-tab-count' + (key === 'suggesties' ? '' : ' ct-tab-count--muted')}>{n}</span>}
-          </button>
+          </Tab>
         );
       })}
-    </div>
+    </TabList>
   );
 
   // ---------- Categorieën ----------
@@ -370,11 +320,9 @@ export function Categorieen() {
     const selId = desktop && (shown.kind === 'cat' || shown.kind === 'detail') ? shown.id : null;
     return (
       <>
-        <Note
-          icon="people"
-          title="Gedeeld met alle gebruikers · alleen namen, nooit bedragen"
-          text={hasTx ? 'De aantallen tellen alleen jouw eigen transacties.' : 'Nog geen transacties. De aantallen verschijnen zodra je een rekening koppelt of importeert.'}
-        />
+        <InlineNotice icon="people" title="Gedeeld met alle gebruikers · alleen namen, nooit bedragen">
+          {hasTx ? 'De aantallen tellen alleen jouw eigen transacties.' : 'Nog geen transacties. De aantallen verschijnen zodra je een rekening koppelt of importeert.'}
+        </InlineNotice>
         {list.length ? (
           <CategorieenLijst
             tree={list}
@@ -400,7 +348,7 @@ export function Categorieen() {
             onAllSuggestions={() => setTab('suggesties')}
           />
         ) : (
-          <EmptyCard title="Nog geen categorieën" text="Voeg een categorie toe, dan kun je transacties ordenen. Ze geldt meteen voor alle gebruikers." />
+          <EmptyState compact title="Nog geen categorieën" description="Voeg een categorie toe, dan kun je transacties ordenen. Ze geldt meteen voor alle gebruikers." />
         )}
         {!ordering && (
           <button type="button" className="btn btn--dashed btn--block only-phone ct-add-phone anim-in" style={delay(110)} data-key="add-cat" aria-haspopup="dialog" onClick={() => open({ kind: 'cat', id: null }, 'add-cat')}>
@@ -558,7 +506,11 @@ export function Categorieen() {
 
   const ruleTab = () => {
     const list = ruleList!;
-    const intro = <Note icon="info" title="Een handmatige keuze wint altijd, dan de regel met de hoogste prioriteit, dan een suggestie." text="De volgorde telt alleen tussen regels die op dezelfde rekening gelden." />;
+    const intro = (
+      <InlineNotice icon="info" title="Een handmatige keuze wint altijd, dan de regel met de hoogste prioriteit, dan een suggestie.">
+        De volgorde telt alleen tussen regels die op dezelfde rekening gelden.
+      </InlineNotice>
+    );
     const addBtn = (
       <button type="button" className="btn btn--dashed btn--block only-phone ct-add-phone anim-in" style={delay(110)} data-key="add-rule" aria-haspopup="dialog" onClick={() => open({ kind: 'rule', id: null }, 'add-rule')}>
         <Icon name="plus" size={16} stroke={2.6} />
@@ -569,7 +521,7 @@ export function Categorieen() {
       return (
         <>
           {intro}
-          <EmptyCard title="Nog geen regels" text="Een regel geeft transacties vanzelf een categorie, bijvoorbeeld alles van Colruyt naar Boodschappen." />
+          <EmptyState compact title="Nog geen regels" description="Een regel geeft transacties vanzelf een categorie, bijvoorbeeld alles van Colruyt naar Boodschappen." />
           {addBtn}
         </>
       );
@@ -579,7 +531,7 @@ export function Categorieen() {
     return (
       <>
         {intro}
-        {!online && <OfflineLine />}
+        <OfflineHint action="Wijzigen" />
         <section className="ct-group anim-in" style={delay(60)} aria-labelledby="ct-g-rules">
           <div className="ct-group-head">
             <h2 className="label" id="ct-g-rules">
@@ -698,17 +650,15 @@ export function Categorieen() {
   const suggTab = () => {
     const list = sugg.data!;
     const intro = (
-      <Note
-        icon="spark"
-        title="Saldo leert van je keuzes"
-        text="Een tegenpartij krijgt de categorie die je er het vaakst voor koos. Een suggestie met lage zekerheid wordt nooit toegepast zonder jouw bevestiging. Bevestigen categoriseert de transacties die nu wachten en maakt een regel voor nieuwe transacties op je persoonlijke rekeningen. Bij hoge zekerheid kan je met ‘Maak regel’ de regel eerst aanpassen."
-      />
+      <InlineNotice icon="spark" title="Saldo leert van je keuzes">
+        Een tegenpartij krijgt de categorie die je er het vaakst voor koos. Een suggestie met lage zekerheid wordt nooit toegepast zonder jouw bevestiging. Bevestigen categoriseert de transacties die nu wachten en maakt een regel voor nieuwe transacties op je persoonlijke rekeningen. Bij hoge zekerheid kan je met ‘Maak regel’ de regel eerst aanpassen.
+      </InlineNotice>
     );
     if (!list.length) {
       return (
         <>
           {intro}
-          <EmptyCard title="Geen suggesties" text="Saldo stelt een categorie voor zodra het een tegenpartij vaak genoeg ziet." />
+          <EmptyState compact title="Geen suggesties" description="Saldo stelt een categorie voor zodra het een tegenpartij vaak genoeg ziet." />
         </>
       );
     }
@@ -716,7 +666,7 @@ export function Categorieen() {
     return (
       <>
         {intro}
-        {!online && <OfflineLine />}
+        <OfflineHint action="Wijzigen" />
         <div className="ct-bf-bar">
           <button type="button" className="btn btn--secondary" disabled={!online} aria-haspopup="dialog" onClick={() => setBackfill(true)}>
             Geschiedenis toepassen
@@ -935,9 +885,11 @@ export function Categorieen() {
   const failed = need.find((x) => x.error && x.data === undefined);
   const ready = need.every((x) => x.data !== undefined);
 
-  let body: ReactNode;
+  // The error or the skeleton take the place of the tab's layout, not of the tabs.
+  let fallback: ReactNode = null;
+  let layout: ReactNode = null;
   if (failed) {
-    body = (
+    fallback = (
       <ErrorState
         message={failed.error!}
         onRetry={() => {
@@ -945,16 +897,12 @@ export function Categorieen() {
         }}
       />
     );
-  } else if (!ready) body = <Skeleton />;
+  } else if (!ready) fallback = <Skeleton />;
   else {
     const content = tab === 'regels' ? ruleTab() : tab === 'suggesties' ? suggTab() : catTab();
-    body = (
-      <div className="ct-layout" {...(phoneDetail ? {} : { role: 'tabpanel', id: 'ct-tabpanel', 'aria-labelledby': 'ct-tab-' + tab })}>
-        {/* The phone's detail takes the place of the list; the list stays mounted (hidden) so Back finds it as it was: segment, search and the opened tops. */}
-        <div className="ct-col" hidden={phoneDetail}>
-          {content}
-        </div>
-        {phoneDetail && <div className="ct-col">{detail(detailCat!, false)}</div>}
+    layout = (
+      <>
+        <div className="ct-col">{content}</div>
         {desktop && (
           <div className="ct-aside">
             <section className="ct-panel anim-in" style={delay(60)} id="ct-panel" aria-label={edLabel(shown)}>
@@ -964,7 +912,7 @@ export function Categorieen() {
             </section>
           </div>
         )}
-      </div>
+      </>
     );
   }
 
@@ -972,8 +920,21 @@ export function Categorieen() {
     <div className="page ct-page" ref={page}>
       {/* The phone's detail is a screen of its own, with its own back control. */}
       {!phoneDetail && header}
-      {!phoneDetail && tabs}
-      {body}
+      {/* Behind the phone's detail the tabs and the list stay mounted (hidden), so Back finds the list as it was: segment, search and the opened tops. The tabs only wrap the TabPanel's content: React Aria builds its tab collection from a second, hidden render of everything else in here. */}
+      <Tabs className="ct-root" selectedKey={tab} onSelectionChange={(k) => setTab(String(k) as TabId)} hidden={phoneDetail}>
+        {tabs}
+        {layout && (
+          <TabPanel id={tab} className="ct-layout">
+            {layout}
+          </TabPanel>
+        )}
+      </Tabs>
+      {fallback}
+      {phoneDetail && layout && (
+        <div className="ct-layout">
+          <div className="ct-col">{detail(detailCat!, false)}</div>
+        </div>
+      )}
       {(!desktop || (ed && modal(ed))) && sheet && ed && ready && (
         <Sheet onClose={() => close()} label={edLabel(ed)} className={'ct-sheet' + (modal(ed) ? ' ct-sheet--modal' : '')} backdropClassName="ct-backdrop">
           {editor(ed, 'p')}

@@ -11,6 +11,7 @@ import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { CategoryField } from '../components/CategoryField';
 import { Sheet } from '../components/Sheet';
+import { FormError, OfflineHint, SheetActions, SheetHeader } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { categoryLabel } from '../lib/categories';
 import { cap, MONTHS, parseMoney } from '../lib/format';
@@ -28,7 +29,7 @@ import {
   type RecurringSuggestion,
 } from '../lib/planningItems';
 import { AmountInput, DatePicker, Input, SegmentedControl, Select, type Segment } from '../ui';
-import { DirectionSwitch, FixedAccount, Group, previewLine, SheetHead, type Direction } from './PlanningParts';
+import { DirectionSwitch, FixedAccount, Group, previewLine, type Direction } from './PlanningParts';
 import type { Account, TreeCategory } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 
@@ -218,7 +219,7 @@ export function ItemForm({ mode, accounts, today, tree, pickCategory, onClose, o
   const suggested = sug != null && byId.has(sug) && categoryFits(f.kind, byId.get(sug)!) ? sug : null;
   return (
     <Sheet onClose={guard} labelledBy={titleId}>
-      <SheetHead id={titleId} title={editing ? 'Terugkerende post' : 'Nieuwe terugkerende post'} onClose={guard} busy={busy} />
+      <SheetHeader id={titleId} title={editing ? 'Terugkerende post' : 'Nieuwe terugkerende post'} onClose={guard} busy={busy} />
       <form className="pi-form" aria-labelledby={titleId} onSubmit={submit} noValidate>
         <DirectionSwitch value={f.incoming ? 'in' : 'out'} onChange={pickDirection} />
         <SegmentedControl aria-label="Soort post" className="pi-kind pi-seg" options={kindOptions(f.incoming, shared)} value={f.kind} onChange={pickKind} />
@@ -283,37 +284,37 @@ export function ItemForm({ mode, accounts, today, tree, pickCategory, onClose, o
           )}
         </div>
         {error && (
-          <p className="pi-err" role="alert">
+          <FormError>
             {error}
-          </p>
+          </FormError>
         )}
         <p className="pi-preview">{previewLine(cents, f.incoming ? 'in' : 'out', FREQUENCY_LABEL[f.frequency].toLowerCase(), account.name, ...(categorised && own ? [own] : []))}</p>
-        {!online && <p className="pi-offline">Je bent offline. Opslaan kan weer zodra je verbinding hebt.</p>}
+        <OfflineHint action="Opslaan" />
         {confirming ? (
           <div className="pi-confirm" role="group" aria-labelledby={confirmId}>
             <h3 className="pi-confirm-title" id={confirmId}>
               Terugkerende post verwijderen?
             </h3>
             <p className="pi-help">Saldo rekent er daarna niet meer mee.</p>
-            <div className="pi-actions">
+            <SheetActions>
               <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setConfirming(false)}>
                 Annuleren
               </button>
               <button type="button" className="btn pi-neg" disabled={!online || busy} aria-busy={busy || undefined} onClick={remove}>
                 Verwijderen
               </button>
-            </div>
+            </SheetActions>
           </div>
         ) : (
           <>
-            <div className="pi-actions">
+            <SheetActions>
               <button type="button" className="btn btn--ghost" disabled={busy} onClick={guard}>
                 Annuleren
               </button>
               <button type="submit" className="btn btn--primary" disabled={!online || busy} aria-busy={busy || undefined}>
                 Opslaan
               </button>
-            </div>
+            </SheetActions>
             {editing && (
               <button type="button" className="btn btn--danger btn--block" disabled={!online || busy} onClick={() => setConfirming(true)}>
                 Verwijderen

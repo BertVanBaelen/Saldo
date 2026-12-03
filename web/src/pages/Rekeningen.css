@@ -51,13 +51,6 @@
 .rk-group-note { font-size: 12px; color: var(--muted); }
 @media (min-width: 1024px) { .rk-group-note { font-size: 13px; } }
 
-.rk-avatar {
-  width: 40px; height: 40px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; flex: none;
-  color: var(--onAcc);
-  transition: background 300ms ease;
-}
-.rk-avatar--lg { width: 48px; height: 48px; }
 .rk-chev { display: flex; color: var(--muted); }
 
 .rk-list {
@@ -103,7 +96,7 @@
 }
 .rk-drow:hover { background: var(--bg); }
 .rk-drow[aria-pressed="true"] { border-color: var(--text); background: var(--bg); }
-.rk-drow > .rk-avatar { grid-area: icon; }
+.rk-drow > .acc-mark { grid-area: icon; }
 .rk-drow-main { grid-area: main; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .rk-drow-name { font-size: 15px; font-weight: 600; }
 .rk-drow-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -133,26 +126,12 @@
   white-space: nowrap;
 }
 
-/* ---------- Empty state (demo state "leeg") ---------- */
+/* ---------- Empty state (demo state "leeg"; the card is EmptyState) ---------- */
 
 .rk-layout--empty { display: flex; flex-direction: column; }
-.rk-empty { align-items: center; text-align: center; padding: 28px 20px 22px; gap: 12px; }
-.rk-empty-icon {
-  width: 64px; height: 64px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  background: var(--soft); color: var(--greenText);
-}
-.rk-empty-title { font-size: 19px; font-weight: 600; }
-.rk-empty-text { max-width: 420px; font-size: 14px; line-height: 1.5; color: var(--muted); }
-.rk-empty-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 360px; margin-top: 4px; }
-.rk-empty-actions .btn { height: 48px; border-radius: 14px; }
-.rk-empty-note { max-width: 420px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.45; color: var(--muted); }
 @media (min-width: 1024px) {
-  .rk-layout--empty { align-items: center; padding-top: 24px; }
+  .rk-layout--empty { align-items: center; }
   .rk-layout--empty .rk-col { width: 100%; max-width: 560px; }
-  .rk-empty { padding: 40px 32px 28px; }
-  .rk-empty-actions { flex-direction: row; max-width: none; justify-content: center; }
-  .rk-empty-actions .btn { padding: 0 20px; }
 }
 
 /* ---------- Editor: phone sheet and desktop panel ---------- */
@@ -164,15 +143,6 @@
   padding: 18px;
 }
 .rk-editor { display: flex; flex-direction: column; gap: 18px; }
-.rk-ed-head { display: flex; align-items: center; gap: 12px; }
-.rk-ed-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.rk-ed-name { font-size: 17px; font-weight: 600; min-height: 1.4em; }
-.rk-ed-sub { font-size: 13px; color: var(--muted); }
-.rk-close {
-  width: 44px; height: 44px; border-radius: 50%;
-  border: none; background: var(--bg); color: var(--text);
-  display: flex; align-items: center; justify-content: center; flex: none;
-}
 
 .rk-field { display: flex; flex-direction: column; gap: 8px; }
 .rk-field--tight { gap: 6px; }
@@ -223,8 +193,7 @@
 .rk-iban-input { font-family: var(--mono); font-size: 15px; letter-spacing: 0.02em; }
 .rk-input--err { border-color: var(--neg) !important; }
 .rk-err { font-size: 12px; font-weight: 600; color: var(--negText); }
-.rk-offline { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.rk-offline svg { flex: none; color: var(--warn); }
+
 
 /* Minimum buffer stepper */
 .rk-stepper { display: flex; align-items: center; gap: 8px; }
@@ -269,8 +238,6 @@
 .rk-pill i { width: 16px; height: 16px; border-radius: 50%; flex: none; transition: background 300ms ease; }
 .rk-preview-amount { margin-left: auto; font-size: 13px; color: var(--neg); white-space: nowrap; }
 
-.rk-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.rk-actions--one { grid-template-columns: minmax(0, 1fr); }
 .rk-money-input--left { text-align: left; }
 .rk-btn { height: 48px; border-radius: 14px; font-size: 15px; font-weight: 600; transition: opacity 160ms ease; }
 .rk-btn--ghost { border: 1px solid var(--line); background: var(--surface); color: var(--text); }
@@ -283,9 +250,6 @@
 /* ---------- Add an account: chooser and manual form (sheet on phone, centred dialog on desktop) ---------- */
 
 .rk-add-sheet { gap: 16px; }
-.rk-add-head { display: flex; align-items: center; gap: 10px; }
-.rk-add-title { flex: 1; font-size: 19px; font-weight: 600; }
-.rk-close--back { background: transparent; margin-left: -10px; }
 .rk-choices { display: flex; flex-direction: column; gap: 10px; }
 .rk-choice {
   display: flex; align-items: center; gap: 14px;
@@ -339,6 +303,5 @@
 
 /* ---------- Web app additions ---------- */
 
-.rk-save-err { padding: 10px 12px; border-radius: 12px; background: var(--negSoft); }
 .rk-skel-panel { display: flex; flex-direction: column; gap: 18px; }
 .rk-link-btn { align-self: flex-start; padding: 4px 0; border: none; background: none; color: var(--negText); font-size: 13px; font-weight: 600; }

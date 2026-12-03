@@ -157,22 +157,31 @@
 .in-btn--sm { height: 36px; padding: 0 12px; font-size: 14px; border-radius: 10px; }
 .in-btn--block { width: 100%; height: 48px; border-radius: 14px; }
 @media (min-width: 1024px) { .in-content > .in-btn--block { width: auto; align-self: flex-start; padding: 0 22px; } }
-.in-btn:disabled, .in-uact:disabled { opacity: 0.5; cursor: default; }
+.in-btn:disabled, .in-uact:disabled, .in-btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+a.in-btn { text-decoration: none; }
+
+/* Gegevens: the parts checklist (two columns on a desktop), as in the mockup */
+.in-parts { display: flex; flex-direction: column; margin: -6px 0; }
+.in-part { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; cursor: pointer; }
+.in-part + .in-part { border-top: 1px solid var(--line); }
+.in-part input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--green); }
+.in-part-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.in-part-name { font-size: 15px; font-weight: 500; }
+.in-part-sub { font-size: 13px; color: var(--muted); }
+@media (min-width: 1024px) {
+  .in-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+  .in-part + .in-part { border-top: none; }
+  .in-part:nth-child(n + 3) { border-top: 1px solid var(--line); }
+}
 @media (min-width: 1024px) { .in-btn--ghost:not(:disabled):hover { background: var(--bg); } }
 
 .in-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.in-actions--sheet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.in-actions--sheet .in-btn { height: 48px; border-radius: 14px; }
+.sheet-actions .in-btn { height: 48px; border-radius: 14px; }
 @media (max-width: 1023.98px) {
-  .in-actions:not(.in-actions--sheet) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .in-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .in-actions .in-btn { height: 48px; border-radius: 14px; }
 }
 
-.in-error {
-  display: flex; align-items: flex-start; gap: 8px;
-  font-size: 13px; line-height: 1.45; font-weight: 500; color: var(--negText);
-}
-.in-error svg { flex: none; margin-top: 1px; }
 
 /* ---------- Profiel ---------- */
 
@@ -225,19 +234,6 @@
 /* ---------- Notes ---------- */
 
 .in-notes { display: flex; flex-direction: column; gap: 10px; }
-.in-note {
-  display: flex; align-items: flex-start; gap: 10px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  font-size: 13px; line-height: 1.5; color: var(--muted);
-}
-.in-note strong { color: var(--text); font-weight: 600; }
-.in-note-icon { display: flex; color: var(--greenText); flex: none; margin-top: 1px; }
-.in-note--warn { background: var(--warnSoft); border-color: var(--warnChip); color: var(--text); }
-.in-note--warn .in-note-icon { color: var(--warn); }
-.in-note code { font-family: var(--mono); font-size: 12px; }
 
 /* ---------- Enable Banking ---------- */
 
@@ -278,7 +274,7 @@
 .in-step-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-top: 3px; }
 .in-step-title { font-size: 15px; font-weight: 600; }
 .in-step-text { font-size: 13px; line-height: 1.45; color: var(--muted); }
-.in-step-body > .in-copy, .in-step-body > .in-file, .in-step-body > .input, .in-step-body > .in-note, .in-step-btn { margin-top: 6px; }
+.in-step-body > .in-copy, .in-step-body > .in-file, .in-step-body > .input, .in-step-body > .notice, .in-step-btn { margin-top: 6px; }
 .in-step-btn { align-self: flex-start; text-decoration: none; }
 .in-appid { font-family: var(--mono); font-size: 14px; }
 .in-appid::placeholder { font-family: var(--font); color: var(--muted); }
@@ -361,14 +357,6 @@
 .in-sheet .sheet-grip { margin-bottom: 2px; }
 @media (min-width: 1024px) {
   .in-sheet { border-radius: 24px; padding: 20px 24px 24px; max-width: 480px; }
-}
-.in-sh-head { display: flex; align-items: center; gap: 12px; }
-.in-sh-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
-.in-sh-title small { font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--muted); overflow-wrap: anywhere; }
-.in-close {
-  width: 44px; height: 44px; border-radius: 50%;
-  border: none; background: var(--bg); color: var(--text);
-  display: flex; align-items: center; justify-content: center; flex: none;
 }
 
 .in-roles { margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 8px; }

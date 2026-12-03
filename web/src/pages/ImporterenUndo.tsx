@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
-import { SheetX } from '../components/ui';
+import { AsyncButton, OfflineHint, SheetActions, SheetHeader } from '../components/ui';
 import { api, errorMessage, isAbort } from '../lib/api';
 import { sourceLabel, type ImportBatch, type UndoPreview } from '../lib/imports';
 
@@ -26,7 +26,6 @@ export function UndoDialog({ batches, where, onClose, onDone }: UndoProps) {
   const first = batches[0];
   const [preview, setPreview] = useState<UndoPreview | null>(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
   const [tries, setTries] = useState(0);
 
   useEffect(() => {
@@ -40,28 +39,26 @@ export function UndoDialog({ batches, where, onClose, onDone }: UndoProps) {
   }, [first.id, tries]);
 
   const confirm = () => {
-    if (!online || busy || !preview) return;
-    setBusy(true);
     setError('');
-    api.undoImport(first.id).then(
+    return api.undoImport(first.id).then(
       (r) => onDone(r.removed),
-      (e) => {
-        setError(errorMessage(e));
-        setBusy(false);
-      },
+      (e) => setError(errorMessage(e)),
     );
   };
 
   return (
     <Sheet onClose={onClose} labelledBy="im-undo-h" className="im-sheet">
       <div className="im-dlg">
-        <div className="im-dlg-head">
-          <span className="im-dlg-icon im-dlg-icon--neg" aria-hidden="true">
-            <Icon name="undo" size={20} stroke={2.2} />
-          </span>
-          <h2 id="im-undo-h">{batches.length > 1 ? 'Import ongedaan maken?' : 'Batch ' + first.id + ' ongedaan maken?'}</h2>
-          <SheetX className="im-close" onClose={onClose} />
-        </div>
+        <SheetHeader
+          id="im-undo-h"
+          title={batches.length > 1 ? 'Import ongedaan maken?' : 'Batch ' + first.id + ' ongedaan maken?'}
+          lead={
+            <span className="im-dlg-icon im-dlg-icon--neg" aria-hidden="true">
+              <Icon name="undo" size={20} stroke={2.2} />
+            </span>
+          }
+          onClose={onClose}
+        />
         {preview ? (
           <>
             <p>
@@ -96,22 +93,15 @@ export function UndoDialog({ batches, where, onClose, onDone }: UndoProps) {
             </div>
           </div>
         )}
-        {!online && (
-          <p className="im-off">
-            <Icon name="cloudOff" size={16} stroke={2.2} />
-            <span>
-              <strong>Je bent offline.</strong> Ongedaan maken kan weer zodra je verbinding hebt.
-            </span>
-          </p>
-        )}
-        <div className="im-dlg-actions">
+        <OfflineHint action="Ongedaan maken" />
+        <SheetActions>
           <button type="button" className="im-btn im-btn--ghost" onClick={onClose}>
             Annuleren
           </button>
-          <button type="button" className="im-btn im-btn--neg" disabled={!online || busy || !preview} aria-busy={busy || undefined} onClick={confirm}>
+          <AsyncButton className="im-btn im-btn--neg" disabled={!online || !preview} busyText="Ongedaan maken" onClick={confirm}>
             Ongedaan maken
-          </button>
-        </div>
+          </AsyncButton>
+        </SheetActions>
       </div>
     </Sheet>
   );

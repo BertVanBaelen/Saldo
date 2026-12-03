@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { EmptyState, StackedCards } from '../components/EmptyState';
+import { AccountMark } from '../components/AccountMark';
 import { Icon, type IconName } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { delay, ErrorState, FormError, InlineNotice, OfflineHint, SheetActions, SheetHeader, SkelList, useTitle } from '../components/ui';
@@ -53,13 +54,6 @@ function Items({ list, numbered }: { list: ItemDef[]; numbered?: boolean }) {
   return numbered ? <ol className="bk-box bk-items">{rows}</ol> : <ul className="bk-box bk-items">{rows}</ul>;
 }
 
-function AccIcon({ a }: { a: Account }) {
-  return (
-    <span className="bk-acc-icon" style={{ background: accColour(a.colour) }} aria-hidden="true">
-      <Icon name={accountIcon(a)} size={16} stroke={2.2} />
-    </span>
-  );
-}
 
 function Mark({ tone, icon }: { tone?: 'warn' | 'muted'; icon: IconName }) {
   return (
@@ -251,7 +245,7 @@ function ConnectionCard({ c, accounts, index, onRemove }: { c: Connection; accou
           <ul className="bk-accs">
             {feeds.map((a) => (
               <li className="bk-acc" key={a.id}>
-                <AccIcon a={a} />
+                <AccountMark colour={a.colour} icon={accountIcon(a)} size={34} />
                 <span className="bk-acc-main">
                   <span className="bk-acc-name">{a.name}</span>
                   <span className="bk-acc-sub">
@@ -701,7 +695,7 @@ function Linked({ result, first, offers, onDecided }: { result: BankLinkResult; 
         <ul className="bk-box bk-accs bk-accs--box">
           {accounts.map((a) => (
             <li className="bk-acc" key={a.id}>
-              <AccIcon a={a} />
+              <AccountMark colour={a.colour} icon={accountIcon(a)} size={34} />
               <span className="bk-acc-main">
                 <span className="bk-acc-name">{a.name}</span>
                 <span className="bk-acc-sub">

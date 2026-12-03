@@ -194,7 +194,9 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   const [addContributor, setAddContributor] = useState(false);
   /** Which action runs, for its own `aria-busy`. */
   const [busy, setBusy] = useState<string | null>(null);
-  const [, guard] = useMutationGuard();
+  const [requesting, guard] = useMutationGuard();
+  /** The last request went through: the FB-03 "saved" state, until the next edit. */
+  const [saved, setSaved] = useState(false);
   const [parts, setParts] = useState<Part[] | null>(null);
   /** The `k` of the split part whose picker is open. */
   const [pickPart, setPickPart] = useState<number | null>(null);
@@ -226,6 +228,7 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
       setBusy(key);
       try {
         await work();
+        setSaved(true);
       } catch (e) {
         toast(errorMessage(e));
         // The category was archived meanwhile (by someone else): the picker's tree is stale.
@@ -620,6 +623,16 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   const mgr = acc ? manager(acc) : undefined;
   const noteId = 'tx-note-' + mode;
   const shared = acc ? isShared(acc) : false;
+  // The FB-03 status strip (no autosave): fed by the request guard and the unsaved note or rule.
+  const saveStatus = !online
+    ? (['offline', 'Offline'] as const)
+    : requesting
+      ? (['saving', 'Opslaan…'] as const)
+      : note !== (t.note ?? '') || rule
+        ? (['editing', 'Niet opgeslagen'] as const)
+        : saved
+          ? (['saved', 'Opgeslagen'] as const)
+          : null;
   return (
     <div className={'tx-detail tx-detail--' + mode} ref={rootRef}>
       <SheetHeader
@@ -721,6 +734,7 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
               </p>
             )}
           </div>
+          {saveStatus && <span className={'save-pill save-pill--' + saveStatus[0]}>{saveStatus[1]}</span>}
           <OfflineHint action="Opslaan" />
           <button type="button" className="tx-save" data-key="save" aria-disabled={off || undefined} aria-busy={busy === 'save' || undefined} onClick={save}>
             Opslaan

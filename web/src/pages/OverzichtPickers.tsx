@@ -4,9 +4,10 @@
 // writes to the URL. In the phone sheet the close button plays the exit like Escape does; in the popover it just closes.
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { AccountMark } from '../components/AccountMark';
 import { Icon } from '../components/Icon';
 import { FormActions, SheetHeader } from '../components/ui';
-import { accColour, accountIcon, isShared, others } from '../lib/accounts';
+import { accountIcon, isShared, others } from '../lib/accounts';
 import { MONTHS, MONTHS_SHORT, names } from '../lib/format';
 import { monthIndex, monthKey, monthState, monthTitle, pickMonth, presets, rangeStatus, type Draft } from '../lib/reports';
 import type { Account, Scope } from '../lib/types';
@@ -49,9 +50,7 @@ export function AccountPicker({ scope, accounts, picked, onPick, onClose }: { sc
         {accounts.map((a) =>
           opt(
             a.id,
-            <span className="ov-opt-icon" style={{ background: accColour(a.colour), color: 'var(--onAcc)' }}>
-              <Icon name={accountIcon(a)} size={17} stroke={2.2} />
-            </span>,
+            <AccountMark colour={a.colour} icon={accountIcon(a)} />,
             a.name,
             isShared(a) ? 'Gedeeld' + (others(a).length ? ' · met ' + names(others(a).map((m) => m.name)) : '') : 'Persoonlijk · alleen jij',
           ),

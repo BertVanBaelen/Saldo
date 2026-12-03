@@ -10,9 +10,10 @@ import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { EmptyState } from '../components/EmptyState';
+import { AccountMark } from '../components/AccountMark';
 import { Icon } from '../components/Icon';
 import { ErrorState, Skel, useIsDesktop, useTitle } from '../components/ui';
-import { accColour, inScope, isCurrent, isShared } from '../lib/accounts';
+import { inScope, isCurrent, isShared } from '../lib/accounts';
 import { api } from '../lib/api';
 import { eur0 } from '../lib/format';
 import type { Horizon } from '../lib/planning';
@@ -73,9 +74,7 @@ function AccountTiles({ accounts, selected, editor, onPick }: { accounts: Accoun
         onClick={() => onPick(a.id)}
       >
         <span className="pin-tile-top">
-          <span className="pin-tile-ic" style={{ background: accColour(a.colour) }} aria-hidden="true">
-            <Icon name={isShared(a) ? 'people' : 'person'} size={16} stroke={2.2} />
-          </span>
+          <AccountMark colour={a.colour} icon={isShared(a) ? 'people' : 'person'} size={28} />
           <span className="pin-tile-name">{a.name}</span>
         </span>
         <span className="pin-tile-sub">{isShared(a) ? 'Gedeeld' : 'Persoonlijk'}</span>

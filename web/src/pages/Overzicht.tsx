@@ -14,7 +14,9 @@ import { useApp } from '../app/AppContext';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { ResponsivePicker } from '../components/ResponsivePicker';
-import { delay, ErrorState, ScopeSwitch, useIsDesktop, useTitle } from '../components/ui';
+import { AccountMark } from '../components/AccountMark';
+import { AppPageHeader } from '../components/AppPageHeader';
+import { delay, ErrorState, useIsDesktop, useTitle } from '../components/ui';
 import { accColour, accountIcon, inScope, isCurrent } from '../lib/accounts';
 import { api } from '../lib/api';
 import { categoryFromParam, drillHref } from '../lib/drilldown';
@@ -127,17 +129,11 @@ function Header({
   eigenRef: Ref<HTMLButtonElement>;
   eigenOpen: boolean;
 }) {
-  const { me } = useApp();
-  const cls = 'page-head anim-fade' + (period ? ' ov-head' : scopeSwitch ? '' : ' ov-head ov-head--bare');
+  const cls = period ? 'ov-head' : scopeSwitch ? undefined : 'ov-head ov-head--bare';
   return (
-    <div className={cls}>
-      <div className="page-head-title">
-        <h1>Overzicht</h1>
-        {subtitle && <span className="page-date only-desktop">{subtitle}</span>}
-      </div>
-      {scopeSwitch && <ScopeSwitch className="anim-in" />}
+    <AppPageHeader title="Overzicht" subtitle={subtitle} scope={scopeSwitch} className={cls}>
       {period && (
-        <div className="ov-period anim-in" style={delay(30)} role="group" aria-label="Periode">
+        <div className="ov-period" role="group" aria-label="Periode">
           {VIEWS.map((v) => (
             <button
               key={v.id}
@@ -154,12 +150,7 @@ function Header({
           ))}
         </div>
       )}
-      <div className="page-head-actions only-phone">
-        <Link className="avatar" to="/meer" aria-label="Profiel en meer" style={{ background: 'var(--c2)' }}>
-          {me.user.initial}
-        </Link>
-      </div>
-    </div>
+    </AppPageHeader>
   );
 }
 
@@ -335,9 +326,7 @@ function PerAccount({ title, rows, between, onOpen }: { title: string; rows: { a
             onClick={(e) => onOpen(a.id, e.currentTarget)}
           >
             <span className="ov-per-name">
-              <span className="ov-per-icon" style={{ background: accColour(a.colour), color: 'var(--onAcc)' }}>
-                <Icon name={accountIcon(a)} size={15} stroke={2.2} />
-              </span>
+              <AccountMark colour={a.colour} icon={accountIcon(a)} size={28} />
               <span>{a.name}</span>
               <span className="ov-per-chev">
                 <Icon name="chevron" size={16} stroke={2.2} />
@@ -493,7 +482,7 @@ export function Overzicht() {
   const rekening = params.get('rekening');
   const blad = parseBlad(params.get('blad'));
 
-  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion]);
+  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
   const cats = useAsync((signal) => api.categories(signal), [dataVersion]);
   const all = accounts.data;
   const inView = (all ?? []).filter((a) => inScope(a, scope));
@@ -519,6 +508,7 @@ export function Overzicht() {
   const report = useAsync<Loaded | null>(
     (signal) => (ready ? api.reportMonths({ scope, account, detail: true }, signal).then((r) => ({ scope, account, r })) : Promise.resolve(null)),
     [ready, scope, account, dataVersion],
+    'overzicht:report:' + scope + ':' + account,
   );
   const fresh = report.data && report.data.scope === scope && report.data.account === account ? report.data.r : null;
   // What each category is read against: its budget, else the 6-month average. Asked beside the report (no `from`: the report's own range);
@@ -526,6 +516,7 @@ export function Overzicht() {
   const budgets = useAsync<LoadedBudgets | null>(
     (signal) => (ready ? api.reportBudgets({ scope, account }, signal).then((b) => ({ scope, account, b })) : Promise.resolve(null)),
     [ready, scope, account, dataVersion],
+    'overzicht:budgets:' + scope + ':' + account,
   );
   const refs = budgets.data && budgets.data.scope === scope && budgets.data.account === account ? budgets.data.b : null;
 
@@ -699,11 +690,7 @@ export function Overzicht() {
         const found = perAccount.find((x) => x.a.id === blad.id);
         if (found) {
           const { a, s } = found;
-          const lead = (
-            <span className="ov-per-icon" style={{ background: accColour(a.colour), color: 'var(--onAcc)' }}>
-              <Icon name={accountIcon(a)} size={15} stroke={2.2} />
-            </span>
-          );
+          const lead = <AccountMark colour={a.colour} icon={accountIcon(a)} size={36} />;
           sheet = (
             <AccountBlad
               {...common}

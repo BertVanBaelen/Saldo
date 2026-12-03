@@ -85,8 +85,8 @@ export function Meer() {
   useTitle('Meer');
   const { me, theme, setTheme, dataVersion, toast } = useApp();
   const [themeOpen, setThemeOpen] = useState(false);
-  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion]);
-  const connections = useAsync((signal) => api.connections(signal), [dataVersion]);
+  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
+  const connections = useAsync((signal) => api.connections(signal), [dataVersion], 'connections');
   // A failed call keeps the plain line.
   const suggestions = useAsync((signal) => api.suggestions(signal), [dataVersion]);
   const nSugg = suggestions.data?.length ?? 0;

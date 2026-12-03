@@ -51,13 +51,6 @@
 .rk-group-note { font-size: 12px; color: var(--muted); }
 @media (min-width: 1024px) { .rk-group-note { font-size: 13px; } }
 
-.rk-avatar {
-  width: 40px; height: 40px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; flex: none;
-  color: var(--onAcc);
-  transition: background 300ms ease;
-}
-.rk-avatar--lg { width: 48px; height: 48px; }
 .rk-chev { display: flex; color: var(--muted); }
 
 .rk-list {
@@ -103,7 +96,7 @@
 }
 .rk-drow:hover { background: var(--bg); }
 .rk-drow[aria-pressed="true"] { border-color: var(--text); background: var(--bg); }
-.rk-drow > .rk-avatar { grid-area: icon; }
+.rk-drow > .acc-mark { grid-area: icon; }
 .rk-drow-main { grid-area: main; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .rk-drow-name { font-size: 15px; font-weight: 600; }
 .rk-drow-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

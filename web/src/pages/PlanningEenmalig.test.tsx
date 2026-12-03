@@ -26,7 +26,7 @@ function Toast() {
   const { current } = useApp();
   return (
     <output data-testid="toast">
-      {current?.text}
+      {current?.title}
       {current?.action && 'run' in current.action && (
         <button type="button" onClick={current.action.run}>
           {current.action.label}

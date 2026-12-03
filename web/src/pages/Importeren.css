@@ -381,11 +381,6 @@
 .im-acc-opt input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--green); }
 .im-acc-opt:has(input:checked) { border-color: var(--green); background: var(--soft); }
 .im-acc-opt:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
-.im-acc-av {
-  width: 36px; height: 36px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; flex: none;
-  color: var(--onAcc);
-}
 
 /* Stap 3 · counts and unreadable rows */
 .im-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

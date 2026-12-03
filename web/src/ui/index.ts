@@ -3,7 +3,7 @@
 // The stylesheet is imported here, so it ships only with the screens that use these controls.
 import './ui.css';
 
-export { Tabs, TabList, Tab, TabPanel } from './Tabs';
+export { Tabs, TabList, Tab, TabPanel, TabSwipe } from './Tabs';
 export { Input, AmountInput } from './Input';
 export { Select, type SelectOption } from './Select';
 export { Switch } from './Switch';

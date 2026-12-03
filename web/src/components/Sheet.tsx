@@ -3,7 +3,7 @@
 // a slow start and a small overshoot in, a plain slide out. Closing is asynchronous: Escape, the backdrop and
 // `useSheetClose()` play the exit and call `onClose` when it ends.
 // Focus moves into the sheet, Tab stays inside, focus returns on close.
-import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 export type SheetVariant = 'sheet' | 'panel';
@@ -58,6 +58,8 @@ export function Sheet({ onClose, label, labelledBy, className, backdropClassName
     closingRef.current = false;
     closeRef.current();
     setClosing(false);
+    ref.current?.style.removeProperty('transform');
+    ref.current?.style.removeProperty('--drag');
   }, []);
 
   const requestClose = useCallback(() => {
@@ -116,6 +118,38 @@ export function Sheet({ onClose, label, labelledBy, className, backdropClassName
     };
   }, [requestClose, finish, token]);
 
+  // Drag by the grip (phone): the sheet follows the finger down (not under reduced motion); far or fast enough closes it
+  // through requestClose, so a busy form can keep it open; otherwise it settles back. The exit starts from `--drag`.
+  const drag = useRef<{ y0: number; y: number; t: number; v: number } | null>(null);
+  const onGripDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (closingRef.current || !e.isPrimary || !ref.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { y0: e.clientY, y: e.clientY, t: e.timeStamp, v: 0 };
+    ref.current.style.transition = 'none';
+  };
+  const onGripMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    if (e.timeStamp > d.t) d.v = (e.clientY - d.y) / (e.timeStamp - d.t);
+    d.y = e.clientY;
+    d.t = e.timeStamp;
+    if (!reducedMotion() && ref.current) ref.current.style.transform = 'translateY(' + Math.max(0, d.y - d.y0) + 'px)';
+  };
+  const onGripUp = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    const el = ref.current;
+    drag.current = null;
+    if (!d || !el) return;
+    const dy = Math.max(0, d.y - d.y0);
+    if (e.type === 'pointerup' && (dy > el.offsetHeight / 3 || (dy > 24 && d.v > 0.5))) {
+      el.style.setProperty('--drag', dy + 'px');
+      requestClose();
+      return;
+    }
+    el.style.transition = 'transform var(--dur-sheet-out) var(--ease-sheet-out)';
+    el.style.removeProperty('transform');
+  };
+
   const panel = variant === 'panel';
   const base = panel ? 'panel' : 'sheet';
   return createPortal(
@@ -133,7 +167,7 @@ export function Sheet({ onClose, label, labelledBy, className, backdropClassName
         aria-label={label}
         aria-labelledby={labelledBy}
       >
-        {!panel && <div className="sheet-grip" aria-hidden="true" />}
+        {!panel && <div className="sheet-grip" aria-hidden="true" onPointerDown={onGripDown} onPointerMove={onGripMove} onPointerUp={onGripUp} onPointerCancel={onGripUp} />}
         <CloseContext.Provider value={requestClose}>{children}</CloseContext.Provider>
       </div>
     </div>,

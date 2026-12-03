@@ -631,7 +631,8 @@ button.toast-link { background: none; border: 0; padding: 0; font: inherit; font
   animation: sSheetUp var(--dur-sheet-in) var(--ease-sheet-in) backwards;
 }
 .sheet.sheet--closing { animation: sSheetDown var(--dur-sheet-out) var(--ease-sheet-out) forwards; }
-.sheet-grip { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 4px; }
+/* The grip is the drag handle (Sheet.tsx): a 24 px tall hit area around the 4 px bar, no scrolling from it */
+.sheet-grip { flex: none; width: 40px; height: 4px; padding: 10px 24px; margin: -10px auto -6px; box-sizing: content-box; border-radius: 12px; background: var(--line); background-clip: content-box; touch-action: none; cursor: grab; }
 /* SheetHeader and SheetActions (ui.tsx); the sheet's own padding already clears the phone's safe area */
 .sheet-head { flex: none; display: flex; align-items: center; gap: 12px; }
 .sheet-head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }

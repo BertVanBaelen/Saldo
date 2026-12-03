@@ -230,7 +230,7 @@
 @keyframes sSheetOut { from { transform: none; opacity: 1; } to { transform: translateY(24px); opacity: 0; } }
 /* Phone bottom sheet and desktop side panel */
 @keyframes sSheetUp { from { transform: translateY(100%); } to { transform: none; } }
-@keyframes sSheetDown { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes sSheetDown { from { transform: translateY(var(--drag, 0px)); } to { transform: translateY(100%); } }
 @keyframes sPanelIn { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes sPanelOut { from { transform: none; } to { transform: translateX(100%); } }
 

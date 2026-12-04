@@ -277,8 +277,9 @@ func (s *Store) PlanningItems(ctx context.Context, viewer int64, scope string) (
 	if len(sel) == 0 {
 		return out, nil
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+itemColumns+` FROM recurring_items WHERE account_id IN `+idList(sel)+`
-		ORDER BY account_id, state, expected_day, id`)
+	marks, selArgs := idPlaceholders(sel)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+itemColumns+` FROM recurring_items WHERE account_id IN `+marks+`
+		ORDER BY account_id, state, expected_day, id`, selArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -462,6 +463,16 @@ type BudgetInput struct {
 	Amount     Opt[int64] `json:"amount"`
 }
 
+func idPlaceholders(ids []int64) (string, []any) {
+	marks := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		marks[i] = "?"
+		args[i] = id
+	}
+	return "(" + strings.Join(marks, ", ") + ")", args
+}
+
 func budgetsOf(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, where string, args ...any) ([]Budget, error) {
@@ -494,7 +505,8 @@ func (s *Store) Budgets(ctx context.Context, viewer int64, scope string) ([]Budg
 	if err != nil || len(sel) == 0 {
 		return []Budget{}, err
 	}
-	return budgetsOf(ctx, s.db, `account_id IN `+idList(sel)+` AND category_id NOT IN (SELECT id FROM categories WHERE archived_at IS NOT NULL)`)
+	marks, selArgs := idPlaceholders(sel)
+	return budgetsOf(ctx, s.db, `account_id IN `+marks+` AND category_id NOT IN (SELECT id FROM categories WHERE archived_at IS NOT NULL)`, selArgs...)
 }
 
 // SetBudget sets the budget of a top expense category (not a saving one) from

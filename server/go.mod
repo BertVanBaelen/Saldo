@@ -6,7 +6,7 @@ toolchain go1.27.3
 
 require (
 	golang.org/x/crypto v0.60.0
-	modernc.org/sqlite v1.63.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (

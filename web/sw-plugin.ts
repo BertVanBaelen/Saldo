@@ -40,9 +40,12 @@ export function serviceWorker(): Plugin {
         hash.update(f);
         hash.update(readFileSync(here('./public' + f)));
       }
+      const badge = readFileSync(here('./public/icons/badge-96.png'));
+      hash.update(badge);
       const template = readFileSync(here('./sw/sw.js'), 'utf8');
       const source = template
         .replace('__SW_VERSION__', hash.digest('hex').slice(0, 12))
+        .replace('__SW_BADGE__', badge.toString('base64'))
         .replace('__SW_FILES__', JSON.stringify([...PUBLIC_SHELL, ...files], null, 2));
       this.emitFile({ type: 'asset', fileName: 'sw.js', source });
     },

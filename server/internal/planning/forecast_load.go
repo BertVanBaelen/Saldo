@@ -46,11 +46,13 @@ const (
 	// An archived top's budget is paused (0.9.2-6): left out here, so the forecast and Overzicht's reference use the average.
 	fcQueryBudgets = `SELECT b.category_id, b.from_month, b.monthly_amount FROM budgets b JOIN categories c ON c.id = b.category_id
 		WHERE b.account_id = ? AND c.parent_id IS NULL AND c.type = 'expense' AND c.saving = 0 AND c.archived_at IS NULL ORDER BY b.category_id, b.from_month`
+	fcQueryBudgetExtras = `SELECT b.category_id, b.month, b.amount FROM budget_extras b JOIN categories c ON c.id = b.category_id
+		WHERE b.account_id = ? AND c.parent_id IS NULL AND c.type = 'expense' AND c.saving = 0 AND c.archived_at IS NULL ORDER BY b.category_id, b.month`
 	fcQueryPlanned = `SELECT id, date, amount, description, whole_month FROM planned_items WHERE account_id = ? AND date >= ? ORDER BY date, id`
 )
 
 // forecastQueries are every statement the loader runs.
-var forecastQueries = []string{fcQueryAccount, fcQueryRows, fcQueryItems, fcQueryBudgets, fcQueryPlanned, fcQueryFirstBooked, fcQueryBookedMonths}
+var forecastQueries = []string{fcQueryAccount, fcQueryRows, fcQueryItems, fcQueryBudgets, fcQueryBudgetExtras, fcQueryPlanned, fcQueryFirstBooked, fcQueryBookedMonths}
 
 // Forecast is the forecast of one current account on today (the Brussels
 // date) for the running month and horizon months after it. It takes no
@@ -114,6 +116,9 @@ func LoadFacts(ctx context.Context, db *sql.DB, account int64, today string) (Fa
 	}
 
 	if f.Budgets, err = LoadBudgets(ctx, db, account); err != nil {
+		return f, err
+	}
+	if f.BudgetExtras, err = LoadBudgetExtras(ctx, db, account); err != nil {
 		return f, err
 	}
 

@@ -1,13 +1,13 @@
-# 1.1-4 · Transaction matching and fixed-list learning
+# 1.2-4 · Transaction matching and fixed-list learning
 
 | | |
 |---|---|
-| Version | [1.1 Local receipts](README.md) |
+| Version | [1.2 Local receipts](README.md) |
 | Status | planned |
 | Size | M |
 | Features | RECEIPT-3, RECEIPT-4 |
 | Concepts | account, categorisation-rule, category, shared-account, transaction, user-and-visibility |
-| Depends on | [1.1-3](03-pdf-extraction-and-parser.md) |
+| Depends on | [1.2-3](03-pdf-extraction-and-parser.md) |
 
 ## Goal
 Match a receipt to the intended booked transaction and learn private, repeatable line mappings before any local model call.

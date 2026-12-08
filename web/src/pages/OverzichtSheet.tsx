@@ -89,6 +89,7 @@ export function catLabel(r: CatRow, compare: string, showRef: boolean): string {
       (ref.pct !== null ? ref.pct + ' % van ' : 'van ') +
       eur(ref.reference) +
       (ref.source === 'budget' ? ' budget' : ref.source === 'average' ? ' gemiddelde' : ' budget en gemiddelde') +
+      (ref.monthExtra ? ', inclusief tijdelijk extra ' + eur(ref.monthExtra) : '') +
       (ref.capped ? ', ' + spikeNote(ref.capped) : '') +
       (ref.over > 0 ? ', ' + eur(ref.over) + ' te veel' : '')
     : showRef

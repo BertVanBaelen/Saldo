@@ -21,6 +21,7 @@ type (
 		Source     string `json:"source"`
 		Average    int64  `json:"average"`          // the full-amount 6-month average, 0 without history, also when source is budget
 		Capped     int    `json:"capped,omitempty"` // the history months capped in average (a spike), whatever source is
+		MonthExtra int64  `json:"monthExtra,omitempty"`
 	}
 	refAccount struct {
 		ID         int64 `json:"id"`
@@ -65,7 +66,7 @@ func (s *Server) getReportBudgets(w http.ResponseWriter, r *http.Request) {
 			var categories any = in
 			if withAverage {
 				categories = mapTo(in, func(c planning.RefCategory) refWithAverage {
-					return refWithAverage{c.CategoryID, c.Reference, c.Source, facts[id].Average(c.CategoryID), facts[id].Capped(c.CategoryID)}
+					return refWithAverage{c.CategoryID, c.Reference, c.Source, facts[id].Average(c.CategoryID), facts[id].Capped(c.CategoryID), c.MonthExtra}
 				})
 			}
 			rm.Accounts[j] = refAccount{ID: id, Categories: categories}

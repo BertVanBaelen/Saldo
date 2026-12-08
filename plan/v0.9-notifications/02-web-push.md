@@ -40,3 +40,5 @@ A push can reach the installed app on the Android phone and on the iPhone, only 
 
 ## Done when
 A test push arrives on the Android phone and on the iPhone from the live add-on, with the right icon; a signed-out device receives nothing; every refusal of the SSRF guard is tested; the spike result is recorded and `notify.Detail` decided.
+
+Bug 1.0: [Android-voorgrond en notificatiebadge](../v1.0-release/bugs/BUG-week-history-notification.md).

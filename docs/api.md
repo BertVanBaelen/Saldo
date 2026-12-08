@@ -987,12 +987,22 @@ Any of the fields above except `accountId` and `fromSuggestion` (`400` "De gegev
 
 #### `GET /api/planning/budgets?scope=`
 ```json
-{"budgets": [{"id": 1, "accountId": 1, "categoryId": 3, "fromMonth": "2026-11", "amount": 35000}]}
+{"budgets": [{"id": 1, "accountId": 1, "categoryId": 3, "fromMonth": "2026-11", "amount": 35000}],
+ "extras": [{"accountId": 1, "categoryId": 3, "month": "2026-12", "amount": 20000}]}
 ```
 By account, category and `fromMonth`. A row says: from `fromMonth` on, this category of this account has this budget; the row with the greatest `fromMonth` up to a month applies to it, `amount: null` means no budget (the forecast uses the average of past months), no row means the average too. Since 0.9.1 the amount is the **total** for the month, the costs of the recurring items assigned to the category included (see "Forecast").
 
 #### `PUT /api/planning/budgets`
 Body `{"accountId": 1, "categoryId": 3, "fromMonth": "2026-11", "amount": 35000}`; `amount` is cents (0 up to € 1.000.000) or `null` and must be present. One transaction: it upserts the row of `fromMonth` and deletes the account's and category's rows with a **later** `fromMonth` ("from this month on"); a `null` right after no row or a `null` row is simply not stored. Answers `200` `{"budgets": [...]}` with the rows of that account and category after the change (`[]` when none is left). The category must be a **top** category of type expense that is not a saving category: unknown "Die categorie bestaat niet.", income "Kies een uitgavencategorie.", a subcategory "Een budget hoort bij een hoofdcategorie.", saving "Voor een spaarcategorie stel je geen budget in."; `fromMonth` not `YYYY-MM` "Kies een maand als JJJJ-MM.", before the current month (Brussels) or after the current month + 24 "Kies een maand vanaf deze maand, tot 24 maanden vooruit."; `amount` below 0 "Een budget is niet negatief.", above the maximum "Dit bedrag is te groot."; a missing `amount` "De gegevens kloppen niet.". Turning a category income or saving, moving it under a saving parent, deleting it, or merging or moving it into a category whose top is not an expense category that is not saving deletes its budgets (0.8-0a); a merge, or a top moved under another top, adds them to the receiving top's (0.9.2-7, "Budgets on merge and move" in "Categories").
+
+#### `PUT /api/planning/budget-extras` (1.1, BUDGET-1)
+Body `{"accountId": 1, "categoryId": 3, "month": "2026-12", "amount": 20000}` adds EUR 200 to the normal December budget, not to every following month. It replaces the extra at this account/category/month key; `amount: 0` removes only that key. Ordinary budget rows, later base changes and other months' extras are untouched. Answers `200` `{"extras": [...]}` with the remaining extras of that account/category. GET budgets lists the viewer's extras by account, category and month, including past and archived/paused extras.
+
+Requires an editable current account, an active top expense category that is not saving, and a month from the current Brussels month through +24. The same access, category and month errors as ordinary budgets apply. Amount is required integer cents: missing or null is `400 invalid` "Vul een extra bedrag in.", negative "Een extra budget is niet negatief.", above EUR 1,000,000 "Dit bedrag is te groot.". A fixed base plus extra above that bound is refused ("Het budget met het extra bedrag is te groot."); changing a permanent base also checks its retained future extras before changing any rows. Average-based categories retain their dynamic average: the stored extra is bounded, the changing average is not frozen or capped by this limit.
+
+Migration `0025_budget_extras.sql` stores positive amounts with account/category delete cascades. Archive pauses calculations but preserves records; restore resumes them. Eligible category merges and top-to-sub moves add extras at equal account/month keys into the receiving top, independently of whether the ordinary budget uses an average. An archived or ineligible source's extras are discarded. Deletion and conversion to income/saving clear the affected extras. Whole-database backups include this table.
+
+Forecast entries and report references carry `monthExtra` when nonzero. For a fixed base, `total = base + monthExtra`, then `plan = max(0, total - recurring)`; on an average, `total` stays 0 and `plan = variableAverage + monthExtra`. Reports add it to their existing full-amount reference average instead; the `average` field itself never changes. Current-month spending and the last-day rule still apply. Later budgets do not inherit the extra, but later cash balances carry the chosen month's spending.
 
 #### `GET /api/planning/planned?scope=`
 ```json
@@ -1110,8 +1120,8 @@ A partial update; the answer is the same shape as `GET`, after the change. Every
 
 ## Export (1.0-1)
 
-### `GET /api/export?format=csv|json[&parts=accounts,transactions,categories,rules,recurring,planned]`
-Your own data as a download (Instellingen, Gegevens links to it; no body, no upload). `format` is required; `parts` is a comma-separated subset of the six names (all when absent). Anything else answers `400 invalid` in Dutch ("Kies het formaat: csv of json." or "Kies onderdelen uit: …"), before anything is read or logged.
+### `GET /api/export?format=csv|json[&parts=accounts,transactions,categories,rules,recurring,planned,budgets]`
+Your own data as a download (Instellingen, Gegevens links to it; no body, no upload). `format` is required; `parts` is a comma-separated subset of the seven names (all when absent). Anything else answers `400 invalid` in Dutch ("Kies het formaat: csv of json." or "Kies onderdelen uit: …"), before anything is read or logged.
 
 **Scope.** The viewer's own accounts (members of a shared account included) and what derives from them, nothing else. Every part is read through the store method behind its list endpoint, so the rows have the API's shapes (amounts in cents, IBANs masked as everywhere, the viewer's own transfer flags and counts) and nothing is scoped a second time:
 - `accounts`: as `GET /api/accounts`. It also brings `balances`: the saldo history of the manual accounts, one row per point (`accountId`, `date`, `balance`, `origin`) as `GET /api/accounts/{id}/balances` (a bank account's balance comes from its bank).
@@ -1119,8 +1129,9 @@ Your own data as a download (Instellingen, Gegevens links to it; no body, no upl
 - `categories`: the shared tree with `archived` and the viewer's own `count`.
 - `rules`: the viewer's rules and those of their accounts, as `GET /api/rules`.
 - `recurring` and `planned`: the items of the current accounts as `GET /api/planning/items` (without `suggestedCategoryId`, a suggestion and not data) and `GET /api/planning/planned` (from the current month on).
+- `budgets` (1.1): ordinary `budgets` and monthly `budgetExtras` of the viewer's current accounts; extras include past and archived/paused records. Ordinary rows retain their list endpoint's active-category filtering.
 
-**JSON** (`application/json`, `Content-Disposition: attachment; filename="saldo-export-YYYY-MM-DD.json"`): one object with `exportedAt` (RFC 3339, UTC) and one array per chosen output: `accounts`, `balances`, `transactions`, `categories`, `rules`, `recurring`, `planned`. An array without rows is `[]`.
+**JSON** (`application/json`, `Content-Disposition: attachment; filename="saldo-export-YYYY-MM-DD.json"`): one object with `exportedAt` (RFC 3339, UTC) and one array per chosen output: `accounts`, `balances`, `transactions`, `categories`, `rules`, `recurring`, `planned`, `budgets`, `budgetExtras`. An array without rows is `[]`.
 
 **CSV** (`application/zip`, `filename="saldo-export-YYYY-MM-DD.zip"`): one file per array (`accounts.csv`, `balances.csv`, `transactions.csv`, …), `;` as delimiter, CRLF line ends, UTF-8 with a byte order mark (a Belgian Excel opens it correctly). The first row is always the header, the JSON keys in the API's order, so an empty part is a header-only file. A nested value (`splits`, `category`, `members`, …) is one cell of JSON and `null` an empty cell. A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so Excel never runs it as a formula; numbers (a negative amount in cents) are left alone.
 

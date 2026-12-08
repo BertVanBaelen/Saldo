@@ -31,6 +31,8 @@ export interface PlanBudget {
   recurring?: number;
   /** How many history months the server capped in `average` as a spike (0.9.2-3); absent when none. */
   capped?: number;
+  /** Added for this month only; already included in plan and a fixed total. */
+  monthExtra?: number;
 }
 
 /** The muted clause where an average was capped: "1 uitschieter genegeerd", "2 uitschieters genegeerd"; `null` for none. */
@@ -121,6 +123,13 @@ export interface SavedBudget {
 
 /** The body of `PUT /api/planning/budgets`: `categoryId` a top expense category that is not saving, `fromMonth` `YYYY-MM`. */
 export type NewBudget = Omit<SavedBudget, 'id'>;
+
+export interface BudgetExtra {
+  accountId: number;
+  categoryId: number;
+  month: string;
+  amount: number;
+}
 
 export interface Planning {
   /** `YYYY-MM-DD`. */

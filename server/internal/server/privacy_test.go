@@ -66,7 +66,7 @@ var (
 	partnerSecrets = []string{"Eigen rekening", "7061", "Werkgever BV", "246000", "143215", "Potje Partner", "Partnerbakker",
 		"partner-geheim.csv", "Partnergeheim", "Partnerwinkel", "0082", "Partnerloon", "Partnercat", "Partnerzaak",
 		"partner@jouw-domein.be", "Safari op iPhone", "Overschrijving Bert", "PARTNERFOUT_Y",
-		"246001", "246002", "246003"} // planning: an item, a budget and a planned item on her own account
+		"246001", "246002", "246003", "246004"} // planning: an item, a budget, a planned item and a monthly extra on her own account
 	derdeSecrets = []string{"Derdes Rekening", "Derdewinkel", "derde@example.com"}
 	// Never rendered at all (full IBANs are masked): checked only for absence.
 	neverShown = []string{ibanPersonal, ibanPartner, ibanDerde, "BE11000000000071", "BE22000000000082", ibanContributor}
@@ -135,6 +135,7 @@ func newWorld(t *testing.T) *world {
 	w.partnerItem = decode[ledger.Item](t, w.ok(w.partner, "POST", "/api/planning/items", planningBody(w.partnerAcc, fmt.Sprintf(itemRest, 246001)), 201).body).ID
 	w.bertItem = decode[ledger.Item](t, w.ok(w.bert, "POST", "/api/planning/items", planningBody(w.bertAcc, fmt.Sprintf(itemRest, 100500)), 201).body).ID
 	w.ok(w.partner, "PUT", "/api/planning/budgets", planningBody(w.partnerAcc, `"categoryId":2,"fromMonth":"2026-11","amount":246002`), 200)
+	w.ok(w.partner, "PUT", "/api/planning/budget-extras", planningBody(w.partnerAcc, `"categoryId":2,"month":"2026-12","amount":246004`), 200)
 	w.partnerPlanned = decode[ledger.Planned](t, w.ok(w.partner, "POST", "/api/planning/planned", planningBody(w.partnerAcc, `"date":"2026-12-01","amount":246003,"description":"Eigen plan"`), 201).body).ID
 	w.bertPlanned = decode[ledger.Planned](t, w.ok(w.bert, "POST", "/api/planning/planned", planningBody(w.bertAcc, `"date":"2026-12-02","amount":-7700,"description":"Bert plan"`), 201).body).ID
 	shared := decode[ledger.Item](t, w.ok(w.bert, "POST", "/api/planning/items", planningBody(w.shared, `"description":"Gezinsabonnement","counterparty":"Bijdrage","amount":-1100,"frequency":"monthly","day":9,"kind":"expense"`), 201).body)
@@ -867,6 +868,16 @@ func privacyRows() []privacyRow {
 				hidden("bert", "PUT", path, body(id(w.partnerAcc)), path, body(none), "partner"),
 			}
 		}, []string{"TestPlanningRoutes"}},
+		{"PUT /api/planning/budget-extras", "byid", "account-level: accountId through accessOf before category, month or amount; writes need Bewerken", func(w *world) []probe {
+			body := func(account string) string {
+				return `{"accountId":` + account + `,"categoryId":2,"month":"2026-12","amount":100}`
+			}
+			const path = "/api/planning/budget-extras"
+			return []probe{
+				hidden("partner", "PUT", path, body(id(w.bertAcc)), path, body(none), "bert"),
+				hidden("bert", "PUT", path, body(id(w.partnerAcc)), path, body(none), "partner"),
+			}
+		}, []string{"TestBudgetExtrasValidation", "TestPrivacySentinels"}},
 		{"GET /api/planning/planned", "list", "account-level: the current accounts of the scope the viewer holds", func(w *world) []probe {
 			return []probe{read("/api/planning/planned", 200), read("/api/planning/planned?scope=persoonlijk", 200), read("/api/planning/planned?scope=gedeeld", 200)}
 		}, []string{"TestPlanningRoutes", "TestPrivacySentinels"}},

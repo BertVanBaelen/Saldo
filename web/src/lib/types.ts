@@ -627,6 +627,7 @@ export interface ReportReference {
   /** Cents. */
   reference: number;
   source: 'budget' | 'average';
+  monthExtra?: number;
   /** Only with `average=1` (0.9.1-4): the category's full-amount 6-month average in cents, 0 without history, also when `source` is `budget`. */
   average?: number;
   /** The history months capped as a spike (0.9.2-3), absent when none: in `average` with `average=1`, whatever `source` is; without it, in `reference`, and only when `source` is `average`. */

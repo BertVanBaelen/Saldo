@@ -1,13 +1,13 @@
-# 1.1-2 · Receipt storage, privacy and API
+# 1.2-2 · Receipt storage, privacy and API
 
 | | |
 |---|---|
-| Version | [1.1 Local receipts](README.md) |
+| Version | [1.2 Local receipts](README.md) |
 | Status | planned |
 | Size | M |
 | Features | RECEIPT-1 |
 | Concepts | account, authentication, shared-account, transaction, user-and-visibility |
-| Depends on | [1.1-1](01-spike-local-pdf-and-model.md) |
+| Depends on | [1.2-1](01-spike-local-pdf-and-model.md) |
 
 ## Goal
 Store and serve PDF receipts privately with the same account visibility and edit rules as transactions.

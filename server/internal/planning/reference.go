@@ -66,6 +66,23 @@ func LoadBudgets(ctx context.Context, db *sql.DB, account int64) ([]FactBudget, 
 	return out, rows.Err()
 }
 
+func LoadBudgetExtras(ctx context.Context, db *sql.DB, account int64) ([]FactBudgetExtra, error) {
+	rows, err := db.QueryContext(ctx, fcQueryBudgetExtras, account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []FactBudgetExtra
+	for rows.Next() {
+		var b FactBudgetExtra
+		if err := rows.Scan(&b.Category, &b.Month, &b.Amount); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
 // HistoryMonths gives the history months of rule 7: at most the fcHistory
 // complete months before today's month, from the month of first (the account's
 // first booked row, YYYY-MM-DD) when it is on the 1st, else the month after,
@@ -163,4 +180,14 @@ func BudgetFor(rows []FactBudget, category int64, month string) (amount int64, o
 		return 0, false
 	}
 	return *best.Amount, true
+}
+
+// BudgetExtraFor returns only the exact month's addition, never a later month's base.
+func BudgetExtraFor(rows []FactBudgetExtra, category int64, month string) int64 {
+	for _, b := range rows {
+		if b.Category == category && b.Month == month {
+			return b.Amount
+		}
+	}
+	return 0
 }

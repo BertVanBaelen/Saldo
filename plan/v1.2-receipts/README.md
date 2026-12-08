@@ -1,8 +1,8 @@
-# Version 1.1 · Local receipts and line categorisation
+# Version 1.2 · Local receipts and line categorisation
 
 **After this version you can** upload a PDF receipt on a transaction, extract its selectable text on the Home Assistant server, read and categorise its line items, match them to a bank transaction, and apply the confirmed category totals as a normal Saldo split. Saldo first uses exact/user-learned product rules; only unknown lines go to a small local language model. A low-confidence line is resolved by the user and teaches the local list for next time.
 
-Status: **planned**. Written 30 November 2026 after review against `main` at `740bcb2`. Roadmap: [../README.md](../README.md).
+Status: **planned**. Written 30 November 2026 after review against `main` at `740bcb2`; moved from 1.1 to **1.2** at the user's request on 8 December 2026. The receipt scope and feature IDs are unchanged. Version [1.1](../v1.1-receivables-and-planning/README.md) now covers receivables, Throw Deck and one-month budget increases. Roadmap: [../README.md](../README.md).
 
 Everything in this version runs on the user's Home Assistant installation. Receipt PDFs, extracted line items, learned mappings and local-model input never go to a cloud OCR, embedding or AI service.
 
@@ -64,7 +64,7 @@ The first implementation is **review before apply**. No model result silently ch
 14. **Saldo has no model dependency.** If the companion add-on is absent, disabled or unavailable, Saldo does not fail receipt import. It uses fixed mappings, learned mappings and manual review, and shows model fallback as unavailable.
 15. **Receipt storage is covered by the existing cold backup.** PDFs live below `SALDO_STATE_DIR` (`/data`), with private filesystem permissions and separate database metadata. They are included in the 1.0 encrypted Home Assistant backup/restore model.
 16. **Deleting an account or receipt cleans both.** Database rows use foreign keys/cascades, and orphan files are removed after the committed transaction. A failed file delete is visible in logs as an object ID, never as extracted receipt text.
-17. **Image-only PDFs are not part of the required 1.1 gate.** They produce a clear "geen leesbare tekstlaag" result. OCR is an optional follow-up after the selected-text path is measured; enabling it must be explicit because it raises CPU and image-parser exposure.
+17. **Image-only PDFs are not part of the required 1.2 gate.** They produce a clear "geen leesbare tekstlaag" result. OCR is an optional follow-up after the selected-text path is measured; enabling it must be explicit because it raises CPU and image-parser exposure.
 
 ## Architecture
 
@@ -149,12 +149,12 @@ The phone layout uses a bottom sheet or full-height route; the desktop layout us
 
 | Phase | Title | Size | Features | Depends on | Status |
 |---|---|---|---|---|---|
-| [1.1-1](01-spike-local-pdf-and-model.md) | Belgian PDF layouts and local worker | M | RECEIPT-2, RECEIPT-5 | 1.0 | planned |
-| [1.1-2](02-receipt-storage-and-api.md) | Receipt storage, privacy and API | M | RECEIPT-1 | 1.1-1 | planned |
-| [1.1-3](03-pdf-extraction-and-parser.md) | Local PDF extraction and parser | M | RECEIPT-2 | 1.1-2 | planned |
-| [1.1-4](04-transaction-match-and-learning.md) | Transaction matching and fixed-list learning | M | RECEIPT-3, RECEIPT-4 | 1.1-3 | planned |
-| [1.1-5](05-local-model-review-and-apply.md) | Local model fallback, review and split apply | L | RECEIPT-5, RECEIPT-6 | 1.1-4 | planned |
-| [1.1-6](06-hardening-and-release.md) | Hardening, real-device test and release | S | all | 1.1-5 | planned |
+| [1.2-1](01-spike-local-pdf-and-model.md) | Belgian PDF layouts and local worker | M | RECEIPT-2, RECEIPT-5 | 1.1 (roadmap order; 1.0 provides backup/export) | planned |
+| [1.2-2](02-receipt-storage-and-api.md) | Receipt storage, privacy and API | M | RECEIPT-1 | 1.2-1 | planned |
+| [1.2-3](03-pdf-extraction-and-parser.md) | Local PDF extraction and parser | M | RECEIPT-2 | 1.2-2 | planned |
+| [1.2-4](04-transaction-match-and-learning.md) | Transaction matching and fixed-list learning | M | RECEIPT-3, RECEIPT-4 | 1.2-3 | planned |
+| [1.2-5](05-local-model-review-and-apply.md) | Local model fallback, review and split apply | L | RECEIPT-5, RECEIPT-6 | 1.2-4 | planned |
+| [1.2-6](06-hardening-and-release.md) | Hardening, real-device test and release | S | all | 1.2-5 | planned |
 
 ## Exit criteria
 
@@ -172,7 +172,7 @@ The phone layout uses a bottom sheet or full-height route; the desktop layout us
 - Receipt, model and parser access obey account permissions and the privacy suite.
 - PDFs, metadata and learned mappings survive encrypted Home Assistant backup and restore.
 
-## Deliberate non-goals for 1.1
+## Deliberate non-goals for 1.2
 
 - OCR of photographed thermal receipts;
 - OCR of scanned/image-only PDFs unless a later optional phase passes the same resource/security gates;

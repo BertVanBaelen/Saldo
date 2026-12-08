@@ -187,6 +187,34 @@ describe('impactEnds with a budget as total (0.9.1-5a): Vast + Extra = Totaal', 
     // Out of category 2 (+1000 to reserve) into category 3 (−1000): the ends do not move.
     expect(impactEnds(two, [{ item: monthly(-1000), from: 2, to: 3 }], '2026-11', TODAY)).toEqual([END, END, END, END]);
   });
+
+  it('adds a temporary amount before subtracting fixed costs, only in the exact month', () => {
+    const p = account();
+    Object.assign(p.months[1].budgets[0], { total: 30000, recurring: 40000, plan: 0, rest: 0 });
+    expect(impactEnds(p, [{ categoryId: 2, month: '2026-12', extra: 20000 }], '2026-11', TODAY)).toEqual([END, 90000, 90000, 90000]);
+  });
+
+  it('replaces or removes a saved extra without repeating it in later months', () => {
+    const p = account();
+    Object.assign(p.months[1].budgets[0], { total: 30000, plan: 27500, rest: 27500, monthExtra: 20000 });
+    expect(impactEnds(p, [{ categoryId: 2, month: '2026-12', extra: 5000 }], '2026-11', TODAY)).toEqual([END, 115000, 115000, 115000]);
+    expect(impactEnds(p, [{ categoryId: 2, month: '2026-12', extra: 0 }], '2026-11', TODAY)).toEqual([END, 120000, 120000, 120000]);
+    expect(impactEnds(p, [{ categoryId: 2, total: 12000 }], '2026-11', TODAY)).toEqual([98000, 96000, 94000, 92000]);
+    expect(impactEnds(p, [{ categoryId: 2, total: null, average: 7000 }], '2026-12', TODAY)).toEqual([END, 100500, 103500, 106500]);
+  });
+
+  it('combines a draft base and a temporary amount, retaining unrelated drafts', () => {
+    expect(impactEnds(account(), [{ categoryId: 2, total: 12000 }, { categoryId: 2, month: '2026-12', extra: 20000 }], '2026-12', TODAY)).toEqual([END, 78000, 76000, 74000]);
+  });
+
+  it('keeps the dynamic average and counts only unspent extra this month, with nothing reserved on its last day', () => {
+    const p = account(12000, 'average');
+    for (const m of p.months) Object.assign(m.budgets[0], { total: 0, average: 10000, plan: 10000 });
+    expect(impactEnds(p, [{ categoryId: 2, month: '2026-11', extra: 5000 }], '2026-11', TODAY)).toEqual([97000, 97000, 97000, 97000]);
+    expect(impactEnds(p, [{ categoryId: 2, month: '2026-11', extra: 5000 }], '2026-11', '2026-11-30')).toEqual([END, END, END, END]);
+    p.months[1].budgets = [];
+    expect(impactEnds(p, [{ categoryId: 7, month: '2026-12', extra: 20000 }], '2026-11', TODAY)).toEqual([END, 80000, 80000, 80000]);
+  });
 });
 
 describe('Terugzetten', () => {

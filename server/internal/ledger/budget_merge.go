@@ -66,6 +66,11 @@ func addBudgets(ctx context.Context, tx *sql.Tx, src stored, into int64) error {
 		return err
 	}
 	if holds && src.parent == nil && src.typ == "expense" && !src.saving && !src.archived.Valid && recv != src.id {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO budget_extras (account_id, category_id, month, amount)
+			SELECT account_id, ?2, month, amount FROM budget_extras WHERE category_id = ?1
+			ON CONFLICT (account_id, category_id, month) DO UPDATE SET amount = budget_extras.amount + excluded.amount`, src.id, recv); err != nil {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, `SELECT account_id, category_id = ?1, from_month, monthly_amount FROM budgets
 			WHERE category_id IN (?1, ?2) ORDER BY from_month`, src.id, recv)
 		if err != nil {
@@ -110,6 +115,9 @@ func addBudgets(ctx context.Context, tx *sql.Tx, src stored, into int64) error {
 				}
 			}
 		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM budget_extras WHERE category_id = ?`, src.id); err != nil {
+		return err
 	}
 	_, err := tx.ExecContext(ctx, `DELETE FROM budgets WHERE category_id = ?`, src.id)
 	return err

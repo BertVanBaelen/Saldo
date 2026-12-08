@@ -8,6 +8,16 @@ const content = () => document.getElementById('in-content') as HTMLElement;
 const nav = () => screen.getByRole('navigation', { name: 'Instellingen' });
 const toast = () => document.querySelector('.toast')?.textContent;
 
+it('exports ordinary budgets and monthly extras as an explicit selectable part', async () => {
+  stubApi();
+  renderAt('/instellingen/gegevens');
+  const budgets = await screen.findByRole('checkbox', { name: /Budgetten/ });
+  const link = screen.getByRole('link', { name: 'Exporteren als CSV' });
+  expect(link.getAttribute('href')).toContain('budgets');
+  fireEvent.click(budgets);
+  expect(link.getAttribute('href')).not.toContain('budgets');
+});
+
 describe('Instellingen · Toestellen', () => {
   it('lists the devices with this one first and signs one out after confirming', async () => {
     const stub = stubApi();

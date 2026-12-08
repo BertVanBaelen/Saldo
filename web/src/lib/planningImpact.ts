@@ -31,7 +31,14 @@ export interface AssignChange {
   to: number | null;
 }
 
-const isAssign = (c: BudgetChange | AssignChange): c is AssignChange => 'item' in c;
+export interface BudgetExtraChange {
+  categoryId: number;
+  month: string;
+  extra: number;
+}
+
+type Change = BudgetChange | AssignChange | BudgetExtraChange;
+const isAssign = (c: Change): c is AssignChange => 'item' in c;
 /** What an item costs a budget in `month` (positive cents); only expense items count. */
 const costIn = (i: AssignChange['item'], month: string) => (i.kind === 'expense' ? -itemAmountIn(i, month) : 0);
 
@@ -46,11 +53,12 @@ const lastDayOf = (day: string) => {
 };
 
 /** The month ends of `account` after the changes `changes` (totals from `fromMonth` on, assignments from the running month on; one end per month of the answer, in order). `today`: `YYYY-MM-DD`. */
-export function impactEnds(account: PlanAccount, changes: (BudgetChange | AssignChange)[], fromMonth: string, today: string): number[] {
+export function impactEnds(account: PlanAccount, changes: Change[], fromMonth: string, today: string): number[] {
   const running = today.slice(0, 7);
-  const totals = changes.filter((c): c is BudgetChange => !isAssign(c));
+  const totals = changes.filter((c): c is BudgetChange => 'total' in c);
+  const extras = changes.filter((c): c is BudgetExtraChange => 'extra' in c);
   const moves = changes.filter(isAssign);
-  const categories = new Set([...totals.map((c) => c.categoryId), ...moves.flatMap((a) => [a.from, a.to]).filter((c): c is number => c !== null)]);
+  const categories = new Set([...totals.map((c) => c.categoryId), ...extras.map((c) => c.categoryId), ...moves.flatMap((a) => [a.from, a.to]).filter((c): c is number => c !== null)]);
   let shift = 0;
   return account.months.map((m) => {
     for (const categoryId of categories) {
@@ -58,9 +66,13 @@ export function impactEnds(account: PlanAccount, changes: (BudgetChange | Assign
       const moved = moves.reduce((s, a) => s + (a.to === categoryId ? costIn(a.item, m.month) : 0) - (a.from === categoryId ? costIn(a.item, m.month) : 0), 0);
       const entry = m.budgets.find((b) => b.categoryId === categoryId);
       const costs = (entry?.recurring ?? 0) + moved;
+      const savedExtra = entry?.monthExtra ?? 0;
+      const changedExtra = extras.find((c) => c.categoryId === categoryId && c.month === m.month);
+      const extra = changedExtra?.extra ?? savedExtra;
       let next: number | undefined;
-      if (set) next = set.total === null ? set.average : Math.max(0, set.total - costs);
-      else if (moved !== 0 && entry?.source === 'budget') next = Math.max(0, (entry.total ?? entry.plan) - costs);
+      if (set) next = set.total === null ? (set.average ?? entry?.average ?? 0) + extra : Math.max(0, set.total + extra - costs);
+      else if ((changedExtra || moved !== 0) && entry?.source === 'budget') next = Math.max(0, (entry.total ?? entry.plan) - savedExtra + extra - costs);
+      else if (changedExtra) next = (entry?.average ?? (entry?.plan ?? 0) - savedExtra) + extra;
       if (next === undefined) continue;
       const old = entry?.plan ?? 0;
       if (m.month !== running) shift += next - old;
@@ -86,7 +98,7 @@ export interface Impact {
  * The lowest month end over the forecast in view after the changes, with its state and how far it moved against `baseline` (the forecast
  * as it was when the screen opened; default `account` itself, so a plain forecast says "zoals nu"). The earliest month wins a tie.
  */
-export function impactOf(account: PlanAccount, changes: (BudgetChange | AssignChange)[], fromMonth: string, today: string, baseline: PlanAccount = account): Impact | null {
+export function impactOf(account: PlanAccount, changes: Change[], fromMonth: string, today: string, baseline: PlanAccount = account): Impact | null {
   const ends = impactEnds(account, changes, fromMonth, today);
   if (!ends.length) return null;
   let low = 0;

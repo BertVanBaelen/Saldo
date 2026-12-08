@@ -42,3 +42,5 @@ Both are **opt-in**: off for push and e-mail until the user switches them on in 
 
 ## Done when
 A user who switches both on gets exactly one week overview on Sunday at 19:00 and one month overview on the last day, as a generic push and an e-mail with a static receipt, each opening the receipt; nothing arrives for an empty period, for a switched-off type, or from before the upgrade.
+
+Bug 1.0: [Android-voorgrond en notificatiebadge](../v1.0-release/bugs/BUG-week-history-notification.md).

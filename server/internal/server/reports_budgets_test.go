@@ -16,6 +16,29 @@ import (
 
 const budgetsPath = "/api/reports/budgets"
 
+func TestReportBudgetExtras(t *testing.T) {
+	p := newPair(t)
+	const path = budgetsPath + "?account=1&from=2026-11&to=2026-11&average=1"
+	before := budgetsOf(t, p.bert("GET", path, ""))
+	var average int64
+	if _, err := fmt.Sscanf(before.ref(t, "2026-11", 1, 1), "%d average", &average); err != nil {
+		t.Fatal(err)
+	}
+	p.exec(`INSERT INTO budget_extras (account_id, category_id, month, amount) VALUES
+		(1, 3, '2026-11', 20000), (1, 1, '2026-11', 20000), (1, 3, '2026-12', 9000)`)
+	r := p.bert("GET", path, "")
+	after := budgetsOf(t, r)
+	if got := after.ref(t, "2026-11", 1, 3); got != "55000 budget" {
+		t.Errorf("fixed reference: %s", got)
+	}
+	if got := after.ref(t, "2026-11", 1, 1); got != fmt.Sprint(average+20000, " average") {
+		t.Errorf("average reference: %s, base %d", got, average)
+	}
+	if !strings.Contains(r.body, `"monthExtra":20000`) {
+		t.Error("reference omitted the temporary amount")
+	}
+}
+
 type refCat struct {
 	CategoryID, Reference int64
 	Source                string

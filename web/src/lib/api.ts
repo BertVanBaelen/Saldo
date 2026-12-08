@@ -66,7 +66,7 @@ import type {
   UserList,
   UserRemovalPreview,
 } from './types';
-import type { Horizon, NewBudget, NewPlanned, Planning, PlannedItem, PlannedPatch, SavedBudget } from './planning';
+import type { BudgetExtra, Horizon, NewBudget, NewPlanned, Planning, PlannedItem, PlannedPatch, SavedBudget } from './planning';
 import type { ItemPatch, NewItem, RecurringItem, RecurringSuggestion } from './planningItems';
 import { importForm, type UndoPreview, type CategoryChoice, type ImportBatch, type ImportExtras, type ImportMapping, type ImportPreview, type ImportResult, type ImportSettings, type ImportTarget } from './imports';
 
@@ -230,7 +230,8 @@ export const api = {
   /** A category's budget from `fromMonth` on (`amount: null` = no budget, the forecast uses the average); answers the rows of that account and category (docs/api.md, "Planning data (0.8-1)"). */
   setBudget: (body: NewBudget) => request<{ budgets: SavedBudget[] }>('PUT', '/api/planning/budgets', { body }),
   /** Every stored budget row of the current accounts of the scope (docs/api.md, "Planning data (0.8-1)"): "Planning instellen" reads them at open for Terugzetten. */
-  planningBudgets: (scope: Scope, signal?: AbortSignal) => request<{ budgets: SavedBudget[] }>('GET', '/api/planning/budgets?scope=' + scope, { signal }),
+  planningBudgets: (scope: Scope, signal?: AbortSignal) => request<{ budgets: SavedBudget[]; extras: BudgetExtra[] }>('GET', '/api/planning/budgets?scope=' + scope, { signal }),
+  setBudgetExtra: (body: BudgetExtra) => request<{ extras: BudgetExtra[] }>('PUT', '/api/planning/budget-extras', { body }),
   health: (signal?: AbortSignal) => request<Health>('GET', '/api/health', { signal }),
   // Web Push of this device (docs/api.md "Push"): the server's key, this device's subscription, and the test notification.
   pushKey: (signal?: AbortSignal) => request<PushKey>('GET', '/api/push/key', { signal }),

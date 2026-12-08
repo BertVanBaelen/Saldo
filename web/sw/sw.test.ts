@@ -1,11 +1,16 @@
-// Tests for the service worker handlers (plan/v0.9-notifications/02-web-push.md step 4): sw.js is evaluated against a
-// fake `self`, like the build does with its two placeholders filled in.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { serviceWorker } from '../sw-plugin';
 
 const ORIGIN = 'https://saldo.example';
-const SOURCE = readFileSync(join(import.meta.dirname, 'sw.js'), 'utf8');
+const BADGE_PNG = readFileSync(join(import.meta.dirname, '../public/icons/badge-96.png'));
+const BADGE = 'data:image/png;base64,' + BADGE_PNG.toString('base64');
+const emitFile = vi.fn();
+const generateBundle = serviceWorker().generateBundle;
+if (typeof generateBundle !== 'function') throw new Error('Missing service worker build hook');
+generateBundle.call({ emitFile } as never, {} as never, {}, false);
+const SOURCE = emitFile.mock.calls[0][0].source as string;
 
 type Handler = (event: any) => void;
 
@@ -30,11 +35,11 @@ function fakeClient(url: string, over: Partial<FakeClient> = {}): FakeClient {
 }
 
 /** Evaluates the worker with a fake `self`; `fire` runs a handler and waits for what it passed to `waitUntil`. */
-function load(opts: { clients?: FakeClient[]; fetch?: ReturnType<typeof vi.fn> } = {}) {
+function load(opts: { clients?: FakeClient[]; openedClient?: FakeClient; fetch?: ReturnType<typeof vi.fn> } = {}) {
   const handlers: Record<string, Handler> = {};
   const showNotification = vi.fn(async () => undefined);
   const subscribe = vi.fn(async (o: unknown) => fakeSubscription('https://fcm.googleapis.com/fcm/send/new', o));
-  const openWindow = vi.fn(async () => null);
+  const openWindow = vi.fn(async () => opts.openedClient ?? null);
   const matchAll = vi.fn(async () => opts.clients ?? []);
   const self = {
     location: new URL(ORIGIN + '/sw.js'),
@@ -47,8 +52,7 @@ function load(opts: { clients?: FakeClient[]; fetch?: ReturnType<typeof vi.fn> }
   };
   const fetchFn = opts.fetch ?? vi.fn(async () => new Response(null, { status: 204 }));
   const caches = { open: vi.fn(), keys: vi.fn(), match: vi.fn() };
-  const src = SOURCE.replace('__SW_VERSION__', 'test').replace('__SW_FILES__', '["/", "/icons/icon-192.png"]');
-  new Function('self', 'caches', 'fetch', src)(self, caches, fetchFn);
+  new Function('self', 'caches', 'fetch', SOURCE)(self, caches, fetchFn);
 
   async function fire(type: string, event: Record<string, unknown> = {}) {
     const waits: Promise<unknown>[] = [];
@@ -79,7 +83,7 @@ describe('service worker · push', () => {
     expect(sw.showNotification).toHaveBeenCalledWith('Planning: actie nodig', {
       body: 'Ontgrendel om de details te zien',
       tag: 'planning-2026-12',
-      badge: '/icons/badge-96.png',
+      badge: BADGE,
       icon: '/icons/icon-error.png',
       data: { url: '/planning?maand=2026-12' },
     });
@@ -99,7 +103,7 @@ describe('service worker · push', () => {
     expect(options.icon).toBe('/icons/icon-info.png');
   });
 
-  const GENERIC = ['Saldo', { body: 'Open Saldo voor de details.', badge: '/icons/badge-96.png', icon: '/icons/icon-info.png', data: { url: '/' } }];
+  const GENERIC = ['Saldo', { body: 'Open Saldo voor de details.', badge: BADGE, icon: '/icons/icon-info.png', data: { url: '/' } }];
 
   it('always shows a notification: no payload at all becomes the generic Saldo notification', async () => {
     const sw = load();
@@ -130,10 +134,21 @@ describe('service worker · push', () => {
     await sw.fire('push', pushWith({ title: 'Argenta verloopt over 14 dagen', body: 42, url: 7 }));
     expect(sw.showNotification).toHaveBeenCalledWith('Argenta verloopt over 14 dagen', {
       body: 'Open Saldo voor de details.',
-      badge: '/icons/badge-96.png',
+      badge: BADGE,
       icon: '/icons/icon-info.png',
       data: { url: '/' },
     });
+  });
+
+  it('embeds the existing Saldo badge so notification rendering needs no image request', async () => {
+    const sw = load();
+    await sw.fire('push', pushWith({ tone: 'info' }));
+    const { badge } = sw.showNotification.mock.calls[0][1];
+    expect(badge).toMatch(/^data:image\/png;base64,/);
+    const response = await fetch(badge);
+    expect(response.headers.get('Content-Type')).toBe('image/png');
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(BADGE_PNG);
+    expect(sw.fetch).not.toHaveBeenCalled();
   });
 });
 
@@ -169,6 +184,35 @@ describe('service worker · notification click', () => {
     await sw.fire('notificationclick', click('/planning').event);
     expect(hidden.navigate).not.toHaveBeenCalled();
     expect(sw.openWindow).toHaveBeenCalledWith('/planning');
+  });
+
+  it.each([
+    ['/overzicht/bon/week/2026-11-16?scope=alles', false],
+    ['/overzicht/bon/week/2026-11-16?scope=alles', true],
+    ['/overzicht/bon/maand/2026-11-01?scope=alles', false],
+    ['/overzicht/bon/maand/2026-11-01?scope=alles', true],
+  ])('focuses the window returned for %s (background app: %s)', async (path, background) => {
+    const opened = fakeClient(ORIGIN + path, { visibilityState: 'hidden' });
+    const hidden = fakeClient(ORIGIN + '/', { visibilityState: 'hidden' });
+    const sw = load({ clients: background ? [hidden] : [], openedClient: opened });
+    await sw.fire('notificationclick', click(path).event);
+    expect(sw.openWindow).toHaveBeenCalledWith(path);
+    expect(opened.focus).toHaveBeenCalledTimes(1);
+    expect(hidden.navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the notification click alive until the opened window is focused', async () => {
+    const opened = fakeClient(ORIGIN + '/planning');
+    let finishFocus!: () => void;
+    opened.focus.mockImplementation(() => new Promise<void>((resolve) => { finishFocus = resolve; }));
+    const sw = load({ openedClient: opened });
+    let finished = false;
+    const clicked = sw.fire('notificationclick', click('/planning').event).then(() => { finished = true; });
+    await vi.waitFor(() => expect(opened.focus).toHaveBeenCalled());
+    expect(finished).toBe(false);
+    finishFocus();
+    await clicked;
+    expect(finished).toBe(true);
   });
 
   it('only focuses a window that already shows the page', async () => {

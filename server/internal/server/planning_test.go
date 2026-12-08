@@ -11,6 +11,141 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 )
 
+func TestBudgetExtrasPreserveSchedules(t *testing.T) {
+	p := newPair(t)
+	put := func(path, body string) response {
+		t.Helper()
+		r := p.bert("PUT", path, body)
+		if r.status != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, r.status, r.body)
+		}
+		return r
+	}
+	extra := func(month string, amount int64) response {
+		t.Helper()
+		return put("/api/planning/budget-extras", fmt.Sprintf(`{"accountId":1,"categoryId":2,"month":%q,"amount":%d}`, month, amount))
+	}
+	put("/api/planning/budgets", `{"accountId":1,"categoryId":2,"fromMonth":"2026-11","amount":30000}`)
+	put("/api/planning/budgets", `{"accountId":1,"categoryId":2,"fromMonth":"2027-01","amount":35000}`)
+	before := p.bert("GET", "/api/planning/budgets", "")
+	extra("2026-12", 20000)
+	extra("2027-01", 1000)
+	extra("2026-12", 15000)
+	equalJSON(t, extra("2026-12", 20000).body, `{"extras":[
+		{"accountId":1,"categoryId":2,"month":"2026-12","amount":20000},
+		{"accountId":1,"categoryId":2,"month":"2027-01","amount":1000}]}`)
+	after := decode[map[string]json.RawMessage](t, p.bert("GET", "/api/planning/budgets", "").body)
+	equalJSON(t, string(after["budgets"]), string(decode[map[string]json.RawMessage](t, before.body)["budgets"]))
+	partner := decode[map[string]json.RawMessage](t, p.partner("GET", "/api/planning/budgets", "").body)
+	equalJSON(t, string(partner["extras"]), `[]`)
+	put("/api/planning/budgets", `{"accountId":1,"categoryId":2,"fromMonth":"2026-11","amount":40000}`)
+	if got := p.count(`SELECT COUNT(*) FROM budget_extras WHERE account_id = 1 AND category_id = 2`); got != 2 {
+		t.Fatalf("permanent edit removed extras: %d", got)
+	}
+	equalJSON(t, extra("2026-12", 0).body, `{"extras":[{"accountId":1,"categoryId":2,"month":"2027-01","amount":1000}]}`)
+	extra("2026-12", 0)
+}
+
+func TestBudgetExtrasValidation(t *testing.T) {
+	p := newPair(t)
+	const path = "/api/planning/budget-extras"
+	for _, body := range []string{
+		`{"accountId":1,"categoryId":2,"month":"2026-12"}`,
+		`{"accountId":1,"categoryId":2,"month":"2026-12","amount":null}`,
+		`{"accountId":1,"categoryId":2,"month":"2026-12","amount":-1}`,
+		`{"accountId":1,"categoryId":2,"month":"2026-12","amount":1.5}`,
+		`{"accountId":1,"categoryId":2,"month":"2026-12","amount":100000001}`,
+		`{"accountId":1,"categoryId":2,"month":"2026-10","amount":1}`,
+		`{"accountId":1,"categoryId":2,"month":"2028-12","amount":1}`,
+		`{"accountId":1,"categoryId":2,"month":"2026-13","amount":1}`,
+		`{"accountId":1,"categoryId":11,"month":"2026-12","amount":1}`,
+		`{"accountId":1,"categoryId":26,"month":"2026-12","amount":1}`,
+		`{"accountId":2,"categoryId":2,"month":"2026-12","amount":1}`,
+	} {
+		expectError(t, p.bert("PUT", path, body), http.StatusBadRequest, "invalid")
+	}
+	const body = `{"accountId":1,"categoryId":2,"month":"2026-12","amount":20000}`
+	expectError(t, p.partner("PUT", path, body), http.StatusNotFound, "not_found")
+	p.exec(`UPDATE account_access SET permission = 'read' WHERE account_id = 4 AND user_id = 2`)
+	expectError(t, p.partner("PUT", path, strings.Replace(body, `"accountId":1`, `"accountId":4`, 1)), http.StatusForbidden, "forbidden")
+	p.exec(`INSERT INTO budgets (account_id, category_id, from_month, monthly_amount) VALUES (1, 2, '2026-12', 99990000)`)
+	expectError(t, p.bert("PUT", path, body), http.StatusBadRequest, "invalid")
+	if r := p.bert("PUT", path, strings.Replace(body, "20000", "10000", 1)); r.status != 200 {
+		t.Fatalf("at maximum: %d %s", r.status, r.body)
+	}
+	expectError(t, p.bert("PUT", "/api/planning/budgets", `{"accountId":1,"categoryId":2,"fromMonth":"2026-11","amount":100000000}`), http.StatusBadRequest, "invalid")
+	if p.count(`SELECT COUNT(*) FROM budgets WHERE account_id = 1 AND category_id = 2 AND from_month = '2026-12' AND monthly_amount = 99990000`) != 1 {
+		t.Error("rejected permanent edit changed future base")
+	}
+	if r := p.bert("PUT", path, `{"accountId":1,"categoryId":2,"month":"2028-11","amount":10000}`); r.status != 200 {
+		t.Fatalf("24 month boundary: %d %s", r.status, r.body)
+	}
+}
+
+func TestBudgetExtrasCategoryLifecycle(t *testing.T) {
+	p := newPair(t)
+	for _, cat := range []int{5, 6} {
+		r := p.bert("PUT", "/api/planning/budget-extras", fmt.Sprintf(`{"accountId":1,"categoryId":%d,"month":"2026-12","amount":1000}`, cat))
+		if r.status != 200 {
+			t.Fatalf("extra: %d %s", r.status, r.body)
+		}
+	}
+	if r := p.bert("PATCH", "/api/categories/6", `{"archived":true}`); r.status != 200 {
+		t.Fatalf("archive: %d %s", r.status, r.body)
+	}
+	if r := p.bert("PUT", "/api/planning/budget-extras", `{"accountId":1,"categoryId":6,"month":"2026-12","amount":2000}`); r.status != 400 {
+		t.Errorf("archived category accepted extra: %d", r.status)
+	}
+	if p.count(`SELECT COUNT(*) FROM budget_extras WHERE category_id = 6`) != 1 {
+		t.Error("archive deleted the extra")
+	}
+	if r := p.bert("PATCH", "/api/categories/6", `{"archived":false}`); r.status != 200 {
+		t.Fatalf("restore: %d %s", r.status, r.body)
+	}
+	if r := p.bert("POST", "/api/categories/6/merge", `{"into":5}`); r.status != 200 {
+		t.Fatalf("merge: %d %s", r.status, r.body)
+	}
+	if p.count(`SELECT COUNT(*) FROM budget_extras WHERE category_id = 5 AND amount = 2000`) != 1 ||
+		p.count(`SELECT COUNT(*) FROM budget_extras WHERE category_id = 6`) != 0 {
+		t.Error("merge did not sum extras into target")
+	}
+	if r := p.bert("PATCH", "/api/categories/5", `{"saving":true}`); r.status != 200 {
+		t.Fatalf("saving: %d %s", r.status, r.body)
+	}
+	if p.count(`SELECT COUNT(*) FROM budget_extras WHERE category_id = 5`) != 0 {
+		t.Error("saving category kept monthly extras")
+	}
+}
+
+func TestBudgetExtrasCategoryMoveAndDelete(t *testing.T) {
+	for _, c := range []struct {
+		name, method, path, body string
+		archive                  bool
+		want                     int
+	}{
+		{"top becomes sub", "PATCH", "/api/categories/6", `{"parentId":5}`, false, 2000},
+		{"archived source discarded", "POST", "/api/categories/6/merge", `{"into":5}`, true, 1000},
+		{"delete with target", "DELETE", "/api/categories/6?moveTo=5", "", false, 1000},
+		{"becomes income", "PATCH", "/api/categories/6", `{"type":"income"}`, false, 1000},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := newPair(t)
+			p.exec(`INSERT INTO budget_extras (account_id, category_id, month, amount) VALUES (1, 5, '2026-12', 1000), (1, 6, '2026-12', 1000)`)
+			if c.archive {
+				p.exec(`UPDATE categories SET archived_at = '2026-11-18T00:00:00Z' WHERE id = 6`)
+			}
+			r := p.bert(c.method, c.path, c.body)
+			if r.status != 200 && r.status != 204 {
+				t.Fatalf("category change: %d %s", r.status, r.body)
+			}
+			if p.count(`SELECT COUNT(*) FROM budget_extras WHERE category_id = 6`) != 0 ||
+				p.count(fmt.Sprintf(`SELECT COUNT(*) FROM budget_extras WHERE category_id = 5 AND amount = %d`, c.want)) != 1 {
+				t.Error("category change lost, retained or revived the wrong extra")
+			}
+		})
+	}
+}
+
 // Planned items without a day (0.8.1-9) on the demo seed, today 2026-11-18: a
 // POST or PATCH carries a date or a month, never both; a dayless item answers
 // date null, month and wholeMonth true; wholeMonth itself is never a request

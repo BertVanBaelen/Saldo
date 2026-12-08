@@ -3,20 +3,22 @@
 Saldo is built in versions. Each version adds a set of **features** that you can use when it is done; each version is split into **phases**, one file per phase. Phase ids are `<version>-<n>` (for example **0.3-2**) and are used in the knowledge base ([`../analysis/`](../analysis/README.md)) to link concepts and screens to the work. Every phase has a **size**: S, M or L (below); there are no dates (decision of 3 Nov 2026).
 
 ## Order
-Set on 3 Nov 2026 (analysis 10 and 11), extended on 30 Nov 2026 with local receipts before investments:
+Set on 3 Nov 2026 (analysis 10 and 11), extended on 30 Nov 2026 with local receipts before investments, and revised by the user on 8 Dec 2026:
 1. **Design first** (0.1): the mockup is frozen as the design reference (3 Nov 2026). No more screens in plain HTML/JS: everything else is built in the React app against the Go server.
 2. **The real bank connection first** (0.2): it is the base of the app. Saldo runs on the public domain from day one, so sign-in with trusted devices, hardening and a written security baseline come before the first real link, in the same version.
 3. **Daily bank sync** (0.3), then **categorisation** (0.4).
 4. **The Bilance import before planning** (0.5): the bank API gives about 90 days of history, the forecast needs 12+ months for quarterly and yearly items.
 5. **Shared accounts** (0.6), **overview** (0.7), **planning** (0.8), **notifications** (0.9), each followed where needed by an improvements version with what using it showed (0.5.1, 0.8.1, 0.9.1 and 0.9.2: budgets as totals, averages without spikes, one category picker, category management), before the release gate.
 6. **Release gate** (1.0): export, full security review, backup and restore, documentation.
-7. **Local receipt intelligence** (1.1): private PDF storage, line-item extraction, learned mappings and local-model fallback. Then investments (2.0).
+7. **Receivables, Throw Deck and monthly budget extras** (1.1): track money advanced to others and its repayment, categorise quickly, and plan an extra amount for one selected month. BUDGET-1 is implemented locally, not released; receivables and Throw Deck remain in analysis.
+8. **Local receipt intelligence** (1.2, moved from 1.1): private PDF storage, line-item extraction, learned mappings and local-model fallback. The existing receipt scope is unchanged. Then investments (2.0).
 
 ```mermaid
 flowchart LR
   v01[0.1 Mockup] --> v02[0.2 Foundation and first bank link]
   v02 --> v03[0.3 Bank sync] --> v04[0.4 Categorisation] --> v05[0.5 Bilance import]
-  v05 --> v06[0.6 Shared accounts] --> v07[0.7 Overview] --> v08[0.8 Planning] --> v09[0.9 Notifications] --> v10[1.0 Release] --> v11[1.1 Local receipts] --> v20[2.0 Investments]
+  v05 --> v06[0.6 Shared accounts] --> v07[0.7 Overview] --> v08[0.8 Planning] --> v09[0.9 Notifications] --> v10[1.0 Release]
+  v10 --> v11[1.1 Receivables, Throw Deck and budget extras] --> v12[1.2 Local receipts] --> v20[2.0 Investments]
 ```
 
 ## Versions at a glance
@@ -37,14 +39,21 @@ flowchart LR
 | [0.9.1](v0.9.1-improvements/README.md) | Improvements | open a subcategory of Overzicht in its own sheet, see the running month, quarter and year beside the complete ones, give recurring costs a category and set each budget as the total per month (Vast + Extra = Totaal), warned when it is below the fixed costs or the 6-month average | M4, M5 | 2 S · 4 M | released (0.9.1, 25 Nov 2026), verifying |
 | [0.9.2](v0.9.2-improvements/README.md) | Improvements | see on Start the lowest balance of each coming month and how much to top up, be warned on Budgetten when a recurring cost is not counted in its budget, trust that one exceptional month no longer pulls up every average, pick a category with one field and a drawer or popover, and manage the category tree with a menu per category (move, copy, merge, archive, delete), archived categories as a filter, the rules on the category's own page and a notice to the others when you merge or delete | M4, M5 | 3 S · 9 M · 1 L | released (0.9.2, 2 Dec 2026), verifying |
 | [1.0](v1.0-release/README.md) | Release | run Saldo with a full security review, tested backups and an export | 13.4 | 3 S · 1 M | ready as 1.0.0, releases when merged to main |
-| [1.1](v1.1-receipts/README.md) | Local receipts and line categorisation | attach a PDF receipt, extract and categorise its lines locally, learn corrections and apply a reviewed split to the transaction | – | 1 S · 4 M · 1 L | planned |
+| [1.1](v1.1-receivables-and-planning/README.md) | Receivables, Throw Deck and monthly budget extras | record who owes part of a transaction, track repayments and weekly reminders, categorise quickly, and increase a budget for one selected month | user decisions, 8 Dec 2026 | remaining work to size | BUDGET-1 implemented locally; remaining features in analysis |
+| [1.2](v1.2-receipts/README.md) | Local receipts and line categorisation | attach a PDF receipt, extract and categorise its lines locally, learn corrections and apply a reviewed split to the transaction | – | 1 S · 4 M · 1 L | planned; moved from 1.1 on 8 Dec 2026 |
 | [2.0](v2.0-investments/README.md) | Investments | see net worth per platform | v2 | 1 S · 2 M | later |
 
 **Sizes** are relative effort, not dates: **S** = a few days of focused work, **M** = about a week, **L** = about two weeks or more. They help to pick the next phase and to see which versions are heavy (0.2 and 0.8).
 
 **Real data:** from 0.2-6 on, Saldo holds your real bank data on the live add-on. The fake bank provider serves the demo story for tests and local development only; CI never calls a real bank. Nothing real is ever committed: the repository is public.
 
-## Next up
+## Current next steps (8 Dec 2026)
+
+- **1.0:** the [Android notification fix](v1.0-release/bugs/BUG-week-history-notification.md) is implemented locally and awaits a physical-phone retest after deployment. The reported icon cause is not yet confirmed on the device.
+- **1.1:** BUDGET-1 is implemented locally; finish its visual/device release checks. Continue the [receivables and Throw Deck analysis](v1.1-receivables-and-planning/README.md): net-own-expense accounting and certainty-based automatic repayment matching are confirmed, but lifecycle edge cases and the deck interaction still need decisions before their implementation plans.
+- **1.2:** the receipt plan has moved unchanged; its first phase still needs real PDF samples and local-model/hardware measurements. Investments remain in 2.0.
+
+## Historical next steps (10 Nov 2026)
 Written 10 Nov 2026, after 0.3.0 was released. The order is the one set on 3 Nov; this section says what to do now, which phases come next and what each needs, and what 0.3 left behind. No dates, as before.
 
 ### Now: verify 0.3 while 0.4 starts
@@ -220,15 +229,29 @@ Feature ids are stable; phase files list the features they deliver. **[S]** = sh
 | REL-1 | Backup, restore and migration routine | 1.0-3 |
 | REL-2 | Add-on release 1.0.0 with documentation | 1.0-4 |
 
-### 1.1 · Local receipts and line categorisation
+### 1.1 · Receivables, Throw Deck and monthly budget extras
+Scope confirmed on 8 Dec 2026; the [analysis](v1.1-receivables-and-planning/README.md) separates user decisions, design references and proposals. Phase IDs and sizes follow the approved design.
+
+| Id | Feature | Status |
+|---|---|---|
+| CLAIM-1 | Mark all or part of a paid transaction as advanced to other people; equal or unequal allocation | analysis in progress |
+| CLAIM-2 | Account-scoped people with optional phone and e-mail; multiple people without contact details | analysis in progress |
+| CLAIM-3 | Check incoming repayments automatically; book a unique certain match, ask for confirmation otherwise | analysis in progress |
+| CLAIM-4 | Weekly reminder while money is still owed | analysis in progress |
+| DECK-1 | Throw Deck: fast transaction categorisation using the existing category picker | analysis in progress |
+| BUDGET-1 | An extra amount above the normal budget for one selected month, without changing other months' budgets | implemented locally; visual/device checks remain, not released |
+| CLAIM-5 | Share a repayment request by e-mail, WhatsApp or SMS when contact details exist [C] | nice to have; not a release gate |
+| CLAIM-6 | Payment QR code [C] | nice to have; not a release gate |
+
+### 1.2 · Local receipts and line categorisation
 | Id | Feature | Phase |
 |---|---|---|
-| RECEIPT-1 | Private PDF receipt upload, storage, viewing and removal under an account/transaction | 1.1-2 |
-| RECEIPT-2 | Local selectable-text extraction and conservative line/amount parsing | 1.1-3 |
-| RECEIPT-3 | Explicit/confirmed transaction matching by amount, date and merchant | 1.1-4 |
-| RECEIPT-4 | User-specific fixed list that learns from confirmations and corrections | 1.1-4 |
-| RECEIPT-5 | Small local model fallback with constrained category IDs and calibrated confidence | 1.1-5 |
-| RECEIPT-6 | Reconciled category grouping and confirmed application as a normal transaction split | 1.1-5 |
+| RECEIPT-1 | Private PDF receipt upload, storage, viewing and removal under an account/transaction | 1.2-2 |
+| RECEIPT-2 | Local selectable-text extraction and conservative line/amount parsing | 1.2-3 |
+| RECEIPT-3 | Explicit/confirmed transaction matching by amount, date and merchant | 1.2-4 |
+| RECEIPT-4 | User-specific fixed list that learns from confirmations and corrections | 1.2-4 |
+| RECEIPT-5 | Small local model fallback with constrained category IDs and calibrated confidence | 1.2-5 |
+| RECEIPT-6 | Reconciled category grouping and confirmed application as a normal transaction split | 1.2-5 |
 
 ### 2.0 · Investments
 | Id | Feature | Phase |
@@ -238,10 +261,10 @@ Feature ids are stable; phase files list the features they deliver. **[S]** = sh
 | INV-3 | Price lookups by ISIN [C] | 2.0-3 |
 
 ## Concepts per version
-Generated from the "Concepts" row of every phase file.
+Generated from the "Concepts" row of every phase file. Version 1.1 is being analysed and is not listed here until its phase files are approved; the former receipt column is now 1.2.
 
 <!-- concept-matrix -->
-| Concept | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 | 1.1 | 2.0 |
+| Concept | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 | 1.2 | 2.0 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | [account](../analysis/concepts/account.md) | ● | ● | ● |  |  | ● |  |  | ● | ● | ● | ● |
 | [app-shell](../analysis/concepts/app-shell.md) | ● | ● |  |  |  |  |  |  | ● |  | ● |  |

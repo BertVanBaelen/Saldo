@@ -2,10 +2,39 @@ package server
 
 import (
 	"archive/zip"
+	"encoding/json"
 	"io"
 	"strings"
 	"testing"
 )
+
+func TestBudgetExportIncludesMonthlyExtras(t *testing.T) {
+	p := newPair(t)
+	for _, c := range []struct {
+		as   func(string, string, string) response
+		body string
+	}{
+		{p.bert, `{"accountId":1,"categoryId":2,"month":"2026-12","amount":20000}`},
+		{p.partner, `{"accountId":5,"categoryId":2,"month":"2026-12","amount":246004}`},
+	} {
+		if r := c.as("PUT", "/api/planning/budget-extras", c.body); r.status != 200 {
+			t.Fatalf("extra: %d %s", r.status, r.body)
+		}
+	}
+	js := p.bert("GET", "/api/export?format=json&parts=budgets", "")
+	if js.status != 200 {
+		t.Fatalf("export: %d %s", js.status, js.body)
+	}
+	out := decode[map[string]json.RawMessage](t, js.body)
+	equalJSON(t, string(out["budgetExtras"]), `[{"accountId":1,"categoryId":2,"month":"2026-12","amount":20000}]`)
+	if len(decode[[]map[string]any](t, string(out["budgets"]))) == 0 || strings.Contains(js.body, "246004") {
+		t.Errorf("missing base budgets or leaked extra: %s", js.body)
+	}
+	files := unzip(t, p.bert("GET", "/api/export?format=csv&parts=budgets", "").body)
+	if len(files) != 2 || !strings.Contains(files["budgetExtras.csv"], "1;2;2026-12;20000") || strings.Contains(files["budgetExtras.csv"], "246004") {
+		t.Errorf("budget export files: %v", files)
+	}
+}
 
 // unzip returns the files of a zip answer by name.
 func unzip(t *testing.T, body string) map[string]string {
@@ -72,7 +101,7 @@ func TestExportIsPerViewer(t *testing.T) {
 	}
 	files := unzip(t, w.ok(empty, "GET", "/api/export?format=csv", "", 200).body)
 	for name, text := range files {
-		if lines := strings.Count(text, "\n"); len(files) != 7 || (lines != 1 && name != "categories.csv") {
+		if lines := strings.Count(text, "\n"); len(files) != 9 || (lines != 1 && name != "categories.csv") {
 			t.Errorf("a user without accounts: %d files, %s has %d lines", len(files), name, lines)
 		}
 	}

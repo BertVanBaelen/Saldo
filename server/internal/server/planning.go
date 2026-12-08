@@ -28,6 +28,7 @@ func (s *Server) planningRoutes() {
 	m.HandleFunc("DELETE /api/planning/items/{id}", s.deletePlanningItem)
 	m.HandleFunc("GET /api/planning/budgets", s.getPlanningBudgets)
 	m.HandleFunc("PUT /api/planning/budgets", s.putPlanningBudget)
+	m.HandleFunc("PUT /api/planning/budget-extras", s.putBudgetExtra)
 	m.HandleFunc("GET /api/planning/planned", s.getPlanned)
 	m.HandleFunc("POST /api/planning/planned", s.postPlanned)
 	m.HandleFunc("PATCH /api/planning/planned/{id}", s.patchPlanned)
@@ -127,7 +128,26 @@ func (s *Server) getPlanningBudgets(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err, msgAccountNotFound)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"budgets": list})
+	extras, err := s.store.BudgetExtras(r.Context(), viewerOf(r), r.URL.Query().Get("scope"))
+	if err != nil {
+		s.fail(w, r, err, msgAccountNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"budgets": list, "extras": extras})
+}
+
+func (s *Server) putBudgetExtra(w http.ResponseWriter, r *http.Request) {
+	var body ledger.BudgetExtraInput
+	if err := decodeJSON(w, r, &body); err != nil {
+		s.fail(w, r, err, msgAccountNotFound)
+		return
+	}
+	extras, err := s.store.SetBudgetExtra(r.Context(), viewerOf(r), body, s.now())
+	if err != nil {
+		s.fail(w, r, err, msgAccountNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"extras": extras})
 }
 
 func (s *Server) putPlanningBudget(w http.ResponseWriter, r *http.Request) {

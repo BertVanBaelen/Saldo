@@ -22,7 +22,7 @@ import (
 // behind its list endpoint, so scoping, masking and shapes are theirs and nothing is scoped or masked again here.
 
 // exportParts are the values of ?parts, in output order.
-var exportParts = []string{"accounts", "transactions", "categories", "rules", "recurring", "planned"}
+var exportParts = []string{"accounts", "transactions", "categories", "rules", "recurring", "planned", "budgets"}
 
 // exportTimeout lets a long export finish writing; the server's WriteTimeout is 60 s.
 const exportTimeout = 5 * time.Minute
@@ -73,6 +73,10 @@ func (s *Server) getExport(w http.ResponseWriter, r *http.Request) {
 			out[p], err = s.store.PlanningItems(ctx, viewer, "alles")
 		case "planned":
 			out[p], err = s.store.PlannedItems(ctx, viewer, "alles", now)
+		case "budgets":
+			if out[p], err = s.store.Budgets(ctx, viewer, "alles"); err == nil {
+				out["budgetExtras"], err = s.store.BudgetExtras(ctx, viewer, "alles")
+			}
 		}
 		if err != nil {
 			s.fail(w, r, err, msgNotFound)

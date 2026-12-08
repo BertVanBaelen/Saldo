@@ -983,6 +983,9 @@ func TestOverviewPushAtDetailFull(t *testing.T) {
 	if p.Title != "Weekoverzicht · week 47" || p.Body != want || p.Tag != "overview-week-2026-11-16" {
 		t.Errorf("push %+v, want body %q", p.Payload, want)
 	}
+	if p.URL != "/overzicht/bon/week/2026-11-16?scope=alles" {
+		t.Errorf("week notification destination %q", p.URL)
+	}
 	if !regexp.MustCompile(`^Uitgegeven € [\d.]+ · gespaard € [\d.]+ · over −?€ [\d.]+$`).MatchString(p.Body) {
 		t.Errorf("body %q", p.Body)
 	}

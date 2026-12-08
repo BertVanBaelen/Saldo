@@ -77,7 +77,7 @@ self.addEventListener('push', (event) => {
   const p = readPayload(event);
   const options = {
     body: p.body,
-    badge: '/icons/badge-96.png',
+    badge: 'data:image/png;base64,__SW_BADGE__',
     icon: '/icons/icon-' + p.tone + '.png',
     data: { url: p.url },
   };
@@ -97,8 +97,6 @@ function targetPath(raw) {
 
 async function openTarget(path) {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  // A hidden window (the installed app in the background) is not reused: focus() cannot bring it to the front on a phone, so
-  // the tap would only navigate it unseen. openWindow() raises the app.
   const client = windows.find((c) => c.focused) || windows.find((c) => c.visibilityState === 'visible');
   if (client) {
     try {
@@ -110,7 +108,8 @@ async function openTarget(path) {
       // navigate() refuses a window this worker does not control: open a new one.
     }
   }
-  await self.clients.openWindow(path);
+  const opened = await self.clients.openWindow(path);
+  if (opened) await opened.focus();
 }
 
 self.addEventListener('notificationclick', (event) => {

@@ -26,6 +26,7 @@ type RefCategory struct {
 	Reference  int64  `json:"reference"`
 	Source     string `json:"source"`           // budget | average
 	Capped     int    `json:"capped,omitempty"` // the months capped in an average reference (Source average only)
+	MonthExtra int64  `json:"monthExtra,omitempty"`
 }
 
 // BudgetReference holds one account's facts for its references.
@@ -34,6 +35,7 @@ type BudgetReference struct {
 	average map[int64]int64 // top category id -> full-amount average of the history months; only above 0
 	capped  map[int64]int   // top category id -> the months capped in its average; only above 0
 	budgets []FactBudget    // rows of valid categories, as the forecast reads them
+	extras  []FactBudgetExtra
 }
 
 // LoadBudgetReference reads the budget rows and the history months of one
@@ -48,6 +50,9 @@ func LoadBudgetReference(ctx context.Context, db *sql.DB, store *ledger.Store, v
 	}
 	f.first = first
 	if f.budgets, err = LoadBudgets(ctx, db, account); err != nil {
+		return f, err
+	}
+	if f.extras, err = LoadBudgetExtras(ctx, db, account); err != nil {
 		return f, err
 	}
 	if len(hist) == 0 {
@@ -107,11 +112,15 @@ func (f BudgetReference) In(month string) []RefCategory {
 	for _, b := range f.budgets {
 		ids[b.Category] = true
 	}
+	for _, b := range f.extras {
+		ids[b.Category] = true
+	}
 	for _, id := range slices.Sorted(maps.Keys(ids)) {
+		extra := BudgetExtraFor(f.extras, id, month)
 		if amount, ok := BudgetFor(f.budgets, id, month); ok {
-			out = append(out, RefCategory{CategoryID: id, Reference: amount, Source: "budget"})
-		} else if avg := f.average[id]; avg > 0 {
-			out = append(out, RefCategory{CategoryID: id, Reference: avg, Source: "average", Capped: f.capped[id]})
+			out = append(out, RefCategory{CategoryID: id, Reference: amount + extra, Source: "budget", MonthExtra: extra})
+		} else if avg := f.average[id]; avg+extra > 0 {
+			out = append(out, RefCategory{CategoryID: id, Reference: avg + extra, Source: "average", Capped: f.capped[id], MonthExtra: extra})
 		}
 	}
 	return out

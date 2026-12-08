@@ -720,6 +720,7 @@ const PARTS = [
   ['rules', 'Regels', 'Jouw regels en die van je rekeningen'],
   ['recurring', 'Terugkerende posten', 'Bevestigde posten met bedrag en dag'],
   ['planned', 'Eenmalige posten', 'Geplande uitgaven en verwachte inkomsten'],
+  ['budgets', 'Budgetten', 'Gewone budgetten en tijdelijke extra bedragen per maand'],
 ] as const;
 const FORMATS = {
   csv: { label: 'CSV', help: 'Een zip met één CSV-bestand per onderdeel. Opent in Excel of Numbers.' },

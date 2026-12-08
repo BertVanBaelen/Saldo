@@ -6,6 +6,10 @@ Status: **ready as 1.0.0** on branch `v1.0-release` (3 Dec 2026), verifying; it 
 
 Since 3 Nov 2026 the real bank data is in use from version 0.2 (after the security baseline), so this version no longer holds the first real sync.
 
+## Follow-up bug (8 Dec 2026)
+
+[Android notification: week history stays in the background and the status-bar icon is wrong](bugs/BUG-week-history-notification.md). A foregrounding fix and an embedded-badge change are implemented locally; physical Android retesting remains open. This does not establish that a release containing the changes has been published.
+
 ## Features
 | Id | Feature |
 |---|---|

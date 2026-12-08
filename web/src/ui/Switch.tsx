@@ -1,6 +1,6 @@
 // Source: https://github.com/untitleduico/react/blob/main/components/base/toggle/toggle.tsx (Untitled UI React, MIT,
-// copied 18 Nov 2026): the React Aria Switch with a track, a knob and a label. Restyled with Saldo's tokens, one size,
-// a 44 px touch target; licence text in docs/third-party-ui.md.
+// copied 18 Nov 2026): the React Aria Switch with a track, a knob and a label. Restyled with Saldo's tokens, with the
+// track drawn by the shared .switch look and a 44 px touch target; licence text in docs/third-party-ui.md.
 import type { ReactNode } from 'react';
 import { Switch as AriaSwitch, type SwitchProps } from 'react-aria-components';
 import { cx } from './cx';
@@ -17,16 +17,8 @@ export function Switch({ children, hint, className, ...props }: Omit<SwitchProps
     >
       {({ isSelected, isFocusVisible }) => (
         <>
-          <span
-            aria-hidden="true"
-            className={cx(
-              'tw:flex tw:h-6 tw:w-11 tw:shrink-0 tw:items-center tw:rounded-pill tw:p-0.5 tw:transition-colors tw:duration-150',
-              isSelected ? 'tw:bg-green' : 'tw:bg-track tw:ring-1 tw:ring-line-strong tw:ring-inset',
-              isFocusVisible && 'tw:outline-2 tw:outline-offset-2 tw:outline-green',
-            )}
-          >
-            <span className={cx('tw:size-5 tw:rounded-pill tw:bg-surface tw:shadow-sm tw:transition-transform tw:duration-150', isSelected && 'tw:translate-x-5')} />
-          </span>
+          {/* The track and knob are the shared .switch look (components.css), so a switch is drawn once. */}
+          <span aria-hidden="true" data-selected={isSelected || undefined} className={cx('switch-track', isFocusVisible && 'tw:outline-2 tw:outline-offset-2 tw:outline-green')} />
           <span className="tw:flex tw:flex-col">
             <span className="tw:text-[15px] tw:font-medium">{children}</span>
             {hint && <span className="tw:text-[13px] tw:text-muted">{hint}</span>}

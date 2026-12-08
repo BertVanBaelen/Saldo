@@ -49,3 +49,35 @@ func TestRunStopsWithItsContext(t *testing.T) {
 	cancel()
 	<-done
 }
+
+func TestAPanickingJobDoesNotStopTheOthers(t *testing.T) {
+	s := New(nil, nil)
+	var ran []string
+	s.Every(time.Hour, "boom", func(context.Context, time.Time) error { panic("odd row") })
+	s.Every(time.Hour, "after", func(context.Context, time.Time) error {
+		ran = append(ran, "after")
+		return nil
+	})
+	s.RunDue(context.Background())
+	if !slices.Equal(ran, []string{"after"}) {
+		t.Errorf("ran %q, want the job behind the panicking one to run", ran)
+	}
+}
+
+func TestAJobThatNeverEndsIsCutOff(t *testing.T) {
+	s := New(nil, nil)
+	s.timeout = 20 * time.Millisecond
+	var ran []string
+	s.Every(time.Hour, "stuck", func(ctx context.Context, _ time.Time) error {
+		<-ctx.Done() // a bank that never answers
+		return ctx.Err()
+	})
+	s.Every(time.Hour, "after", func(context.Context, time.Time) error {
+		ran = append(ran, "after")
+		return nil
+	})
+	s.RunDue(context.Background())
+	if !slices.Equal(ran, []string{"after"}) {
+		t.Errorf("ran %q, want the job behind the stuck one to run", ran)
+	}
+}

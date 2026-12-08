@@ -99,7 +99,7 @@ function OfflineBanner() {
 
 export function Shell() {
   const { pathname } = useLocation();
-  const { online, syncing, current } = useApp();
+  const { online, syncing, current, holdToast, releaseToast } = useApp();
   const active = screenOf(pathname);
 
   useEffect(() => {
@@ -108,15 +108,36 @@ export function Shell() {
 
   return (
     <div className="app" data-screen={active ?? undefined}>
+      {/* First stop of the Tab key: past the sidebar's ten links to the page. Focus moves without a #main in the address. */}
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          const main = document.getElementById('main');
+          main?.focus();
+          main?.scrollIntoView?.();
+        }}
+      >
+        Naar de inhoud
+      </a>
       <Sidebar active={active} />
-      <main className="main" id="main">
+      <main className="main" id="main" tabIndex={-1}>
         {syncing && <div className="progress" aria-hidden="true" />}
         {!online && <OfflineBanner />}
         <Outlet />
       </main>
       <TabBar active={active} />
       {current && (
-        <div className={'toast' + (current.action ? ' toast--action' : '')} role="status" key={current.id}>
+        <div
+          className={'toast' + (current.action ? ' toast--action' : '')}
+          role="status"
+          key={current.id}
+          onMouseEnter={holdToast}
+          onMouseLeave={releaseToast}
+          onFocus={holdToast}
+          onBlur={releaseToast}
+        >
           {current.text}
           {current.action && (
             <>

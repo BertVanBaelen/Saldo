@@ -48,7 +48,7 @@
   transition: background 200ms ease, color 200ms ease;
 }
 .pin-seg-btn[aria-selected="true"] { background: var(--text); color: var(--bg); }
-.pin-seg-count { font-size: 11px; opacity: 0.7; }
+.pin-seg-count { font-size: 12px; opacity: 0.7; }
 .pin-panel { display: flex; flex-direction: column; gap: 10px; }
 .pin-skel { display: flex; flex-direction: column; gap: 14px; }
 .pin-none { flex-direction: row; align-items: center; gap: 12px; }

@@ -22,6 +22,9 @@ export interface AppContextValue {
   theme: Theme;
   setTheme: (t: Theme) => void;
   toast: (text: string, action?: Toast['action']) => void;
+  /** Stop and restart the clock of the toast on screen: while the pointer or the keyboard focus is on it, it stays. */
+  holdToast: () => void;
+  releaseToast: () => void;
   current: Toast | null;
   online: boolean;
   /** When the figures on screen were last loaded from the server. */
@@ -99,6 +102,9 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
   const [loadedAt, setLoadedAt] = useState(() => new Date());
   const online = useOnline();
   const toastTimer = useRef<number | undefined>(undefined);
+  const toastDeadline = useRef(0);
+  const toastLeft = useRef(0);
+  const toastHolds = useRef(0);
   const toastId = useRef(0);
   const syncingRef = useRef(false);
   const following = useRef<Promise<SyncStatus | null> | null>(null);
@@ -112,12 +118,32 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
     void syncPush(initial.user.id);
   }, [initial.user.id]);
 
-  const toast = useCallback((text: string, action?: Toast['action']) => {
-    window.clearTimeout(toastTimer.current);
-    toastId.current += 1;
-    setCurrent({ id: toastId.current, text, action });
-    toastTimer.current = window.setTimeout(() => setCurrent(null), action ? 6000 : 2700);
+  const startToastTimer = useCallback((ms: number) => {
+    toastDeadline.current = Date.now() + ms;
+    toastTimer.current = window.setTimeout(() => setCurrent(null), ms);
   }, []);
+  const toast = useCallback(
+    (text: string, action?: Toast['action']) => {
+      window.clearTimeout(toastTimer.current);
+      toastHolds.current = 0; // a new toast is a new one: nothing holds it yet (the old toast's pointer or focus is gone with it)
+      toastId.current += 1;
+      setCurrent({ id: toastId.current, text, action });
+      startToastTimer(action ? 6000 : 2700);
+    },
+    [startToastTimer],
+  );
+  // The pointer or the focus is on the toast (an undo can be missed in 6 s, and with a keyboard it is the last thing in the page):
+  // the clock stops, and goes on with the time that was left when they leave. The CSS animation pauses the same way.
+  // Pointer and focus can both be on it: it goes on when the last of them leaves.
+  const holdToast = useCallback(() => {
+    if (toastHolds.current++ > 0) return;
+    window.clearTimeout(toastTimer.current);
+    toastLeft.current = Math.max(0, toastDeadline.current - Date.now());
+  }, []);
+  const releaseToast = useCallback(() => {
+    if (toastHolds.current === 0 || --toastHolds.current > 0) return;
+    startToastTimer(toastLeft.current);
+  }, [startToastTimer]);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   // The choice works at once; it is saved per user on the server (offline it stays local).
@@ -225,6 +251,8 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
       theme,
       setTheme,
       toast,
+      holdToast,
+      releaseToast,
       current,
       online,
       loadedAt,
@@ -236,7 +264,7 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
       followSync,
       dataVersion,
     }),
-    [me, scope, setScope, theme, setTheme, toast, current, online, loadedAt, alerts, uncategorised, refreshShell, syncing, startSync, followSync, dataVersion],
+    [me, scope, setScope, theme, setTheme, toast, holdToast, releaseToast, current, online, loadedAt, alerts, uncategorised, refreshShell, syncing, startSync, followSync, dataVersion],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

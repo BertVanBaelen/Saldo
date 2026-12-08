@@ -319,7 +319,7 @@
 .ct-field { display: flex; flex-direction: column; gap: 8px; }
 .ct-label { font-size: 14px; font-weight: 600; }
 .ct-label-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; }
-.ct-editor .input { border-color: var(--line); }
+.ct-editor .input { border-color: var(--ctrl); }
 .ct-editor .input[aria-invalid="true"] { border-color: var(--neg); }
 .ct-mono { font-family: var(--mono); }
 .ct-help { font-size: 12px; line-height: 1.45; color: var(--muted); }
@@ -513,7 +513,7 @@
   padding: 2px 8px;
   border-radius: var(--r-pill);
   background: var(--soft); color: var(--greenText);
-  font-size: 11px; font-weight: 600;
+  font-size: 12px; font-weight: 600;
 }
 /* A subcategory inherits the flag: the same word, quieter. */
 .ct-saving-chip--sub { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }

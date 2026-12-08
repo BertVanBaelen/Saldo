@@ -1,9 +1,9 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api';
 import type { Alert, BankLinkResult, SyncStatus } from '../lib/types';
 import { CATEGORISE_ALERT, CONNECTIONS, CONSENT_ALERT, ME, renderAt, stubApi, ZICHT } from '../test/helpers';
-import { SYNC_MAX_MS, SYNC_POLL_MS } from './AppContext';
+import { AppProvider, SYNC_MAX_MS, SYNC_POLL_MS, useApp } from './AppContext';
 
 const toast = () => document.querySelector('.toast')?.textContent;
 const status = (running: boolean, connStatus: SyncStatus['connections'][number]['status'] = 'ok'): SyncStatus => ({
@@ -130,5 +130,89 @@ describe('The shell alerts follow the scope', () => {
     await act(async () => late([CATEGORISE_ALERT]));
     expect(screen.queryByText(CATEGORISE_ALERT.title)).toBeNull();
     expect(screen.getByText(CONSENT_ALERT.title)).toBeTruthy();
+  });
+});
+
+describe('A toast waits while the pointer or the focus is on it', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => vi.useRealTimers());
+
+  /** A screen that shows a toast with an undo, and presses the shell's hold and release by hand. */
+  function Probe() {
+    const { toast, current, holdToast, releaseToast } = useApp();
+    return (
+      <>
+        <button type="button" onClick={() => toast('Verwijderd', { label: 'Ongedaan maken', run: () => {} })}>
+          toon
+        </button>
+        <button type="button" onClick={holdToast}>
+          houd vast
+        </button>
+        <button type="button" onClick={releaseToast}>
+          laat los
+        </button>
+        <output data-testid="t">{current?.text ?? ''}</output>
+      </>
+    );
+  }
+  const shown = () => screen.getByTestId('t').textContent;
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const setup = () => {
+    stubApi();
+    render(
+      <AppProvider me={ME}>
+        <Probe />
+      </AppProvider>,
+    );
+    press('toon');
+  };
+
+  it('goes after 6 seconds when nothing holds it', async () => {
+    setup();
+    expect(shown()).toBe('Verwijderd');
+    await act(() => vi.advanceTimersByTimeAsync(5_900));
+    expect(shown()).toBe('Verwijderd');
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(shown()).toBe('');
+  });
+
+  it('stays while held, and goes on with the time that was left', async () => {
+    setup();
+    await act(() => vi.advanceTimersByTimeAsync(4_000));
+    press('houd vast');
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(shown()).toBe('Verwijderd');
+    press('laat los');
+    await act(() => vi.advanceTimersByTimeAsync(1_900)); // 2 s were left
+    expect(shown()).toBe('Verwijderd');
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(shown()).toBe('');
+  });
+
+  it('goes on only when the pointer and the focus have both left', async () => {
+    setup();
+    press('houd vast'); // the pointer
+    press('houd vast'); // the focus
+    press('laat los');
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(shown()).toBe('Verwijderd');
+    press('laat los');
+    await act(() => vi.advanceTimersByTimeAsync(6_100));
+    expect(shown()).toBe('');
+  });
+
+  it('is wired to the toast of the shell: the pointer on it keeps it, leaving lets it go', async () => {
+    const stub = stubApi();
+    stub.syncStatus.mockResolvedValue(status(false));
+    renderAt('/bankkoppelingen');
+    fireEvent.click(await screen.findByRole('button', { name: 'Nu synchroniseren' }));
+    await waitFor(() => expect(toast()).toBe('Gesynchroniseerd'));
+    const el = document.querySelector('.toast') as HTMLElement;
+    fireEvent.mouseEnter(el);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(toast()).toBe('Gesynchroniseerd');
+    fireEvent.mouseLeave(el);
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(toast()).toBeUndefined();
   });
 });

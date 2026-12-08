@@ -665,9 +665,9 @@ func TestSignInRateLimits(t *testing.T) {
 			body: jsonBody(map[string]string{"email": email, "password": "een fout wachtwoord"}), header: map[string]string{"CF-Connecting-IP": cf}})
 	}
 
-	// Per address, whatever the IP and whether the address exists.
+	// Per address and IP, whether or not the address exists.
 	for i := range 5 {
-		if r := login("nobody@example.com", "203.0.113."+strconv.Itoa(i+1)+":1000", ""); r.status != 200 {
+		if r := login("nobody@example.com", "203.0.113.50:1000", ""); r.status != 200 {
 			t.Fatalf("attempt %d: %d", i+1, r.status)
 		}
 	}
@@ -679,6 +679,11 @@ func TestSignInRateLimits(t *testing.T) {
 	login("nobody@example.com", "203.0.113.50:1000", "")
 	if n := strings.Count(strings.Join(e.events(), ","), "rate_limited:login_email"); n != 1 {
 		t.Errorf("a flood is audited once, got %d lines", n)
+	}
+	// A stranger who used up their attempts does not lock the address for
+	// anyone else: the owner, from another IP, still gets through.
+	if r := login("nobody@example.com", "203.0.113.51:1000", ""); r.status != 200 {
+		t.Errorf("the same address from another IP: %d, want 200", r.status)
 	}
 
 	// Per IP. Behind Cloudflared (a private peer) the visitor's address counts.

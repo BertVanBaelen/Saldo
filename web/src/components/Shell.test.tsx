@@ -25,6 +25,18 @@ describe('app shell', () => {
     expect(current(tabbar())).toEqual(['Start']);
   });
 
+  it('has a skip link as the first stop of the keyboard, that moves the focus to the page without changing the address', async () => {
+    stubApi();
+    renderAt('/');
+    await screen.findByText('Saldo nu · alle rekeningen');
+
+    const skip = screen.getByRole('link', { name: 'Naar de inhoud' });
+    expect(document.querySelector('.app')!.firstElementChild).toBe(skip);
+    fireEvent.click(skip);
+    expect(document.activeElement).toBe(document.getElementById('main'));
+    expect(screen.getByTestId('location').textContent).toBe('/');
+  });
+
   it('shows the uncategorised count and the bank-link dot from the alerts', async () => {
     stubApi();
     renderAt('/');

@@ -7,12 +7,18 @@ package jobs
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"time"
 )
 
 // tick is how often the scheduler looks for a due job.
 const tick = time.Minute
+
+// jobTimeout bounds one run of a job. Jobs run one after another, so a bank
+// that never answers would otherwise hold up every job behind it.
+const jobTimeout = 10 * time.Minute
 
 // Func is a job's work at now.
 type Func func(ctx context.Context, now time.Time) error
@@ -27,9 +33,10 @@ type job struct {
 // Scheduler runs registered jobs on their interval. Register jobs with Every
 // before Run.
 type Scheduler struct {
-	now  func() time.Time
-	log  *slog.Logger
-	jobs []*job
+	now     func() time.Time
+	log     *slog.Logger
+	timeout time.Duration
+	jobs    []*job
 }
 
 // New returns a scheduler on the clock now (time.Now when nil).
@@ -40,7 +47,7 @@ func New(now func() time.Time, log *slog.Logger) *Scheduler {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Scheduler{now: now, log: log}
+	return &Scheduler{now: now, log: log, timeout: jobTimeout}
 }
 
 // Every registers fn to run every interval, the first time at the first check.
@@ -75,8 +82,24 @@ func (s *Scheduler) RunDue(ctx context.Context) {
 			continue
 		}
 		j.last = now
-		if err := j.fn(ctx, now); err != nil && ctx.Err() == nil {
+		if err := s.run(ctx, j, now); err != nil && ctx.Err() == nil {
 			s.log.Error("job failed", "job", j.name, "error", err)
 		}
 	}
+}
+
+// run calls the job with its own deadline. A panic is returned as an error
+// (with its stack in the log) instead of ending the process: the web handlers
+// are protected the same way, and a job that panics on the same row at every
+// start would otherwise keep the whole add-on down.
+func (s *Scheduler) run(ctx context.Context, j *job, now time.Time) (err error) {
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+	defer func() {
+		if v := recover(); v != nil {
+			s.log.Error("job panicked", "job", j.name, "panic", v, "stack", string(debug.Stack()))
+			err = fmt.Errorf("job %s panicked: %v", j.name, v)
+		}
+	}()
+	return j.fn(ctx, now)
 }

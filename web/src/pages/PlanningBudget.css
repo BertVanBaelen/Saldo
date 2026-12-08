@@ -68,7 +68,7 @@ button.pl-brow { cursor: pointer; }
 .pl-cat-head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .pl-cat-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .pl-cat-name { flex: 1; font-weight: 500; }
-.pl-cat-acc { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: var(--r-pill); font-size: 11px; font-weight: 600; white-space: nowrap; background: var(--soft); color: var(--greenText); }
+.pl-cat-acc { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: var(--r-pill); font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--soft); color: var(--greenText); }
 .pl-cat-acc--shared { background: var(--sharedSoft); color: var(--sharedText); }
 .pl-cat-acc i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .pl-cat-track { display: block; height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }

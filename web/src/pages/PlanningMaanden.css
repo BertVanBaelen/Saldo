@@ -63,7 +63,7 @@
 .pl-mstate { font-size: 12px; font-weight: 600; }
 .pl-mstate--buffer { color: var(--warn); }
 .pl-mstate--red { color: var(--neg); }
-.pl-lopend { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: var(--r-pill); border: 1px solid var(--line); color: var(--muted); }
+.pl-lopend { font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: var(--r-pill); border: 1px solid var(--line); color: var(--muted); }
 .pl-mcard-sum { font-size: 13px; color: var(--muted); }
 /* The lowest point of the month: information on its own line, coloured by its own state, bold when it is worse than the month's end. */
 .pl-mcard-low { font-size: 13px; color: var(--muted); }

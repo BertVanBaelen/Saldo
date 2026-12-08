@@ -42,6 +42,22 @@ h1, h2, h3, p { margin: 0; }
 .sidebar { display: none; }
 
 .main { position: relative; min-width: 0; }
+.main:focus { outline: none; }
+
+/* A fixed tab bar must not hide the control the keyboard has just focused (WCAG 2.4.11). */
+html { scroll-padding-bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom, 0px)); }
+
+/* Skip link: hidden until the keyboard reaches it. */
+.skip-link {
+  position: fixed; top: 8px; left: 8px; z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--r-control);
+  background: var(--surface); color: var(--text);
+  border: 2px solid var(--green);
+  font-size: 15px; font-weight: 600; text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip-link:focus { transform: none; }
 
 .page {
   max-width: 600px;
@@ -100,6 +116,7 @@ h1, h2, h3, p { margin: 0; }
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   }
   .tabbar { display: none; }
+  html { scroll-padding-bottom: 0; }
   .sidebar {
     position: sticky;
     top: 0;
@@ -263,24 +280,27 @@ h1, h2, h3, p { margin: 0; }
 .input {
   height: 44px; padding: 0 14px;
   border-radius: var(--r-control);
-  border: 1px solid var(--lineStrong);
+  border: 1px solid var(--ctrl);
   background: var(--surface);
   color: var(--text);
-  font: inherit; font-size: 15px;
+  /* 16 px: Safari on iPhone zooms the page in on a field below that */
+  font: inherit; font-size: 16px;
   width: 100%;
 }
 .input--money { font-family: var(--mono); }
 
-.switch {
-  position: relative;
+/* The one switch look. `.switch` is a button that another element on the page labels; `.switch-track` is the aria-hidden
+   track inside ui/Switch.tsx (a React Aria switch with its own label). Off: --ctrl, 3:1 against the page in both themes. */
+.switch, .switch-track {
+  position: relative; display: block;
   width: 52px; height: 32px;
   border-radius: 16px;
   border: none; padding: 0;
-  background: var(--line);
+  background: var(--ctrl);
   flex: none;
   transition: background 200ms ease;
 }
-.switch::after {
+.switch::after, .switch-track::after {
   content: "";
   position: absolute; top: 4px; left: 4px;
   width: 24px; height: 24px;
@@ -289,8 +309,8 @@ h1, h2, h3, p { margin: 0; }
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
   transition: left 200ms cubic-bezier(.2, .8, .2, 1), background 200ms ease;
 }
-.switch[aria-checked="true"] { background: var(--green); }
-.switch[aria-checked="true"]::after { left: 24px; background: var(--onGreen); }
+.switch[aria-checked="true"], .switch-track[data-selected] { background: var(--green); }
+.switch[aria-checked="true"]::after, .switch-track[data-selected]::after { left: 24px; background: var(--onGreen); }
 
 /* Segmented scope switch: Alles · Persoonlijk · Gedeeld (analysis/concepts/scope.md) */
 .scope {
@@ -559,6 +579,7 @@ a.card { text-decoration: none; }
   animation-name: sToastLong;
   animation-duration: 6s;
 }
+.toast:hover, .toast:focus-within { animation-play-state: paused; }
 .toast-link { color: inherit; font-weight: 700; text-decoration: underline; white-space: nowrap; }
 button.toast-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; cursor: pointer; }
 @keyframes sToastLong {
@@ -615,4 +636,18 @@ button.toast-link { background: none; border: 0; padding: 0; font: inherit; font
   .sheet, .panel { animation: sFade 150ms ease-out backwards !important; }
   .sheet.sheet--closing, .panel.panel--closing { animation: sFadeOut 150ms ease-in forwards !important; }
   .sheet-backdrop, .sheet-backdrop.sheet-backdrop--closing { animation-duration: 150ms !important; }
+}
+
+/* Touch targets: 44 px high on a touch screen, as Apple and Material ask (WCAG 2.2 AA needs 24 px, met by the
+   sizes below). min-height beats the fixed heights of the individual rules, and a mouse keeps the compact sizes. */
+@media (pointer: coarse) {
+  .filter-chip, .scope-btn, .tx-clear, .tx-month, .tx-src-btn, .tx-src-link, .tx-linkbtn,
+  .ov-period-btn, .ov-preset, .ov-month,
+  .pl-wijzig, .pl-mnav-btn, .pin-seg-btn, .pin-step, .pin-mnav-btn, .btn.pl-btn-sm, .pi-month,
+  .im-btn--sm, .im-btn--undo, .im-force,
+  .in-btn--sm, .in-copy-btn, .in-file-btn, .in-uact,
+  .ct-move-btn, .ct-sugg, .ct-seg button,
+  .bk-btn--sm, .mr-theme-pick button,
+  .rkd-hint-btn, .rkd-sync-btn, .rkd-src-top, .rkd-all, .rkd-check,
+  .ovs-retry { min-height: 44px; }
 }

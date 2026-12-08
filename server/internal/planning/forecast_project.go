@@ -42,6 +42,7 @@ type Month struct {
 	State              string // ok | buffer | red, from End
 	Income, Out, Saved int64  // Start + Income - Out - Saved == End
 	Low                Day    // the lowest end-of-day balance (earliest on a tie)
+	High               Day    // the highest end-of-day balance (earliest on a tie)
 	Lines              []Line
 	Budgets            []Budget
 	Need               Need
@@ -90,6 +91,7 @@ type Budget struct {
 	Average    int64 // the category's history average (variable spending), whatever Source is
 	Total      int64 // the budget row in effect (0 for average)
 	Recurring  int64 // the month's occurrences of the confirmed expense items assigned to the category
+	Capped     int   // the history months capped in Average (AverageCapped)
 }
 
 // Facts are what the forecast of one account is built on, all account-level.
@@ -388,14 +390,23 @@ func Project(f Facts, today string, horizon int) AccountForecast {
 			continue
 		}
 		var sum, n int64
+		var mags []int64
 		for _, oc := range occs {
 			if oc.item == i && oc.row >= 0 && !rows[oc.row].Pending && inWindow(rows[oc.row].Date[:7]) {
 				sum += rows[oc.row].Amount
+				mags = append(mags, fcAbs64(rows[oc.row].Amount))
 				n++
 			}
 		}
 		if n > 0 {
 			avg := fcDivRound(sum, n)
+			// A spike row is capped on its magnitude, the sign kept (plan 0.9.2-3 hook 2); without one, today's mean.
+			if a, c := AverageCapped(mags); c > 0 {
+				avg = a
+				if sum < 0 {
+					avg = -a
+				}
+			}
 			for o := range occs {
 				if occs[o].item == i {
 					occs[o].amount = avg
@@ -537,15 +548,13 @@ func Project(f Facts, today string, horizon int) AccountForecast {
 		catList = append(catList, c)
 	}
 	slices.Sort(catList)
-	avg := map[int64]int64{}
+	avg, capped := map[int64]int64{}, map[int64]int{}
 	for _, c := range catList {
-		var sum int64
-		for _, m := range hist {
-			sum += spent[c][m]
+		values := make([]int64, len(hist))
+		for i, m := range hist {
+			values[i] = spent[c][m]
 		}
-		if len(hist) > 0 {
-			avg[c] = max(0, fcDivRound(sum, int64(len(hist))))
-		}
+		avg[c], capped[c] = AverageCapped(values)
 	}
 
 	// Balance (rule 1) and the real start of the running month (rule 2).
@@ -584,7 +593,7 @@ func Project(f Facts, today string, horizon int) AccountForecast {
 		var varTotal, planTotal int64
 		var spreadDays int
 		for _, c := range catList {
-			b := Budget{CategoryID: c, Plan: avg[c], Source: "average", Average: avg[c], Recurring: recurring[c][m]}
+			b := Budget{CategoryID: c, Plan: avg[c], Source: "average", Average: avg[c], Recurring: recurring[c][m], Capped: capped[c]}
 			if total, ok := BudgetFor(f.Budgets, c, m); ok { // the total: the plan is what is left above the assigned costs
 				b.Total, b.Plan, b.Source = total, max(0, total-b.Recurring), "budget"
 			}
@@ -673,6 +682,9 @@ func Project(f Facts, today string, horizon int) AccountForecast {
 			day.Balance, day.State = bal, fcState(bal, f.Buffer)
 			if d == 1 || bal < mo.Low.Balance {
 				mo.Low = day
+			}
+			if d == 1 || bal > mo.High.Balance {
+				mo.High = day
 			}
 			days = append(days, day)
 		}

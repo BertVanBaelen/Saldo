@@ -4,7 +4,7 @@
 // the instruction card under it, and the test button at the end of the page; the type chips read the state of this device.
 import { useState, type ReactNode } from 'react';
 import { useApp } from '../app/AppContext';
-import { Icon, type IconName } from '../components/Icon';
+import { AsyncButton, InlineNotice } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { disablePush, enablePush, pushErrorMessage, pushState, type PushState } from '../lib/push';
 import { useAsync } from '../lib/useAsync';
@@ -24,29 +24,20 @@ const BLOCKED = 'Pushmeldingen zijn geblokkeerd voor Saldo in de instellingen va
 const NEEDS_HTTPS = 'Pushmeldingen werken pas als Saldo op een https-adres draait.';
 const NOT_SUPPORTED = 'Dit toestel of deze browser ondersteunt geen pushmeldingen.';
 
-function Notice({ icon, tone, children }: { icon: IconName; tone?: 'warn'; children: ReactNode }) {
-  return (
-    <div className={'ml-notice' + (tone ? ' ml-notice--' + tone : '')}>
-      <Icon name={icon} size={16} stroke={2.2} />
-      <p>{children}</p>
-    </div>
-  );
-}
-
 /** The card that replaces the switch when this device cannot (yet) turn push on; null when the switch works. */
 function notice(s: Snapshot): ReactNode {
-  if (!s.enabled) return <Notice icon="info">{NEEDS_HTTPS}</Notice>;
+  if (!s.enabled) return <InlineNotice icon="info">{NEEDS_HTTPS}</InlineNotice>;
   switch (s.state) {
     case 'ios-install':
-      return <Notice icon="phone">{IOS_INSTALL}</Notice>;
+      return <InlineNotice icon="phone">{IOS_INSTALL}</InlineNotice>;
     case 'unsupported':
       // Without https the browser offers no service worker either: that is the likelier reason.
-      return <Notice icon="info">{window.isSecureContext === false ? NEEDS_HTTPS : NOT_SUPPORTED}</Notice>;
+      return <InlineNotice icon="info">{window.isSecureContext === false ? NEEDS_HTTPS : NOT_SUPPORTED}</InlineNotice>;
     case 'blocked':
       return (
-        <Notice icon="lock" tone="warn">
+        <InlineNotice icon="lock" tone="warn">
           {BLOCKED}
-        </Notice>
+        </InlineNotice>
       );
     default:
       return null;
@@ -62,9 +53,8 @@ export interface PushDevice {
   showSwitch: boolean;
   usable: boolean;
   busy: boolean;
-  testing: boolean;
   toggle: (next: boolean) => void;
-  sendTest: () => void;
+  sendTest: () => Promise<void>;
 }
 
 /** True when this device has a push subscription and the server can send to it: the push chips of the types work only then. */
@@ -79,7 +69,6 @@ export function usePushDevice(): PushDevice {
     return { state, enabled: config.enabled, demo: health?.demo ?? false };
   }, []);
   const [busy, setBusy] = useState(false);
-  const [testing, setTesting] = useState(false);
   const snap = snapshot.data;
   const showSwitch = !!snap && snap.enabled && (snap.state === 'on' || snap.state === 'off' || snap.state === 'blocked');
   const usable = showSwitch && snap.state !== 'blocked';
@@ -95,24 +84,20 @@ export function usePushDevice(): PushDevice {
       .finally(() => setBusy(false));
   };
 
-  const sendTest = () => {
+  const sendTest = async () => {
     if (!snap) return;
     // A device without a subscription has nobody to send to: the server would answer 409, so do not ask.
     if (snap.state !== 'on') {
       toast('Pushmeldingen staan uit');
       return;
     }
-    setTesting(true);
-    api
-      .sendTestNotification()
-      .then(
-        () => toast('Testmelding verstuurd naar dit toestel'),
-        (e) => toast(e instanceof ApiError && e.status === 409 ? 'Pushmeldingen staan uit' : errorMessage(e)),
-      )
-      .finally(() => setTesting(false));
+    await api.sendTestNotification().then(
+      () => toast('Testmelding verstuurd naar dit toestel'),
+      (e) => toast(e instanceof ApiError && e.status === 409 ? 'Pushmeldingen staan uit' : errorMessage(e)),
+    );
   };
 
-  return { snap, error: snapshot.error, reload: snapshot.reload, showSwitch, usable, busy, testing, toggle, sendTest };
+  return { snap, error: snapshot.error, reload: snapshot.reload, showSwitch, usable, busy, toggle, sendTest };
 }
 
 /** The row of the channel card: the switch, or the name alone where an instruction card replaces it. */
@@ -142,13 +127,13 @@ export function PushNotice({ device }: { device: PushDevice }) {
 
 /** "Stuur een testmelding" and, in demo mode, the line that no push will arrive; nothing where push cannot be used. */
 export function PushTest({ device }: { device: PushDevice }) {
-  const { snap, usable, testing, sendTest } = device;
+  const { snap, usable, sendTest } = device;
   if (!snap || !usable) return null;
   return (
     <div className="ml-test-wrap">
-      <button type="button" className="btn btn--dashed btn--block ml-test" disabled={testing} aria-busy={testing || undefined} onClick={sendTest}>
+      <AsyncButton className="btn btn--dashed btn--block ml-test" busyText="Stuur een testmelding" onClick={sendTest}>
         Stuur een testmelding
-      </button>
+      </AsyncButton>
       {snap.demo && <p className="ml-demo">Demo: er komt geen melding aan</p>}
     </div>
   );

@@ -1,5 +1,5 @@
 // Instellingen: Profiel (name, password), Toestellen (trusted devices), Enable Banking (the viewer's own app for
-// the bank link) and, for admins, Gebruikers. Phone: an index list (Meer style) that opens one section per path
+// the bank link), Gegevens (the export) and, for admins, Gebruikers. Phone: an index list (Meer style) that opens one section per path
 // (/instellingen/toestellen); desktop: a section nav left of the content, /instellingen shows Profiel.
 // Design: finance-mockup/js/screens/instellingen.js; spec: analysis/screens/instellingen.md.
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
@@ -9,14 +9,15 @@ import { Icon, type IconName } from '../components/Icon';
 import { PasswordInput, PasswordRules } from '../components/Password';
 import { Sheet } from '../components/Sheet';
 import { ROLE_LABEL } from '../components/Shell';
-import { delay, ErrorState, SheetX, SkelList, useTitle } from '../components/ui';
+import { delay, ErrorState, FormError, InlineNotice, SheetActions, SheetHeader, SkelList, useTitle } from '../components/ui';
 import { api, errorMessage, leave } from '../lib/api';
 import { dateYear, isoDate, momentLabel } from '../lib/format';
 import type { Device, EnableBanking, Invitation, User, UserList } from '../lib/types';
 import { useAsync, type AsyncState } from '../lib/useAsync';
+import { SegmentedControl } from '../ui';
 import './Instellingen.css';
 
-type SectionId = 'profiel' | 'toestellen' | 'enable-banking' | 'gebruikers';
+type SectionId = 'profiel' | 'toestellen' | 'enable-banking' | 'gegevens' | 'gebruikers';
 
 interface Section {
   id: SectionId;
@@ -41,6 +42,7 @@ const SECTIONS: Section[] = [
     ink: 'var(--greenText)',
     intro: 'Je eigen app bij Enable Banking. Daarmee leest Saldo je bank.',
   },
+  { id: 'gegevens', group: 'jij', title: 'Gegevens', icon: 'download', tile: 'var(--c5)', intro: 'Download je eigen gegevens als CSV of JSON.' },
   { id: 'gebruikers', group: 'beheer', title: 'Gebruikers', icon: 'people', tile: 'var(--c4)', admin: true, intro: 'Wie mag inloggen op deze Saldo. Alleen beheerders zien dit.' },
 ];
 const GROUPS = [
@@ -70,38 +72,6 @@ function RoleChip({ role }: { role: User['role'] }) {
   return <span className={'chip in-role' + (role === 'admin' ? ' chip--ok' : ' in-role--user')}>{ROLE_LABEL[role]}</span>;
 }
 
-function ErrorLine({ id, children }: { id?: string; children: ReactNode }) {
-  return (
-    <p className="in-error" role="alert" id={id}>
-      <Icon name="warning" size={16} stroke={2.2} />
-      <span>{children}</span>
-    </p>
-  );
-}
-
-function Note({ icon, tone, children }: { icon: IconName; tone?: 'warn'; children: ReactNode }) {
-  return (
-    <div className={'in-note' + (tone ? ' in-note--' + tone : '')}>
-      <span className="in-note-icon" aria-hidden="true">
-        <Icon name={icon} size={18} />
-      </span>
-      <p>{children}</p>
-    </div>
-  );
-}
-
-/** `busy`: the sheet refuses to close meanwhile, so the × calls its `onClose` at once instead of playing the exit. */
-function SheetHead({ title, sub, onClose, busy }: { title: string; sub?: string; onClose: () => void; busy?: boolean }) {
-  return (
-    <div className="in-sh-head">
-      <span className="in-sh-title">
-        <span id="in-sh-t">{title}</span>
-        {sub && <small>{sub}</small>}
-      </span>
-      <SheetX className="in-close" onClose={onClose} instant={busy} />
-    </div>
-  );
-}
 
 // ---------- Profiel ----------
 
@@ -162,7 +132,7 @@ function Profiel({ onPasswordChanged }: { onPasswordChanged: () => void }) {
               Opslaan
             </button>
           </div>
-          {error && <ErrorLine id="in-name-err">{error}</ErrorLine>}
+          {error && <FormError id="in-name-err">{error}</FormError>}
           <span className="in-help" id="in-name-help">
             Zo heet je in Saldo en in e-mails. Leden van een gedeelde rekening zien deze naam ook. Je inlogcodes en meldingen gaan naar {me.user.email}.
           </span>
@@ -250,7 +220,7 @@ function PasswordCard({ onChanged }: { onChanged: () => void }) {
           <PasswordInput id="in-pw-rep" autoComplete="new-password" aria-describedby="in-pw-rules" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
         </div>
         <PasswordRules id="in-pw-rules" password={next} repeat={repeat} />
-        {error && <ErrorLine>{error}</ErrorLine>}
+        {error && <FormError>{error}</FormError>}
         <p className="in-help">Je blijft aangemeld op dit toestel. Je andere toestellen worden afgemeld.</p>
         <div className="in-actions">
           <button type="submit" className="in-btn in-btn--primary" disabled={busy}>
@@ -385,7 +355,7 @@ function Toestellen({ devices }: { devices: AsyncState<Device[]> }) {
 
       {confirm && (
         <Sheet onClose={close} labelledBy="in-sh-t" className="in-sheet">
-          <SheetHead title={confirm === 'others' ? 'Overal afmelden behalve hier?' : confirm.name + ' afmelden?'} onClose={close} busy={busy} />
+          <SheetHeader id="in-sh-t" title={confirm === 'others' ? 'Overal afmelden behalve hier?' : confirm.name + ' afmelden?'} onClose={close} busy={busy} />
           <p className="in-text">
             {confirm === 'others'
               ? 'Deze toestellen moeten daarna opnieuw inloggen met je wachtwoord en een e-mailcode:'
@@ -398,15 +368,15 @@ function Toestellen({ devices }: { devices: AsyncState<Device[]> }) {
               <DeviceMini key={d.id} d={d} />
             ))}
           </ul>
-          {error && <ErrorLine>{error}</ErrorLine>}
-          <div className="in-actions in-actions--sheet">
+          {error && <FormError>{error}</FormError>}
+          <SheetActions>
             <button type="button" className="in-btn in-btn--ghost" onClick={close}>
               Annuleren
             </button>
             <button type="button" className="in-btn in-btn--danger" disabled={busy} onClick={confirmed}>
               {confirm === 'others' ? plural(others.length, 'toestel', 'toestellen') + ' afmelden' : 'Afmelden'}
             </button>
-          </div>
+          </SheetActions>
         </Sheet>
       )}
     </>
@@ -420,10 +390,9 @@ function RedirectUrl({ url }: { url: string | null }) {
   const { toast } = useApp();
   if (!url) {
     return (
-      <Note icon="warning" tone="warn">
-        <strong>Saldo kent zijn publieke adres nog niet.</strong> Vul <code>public_url</code> in bij de opties van de Saldo-add-on (in Docker: <code>SALDO_PUBLIC_URL</code>) en
-        herstart Saldo. Daarna staat de redirect-URL hier, en kan je je bank koppelen.
-      </Note>
+      <InlineNotice tone="warn" icon="warning" title="Saldo kent zijn publieke adres nog niet.">
+        Vul <code>public_url</code> in bij de opties van de Saldo-add-on (in Docker: <code>SALDO_PUBLIC_URL</code>) en herstart Saldo. Daarna staat de redirect-URL hier, en kan je je bank koppelen.
+      </InlineNotice>
     );
   }
   const copy = () =>
@@ -630,7 +599,7 @@ function BankForm({ current, onSaved, onCancel }: { current: EnableBanking; onSa
       )}
       <form className="in-form" onSubmit={submit} noValidate>
         <Steps list={steps} />
-        {error && <ErrorLine>{error}</ErrorLine>}
+        {error && <FormError>{error}</FormError>}
         <div className="in-actions">
           {onCancel && (
             <button type="button" className="in-btn in-btn--ghost" onClick={onCancel}>
@@ -734,10 +703,92 @@ function EnableBankingSection({ eb }: { eb: AsyncState<EnableBanking> }) {
         <BankForm current={data} onSaved={saved} onCancel={data.configured ? () => setReplacing(false) : undefined} />
       )}
       <div className="in-notes">
-        <Note icon="people">
-          <strong>Elke gebruiker gebruikt een eigen app.</strong> Wie Saldo mee gebruikt, stelt die zelf in bij de eigen login. Jullie zien elkaars sleutel nooit.
-        </Note>
+        <InlineNotice icon="people" title="Elke gebruiker gebruikt een eigen app.">
+          Wie Saldo mee gebruikt, stelt die zelf in bij de eigen login. Jullie zien elkaars sleutel nooit.
+        </InlineNotice>
       </div>
+    </>
+  );
+}
+
+// ---------- Gegevens: the export (GET /api/export, docs/api.md "Export") ----------
+
+const PARTS = [
+  ['accounts', 'Rekeningen en saldi', 'Met de saldogeschiedenis van je manuele rekeningen'],
+  ['transactions', 'Transacties', 'Met categorie, notitie en splitsingen'],
+  ['categories', 'Categorieën', 'De categorieënlijst van Saldo'],
+  ['rules', 'Regels', 'Jouw regels en die van je rekeningen'],
+  ['recurring', 'Terugkerende posten', 'Bevestigde posten met bedrag en dag'],
+  ['planned', 'Eenmalige posten', 'Geplande uitgaven en verwachte inkomsten'],
+] as const;
+const FORMATS = {
+  csv: { label: 'CSV', help: 'Een zip met één CSV-bestand per onderdeel. Opent in Excel of Numbers.' },
+  json: { label: 'JSON', help: 'Eén bestand met alles samen. Bedragen in cent, zoals Saldo ze bewaart.' },
+};
+type Format = keyof typeof FORMATS;
+
+/** A plain download link: the browser fetches the file with the session cookie, so no fetch, no spinner and nothing kept in the app. */
+function Gegevens() {
+  const [off, setOff] = useState<string[]>([]);
+  const [format, setFormat] = useState<Format>('csv');
+  const parts = PARTS.map((p) => p[0]).filter((id) => !off.includes(id));
+  const href = '/api/export?format=' + format + '&parts=' + parts.join(',');
+  return (
+    <>
+      <section className="in-card" aria-labelledby="in-exp-what">
+        <h3 className="in-card-title" id="in-exp-what">
+          Wat zit erin
+        </h3>
+        <div className="in-parts">
+          {PARTS.map(([id, name, sub]) => (
+            <label className="in-part" key={id}>
+              <input type="checkbox" checked={!off.includes(id)} onChange={(e) => setOff(e.target.checked ? off.filter((x) => x !== id) : [...off, id])} />
+              <span className="in-part-text">
+                <span className="in-part-name">{name}</span>
+                <span className="in-part-sub">{sub}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </section>
+      <section className="in-card" aria-labelledby="in-exp-acc">
+        <span className="in-card-text">
+          <h3 className="in-card-title" id="in-exp-acc">
+            Welke rekeningen
+          </h3>
+          <span className="in-card-sub">Alleen je eigen rekeningen, ook de gedeelde rekeningen waar je lid van bent. Rekeningen van andere gebruikers zitten er nooit in.</span>
+        </span>
+      </section>
+      <section className="in-card" aria-labelledby="in-exp-fmt">
+        <h3 className="in-card-title" id="in-exp-fmt">
+          Formaat
+        </h3>
+        <SegmentedControl
+          aria-label="Formaat"
+          options={(Object.keys(FORMATS) as Format[]).map((f) => ({ value: f, label: FORMATS[f].label }))}
+          value={format}
+          onChange={setFormat}
+        />
+        <span className="in-help">{FORMATS[format].help}</span>
+      </section>
+      <InlineNotice icon="info" title="Zo ziet de export eruit.">
+        <p>CSV gebruikt ; als scheidingsteken, zodat een Belgische Excel de kolommen meteen goed zet. IBAN's staan gemaskeerd, zoals in de app.</p>
+        <p>Niet in de export: je aanmeldgegevens, toestellen, pushmeldingen, de sleutel van Enable Banking en de bestanden die je importeerde.</p>
+      </InlineNotice>
+      {parts.length ? (
+        <a className="in-btn in-btn--primary in-btn--block" href={href} download>
+          <Icon name="download" size={18} stroke={2.2} />
+          Exporteren als {FORMATS[format].label}
+        </a>
+      ) : (
+        <a className="in-btn in-btn--primary in-btn--block" role="link" aria-disabled="true">
+          <Icon name="download" size={18} stroke={2.2} />
+          Kies minstens één onderdeel
+        </a>
+      )}
+      <InlineNotice icon="clock">
+        <p>Elke export komt in het logboek van Saldo: wie, wanneer, welk formaat en welke onderdelen. Nooit de inhoud.</p>
+      </InlineNotice>
     </>
   );
 }
@@ -858,9 +909,9 @@ function Gebruikers({ users, inviting, setInviting }: { users: AsyncState<UserLi
         Gebruiker uitnodigen
       </button>
       <div className="in-notes">
-        <Note icon="shield">
-          <strong>Een beheerder beheert alleen gebruikers.</strong> Je ziet nooit de rekeningen, saldi of transacties van een andere gebruiker. Alleen bij het verwijderen van een gebruiker zie je hoeveel rekeningen en bankkoppelingen er meegaan.
-        </Note>
+        <InlineNotice icon="shield" title="Een beheerder beheert alleen gebruikers.">
+          Je ziet nooit de rekeningen, saldi of transacties van een andere gebruiker. Alleen bij het verwijderen van een gebruiker zie je hoeveel rekeningen en bankkoppelingen er meegaan.
+        </InlineNotice>
       </div>
       {inviting && <InviteSheet onClose={() => setInviting(false)} onInvited={invited} />}
       {removing && (
@@ -897,7 +948,7 @@ function RemoveUserSheet({ user, onClose, onRemoved }: { user: User; onClose: ()
 
   return (
     <Sheet onClose={close} labelledBy="in-sh-t" className="in-sheet">
-      <SheetHead title={user.name + ' verwijderen?'} onClose={close} busy={busy} />
+      <SheetHeader id="in-sh-t" title={user.name + ' verwijderen?'} onClose={close} busy={busy} />
       <p className="in-text">
         {user.name} kan daarna niet meer inloggen. Toestellen, voorkeuren en regels van deze gebruiker verdwijnen ook. Dit kan je niet ongedaan maken.
       </p>
@@ -908,7 +959,7 @@ function RemoveUserSheet({ user, onClose, onRemoved }: { user: User; onClose: ()
       )}
       {!p && preview.error && (
         <>
-          <ErrorLine>{preview.error}</ErrorLine>
+          <FormError>{preview.error}</FormError>
           <button type="button" className="in-btn in-btn--ghost" onClick={preview.reload}>
             Opnieuw proberen
           </button>
@@ -930,15 +981,15 @@ function RemoveUserSheet({ user, onClose, onRemoved }: { user: User; onClose: ()
           {!p.deletedAccounts && !p.leftAccounts && !p.connections && <p className="in-text">Deze gebruiker heeft geen rekeningen of bankkoppelingen.</p>}
         </>
       )}
-      {error && <ErrorLine>{error}</ErrorLine>}
-      <div className="in-actions in-actions--sheet">
+      {error && <FormError>{error}</FormError>}
+      <SheetActions>
         <button type="button" className="in-btn in-btn--ghost" onClick={close}>
           Annuleren
         </button>
         <button type="button" className="in-btn in-btn--danger" disabled={!p || busy} onClick={confirmed}>
           {busy ? 'Verwijderen…' : 'Verwijder ' + user.name}
         </button>
-      </div>
+      </SheetActions>
     </Sheet>
   );
 }
@@ -965,7 +1016,7 @@ function InviteSheet({ onClose, onInvited }: { onClose: () => void; onInvited: (
 
   return (
     <Sheet onClose={onClose} labelledBy="in-sh-t" className="in-sheet">
-      <SheetHead title="Gebruiker uitnodigen" sub="Er gaat een e-mail met een link naar dit adres" onClose={onClose} />
+      <SheetHeader id="in-sh-t" title="Gebruiker uitnodigen" description="Er gaat een e-mail met een link naar dit adres" onClose={onClose} />
       <form className="in-form" onSubmit={submit} noValidate>
         <div className="in-field">
           <label className="in-label" htmlFor="in-inv-email">
@@ -999,15 +1050,15 @@ function InviteSheet({ onClose, onInvited }: { onClose: () => void; onInvited: (
           ))}
         </fieldset>
         <p className="in-help">De link is 7 dagen geldig en werkt één keer. Daarmee kiest de nieuwe gebruiker een wachtwoord. Daarna ziet die alleen de rekeningen die hij of zij zelf toevoegt.</p>
-        {error && <ErrorLine>{error}</ErrorLine>}
-        <div className="in-actions in-actions--sheet">
+        {error && <FormError>{error}</FormError>}
+        <SheetActions>
           <button type="button" className="in-btn in-btn--ghost" onClick={onClose}>
             Annuleren
           </button>
           <button type="submit" className="in-btn in-btn--primary" disabled={busy}>
             Uitnodiging versturen
           </button>
-        </div>
+        </SheetActions>
       </form>
     </Sheet>
   );
@@ -1043,6 +1094,7 @@ export function Instellingen() {
     if (s.id === 'profiel') return 'Naam en wachtwoord';
     if (s.id === 'toestellen') return devices.data ? (devices.data.length === 1 ? 'Alleen dit toestel' : devices.data.length + ' toestellen aangemeld') : 'Waar je aangemeld blijft';
     if (s.id === 'enable-banking') return bank.data ? (bank.data.configured ? 'Ingesteld · sleutel versleuteld' : 'Nog niet ingesteld') : 'Je eigen app voor je bank';
+    if (s.id === 'gegevens') return 'Exporteren als CSV of JSON';
     const d = users.data;
     return d ? plural(d.users.length, 'gebruiker', 'gebruikers') + (d.invitations.length ? ' · ' + d.invitations.length + ' uitgenodigd' : '') : 'Uitnodigen en wachtwoordlinks';
   };
@@ -1063,7 +1115,7 @@ export function Instellingen() {
             <span className="only-phone">{active ? active.title : 'Instellingen'}</span>
             <span className="only-desktop">Instellingen</span>
           </h1>
-          <span className="in-head-sub only-desktop">{admin ? 'Profiel, toestellen, Enable Banking en gebruikers' : 'Profiel, toestellen en Enable Banking'}</span>
+          <span className="in-head-sub only-desktop">{admin ? 'Profiel, toestellen, Enable Banking, gegevens en gebruikers' : 'Profiel, toestellen, Enable Banking en gegevens'}</span>
         </div>
       </div>
 
@@ -1123,6 +1175,7 @@ export function Instellingen() {
           {shown.id === 'profiel' && <Profiel onPasswordChanged={devices.reload} />}
           {shown.id === 'toestellen' && <Toestellen devices={devices} />}
           {shown.id === 'enable-banking' && <EnableBankingSection eb={bank} />}
+          {shown.id === 'gegevens' && <Gegevens />}
           {shown.id === 'gebruikers' && <Gebruikers users={users} inviting={inviting} setInviting={setInviting} />}
         </div>
       </div>

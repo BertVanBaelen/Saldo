@@ -7,7 +7,8 @@
     "parentId": null,
     "icon": "🏠",
     "count": 26,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 11,
@@ -17,7 +18,8 @@
     "parentId": 1,
     "icon": "🏠",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 12,
@@ -27,7 +29,8 @@
     "parentId": 1,
     "icon": "⚡",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 13,
@@ -37,7 +40,8 @@
     "parentId": 1,
     "icon": "📶",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 14,
@@ -47,7 +51,8 @@
     "parentId": 1,
     "icon": "🛡️",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 2,
@@ -57,7 +62,8 @@
     "parentId": null,
     "icon": "🛒",
     "count": 66,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 15,
@@ -67,7 +73,8 @@
     "parentId": 2,
     "icon": "🛒",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 16,
@@ -77,7 +84,8 @@
     "parentId": 2,
     "icon": "🍽️",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 3,
@@ -87,7 +95,8 @@
     "parentId": null,
     "icon": "🎟️",
     "count": 18,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 17,
@@ -97,7 +106,8 @@
     "parentId": 3,
     "icon": "🍺",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 18,
@@ -107,7 +117,8 @@
     "parentId": 3,
     "icon": "🏋️",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 19,
@@ -117,7 +128,8 @@
     "parentId": 3,
     "icon": "🎬",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 20,
@@ -127,7 +139,8 @@
     "parentId": 3,
     "icon": "✈️",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 4,
@@ -137,7 +150,8 @@
     "parentId": null,
     "icon": "🚗",
     "count": 33,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 21,
@@ -147,7 +161,8 @@
     "parentId": 4,
     "icon": "⛽",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 22,
@@ -157,7 +172,8 @@
     "parentId": 4,
     "icon": "🚌",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 23,
@@ -167,7 +183,8 @@
     "parentId": 4,
     "icon": "🔧",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 5,
@@ -177,7 +194,8 @@
     "parentId": null,
     "icon": "🔁",
     "count": 39,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 24,
@@ -187,7 +205,8 @@
     "parentId": 5,
     "icon": "📺",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 25,
@@ -197,7 +216,8 @@
     "parentId": 5,
     "icon": "📱",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 6,
@@ -207,7 +227,8 @@
     "parentId": null,
     "icon": "📦",
     "count": 18,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 26,
@@ -217,7 +238,8 @@
     "parentId": null,
     "icon": "🏦",
     "count": 0,
-    "saving": true
+    "saving": true,
+    "archived": false
   },
   {
     "id": 7,
@@ -227,7 +249,8 @@
     "parentId": null,
     "icon": "💼",
     "count": 13,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 8,
@@ -237,7 +260,8 @@
     "parentId": null,
     "icon": "↩️",
     "count": 2,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 9,
@@ -247,7 +271,8 @@
     "parentId": null,
     "icon": "🐷",
     "count": 26,
-    "saving": false
+    "saving": false,
+    "archived": false
   },
   {
     "id": 10,
@@ -257,6 +282,7 @@
     "parentId": null,
     "icon": "👛",
     "count": 0,
-    "saving": false
+    "saving": false,
+    "archived": false
   }
 ]

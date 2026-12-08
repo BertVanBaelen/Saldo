@@ -11,8 +11,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
-import { delay, ErrorState, ScopeSwitch, useIsDesktop, useTitle } from '../components/ui';
+import { ResponsivePicker } from '../components/ResponsivePicker';
+import { AccountMark } from '../components/AccountMark';
+import { AppPageHeader } from '../components/AppPageHeader';
+import { delay, ErrorState, useIsDesktop, useTitle } from '../components/ui';
 import { accColour, accountIcon, inScope, isCurrent } from '../lib/accounts';
 import { api } from '../lib/api';
 import { categoryFromParam, drillHref } from '../lib/drilldown';
@@ -50,7 +54,7 @@ import {
 } from '../lib/reports';
 import type { Account, ReportBudgets, ReportMonths, Scope, TreeCategory } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
-import { AccountPicker, Panel, RangePicker, type PanelKind } from './OverzichtPickers';
+import { AccountPicker, LABEL, RangePicker, type PanelKind } from './OverzichtPickers';
 import { AccountBlad, BreakdownBlad, CatItem, CategoryBlad, Figure, RowLead, transferNote, useBdMemory } from './OverzichtSheet';
 import { OverzichtSaldo } from './OverzichtSaldo';
 import './Overzicht.css';
@@ -109,7 +113,7 @@ interface Shown {
 
 // ---------- Header ----------
 
-/** `eigenRef`, `eigenOpen` and `pop`: the Eigen button's range picker, which a popover hangs under the header. */
+/** `eigenRef` and `eigenOpen`: the Eigen button, whose range picker hangs under it (ResponsivePicker). */
 function Header({
   subtitle,
   scopeSwitch,
@@ -117,7 +121,6 @@ function Header({
   onPeriod,
   eigenRef,
   eigenOpen,
-  pop,
 }: {
   subtitle?: string;
   scopeSwitch: boolean;
@@ -125,19 +128,12 @@ function Header({
   onPeriod: (v: View) => void;
   eigenRef: Ref<HTMLButtonElement>;
   eigenOpen: boolean;
-  pop: ReactNode;
 }) {
-  const { me } = useApp();
-  const cls = 'page-head anim-fade' + (period ? ' ov-head' : scopeSwitch ? '' : ' ov-head ov-head--bare');
+  const cls = period ? 'ov-head' : scopeSwitch ? undefined : 'ov-head ov-head--bare';
   return (
-    <div className={cls}>
-      <div className="page-head-title">
-        <h1>Overzicht</h1>
-        {subtitle && <span className="page-date only-desktop">{subtitle}</span>}
-      </div>
-      {scopeSwitch && <ScopeSwitch className="anim-in" />}
+    <AppPageHeader title="Overzicht" subtitle={subtitle} scope={scopeSwitch} className={cls}>
       {period && (
-        <div className="ov-period anim-in" style={delay(30)} role="group" aria-label="Periode">
+        <div className="ov-period" role="group" aria-label="Periode">
           {VIEWS.map((v) => (
             <button
               key={v.id}
@@ -154,13 +150,7 @@ function Header({
           ))}
         </div>
       )}
-      <div className="page-head-actions only-phone">
-        <Link className="avatar" to="/meer" aria-label="Profiel en meer" style={{ background: 'var(--c2)' }}>
-          {me.user.initial}
-        </Link>
-      </div>
-      {pop}
-    </div>
+    </AppPageHeader>
   );
 }
 
@@ -336,9 +326,7 @@ function PerAccount({ title, rows, between, onOpen }: { title: string; rows: { a
             onClick={(e) => onOpen(a.id, e.currentTarget)}
           >
             <span className="ov-per-name">
-              <span className="ov-per-icon" style={{ background: accColour(a.colour), color: 'var(--onAcc)' }}>
-                <Icon name={accountIcon(a)} size={15} stroke={2.2} />
-              </span>
+              <AccountMark colour={a.colour} icon={accountIcon(a)} size={28} />
               <span>{a.name}</span>
               <span className="ov-per-chev">
                 <Icon name="chevron" size={16} stroke={2.2} />
@@ -451,22 +439,25 @@ function NoHistory() {
   );
 }
 
-/** A scope without current accounts (the Start card). */
+/** A scope without current accounts (as the Start card). */
 function NoAccounts({ scope, savingsOnly }: { scope: Scope; savingsOnly: boolean }) {
   const shared = scope === 'gedeeld';
   return (
-    <div className="card ov-none anim-in" style={delay(40)}>
-      <span className={'group-head-icon group-head-icon--' + (shared ? 'ged' : 'pers')} aria-hidden="true">
-        <Icon name={savingsOnly ? 'card' : shared ? 'people' : 'person'} size={17} stroke={2.2} />
-      </span>
-      <span className="ov-none-text">
-        <strong>{savingsOnly ? 'Nog geen zichtrekening' : 'Nog geen ' + (shared ? 'gedeelde' : 'persoonlijke') + ' rekening'}</strong>
-        <span>Koppel je bank om ze hier te zien.</span>
-      </span>
-      <Link className="btn btn--secondary" to="/bankkoppelingen">
-        Bank koppelen
-      </Link>
-    </div>
+    <EmptyState
+      compact
+      visual={
+        <span className={'group-head-icon group-head-icon--' + (shared ? 'ged' : 'pers')} aria-hidden="true">
+          <Icon name={savingsOnly ? 'card' : shared ? 'people' : 'person'} size={17} stroke={2.2} />
+        </span>
+      }
+      title={savingsOnly ? 'Nog geen zichtrekening' : 'Nog geen ' + (shared ? 'gedeelde' : 'persoonlijke') + ' rekening'}
+      description="Koppel je bank om ze hier te zien."
+      actions={
+        <Link className="btn btn--secondary" to="/bankkoppelingen">
+          Bank koppelen
+        </Link>
+      }
+    />
   );
 }
 
@@ -485,14 +476,13 @@ export function Overzicht() {
   const navigate = useNavigate();
   const [open, setOpen] = useState<Open | null>(() => (hash === '#eigen' ? { kind: 'eigen', trigger: 'period' } : hash === '#rekening' ? { kind: 'accounts', trigger: 'accounts' } : null));
   const triggers = useRef<Partial<Record<Trigger, HTMLButtonElement | null>>>({});
-  const refocus = useRef<Trigger | null>(null);
   const view: View = isView(params.get('periode')) ? (params.get('periode') as View) : 'maand';
   const van = params.get('van');
   const tot = params.get('tot');
   const rekening = params.get('rekening');
   const blad = parseBlad(params.get('blad'));
 
-  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion]);
+  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
   const cats = useAsync((signal) => api.categories(signal), [dataVersion]);
   const all = accounts.data;
   const inView = (all ?? []).filter((a) => inScope(a, scope));
@@ -518,6 +508,7 @@ export function Overzicht() {
   const report = useAsync<Loaded | null>(
     (signal) => (ready ? api.reportMonths({ scope, account, detail: true }, signal).then((r) => ({ scope, account, r })) : Promise.resolve(null)),
     [ready, scope, account, dataVersion],
+    'overzicht:report:' + scope + ':' + account,
   );
   const fresh = report.data && report.data.scope === scope && report.data.account === account ? report.data.r : null;
   // What each category is read against: its budget, else the 6-month average. Asked beside the report (no `from`: the report's own range);
@@ -525,6 +516,7 @@ export function Overzicht() {
   const budgets = useAsync<LoadedBudgets | null>(
     (signal) => (ready ? api.reportBudgets({ scope, account }, signal).then((b) => ({ scope, account, b })) : Promise.resolve(null)),
     [ready, scope, account, dataVersion],
+    'overzicht:budgets:' + scope + ':' + account,
   );
   const refs = budgets.data && budgets.data.scope === scope && budgets.data.account === account ? budgets.data.b : null;
 
@@ -582,16 +574,9 @@ export function Overzicht() {
       { replace: true },
     );
 
-  // Closing puts focus back on the trigger, except for a click outside. Done in an effect: it runs after the Sheet's own focus restore.
-  const close = (restoreFocus: boolean) => {
-    refocus.current = restoreFocus && open ? open.trigger : null;
-    setOpen(null);
-  };
-  useEffect(() => {
-    if (open === null && refocus.current) triggers.current[refocus.current]?.focus();
-    if (open === null) refocus.current = null;
-  }, [open]);
-  const toggle = (kind: PanelKind, trigger: Trigger) => (open?.trigger === trigger ? close(true) : setOpen({ kind, trigger }));
+  // ResponsivePicker puts focus back on the trigger after a close, except after a click elsewhere.
+  const close = () => setOpen(null);
+  const toggle = (kind: PanelKind, trigger: Trigger) => (open?.trigger === trigger ? close() : setOpen({ kind, trigger }));
   const reg = (k: Trigger) => (el: HTMLButtonElement | null) => {
     triggers.current[k] = el;
   };
@@ -603,40 +588,35 @@ export function Overzicht() {
   };
 
   // Each picker renders once its data is there: the accounts, or the history of the report.
-  let panel: ReactNode = null;
+  let picker: ReactNode = null;
   if (open?.kind === 'accounts' && ready) {
-    panel = (
-      <Panel kind="accounts" onClose={close}>
-        <AccountPicker
-          scope={scope}
-          accounts={current}
-          picked={account}
-          onClose={() => close(true)}
-          onPick={(id) => {
-            setParam({ rekening: id === null ? null : String(id) });
-            close(true);
-          }}
-        />
-      </Panel>
+    picker = (
+      <AccountPicker
+        scope={scope}
+        accounts={current}
+        picked={account}
+        onClose={close}
+        onPick={(id) => {
+          setParam({ rekening: id === null ? null : String(id) });
+          close();
+        }}
+      />
     );
   } else if (open?.kind === 'eigen' && fresh && fresh.firstMonth) {
     const seed = columns('eigen', { firstMonth: fresh.firstMonth, firstDate: fresh.firstDate }, today, { from: van, to: tot });
-    panel = (
-      <Panel kind="eigen" onClose={close}>
-        <RangePicker
-          firstMonth={fresh.firstMonth}
-          today={today}
-          initial={{ from: seed.from, to: seed.to }}
-          onClose={() => close(true)}
-          onApply={(from, to) => {
-            setParam({ periode: 'eigen', van: from, tot: to });
-            close(true);
-          }}
-        />
-      </Panel>
+    picker = (
+      <RangePicker
+        firstMonth={fresh.firstMonth}
+        today={today}
+        initial={{ from: seed.from, to: seed.to }}
+        onClose={close}
+        onApply={(from, to) => {
+          setParam({ periode: 'eigen', van: from, tot: to });
+          close();
+        }}
+      />
     );
   }
-  const inHead = open?.trigger === 'period';
 
   const noAccounts = !!all && all.length === 0;
   const subject = picked ? picked.name : current.length === 1 ? current[0].name : SCOPE_TEXT[scope];
@@ -710,11 +690,7 @@ export function Overzicht() {
         const found = perAccount.find((x) => x.a.id === blad.id);
         if (found) {
           const { a, s } = found;
-          const lead = (
-            <span className="ov-per-icon" style={{ background: accColour(a.colour), color: 'var(--onAcc)' }}>
-              <Icon name={accountIcon(a)} size={15} stroke={2.2} />
-            </span>
-          );
+          const lead = <AccountMark colour={a.colour} icon={accountIcon(a)} size={36} />;
           sheet = (
             <AccountBlad
               {...common}
@@ -782,7 +758,6 @@ export function Overzicht() {
               <Icon name="chevronDown" size={14} stroke={2.4} />
             </button>
           )}
-          {!inHead && panel}
         </div>
         <div className="ov-grid">
           <div className="ov-left">
@@ -826,9 +801,18 @@ export function Overzicht() {
         onPeriod={onPeriod}
         eigenRef={reg('period')}
         eigenOpen={open?.trigger === 'period'}
-        pop={inHead ? panel : null}
       />
       {body}
+      <ResponsivePicker
+        open={!!picker}
+        anchor={open ? (triggers.current[open.trigger] ?? null) : null}
+        label={open ? LABEL[open.kind] : ''}
+        onClose={close}
+        sheetClassName="ov-sheet"
+        popoverClassName={'ov-pop' + (open ? ' ov-pop--' + open.kind : '')}
+      >
+        {picker}
+      </ResponsivePicker>
       {closedAt === key ? null : sheet}
     </div>
   );

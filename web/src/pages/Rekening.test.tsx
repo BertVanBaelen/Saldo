@@ -226,7 +226,8 @@ describe('Rekening · a manual account', () => {
     expect(api.setBalance).not.toHaveBeenCalled();
 
     fireEvent.change(within(upd).getByLabelText('Saldo'), { target: { value: '12.900,00' } });
-    fireEvent.click(within(upd).getByRole('button', { name: 'Opslaan' }));
+    // AsyncButton shows "Opslaan…" for the microtask after the first click: wait for the button to be back.
+    fireEvent.click(await within(upd).findByRole('button', { name: 'Opslaan' }));
     await waitFor(() => expect(api.setBalance).toHaveBeenCalledWith(2, 1290000, '2026-11-18'));
     await waitFor(() => expect(api.balances).toHaveBeenCalledTimes(2));
   });

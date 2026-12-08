@@ -80,11 +80,14 @@
   --r-pill: 999px;
 
   --ease-out: cubic-bezier(.2, .7, .2, 1);
-  /* One motion for every sheet and side panel (phase 0.8-0c): slow start, a 2.25 % overshoot, no overshoot on the way out. */
+  /* Three motion roles (1.0): navigation (the content container), feedback (pressed, selection, save state), overlay (below). */
+  --dur-nav: 200ms;
+  --dur-feedback: 120ms;
+  /* Overlay: one motion for every sheet and side panel (phase 0.8-0c): slow start, a 2.25 % overshoot, no overshoot on the way out. */
   --ease-sheet-in: cubic-bezier(0.5, 0, 0.3, 1.2);
-  --dur-sheet-in: 450ms;
+  --dur-sheet-in: 300ms;
   --ease-sheet-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --dur-sheet-out: 250ms;
+  --dur-sheet-out: 200ms;
   --tabbar-h: 84px;
   --sidebar-w: 232px;
 }
@@ -107,9 +110,9 @@
 @keyframes sSpin { to { transform: rotate(360deg); } }
 @keyframes sProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes sToast {
-  0% { opacity: 0; transform: translate(-50%, 8px); }
-  12%, 82% { opacity: 1; transform: translate(-50%, 0); }
-  100% { opacity: 0; transform: translate(-50%, 0); }
+  0% { opacity: 0; transform: translateY(8px); }
+  12%, 82% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: none; }
 }
 @keyframes sShimmer { from { background-position: -320px 0; } to { background-position: 320px 0; } }
 @keyframes sFadeOut { from { opacity: 1; } to { opacity: 0; } }
@@ -118,7 +121,7 @@
 @keyframes sSheetOut { from { transform: none; opacity: 1; } to { transform: translateY(24px); opacity: 0; } }
 /* Phone bottom sheet and desktop side panel */
 @keyframes sSheetUp { from { transform: translateY(100%); } to { transform: none; } }
-@keyframes sSheetDown { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes sSheetDown { from { transform: translateY(var(--drag, 0px)); } to { transform: translateY(100%); } }
 @keyframes sPanelIn { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes sPanelOut { from { transform: none; } to { transform: translateX(100%); } }
 

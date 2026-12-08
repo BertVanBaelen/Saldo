@@ -173,11 +173,12 @@ var fold = func() map[rune]string {
 // 4.2): the account's own rules and, only when the account has exactly one
 // member (a personal account), that member's user rules. A user rule never
 // applies to an account with more than one member, and another user's rules
-// never apply.
+// never apply. A rule into an archived category is paused (0.9.2-6): left out.
 func RulesFor(ctx context.Context, db DB, accountID int64) ([]Rule, error) {
 	rows, err := db.QueryContext(ctx, `SELECT `+RuleColumns+` FROM rules
-		WHERE account_id = ?1
-		   OR user_id = (SELECT MIN(user_id) FROM account_access WHERE account_id = ?1 HAVING COUNT(*) = 1)`, accountID)
+		WHERE (account_id = ?1
+		   OR user_id = (SELECT MIN(user_id) FROM account_access WHERE account_id = ?1 HAVING COUNT(*) = 1))
+		  AND rules.category_id NOT IN (SELECT id FROM categories WHERE archived_at IS NOT NULL)`, accountID)
 	if err != nil {
 		return nil, err
 	}

@@ -341,7 +341,13 @@ func TestBudgets(t *testing.T) {
 	if _, err := put(bert, rwZicht, 6, "2026-11", "100"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RemoveCategory(ctx, 6, 5); err != nil || countRows(t, d, `SELECT COUNT(*) FROM budgets WHERE category_id = 5`) != 1 || countRows(t, d, `SELECT COUNT(*) FROM budgets WHERE category_id = 6`) != 0 {
+	if _, err := put(bert, rwZicht, 5, "2026-12", "250"); err != nil {
+		t.Fatal(err)
+	}
+	// The budget sum (0.9.2-7): 100 from 2026-11 plus 250 from 2026-12 is 350 from 2026-12 (in 2026-11 Abonnementen has none).
+	if _, _, err := s.MergeCategory(ctx, bert, 6, 5, demoNow); err != nil || countRows(t, d, `SELECT COUNT(*) FROM budgets WHERE category_id = 5`) != 1 ||
+		countRows(t, d, `SELECT COUNT(*) FROM budgets WHERE category_id = 5 AND from_month = '2026-12' AND monthly_amount = 350`) != 1 ||
+		countRows(t, d, `SELECT COUNT(*) FROM budgets WHERE category_id = 6`) != 0 {
 		t.Errorf("merge of Overig into Abonnementen: %v", err)
 	}
 }

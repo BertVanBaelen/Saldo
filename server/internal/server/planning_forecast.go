@@ -38,9 +38,10 @@ type (
 		Source     string `json:"source"`
 		Spent      int64  `json:"spent"`
 		Rest       int64  `json:"rest"`
-		Average    int64  `json:"average"`   // the category's 6-month average of variable spending (0 without history), whatever source says
-		Total      int64  `json:"total"`     // the budget row in effect, the month's total for the category (0 when source is average)
-		Recurring  int64  `json:"recurring"` // the month's occurrences of the expense items assigned to the category; plan is the extra above it
+		Average    int64  `json:"average"`          // the category's 6-month average of variable spending (0 without history), whatever source says
+		Total      int64  `json:"total"`            // the budget row in effect, the month's total for the category (0 when source is average)
+		Recurring  int64  `json:"recurring"`        // the month's occurrences of the expense items assigned to the category; plan is the extra above it
+		Capped     int    `json:"capped,omitempty"` // the history months capped in average (a spike, plan 0.9.2-3)
 	}
 	planItem struct {
 		Kind   string `json:"kind"`
@@ -90,6 +91,7 @@ type (
 		Out          int64             `json:"out"`
 		Saved        int64             `json:"saved"`
 		Low          planLow           `json:"low"`
+		High         planLow           `json:"high"` // the high, in the low's shape
 		Lines        []planLine        `json:"lines"`
 		Budgets      []planBudget      `json:"budgets"`
 		Contribution *planContribution `json:"contribution,omitempty"` // shared accounts only
@@ -214,6 +216,7 @@ func planAccountOf(f planning.AccountForecast, month string, parties []contribPa
 			pm := planMonth{Month: m.Month, Start: m.Start, End: m.End, Left: m.Left, State: m.State,
 				Income: m.Income, Out: m.Out, Saved: m.Saved,
 				Low:     planLow{Date: m.Low.Date, Balance: m.Low.Balance, State: m.Low.State},
+				High:    planLow{Date: m.High.Date, Balance: m.High.Balance, State: m.High.State},
 				Lines:   mapTo(m.Lines, func(l planning.Line) planLine { return planLine{l.Key, l.Amount, append([]string{}, l.Labels...)} }), // labels: [] not null
 				Budgets: mapTo(m.Budgets, func(b planning.Budget) planBudget { return planBudget(b) })}
 			if len(parties) > 0 {

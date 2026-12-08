@@ -21,15 +21,30 @@ import { LinkPage, SignIn } from './pages/Inloggen';
 
 // Planning brings the UI library (React Aria, ~70 kB gzipped): its own chunk, loaded when the screen opens. The service worker
 // precaches every bundle file, so the chunk is there offline too.
-const Planning = lazy(() => import('./pages/Planning').then((m) => ({ default: m.Planning })));
-const PlanningInstellen = lazy(() => import('./pages/PlanningInstellen').then((m) => ({ default: m.PlanningInstellen })));
+const loadPlanning = () => import('./pages/Planning');
+const loadPlanningInstellen = () => import('./pages/PlanningInstellen');
+const loadMeldingen = () => import('./pages/Meldingen');
+const loadOverzichtBon = () => import('./pages/OverzichtBon');
+const Planning = lazy(() => loadPlanning().then((m) => ({ default: m.Planning })));
+const PlanningInstellen = lazy(() => loadPlanningInstellen().then((m) => ({ default: m.PlanningInstellen })));
 // Meldingen uses the same UI library (the Switch), so it is its own chunk too.
-const Meldingen = lazy(() => import('./pages/Meldingen').then((m) => ({ default: m.Meldingen })));
+const Meldingen = lazy(() => loadMeldingen().then((m) => ({ default: m.Meldingen })));
 // The overview receipt brings the printer and the same UI library: its own chunk as well (phase 0.9-3d).
-const OverzichtBon = lazy(() => import('./pages/OverzichtBon').then((m) => ({ default: m.OverzichtBon })));
+const OverzichtBon = lazy(() => loadOverzichtBon().then((m) => ({ default: m.OverzichtBon })));
 
 /** The pages of a signed-in viewer, inside the shell. */
 export function AppRoutes() {
+  // Once the first screen is up and the app is idle, the lazy chunks load, so they open at once; a failure only means a later load.
+  useEffect(() => {
+    const load = () => [loadPlanning, loadPlanningInstellen, loadMeldingen, loadOverzichtBon].forEach((l) => void l().catch(() => undefined));
+    if (window.requestIdleCallback) {
+      const id = window.requestIdleCallback(load, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(load, 2000);
+    return () => window.clearTimeout(id);
+  }, []);
+
   return (
     <Routes>
       <Route element={<Shell />}>

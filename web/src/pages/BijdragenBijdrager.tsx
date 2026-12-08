@@ -8,7 +8,7 @@ import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Select } from '../components/Select';
 import { Sheet } from '../components/Sheet';
-import { SheetX } from '../components/ui';
+import { FormError, OfflineHint, SheetActions, SheetHeader } from '../components/ui';
 import { canManage } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import type { Account, ContributionMember, Contributions, Contributor } from '../lib/types';
@@ -102,44 +102,31 @@ export function ContributorSheet({ a, contributor, transactionId, members, onClo
   const nameId = uid + '-name';
   const ibanId = uid + '-iban';
   const hintId = uid + '-hint';
-  const offline = !online && (
-    <p className="rk-offline">
-      <Icon name="cloudOff" size={14} stroke={2.2} />
-      Je bent offline. Opslaan kan weer zodra je verbinding hebt.
-    </p>
-  );
+  const offline = <OfflineHint action="Opslaan" />;
   const alert = error && (
-    <p className="rk-err rk-save-err" role="alert">
+    <FormError>
       {error}
-    </p>
+    </FormError>
   );
 
   if (step === 'confirm' && contributor) {
     return (
       <Sheet onClose={guard} labelledBy={titleId} className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
-        <div className="rkd-dlg-head">
-          <span className="rkd-dlg-icon">
-            <Icon name="trash" size={20} stroke={2.2} />
-          </span>
-          <h2 className="rkd-dlg-title" id={titleId}>
-            {contributor.name + ' verwijderen?'}
-          </h2>
-          <SheetX className="rk-close" onClose={onClose} instant={busy} />
-        </div>
+        <SheetHeader id={titleId} title={contributor.name + ' verwijderen?'} lead={<span className="rkd-dlg-icon"><Icon name="trash" size={20} stroke={2.2} /></span>} busy={busy} onClose={onClose} />
         <ul className="rkd-dlg-list">
           <li>Betalingen van {contributor.name} tellen daarna niet meer mee als bijdrage. De transacties zelf blijven staan.</li>
           <li>De verdeling wordt weer gelijk voor iedereen.</li>
         </ul>
         {alert}
         {offline}
-        <div className="rk-actions">
+        <SheetActions>
           <button type="button" className="rk-btn rk-btn--ghost" disabled={busy} onClick={() => setStep('form')}>
             Annuleren
           </button>
           <button type="button" className="rk-btn rkd-btn--neg" disabled={!online || busy} aria-busy={busy || undefined} onClick={remove}>
             {busy ? 'Verwijderen…' : 'Verwijderen'}
           </button>
-        </div>
+        </SheetActions>
       </Sheet>
     );
   }
@@ -151,12 +138,7 @@ export function ContributorSheet({ a, contributor, transactionId, members, onClo
     : (contributor.iban ? 'Nu: ' + contributor.iban + '. ' : '') + 'Laat leeg om de IBAN te houden. Een nieuwe IBAN vervangt de oude.';
   return (
     <Sheet onClose={guard} labelledBy={titleId} className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
-      <div className="rkd-dlg-head">
-        <h2 className="rkd-dlg-title" id={titleId}>
-          {adding ? 'Bijdrager toevoegen' : 'Bijdrager aanpassen'}
-        </h2>
-        <SheetX className="rk-close" onClose={onClose} instant={busy} />
-      </div>
+      <SheetHeader id={titleId} title={adding ? 'Bijdrager toevoegen' : 'Bijdrager aanpassen'} busy={busy} onClose={onClose} />
       <form className="contrib-form" aria-labelledby={titleId} onSubmit={submit} noValidate>
         <div className="rk-field rk-field--tight">
           <label className="rk-label" htmlFor={nameId}>
@@ -209,14 +191,14 @@ export function ContributorSheet({ a, contributor, transactionId, members, onClo
         {adding && <p className="rkd-help">Het aandeel stel je daarna in bij Verdeling. Tot dan delen alle leden en bijdragers gelijk.</p>}
         {alert}
         {offline}
-        <div className="rk-actions">
+        <SheetActions>
           <button type="button" className="rk-btn rk-btn--ghost" disabled={busy} onClick={guard}>
             Annuleren
           </button>
           <button type="submit" className="rk-btn rk-btn--primary" disabled={!online || busy} aria-busy={busy || undefined}>
             {busy ? 'Opslaan…' : 'Opslaan'}
           </button>
-        </div>
+        </SheetActions>
       </form>
       {contributor && mgr && members && members.length > 0 && (
         <div className="contrib-link" role="group" aria-labelledby={uid + '-link'}>

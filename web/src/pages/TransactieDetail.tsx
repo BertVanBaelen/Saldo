@@ -1,21 +1,24 @@
 // The detail of a transaction, the same content in the phone bottom sheet and the desktop side panel:
-// facts, where the category came from, the category picker (components/CategoryPicker), "apply to similar and create a rule", note,
-// split (phase 0.4-3). Design: finance-mockup/js/screens/transacties.js (detail, sourceStrip, picker,
-// partsView, splitEditor); spec: analysis/screens/transacties.md; API: docs/api.md "Categorise a transaction".
+// facts, where the category came from, the category field and its drawer (components/CategoryField, CategoryDrawer, 0.9.2-5),
+// "apply to similar and create a rule", note, split (phase 0.4-3; each part's category opens the same drawer). Design:
+// finance-mockup/js/screens/transacties.js (detail, sourceStrip, partsView, splitEditor); spec: analysis/screens/transacties.md;
+// API: docs/api.md "Categorise a transaction".
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { CatIcon } from '../components/CatIcon';
-import { CategoryPicker } from '../components/CategoryPicker';
+import { CategoryDrawer } from '../components/CategoryDrawer';
+import { CategoryField } from '../components/CategoryField';
 import { Icon } from '../components/Icon';
-import { useSheetClose } from '../components/Sheet';
+import { OfflineHint, SheetHeader } from '../components/ui';
 import { accColour, contributionLabel, isShared, manager } from '../lib/accounts';
-import { api, errorMessage } from '../lib/api';
-import { catColours, categoryLabel, plural, ruleLabel, skippedText, splitState, toParts, type SplitDraft } from '../lib/categories';
+import { api, ApiError, errorMessage } from '../lib/api';
+import { catColours, CATEGORY_ARCHIVED, categoryLabel, plural, ruleLabel, skippedText, splitState, suggestionFor, toParts, type SplitDraft } from '../lib/categories';
 import { dateFull, eur } from '../lib/format';
-import type { Account, Rule, SimilarPreview, Split, Transaction, TransferKind, TreeCategory } from '../lib/types';
+import type { Account, Rule, SimilarPreview, Split, Suggestion, Transaction, TransferKind, TreeCategory } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 import { useAsync } from '../lib/useAsync';
+import { useMutationGuard } from '../lib/useMutationGuard';
 import { ContributorSheet } from './BijdragenBijdrager';
 
 export interface CatView {
@@ -111,25 +114,33 @@ const OFFLINE_TOAST = 'Je bent offline · wijzigen kan weer zodra je verbinding 
 const PENDING_SPLIT = 'Splitsen kan pas als de bank de transactie boekt.';
 const MAX_PARTS = 10;
 
-function Offline() {
-  return (
-    <p className="tx-offline">
-      <Icon name="cloudOff" size={16} stroke={2.2} />
-      Je bent offline. Opslaan kan weer zodra je verbinding hebt.
-    </p>
-  );
-}
 
-/** The button of a split part: its category (emoji tile and "Wonen › Energie", or "Kies een categorie"); it opens the picker under the part. */
-function PartCategory(p: { n: number; value: number | null; byId: ReadonlyMap<number, TreeCategory>; dataKey: string; open: boolean; onToggle: () => void }) {
+/** The button of a split part: its category (emoji tile and "Wonen › Energie", or "Kies een categorie"); it opens the category drawer, which returns focus to it. */
+function PartCategory(p: {
+  n: number;
+  value: number | null;
+  tree: TreeCategory[] | undefined;
+  byId: ReadonlyMap<number, TreeCategory>;
+  /** The transaction's signed amount: it decides the kind the drawer opens on. */
+  amount: number;
+  dataKey: string;
+  open: boolean;
+  onToggle: () => void;
+  onPick: (id: number) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
   const c = p.value !== null ? p.byId.get(p.value) : undefined;
   const text = c ? categoryLabel(c, p.byId) : 'Kies een categorie';
   return (
-    <button type="button" className="tx-part-cat" data-key={p.dataKey} aria-expanded={p.open} aria-label={'Categorie van deel ' + p.n + ': ' + text} onClick={p.onToggle}>
-      {c ? <CatIcon icon={c.icon} colour={c.colour} /> : <i className="tx-part-dot--empty" aria-hidden="true" />}
-      <span className="tx-part-text">{text}</span>
-      <Icon name="chevronDown" size={16} stroke={2.4} />
-    </button>
+    <>
+      <button ref={ref} type="button" className="tx-part-cat" data-key={p.dataKey} aria-haspopup="dialog" aria-expanded={p.open} aria-label={'Categorie van deel ' + p.n + ': ' + text} onClick={p.onToggle}>
+        {c ? <CatIcon icon={c.icon} colour={c.colour} /> : <i className="tx-part-dot--empty" aria-hidden="true" />}
+        <span className="tx-part-text">{text}</span>
+        <Icon name="chevronDown" size={16} stroke={2.4} />
+      </button>
+      <CategoryDrawer open={p.open} onClose={p.onClose} anchor={ref} title={'Categorie van deel ' + p.n} tree={p.tree} amount={p.amount} value={p.value} onPick={p.onPick} />
+    </>
   );
 }
 
@@ -158,6 +169,8 @@ interface DetailProps {
   onClose?: () => void;
   cats: AsyncState<TreeCategory[]>;
   rules: Rule[] | undefined;
+  /** GET /api/suggestions, fetched once by the page: the "Voorstel" pill of an uncategorised row. Absent while loading and after a failure: no pill. */
+  suggestions?: Suggestion[];
   /** The rule just made from this row with "apply to similar" (the mockup's "Via nieuwe regel"). */
   newRule: JustRule | null;
   /** The server's answer for this row; `rule` set: after "apply to similar", `null`: the category changed. */
@@ -166,10 +179,8 @@ interface DetailProps {
 
 // ---------- Detail ----------
 
-export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }: DetailProps) {
+export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRule, onChange }: DetailProps) {
   const { me, toast, online } = useApp();
-  // In the phone sheet the × plays the sheet's exit like Escape does; `onClose` runs when it ends.
-  const sheetClose = useSheetClose();
   const sheet = mode === 'sheet';
   const pending = t.status === 'pending';
   const ro = acc?.permission === 'read';
@@ -181,8 +192,11 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
   const [rule, setRule] = useState(false);
   /** The sheet that makes this incoming payment the contribution of someone without Saldo (a name field only). */
   const [addContributor, setAddContributor] = useState(false);
+  /** Which action runs, for its own `aria-busy`. */
   const [busy, setBusy] = useState<string | null>(null);
-  const busyRef = useRef(false);
+  const [requesting, guard] = useMutationGuard();
+  /** The last request went through: the FB-03 "saved" state, until the next edit. */
+  const [saved, setSaved] = useState(false);
   const [parts, setParts] = useState<Part[] | null>(null);
   /** The `k` of the split part whose picker is open. */
   const [pickPart, setPickPart] = useState<number | null>(null);
@@ -205,23 +219,24 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
   const preview = useAsync<SimilarPreview | null>((signal) => (showRule && catId !== undefined ? api.similarPreview(t.id, signal) : Promise.resolve(null)), [t.id, catId, showRule]);
 
   /** One request at a time: a second press while one runs is ignored; failures toast the server's message. */
-  const run = async (key: string, work: () => Promise<void>) => {
-    if (busyRef.current) return;
-    if (!online) {
-      toast(OFFLINE_TOAST);
-      return;
-    }
-    busyRef.current = true;
-    setBusy(key);
-    try {
-      await work();
-    } catch (e) {
-      toast(errorMessage(e));
-    } finally {
-      busyRef.current = false;
-      setBusy(null);
-    }
-  };
+  const run = (key: string, work: () => Promise<void>) =>
+    guard(async () => {
+      if (!online) {
+        toast(OFFLINE_TOAST);
+        return;
+      }
+      setBusy(key);
+      try {
+        await work();
+        setSaved(true);
+      } catch (e) {
+        toast(errorMessage(e));
+        // The category was archived meanwhile (by someone else): the picker's tree is stale.
+        if (e instanceof ApiError && e.message === CATEGORY_ARCHIVED) cats.reload();
+      } finally {
+        setBusy(null);
+      }
+    });
   const off = !online || busy !== null;
 
   const pick = (id: number | null) => {
@@ -301,27 +316,39 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
       });
     return (
       <div className={'tx-detail tx-split tx-detail--' + mode} ref={rootRef}>
-        <div className="tx-detail-head">
-          <button type="button" className="tx-close" data-key="back" aria-label="Terug naar de transactie" onClick={closeSplit}>
-            <Icon name="back" size={20} stroke={2.4} />
-          </button>
-          <div className="tx-detail-title">
-            <span className="tx-detail-name" id={sheet ? 'tx-sheet-title' : undefined}>
-              Splitsen
-            </span>
+        <SheetHeader
+          id={sheet ? 'tx-sheet-title' : undefined}
+          title="Splitsen"
+          description={
             <span className="tx-row-sub">
               <span className="tx-row-sub-text">{t.counterparty}</span>
             </span>
-          </div>
-          <span className={'mono tx-split-total ' + amountClass(t)}>{eur(t.amount, true)}</span>
-        </div>
+          }
+          aside={<span className={'mono tx-split-total ' + amountClass(t)}>{eur(t.amount, true)}</span>}
+          lead={
+            <button type="button" className="sheet-close sheet-back" data-key="back" aria-label="Terug naar de transactie" onClick={closeSplit}>
+              <Icon name="back" size={20} stroke={2.4} />
+            </button>
+          }
+        />
         <p className="tx-help">Verdeel het bedrag over twee of meer categorieën. Elk deel telt mee in zijn eigen categorie.</p>
         <div className="tx-parts" role="group" aria-label="Delen">
           {parts.map((p, i) => {
             const pid = 'tx-part-' + mode + '-' + i;
             return (
               <div className="tx-part" key={p.k}>
-                <PartCategory n={i + 1} value={p.categoryId} byId={byId} dataKey={'pc' + i} open={pickPart === p.k} onToggle={() => setPickPart(pickPart === p.k ? null : p.k)} />
+                <PartCategory
+                  n={i + 1}
+                  value={p.categoryId}
+                  tree={tree}
+                  byId={byId}
+                  amount={t.amount}
+                  dataKey={'pc' + i}
+                  open={pickPart === p.k}
+                  onToggle={() => setPickPart(pickPart === p.k ? null : p.k)}
+                  onPick={(id) => setPart(i, { categoryId: id })}
+                  onClose={() => setPickPart(null)}
+                />
                 <div className="tx-money">
                   <span aria-hidden="true">€</span>
                   <label className="visually-hidden" htmlFor={pid + '-a'}>
@@ -351,21 +378,6 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
                 >
                   <Icon name="trash" size={18} stroke={2} />
                 </button>
-                {pickPart === p.k && (
-                  <div className="tx-part-picker">
-                    <CategoryPicker
-                      tree={tree}
-                      amount={t.amount}
-                      value={p.categoryId}
-                      label={'Categorie van deel ' + (i + 1)}
-                      onPick={(id) => {
-                        setPart(i, { categoryId: id });
-                        setPickPart(null);
-                        focusKey.current = 'pc' + i;
-                      }}
-                    />
-                  </div>
-                )}
               </div>
             );
           })}
@@ -406,7 +418,7 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
             Opslaan
           </button>
         </div>
-        {!online && <Offline />}
+        <OfflineHint action="Opslaan" />
         {t.splits && (
           <button type="button" className="tx-linkbtn" data-key="unsplit" aria-disabled={off || undefined} aria-busy={busy === 'unsplit' || undefined} onClick={unsplit}>
             Splitsing ongedaan maken
@@ -529,7 +541,8 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
       </div>
     );
   } else if (!ro && !(t.transfer && !t.category)) {
-    const labelId = 'tx-pick-label-' + mode;
+    // A categorised row whose category is a suggestion: that category (the drawer marks it). An uncategorised one: what GET /api/suggestions offers for its counterparty.
+    const offer = t.category ? (t.categoryOrigin === 'suggestion' ? t.category.id : null) : suggestionFor(suggestions, t.counterparty);
 
     let desc: ReactNode = null;
     let skipped = '';
@@ -544,10 +557,10 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
     const splitHint = 'tx-split-hint-' + mode;
     edit = (
       <div className="tx-picker">
-        <span className="tx-picker-label" id={labelId}>
-          Kies een categorie
+        <span className="tx-picker-label" aria-hidden="true">
+          Categorie
         </span>
-        <CategoryPicker
+        <CategoryField
           key={t.id}
           tree={tree}
           error={cats.error}
@@ -557,7 +570,8 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
           onPick={pick}
           disabled={off}
           busy={busy === 'pick'}
-          labelledBy={labelId}
+          suggestions={offer === null ? [] : [offer]}
+          dataKey="cat"
         />
         {showRule && preview.data?.counterparty !== '' && (
           <label className="tx-rule">
@@ -609,25 +623,30 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
   const mgr = acc ? manager(acc) : undefined;
   const noteId = 'tx-note-' + mode;
   const shared = acc ? isShared(acc) : false;
+  // The FB-03 status strip (no autosave): fed by the request guard and the unsaved note or rule.
+  const saveStatus = !online
+    ? (['offline', 'Offline'] as const)
+    : requesting
+      ? (['saving', 'Opslaan…'] as const)
+      : note !== (t.note ?? '') || rule
+        ? (['editing', 'Niet opgeslagen'] as const)
+        : saved
+          ? (['saved', 'Opgeslagen'] as const)
+          : null;
   return (
     <div className={'tx-detail tx-detail--' + mode} ref={rootRef}>
-      <div className="tx-detail-head">
-        <Avatar t={t} large />
-        <div className="tx-detail-title">
-          <span className="tx-detail-name" id={sheet ? 'tx-sheet-title' : undefined}>
-            {t.counterparty}
-          </span>
+      <SheetHeader
+        id={sheet ? 'tx-sheet-title' : undefined}
+        title={t.counterparty}
+        description={
           <span className="tx-row-sub">
             <AccLabel acc={acc} />
             <span className="tx-row-sub-text">{acc?.name}</span>
           </span>
-        </div>
-        {sheet && (
-          <button type="button" className="tx-close" aria-label="Sluiten" onClick={sheetClose ?? onClose} data-autofocus>
-            <Icon name="close" size={18} stroke={2.4} />
-          </button>
-        )}
-      </div>
+        }
+        lead={<Avatar t={t} large />}
+        onClose={sheet ? onClose : undefined}
+      />
       <div className="tx-detail-amount">
         <span className={'mono ' + amountClass(t)}>{eur(t.amount, true)}</span>
         <span className="tx-status">{pending ? 'In behandeling' : 'Geboekt'}</span>
@@ -715,7 +734,8 @@ export function Detail({ t, acc, mode, onClose, cats, rules, newRule, onChange }
               </p>
             )}
           </div>
-          {!online && <Offline />}
+          {saveStatus && <span className={'save-pill save-pill--' + saveStatus[0]}>{saveStatus[1]}</span>}
+          <OfflineHint action="Opslaan" />
           <button type="button" className="tx-save" data-key="save" aria-disabled={off || undefined} aria-busy={busy === 'save' || undefined} onClick={save}>
             Opslaan
           </button>

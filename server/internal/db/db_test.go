@@ -406,7 +406,7 @@ func TestMigration0006MergesDuplicateSuggestions(t *testing.T) {
 		return s
 	}
 	const others = `SELECT (SELECT group_concat(id || '|' || amount || '|' || counterparty_name || '|' || COALESCE(category_id, '-') || '|' || COALESCE(category_origin, '-'), ';') FROM transactions)
-		|| '#' || (SELECT group_concat(id || '|' || name, ';') FROM categories) || '#' || (SELECT group_concat(id || '|' || priority || '|' || counterparty_match, ';') FROM rules)`
+		|| '#' || (SELECT group_concat(id || '|' || name, ';') FROM (SELECT id, name FROM categories ORDER BY id)) || '#' || (SELECT group_concat(id || '|' || priority || '|' || counterparty_match, ';') FROM rules)`
 	const suggestions = `SELECT group_concat(id || '|' || COALESCE(user_id, '-') || '|' || COALESCE(account_id, '-') || '|' || counterparty_key || '|' ||
 		category_id || '|' || confidence || '|' || times_seen || '|' || state, ';') FROM (SELECT * FROM category_suggestions ORDER BY id)`
 	before := dump(others)

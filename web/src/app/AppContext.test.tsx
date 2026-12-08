@@ -139,11 +139,14 @@ describe('A toast waits while the pointer or the focus is on it', () => {
 
   /** A screen that shows a toast with an undo, and presses the shell's hold and release by hand. */
   function Probe() {
-    const { toast, current, holdToast, releaseToast } = useApp();
+    const { toast, toasts, holdToast, releaseToast } = useApp();
     return (
       <>
         <button type="button" onClick={() => toast('Verwijderd', { label: 'Ongedaan maken', run: () => {} })}>
           toon
+        </button>
+        <button type="button" onClick={() => toast('Nog een')}>
+          toon nog een
         </button>
         <button type="button" onClick={holdToast}>
           houd vast
@@ -151,7 +154,7 @@ describe('A toast waits while the pointer or the focus is on it', () => {
         <button type="button" onClick={releaseToast}>
           laat los
         </button>
-        <output data-testid="t">{current?.text ?? ''}</output>
+        <output data-testid="t">{toasts.map((t) => t.title).join(' | ')}</output>
       </>
     );
   }
@@ -198,6 +201,34 @@ describe('A toast waits while the pointer or the focus is on it', () => {
     expect(shown()).toBe('Verwijderd');
     press('laat los');
     await act(() => vi.advanceTimersByTimeAsync(6_100));
+    expect(shown()).toBe('');
+  });
+
+  it('keeps the whole stack, each toast with the time it had left', async () => {
+    setup(); // Verwijderd: 6 s
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    press('toon nog een'); // Nog een: 2.7 s, 1 s later
+    press('houd vast');
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(shown()).toBe('Nog een | Verwijderd');
+    press('laat los');
+    await act(() => vi.advanceTimersByTimeAsync(2_600)); // Nog een had 2.7 s left, Verwijderd 5 s
+    expect(shown()).toBe('Nog een | Verwijderd');
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(shown()).toBe('Verwijderd');
+    await act(() => vi.advanceTimersByTimeAsync(2_000)); // Verwijderd had 5 s: 2.8 s are gone
+    expect(shown()).toBe('Verwijderd');
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(shown()).toBe('');
+  });
+
+  it('ends the hold when another toast comes, so a toast that left the screen cannot freeze the rest', async () => {
+    setup();
+    press('houd vast'); // the pointer is on a toast that a newer one then pushes off a phone screen: no mouseleave will come
+    press('toon nog een');
+    await act(() => vi.advanceTimersByTimeAsync(2_800));
+    expect(shown()).toBe('Verwijderd'); // Nog een went on its own clock
+    await act(() => vi.advanceTimersByTimeAsync(3_300));
     expect(shown()).toBe('');
   });
 

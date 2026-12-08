@@ -26,11 +26,18 @@ jobs:
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go vet ./...
-      # The race detector makes SQLite about 85 times slower: the suite needs more than the default 10 minutes.
-      - run: go test -race -timeout 30m ./...
+      # The whole suite without the race detector, minutes at most. It is the only run of the slow tests that
+      # skip themselves under -short; the two speed tests get their own step below, on a quiet runner.
+      - name: Tests (plain)
+        run: go test -count=1 -skip 'TestTransferDetectionSpeed|TestReportMonthsSpeed' ./...
       # The timing bound of the transfer detection means nothing under -race (the test skips itself there).
       - name: Transfer detection speed (without the race detector)
         run: go test -count=1 -run 'TestTransferDetectionSpeed|TestReportMonthsSpeed' ./internal/ledger/
+      # The race detector makes SQLite about 85 times slower; the full suite grew past 30 minutes (3a4f19c).
+      # -short leaves out the slow tests that use no goroutines (they ran in the plain step), so what the race
+      # detector reads is the concurrent code: sync, imports in flight, rate limits.
+      - name: Tests (race detector)
+        run: go test -race -short -timeout 30m ./...
       - uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
         with:
           repo-checkout: false
@@ -52,14 +59,9 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
-      # What ships (React, the router, the fonts) must have no high advisory: this blocks.
-      - name: npm audit (shipped dependencies, blocks)
-        run: npm audit --omit=dev --audit-level=high
-      # Build and test tools (vite, vitest, ...) never reach the add-on image (docs/security-baseline.md,
-      # "Known advisories in build and test tools"). They are audited too, but only as a warning, so an
-      # advisory without a patched version does not stop a release.
-      - name: npm audit (all dependencies, warns)
-        run: npm audit --audit-level=high || echo "::warning title=npm audit::A build or test tool has a high advisory. It does not ship in the add-on image; see docs/security-baseline.md."
+      # No dependency, shipped or a build and test tool (vite, vitest, ...), may have a high advisory: this blocks.
+      - name: npm audit
+        run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -73,11 +75,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # The sha256 is the one in gitleaks_8.24.2_checksums.txt of the release; change both with the version.
       - name: gitleaks
         run: |
           curl -sSfL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.24.2/gitleaks_8.24.2_linux_x64.tar.gz
-          # The hash of the v8.24.2 release file, from its checksums file: a changed file is refused.
-          echo "fa0500f6b7e41d28791ebc680f5dd9899cd42b58629218a5f041efa899151a8e  gitleaks.tar.gz" | sha256sum -c -
+          echo "fa0500f6b7e41d28791ebc680f5dd9899cd42b58629218a5f041efa899151a8e  gitleaks.tar.gz" | sha256sum --check
           tar -xzf gitleaks.tar.gz gitleaks
           ./gitleaks git --redact --no-banner --exit-code 1 .
 

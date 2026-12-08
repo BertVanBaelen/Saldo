@@ -30,30 +30,23 @@
 .pin-tile--on { background: var(--soft); border-color: var(--green); }
 .pin-tile--on.pin-tile--shared { background: var(--sharedSoft); border-color: var(--shared); }
 .pin-tile-top { max-width: 100%; display: flex; align-items: center; gap: 8px; }
-.pin-tile-ic { width: 28px; height: 28px; flex: none; border-radius: 50%; color: var(--bg); display: flex; align-items: center; justify-content: center; }
 .pin-tile-name { min-width: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .pin-tile-sub { font-size: 12px; color: var(--muted); }
 .pin-tile-total { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 .pin-tile-amount { font-size: 15px; font-weight: 600; }
 .pin-note { font-size: 12px; line-height: 1.45; color: var(--muted); padding: 0 4px; }
 
-/* ---------- The three-part section control (phone) ---------- */
+/* ---------- The three-part section control (phone): the library Tabs (src/ui) as a segmented pill, without its sliding line ---------- */
 
-.pin-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
-.pin-seg-btn {
-  min-height: 40px; padding: 0 4px; border: none; border-radius: 10px;
-  background: transparent; color: var(--text);
-  font-size: 13px; font-weight: 600;
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  transition: background 200ms ease, color 200ms ease;
-}
-.pin-seg-btn[aria-selected="true"] { background: var(--text); color: var(--bg); }
+.pin-seg { padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.pin-seg [role="tablist"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; overflow: visible; }
+.pin-seg > span[aria-hidden] { display: none; }
+.pin-seg .pin-seg-btn { min-height: 40px; padding: 0 4px; border-radius: 10px; justify-content: center; gap: 6px; color: var(--text); font-size: 13px; }
+.pin-seg .pin-seg-btn[aria-selected="true"] { background: var(--text); color: var(--bg); }
 .pin-seg-count { font-size: 12px; opacity: 0.7; }
 .pin-panel { display: flex; flex-direction: column; gap: 10px; }
+.pin-page .pin-panel { padding-top: 14px; }
 .pin-skel { display: flex; flex-direction: column; gap: 14px; }
-.pin-none { flex-direction: row; align-items: center; gap: 12px; }
-.pin-none-text { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
-.pin-none-text strong { font-size: 15px; font-weight: 600; color: var(--text); }
 
 /* ---------- Budgetten ---------- */
 
@@ -105,6 +98,10 @@
 /* "Vast € 25 + Extra € 5 = € 30" and the warnings of a budget row (a choice to look at, not an error: --warn) */
 .pin-brow-sum { font-size: 13px; color: var(--muted); }
 .pin-brow-warn { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--warnSoft); color: var(--warn); font-size: 13px; line-height: 1.4; }
+/* A recurring cost that belongs to the row but is not counted in it (0.9.2-1): the warning with its "Toewijzen"; the button wraps under the text on a narrow phone */
+.pin-brow-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pin-brow-fix .pin-brow-warn { flex: 1 1 180px; min-width: 0; }
+.pin-brow-fix .btn { flex: none; }
 /* The menu button is a 44 px target that takes no more room than the note line */
 .pin-more {
   width: 44px; height: 44px; margin: -16px -10px -16px 0; flex: none;

@@ -312,3 +312,65 @@ func TestReportBudgetsAverage(t *testing.T) {
 		t.Errorf("a hidden account with average=1: %d %s", r.status, r.body)
 	}
 }
+
+// TestReportBudgetsSpike is the spike rule of plan 0.9.2-3 on the wire: the demo has no spike, so no answer carries
+// `capped`; Boodschappen on the Zichtrekening (no history in the seed) with 100 a month and one month of 900 has a capped
+// average of 100 in Overzicht's reference and in the forecast, and says so.
+func TestReportBudgetsSpike(t *testing.T) {
+	p := newPair(t)
+	const november = "?account=1&from=2026-11&to=2026-11"
+	for _, path := range []string{budgetsPath + november, budgetsPath + november + "&average=1", "/api/planning"} {
+		if r := p.bert("GET", path, ""); r.status != http.StatusOK || strings.Contains(r.body, `"capped"`) {
+			t.Errorf("%s without a spike: %d, capped in %s", path, r.status, r.body)
+		}
+	}
+	for i, m := range []string{"05", "06", "07", "08", "09", "10"} {
+		amount := -10000
+		if m == "10" {
+			amount = -90000
+		}
+		p.exec(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_name, status, dedupe_key, category_id, category_origin)
+			VALUES (1, ?, ?, 'Spike Winkel', 'booked', ?, 2, 'manual')`, amount, "2026-"+m+"-12", fmt.Sprint("spike-", i))
+	}
+	plainWant := `{"categoryId":2,"reference":10000,"source":"average","capped":1}`
+	if r := p.bert("GET", budgetsPath+november, ""); !strings.Contains(r.body, plainWant) {
+		t.Errorf("reference: want %s in %s", plainWant, r.body)
+	}
+	if r, want := p.bert("GET", budgetsPath+november+"&average=1", ""), `{"categoryId":2,"reference":10000,"source":"average","average":10000,"capped":1}`; !strings.Contains(r.body, want) {
+		t.Errorf("reference with average=1: want %s in %s", want, r.body)
+	}
+	// The engine's variable average (the rows match no item) is capped the same way.
+	type plan struct {
+		Accounts []struct {
+			ID     int64
+			Months []struct {
+				Budgets []struct {
+					CategoryID, Plan, Average int64
+					Capped                    int
+				}
+			}
+		}
+	}
+	found := false
+	for _, a := range decode[plan](t, p.bert("GET", "/api/planning", "").body).Accounts {
+		for _, b := range a.Months[1].Budgets {
+			if a.ID == 1 && b.CategoryID == 2 {
+				found = true
+				if b.Plan != 10000 || b.Average != 10000 || b.Capped != 1 {
+					t.Errorf("forecast Boodschappen: %+v, want plan and average 10000, capped 1", b)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Errorf("forecast: no Boodschappen budget on the Zichtrekening")
+	}
+	// With a budget the reference is the budget and carries no capped; average=1 still describes the capped average.
+	p.exec(`INSERT INTO budgets (account_id, category_id, monthly_amount, from_month) VALUES (1, 2, 12300, '2026-11')`)
+	if r, want := p.bert("GET", budgetsPath+november, ""), `{"categoryId":2,"reference":12300,"source":"budget"}`; !strings.Contains(r.body, want) {
+		t.Errorf("reference with a budget: want %s in %s", want, r.body)
+	}
+	if r, want := p.bert("GET", budgetsPath+november+"&average=1", ""), `{"categoryId":2,"reference":12300,"source":"budget","average":10000,"capped":1}`; !strings.Contains(r.body, want) {
+		t.Errorf("reference with a budget and average=1: want %s in %s", want, r.body)
+	}
+}

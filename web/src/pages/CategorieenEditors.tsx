@@ -1,6 +1,6 @@
-// The editors of Categorieën en regels, shown in the phone sheet or the desktop panel: a category, the
-// removal of a category, a rule (new, edit, read-only) and the info "Zo kiest Saldo een categorie".
-// Design: finance-mockup/js/screens/categorieen.js (catEditor, delEditor, ruleEditor, roRule, info).
+// The editors of Categorieën en regels, shown in the phone sheet or the desktop panel: a category (name, emoji, colour, soort; a move or a
+// delete is a dialog of CategorieenDialogen.tsx), a rule (new, edit, read-only) and the info "Zo kiest Saldo een categorie".
+// Design: finance-mockup/js/screens/categorieen.js (catEditor, ruleEditor, roRule, info).
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useApp } from '../app/AppContext';
 import { Icon, type IconName } from '../components/Icon';
@@ -8,15 +8,18 @@ import { CatEmoji } from '../components/CatIcon';
 import { EmojiPicker } from '../components/EmojiPicker';
 import { Select } from '../components/Select';
 import { useSheetClose } from '../components/Sheet';
+import { FormActions, FormError, OfflineHint, SheetHeader } from '../components/ui';
 import { accColour, isShared, manager, others } from '../lib/accounts';
 import { api, ApiError, errorMessage, isAbort } from '../lib/api';
 import { catColours, categoryLabel, plural, ruleConditions, skippedText } from '../lib/categories';
 import { categoryEmoji, sameEmoji } from '../lib/emoji';
 import { names, parseMoney } from '../lib/format';
 import type { Account, CategoryColour, CategoryPatch, PaletteColour, Rule, RuleInput, RulePreview, Suggestion, TreeCategory } from '../lib/types';
+import { useMutationGuard } from '../lib/useMutationGuard';
+import { SegmentedControl } from '../ui';
 
 export type Mode = 'p' | 'd';
-type Look = { bg: string; fg: string };
+export type Look = { bg: string; fg: string };
 
 export const PASTELS: [PaletteColour, string][] = [
   ['c1', 'Lichtblauw'],
@@ -41,9 +44,10 @@ const isHex = (c: CategoryColour): c is `#${string}` => c.startsWith('#');
 const CUSTOM_START = '#7a8cff';
 
 export const BAD_REGEX = 'Deze reguliere expressie klopt niet.';
+/** The server's refusal of "apply" for a rule whose category is archived (ApplyRule); the editor says it before it saves anything. */
+const PAUSED_APPLY = 'Die categorie is gearchiveerd. Zet haar terug om de regel toe te passen.';
 /** The two 400s of the "Telt als gespaard" flag (a subcategory, an income category): shown at the switch, not at the name. */
 const SAVING_REFUSED = ['Een subcategorie telt mee via haar hoofdcategorie.', 'Een inkomstencategorie kan niet als gespaard tellen.'];
-const OFFLINE = 'Je bent offline. Opslaan kan weer zodra je verbinding hebt.';
 
 // ---------- Small pieces ----------
 
@@ -86,69 +90,39 @@ export function ReadOnlyChip({ head }: { head?: boolean }) {
   );
 }
 
+/** A rule whose category is archived does nothing until the category comes back (0.9.2-6). */
+export function PausedChip({ head }: { head?: boolean }) {
+  return (
+    <span className={'chip chip--pending ct-ro' + (head ? ' ct-ro--head' : '')}>
+      <span className="visually-hidden">, </span>gepauzeerd
+    </span>
+  );
+}
+
 /** The head of an editor: a line icon, or `emoji` for a category's own icon. */
-function Head({ look, icon, emoji, title, sub, inSheet, onClose, extra }: { look: Look; icon?: IconName; emoji?: string; title: string; sub: string; inSheet: boolean; onClose?: () => void; extra?: ReactNode }) {
+export function Head({ look, icon, emoji, title, sub, inSheet, onClose, extra }: { look: Look; icon?: IconName; emoji?: string; title: string; sub: string; inSheet: boolean; onClose?: () => void; extra?: ReactNode }) {
+  const lead = (
+    <span className="ct-ed-icon" style={{ background: look.bg, color: look.fg }}>
+      {emoji ? <CatEmoji icon={emoji} className="ct-ed-emoji" /> : icon && <Icon name={icon} size={20} stroke={2.2} />}
+    </span>
+  );
   // In the phone sheet the × plays the sheet's exit, like Escape; `onClose` runs when it ends.
-  const sheetClose = useSheetClose();
-  return (
-    <div className="ct-ed-head">
-      <span className="ct-ed-icon" style={{ background: look.bg, color: look.fg }}>
-        {emoji ? <CatEmoji icon={emoji} className="ct-ed-emoji" /> : icon && <Icon name={icon} size={20} stroke={2.2} />}
-      </span>
-      <div className="ct-ed-title">
-        <span className="ct-ed-name">{title}</span>
-        <span className="ct-ed-sub">{sub}</span>
-        {extra}
-      </div>
-      {inSheet && (
-        <button type="button" className="ct-close" aria-label="Sluiten" data-key="close" onClick={sheetClose ?? onClose}>
-          <Icon name="close" size={18} stroke={2.4} />
-        </button>
-      )}
-    </div>
-  );
+  return <SheetHeader title={title} description={<><span>{sub}</span>{extra}</>} lead={lead} onClose={inSheet ? (onClose ?? (() => {})) : undefined} />;
 }
 
-function Offline() {
-  const { online } = useApp();
-  if (online) return null;
-  return (
-    <p className="ct-offline">
-      <Icon name="cloudOff" size={16} stroke={2.2} />
-      <span>{OFFLINE}</span>
-    </p>
-  );
-}
-
-const Err = ({ id, msg }: { id: string; msg?: string | null }) =>
+/** A field's error in FormError's style, without its alert: the field points at it with aria-describedby. */
+export const Err = ({ id, msg }: { id: string; msg?: string | null }) =>
   msg ? (
-    <p className="ct-err" id={id}>
+    <p className="form-error" id={id}>
       {msg}
     </p>
   ) : null;
 
-const invalid = (id: string, msg?: string | null) => (msg ? { 'aria-invalid': true as const, 'aria-describedby': id } : {});
+export const invalid = (id: string, msg?: string | null) => (msg ? { 'aria-invalid': true as const, 'aria-describedby': id } : {});
 
-/** One request at a time, also for a double press in the same tick; `busy` disables the buttons meanwhile. */
-function useBusy() {
-  const ref = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const run = async (fn: () => Promise<void>) => {
-    if (ref.current) return;
-    ref.current = true;
-    setBusy(true);
-    try {
-      await fn();
-    } finally {
-      ref.current = false;
-      setBusy(false);
-    }
-  };
-  return { busy, run };
-}
 
 /** Focus the first field with an error, after it rendered. */
-function focusFirst(root: HTMLElement | null, keys: string[]) {
+export function focusFirst(root: HTMLElement | null, keys: string[]) {
   requestAnimationFrame(() => {
     for (const k of keys) {
       const el = root?.querySelector<HTMLElement>('[data-key="' + k + '"]');
@@ -195,10 +169,6 @@ export function Info() {
 
 // ---------- Category ----------
 
-type Place = 'top-expense' | 'top-income' | string;
-
-const placeOf = (c: TreeCategory): Place => (c.parentId !== null ? String(c.parentId) : 'top-' + c.type);
-
 interface CatEditorProps {
   mode: Mode;
   /** null: a new category. */
@@ -208,7 +178,8 @@ interface CatEditorProps {
   tree: TreeCategory[];
   /** The viewer has transactions: show the counts. */
   counts: boolean;
-  onSaved: (c: TreeCategory, isNew: boolean) => void;
+  /** After a save, with what was sent (the page toasts, so its undo toast is the last one). A move is the menu's, never a save of this editor. */
+  onSaved: (c: TreeCategory, isNew: boolean, patch: CategoryPatch) => void;
   onRemove: () => void;
   onNewSub: (parentId: number) => void;
   onClose: () => void;
@@ -218,7 +189,8 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
   const { online, toast } = useApp();
   const byId = new Map(tree.map((x) => [x.id, x]));
   const [name, setName] = useState(c ? c.name : '');
-  const [place, setPlace] = useState<Place>(c ? placeOf(c) : parentId !== undefined ? String(parentId) : 'top-expense');
+  /** Soort of a main category; a subcategory has its main category's. */
+  const [kind, setKind] = useState<TreeCategory['type']>(c?.type ?? 'expense');
   /** `null`: not touched, so the stored colour stays (or the default of the type for a new one). */
   const [picked, setPicked] = useState<CategoryColour | null>(null);
   /** The last custom colour, so a swatch pick and back does not lose it. */
@@ -229,13 +201,13 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
   const [savingPicked, setSavingPicked] = useState<boolean | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [savingErr, setSavingErr] = useState<string | null>(null);
-  const { busy, run } = useBusy();
+  const [busy, run] = useMutationGuard();
   const root = useRef<HTMLDivElement>(null);
   const id = (k: string) => 'ct-' + mode + '-' + k;
 
-  const isTop = place === 'top-expense' || place === 'top-income';
-  const parent = isTop ? undefined : byId.get(Number(place));
-  const topType = place === 'top-income' ? 'income' : 'expense';
+  const isTop = c ? c.parentId === null : parentId === undefined;
+  const parent = isTop ? undefined : byId.get(c ? c.parentId! : parentId!);
+  const topType = kind;
   // The flag the category stores itself: `c.saving` of a subcategory is its parent's, and an income category has none.
   const ownSaving = !!c && c.parentId === null && c.type === 'expense' && c.saving;
   const saving = savingPicked ?? ownSaving;
@@ -248,12 +220,13 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
   // The picker draws in the main category's colour: its own, or the parent's for a subcategory.
   const iconColour: CategoryColour = isTop ? colour : (parent?.colour ?? 'c6');
   const kids = c ? tree.filter((x) => x.parentId === c.id) : [];
-  const k = kids.length;
+  // The type of a main category can change only without live subcategories (the server's rule, an archived one goes along).
+  const live = kids.filter((x) => !x.archived).length;
   const shown = name.trim() || (c ? c.name : 'Nieuwe categorie');
   const sub = c
     ? (c.type === 'income' ? 'Inkomst' : 'Uitgave') + (c.parentId !== null ? ' · onder ' + (byId.get(c.parentId)?.name ?? '') : ' · hoofdcategorie')
     : 'Nieuwe ' + (isTop ? 'hoofdcategorie' : 'subcategorie') + ' · voor alle gebruikers';
-  const count = c && counts ? (k ? c.count + kids.reduce((s, x) => s + x.count, 0) : c.count) : null;
+  const count = c && counts ? c.count + kids.reduce((s, x) => s + x.count, 0) : null;
 
   const onSwatchKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     const steps: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
@@ -275,28 +248,26 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
         focusFirst(root.current, ['name']);
         return;
       }
-      const type = isTop ? (place === 'top-income' ? 'income' : 'expense') : (parent?.type ?? 'expense');
+      const type = isTop ? kind : (parent?.type ?? 'expense');
       try {
         let saved: TreeCategory;
+        const patch: CategoryPatch = {};
         if (!c) {
           const extra = icon ? { icon } : {};
           const flag = isTop && type === 'expense' && saving ? { saving } : {};
-          saved = await api.createCategory(isTop ? { name: clean, type, ...(type === 'expense' || picked !== null ? { colour } : {}), ...flag, ...extra } : { name: clean, parentId: Number(place), ...extra });
+          saved = await api.createCategory(isTop ? { name: clean, type, ...(type === 'expense' || picked !== null ? { colour } : {}), ...flag, ...extra } : { name: clean, parentId: parentId!, ...extra });
         } else {
-          const patch: CategoryPatch = {};
           if (clean !== c.name) patch.name = clean;
           if (isTop) {
-            if (c.parentId !== null) patch.parentId = null;
             if (type !== c.type) patch.type = type;
-            if ((picked !== null && picked !== c.colour) || (type === 'expense' && patch.parentId === null) || patch.type) patch.colour = colour;
-            // Only while it is a top expense category: a move under another category or a change to income clears the flag by itself.
+            if ((picked !== null && picked !== c.colour) || patch.type) patch.colour = colour;
+            // Only while it is a top expense category: a change to income clears the flag by itself.
             if (type === 'expense' && saving !== ownSaving) patch.saving = saving;
-          } else if (Number(place) !== c.parentId) patch.parentId = Number(place);
+          }
           if (icon !== null && !sameEmoji(icon, categoryEmoji(c.icon))) patch.icon = icon;
           saved = Object.keys(patch).length ? await api.updateCategory(c.id, patch) : c;
         }
-        toast(saved.name + (c ? ' opgeslagen' : ' toegevoegd'));
-        onSaved(saved, !c);
+        onSaved(saved, !c, patch);
       } catch (e) {
         if (e instanceof ApiError && e.status === 400 && SAVING_REFUSED.includes(e.message)) {
           setSavingErr(e.message);
@@ -310,7 +281,8 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
 
   return (
     <div className="ct-editor" ref={root}>
-      <Head look={look} emoji={shownIcon} title={shown} sub={sub} inSheet={mode === 'p'} onClose={onClose} />
+      {/* The desktop panel has no Annuleren for a stored category: the × goes back to its detail (0.9.2-12). */}
+      <Head look={look} emoji={shownIcon} title={shown} sub={sub} inSheet={mode === 'p' || !!c} onClose={onClose} />
       <div className="ct-field">
         <label className="ct-label" htmlFor={id('name')}>
           Naam
@@ -332,25 +304,28 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
         <Err id={id('name-err')} msg={err} />
         <span className="ct-help">Iedereen ziet dezelfde categorieën. Bedragen en aantallen van anderen zie je nooit.</span>
       </div>
-      <div className="ct-field">
-        <label className="ct-label" htmlFor={id('place')}>
-          Plaats
-        </label>
-        <Select
-          id={id('place')}
-          value={place}
-          disabled={k > 0}
-          onChange={setPlace}
-          options={[
-            { value: 'top-expense', label: 'Hoofdcategorie bij Uitgaven' },
-            { value: 'top-income', label: 'Hoofdcategorie bij Inkomsten' },
-            ...tree
-              .filter((x) => x.parentId === null && x.id !== c?.id)
-              .map((x) => ({ value: String(x.id), label: x.name + (x.type === 'income' ? ' (inkomsten)' : ''), group: 'Subcategorie van' })),
-          ]}
-        />
-        <span className="ct-help">{k ? 'Verplaats eerst de ' + plural(k, 'subcategorie', 'subcategorieën') + '. Saldo heeft twee niveaus.' : 'Twee niveaus: hoofdcategorie en subcategorie.'}</span>
-      </div>
+      {isTop && (
+        <div className="ct-field">
+          <span className="ct-label" id={id('soort')}>
+            Soort
+          </span>
+          <SegmentedControl<TreeCategory['type']>
+            aria-label="Soort"
+            className="ct-kind"
+            options={[
+              { value: 'expense', label: 'Uitgave' },
+              { value: 'income', label: 'Inkomst' },
+            ]}
+            value={kind}
+            isDisabled={live > 0}
+            onChange={(next) => {
+              setKind(next);
+              if (next === 'expense' && picked === 'soft') setPicked(null); // green is for income only
+            }}
+          />
+          <span className="ct-help">{live ? 'Het soort kan pas veranderen als er geen subcategorieën meer onder hangen.' : 'Een hoofdcategorie is een uitgave of een inkomst.'}</span>
+        </div>
+      )}
       <div className="ct-field">
         <span className="ct-label" id={id('kleur')}>
           Kleur
@@ -401,7 +376,7 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
             <span className="ct-help">Subcategorieën krijgen de kleur van hun hoofdcategorie. Een kleur mag vaker voorkomen. Met Eigen kleur kies je zelf; Saldo maakt er een zachte tint van.</span>
           </>
         ) : (
-          <span className="ct-help">{'Krijgt de kleur van ' + (parent?.name ?? '') + '.'}</span>
+          <span className="ct-help">{'In ' + (parent?.name ?? '') + ' · kleur van ' + (parent?.name ?? '')}</span>
         )}
       </div>
       {isTop && topType === 'expense' ? (
@@ -425,9 +400,9 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
             />
           </div>
           {savingErr && (
-            <p className="ct-form-err" id={id('saving-err')} role="alert">
+            <FormError id={id('saving-err')}>
               {savingErr}
-            </p>
+            </FormError>
           )}
           <span className="ct-help" id={id('saving-help')}>
             Wat je in deze categorie boekt, telt in Overzicht mee als gespaard, niet als uitgave. Ook de subcategorieën.
@@ -464,9 +439,9 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
           Subcategorie toevoegen
         </button>
       )}
-      <div className="ct-actions">
+      <FormActions>
         {c ? (
-          <button type="button" className="ct-btn ct-btn--danger" data-key="del" disabled={k > 0 || !online || busy} aria-describedby={k ? id('del-help') : undefined} onClick={onRemove}>
+          <button type="button" className="ct-btn ct-btn--danger" data-key="del" disabled={!online || busy} aria-haspopup="dialog" onClick={onRemove}>
             <Icon name="trash" size={16} stroke={2.2} />
             Verwijderen
           </button>
@@ -478,130 +453,8 @@ export function CatEditor({ mode, cat: c, parentId, tree, counts, onSaved, onRem
         <button type="button" className="ct-btn ct-btn--primary" data-key="save" disabled={!online || busy} aria-busy={busy || undefined} onClick={() => void save()}>
           Opslaan
         </button>
-      </div>
-      {k > 0 && (
-        <span className="ct-help" id={id('del-help')}>
-          Verwijderen kan pas als er geen subcategorieën meer onder hangen.
-        </span>
-      )}
-      <Offline />
-    </div>
-  );
-}
-
-// ---------- Remove a category ----------
-
-/** The categories the transactions of `c` may go to besides its parent: same type, not itself. */
-export const otherTargets = (c: TreeCategory, tree: TreeCategory[]) => tree.filter((x) => x.id !== c.id && x.type === c.type && x.id !== c.parentId);
-
-interface DelEditorProps {
-  mode: Mode;
-  cat: TreeCategory;
-  tree: TreeCategory[];
-  rules: Rule[];
-  counts: boolean;
-  /** After the removal: where its transactions went (null: uncategorised). */
-  onDone: (target: TreeCategory | null) => void;
-  onCancel: () => void;
-  onClose: () => void;
-}
-
-export function DelEditor({ mode, cat: c, tree, rules, counts, onDone, onCancel, onClose }: DelEditorProps) {
-  const { online, toast } = useApp();
-  const byId = new Map(tree.map((x) => [x.id, x]));
-  const parent = c.parentId === null ? undefined : byId.get(c.parentId);
-  const others = otherTargets(c, tree);
-  const sibling = others.find((x) => c.parentId !== null && x.parentId === c.parentId);
-  const [to, setTo] = useState<'parent' | 'other' | 'none'>(parent ? 'parent' : others.length ? 'other' : 'none');
-  const [other, setOther] = useState<number | undefined>((sibling ?? others[0])?.id);
-  const [err, setErr] = useState<string | null>(null);
-  const { busy, run } = useBusy();
-  const id = (k: string) => 'ct-' + mode + '-' + k;
-  const target = to === 'parent' ? parent : to === 'other' ? byId.get(other ?? -1) : undefined;
-  const used = rules.filter((r) => r.categoryId === c.id).length;
-
-  let ruleNote = '';
-  if (used) {
-    const t = target ? 'kiest voortaan ' + target.name : null;
-    ruleNote =
-      used === 1
-        ? 'Je 1 regel kiest ' + c.name + '. ' + (t ? 'Die ' + t + '.' : 'Die regel wordt verwijderd.')
-        : 'Je ' + used + ' regels kiezen ' + c.name + '. ' + (target ? 'Die kiezen voortaan ' + target.name + '.' : 'Die regels worden verwijderd.');
-  }
-  const q = c.count ? 'Waar gaan je ' + plural(c.count, 'transactie', 'transacties') + ' naartoe?' : 'Je hebt geen transacties in ' + c.name + '. Kies waar die van andere gebruikers naartoe gaan.';
-  const sub = (parent ? parent.name + ' › ' + c.name : c.name) + (counts ? ' · ' + plural(c.count, 'transactie', 'transacties') + ' van jou' : '');
-
-  const confirm = () =>
-    run(async () => {
-      setErr(null);
-      try {
-        await api.deleteCategory(c.id, target ? target.id : 'none');
-        toast(c.name + ' verwijderd' + (c.count ? (target ? ' · ' + c.count + ' naar ' + target.name : ' · ' + c.count + ' zonder categorie') : ''));
-        onDone(target ?? null);
-      } catch (e) {
-        if (e instanceof ApiError && e.status >= 400 && e.status < 500) setErr(e.message);
-        else toast(errorMessage(e));
-      }
-    });
-
-  const radio = (val: typeof to, title: string, subText: string, extra?: ReactNode) => (
-    <div className={'ct-radio-box' + (to === val ? ' is-on' : '')}>
-      <label className="ct-radio">
-        <input type="radio" name={id('to')} value={val} checked={to === val} onChange={() => setTo(val)} data-key={'to-' + val} />
-        <span className="ct-radio-text">
-          <span className="ct-radio-title">{title}</span>
-          {subText && <span className="ct-radio-sub">{subText}</span>}
-        </span>
-      </label>
-      {extra}
-    </div>
-  );
-
-  return (
-    <div className="ct-editor">
-      <Head look={{ bg: 'var(--negSoft)', fg: 'var(--negText)' }} icon="trash" title={c.name + ' verwijderen'} sub={sub} inSheet={mode === 'p'} onClose={onClose} />
-      <fieldset className="ct-fieldset">
-        <legend className="ct-q">{q}</legend>
-        <div className="ct-radios">
-          {parent && radio('parent', 'Naar ' + parent.name, 'De hoofdcategorie')}
-          {others.length > 0 &&
-            radio(
-              'other',
-              'Naar een andere categorie',
-              '',
-              <>
-                <label className="visually-hidden" htmlFor={id('other')}>
-                  Andere categorie
-                </label>
-                <Select
-                  className="ct-radio-select"
-                  id={id('other')}
-                  value={String(other)}
-                  disabled={to !== 'other'}
-                  onChange={(v) => setOther(Number(v))}
-                  options={others.map((x) => ({ value: String(x.id), label: categoryLabel(x, byId) }))}
-                />
-              </>,
-            )}
-          {radio('none', 'Niet gecategoriseerd', 'Ze komen bij Te categoriseren in Transacties')}
-        </div>
-      </fieldset>
-      {ruleNote && <p className="ct-box">{ruleNote}</p>}
-      <p className="ct-help">Transacties van andere gebruikers in {c.name} gaan naar dezelfde plaats. Hoeveel dat er zijn, zie je niet.</p>
-      {err && (
-        <p className="ct-form-err" role="alert">
-          {err}
-        </p>
-      )}
-      <div className="ct-actions">
-        <button type="button" className="ct-btn ct-btn--ghost" data-key="cancel-del" onClick={onCancel}>
-          Annuleren
-        </button>
-        <button type="button" className="ct-btn ct-btn--dangerfill" data-key="confirm-del" disabled={!online || busy} aria-busy={busy || undefined} onClick={() => void confirm()}>
-          Verwijderen
-        </button>
-      </div>
-      <Offline />
+      </FormActions>
+      <OfflineHint action="Opslaan" />
     </div>
   );
 }
@@ -648,7 +501,8 @@ export interface RuleDraft {
   apply: boolean;
 }
 
-export function draftOf(r: Rule | null, from?: Suggestion): RuleDraft {
+/** `categoryId` presets the category of a new rule (the "Regel toevoegen" of a category's detail); the field stays changeable. */
+export function draftOf(r: Rule | null, from?: Suggestion, categoryId?: number): RuleDraft {
   if (r) {
     return {
       exact: r.counterpartyExact,
@@ -663,16 +517,18 @@ export function draftOf(r: Rule | null, from?: Suggestion): RuleDraft {
       apply: false,
     };
   }
-  return { exact: !!from, cp: from?.counterparty ?? '', iban: '', comm: '', regex: false, minIn: '', maxIn: '', categoryId: from?.categoryId ?? null, accountId: null, apply: !!from };
+  return { exact: !!from, cp: from?.counterparty ?? '', iban: '', comm: '', regex: false, minIn: '', maxIn: '', categoryId: from?.categoryId ?? categoryId ?? null, accountId: null, apply: !!from };
 }
 
 const hasCondition = (d: RuleDraft) => !!(d.cp.trim() || d.iban.trim() || d.comm.trim() || d.minIn.trim() || d.maxIn.trim());
 
 /**
  * The body for the API. The IBAN of a stored rule only comes back masked: unchanged it is left out (a PATCH
- * and the preview, which gets `ruleId`, use the stored one; `ibanHidden`), emptied it is cleared.
+ * and the preview, which gets `ruleId`, use the stored one; `ibanHidden`), emptied it is cleared. A `paused` rule
+ * (its category is archived) leaves the category out: the server refuses a request that names an archived one, and
+ * a paused rule keeps taking its other edits.
  */
-export function inputOf(d: RuleDraft, r: Rule | null): { input: RuleInput; ibanHidden: boolean } {
+export function inputOf(d: RuleDraft, r: Rule | null, paused = false): { input: RuleInput; ibanHidden: boolean } {
   const min = ruleAmount(d.minIn);
   const max = ruleAmount(d.maxIn);
   const input: RuleInput = {
@@ -685,7 +541,7 @@ export function inputOf(d: RuleDraft, r: Rule | null): { input: RuleInput; ibanH
   };
   const ibanHidden = !!r?.counterpartyIban && d.iban === r.counterpartyIban;
   if (!ibanHidden) input.counterpartyIban = d.iban.trim() || null;
-  if (d.categoryId !== null) input.categoryId = d.categoryId;
+  if (d.categoryId !== null && !paused) input.categoryId = d.categoryId;
   if (!r) input.accountId = d.accountId;
   return { input, ibanHidden };
 }
@@ -712,6 +568,8 @@ interface RuleEditorProps {
   /** null: a new rule. */
   rule: Rule | null;
   from?: Suggestion;
+  /** A new rule starts on this category (0.9.2-12). */
+  categoryId?: number;
   rules: Rule[];
   tree: TreeCategory[];
   accounts: Account[];
@@ -723,20 +581,21 @@ interface RuleEditorProps {
   onClose: () => void;
 }
 
-export function RuleEditor({ mode, rule: r, from, rules, tree, accounts, onSaved, onDeleted, onStale, onClose }: RuleEditorProps) {
+export function RuleEditor({ mode, rule: r, from, categoryId, rules, tree, accounts, onSaved, onDeleted, onStale, onClose }: RuleEditorProps) {
   const { online, toast } = useApp();
-  const [d, setD] = useState<RuleDraft>(() => draftOf(r, from));
+  const [d, setD] = useState<RuleDraft>(() => draftOf(r, from, categoryId));
   const editable = rules.filter((x) => x.permission === 'edit');
   const slot = r ? editable.findIndex((x) => x.id === r.id) : -1;
   const [prio, setPrio] = useState(slot);
   const [err, setErr] = useState<{ cond?: string; amt?: string; comm?: string; cat?: string; form?: string }>({});
   const [pv, setPv] = useState<PreviewState>({ kind: 'idle', text: IDLE });
   const [retry, setRetry] = useState(0);
-  const { busy, run } = useBusy();
+  const [busy, run] = useMutationGuard();
   const root = useRef<HTMLDivElement>(null);
   const id = (k: string) => 'ct-' + mode + '-' + k;
   const byId = new Map(tree.map((x) => [x.id, x]));
   const cat = d.categoryId === null ? undefined : byId.get(d.categoryId);
+  const paused = !!cat?.archived;
   const look: Look = cat ? catColours(cat.colour) : { bg: 'var(--bg)', fg: 'var(--muted)' };
   const pos = r ? rules.findIndex((x) => x.id === r.id) + 1 : 0;
   const title = r ? 'Regel ' + pos : from ? 'Regel uit suggestie' : 'Nieuwe regel';
@@ -746,7 +605,7 @@ export function RuleEditor({ mode, rule: r, from, rules, tree, accounts, onSaved
   };
 
   // Live preview: debounced, the stale request aborted.
-  const { input, ibanHidden } = inputOf(d, r);
+  const { input, ibanHidden } = inputOf(d, r, paused);
   const amountsOk = !Number.isNaN(input.amountMin) && !Number.isNaN(input.amountMax);
   const body = hasCondition(d) && amountsOk ? JSON.stringify({ ...input, accountId: d.accountId, ...(r ? { ruleId: r.id } : {}) }) : null;
   const idleText = !hasCondition(d) ? IDLE : 'Vul een bedrag in euro in, bijvoorbeeld 20 of 19,99.';
@@ -788,6 +647,11 @@ export function RuleEditor({ mode, rule: r, from, rules, tree, accounts, onSaved
       if (Object.keys(e).length) {
         setErr(e);
         focusFirst(root.current, [e.cond && 'cp', e.comm && 'comm', e.amt && 'min', e.cat && 'cat'].filter(Boolean) as string[]);
+        return;
+      }
+      // The server would save the conditions and then refuse the apply: say so before anything is saved.
+      if (paused && d.apply) {
+        setErr({ form: PAUSED_APPLY });
         return;
       }
       let saved: Rule;
@@ -851,7 +715,7 @@ export function RuleEditor({ mode, rule: r, from, rules, tree, accounts, onSaved
 
   return (
     <div className="ct-editor" ref={root}>
-      <Head look={look} icon="filter" title={title} sub={ownerLong(d.accountId, accounts) + (r ? ' · prioriteit ' + pos : '')} inSheet={mode === 'p'} onClose={onClose} />
+      <Head look={look} icon="filter" title={title} sub={ownerLong(d.accountId, accounts) + (r ? ' · prioriteit ' + pos : '')} inSheet={mode === 'p'} onClose={onClose} extra={paused ? <PausedChip head /> : undefined} />
       <fieldset className="ct-fieldset">
         <legend className="ct-legend">Voorwaarden</legend>
         <span className="ct-help ct-legend-help">Alle ingevulde voorwaarden moeten kloppen.</span>
@@ -981,12 +845,16 @@ export function RuleEditor({ mode, rule: r, from, rules, tree, accounts, onSaved
             describedBy={err.cat ? id('cat-err') : undefined}
             options={[
               { value: '', label: 'Kies een categorie' },
+              // Archived categories are not offered, except the one the rule has now (so a save has a value).
               ...(['expense', 'income'] as const).flatMap((type) =>
-                tree.filter((x) => x.type === type).map((x) => ({ value: String(x.id), label: categoryLabel(x, byId), group: type === 'expense' ? 'Uitgaven' : 'Inkomsten' })),
+                tree
+                  .filter((x) => x.type === type && (!x.archived || x.id === r?.categoryId))
+                  .map((x) => ({ value: String(x.id), label: categoryLabel(x, byId) + (x.archived ? ' (gearchiveerd)' : ''), group: type === 'expense' ? 'Uitgaven' : 'Inkomsten' })),
               ),
             ]}
           />
           <Err id={id('cat-err')} msg={err.cat} />
+          {cat?.archived && <span className="ct-help">‘{cat.name}’ is gearchiveerd, dus de regel is gepauzeerd. Zet de categorie terug of kies een andere.</span>}
         </div>
         <div className="ct-field">
           <label className="ct-label" htmlFor={id('owner')}>
@@ -1022,11 +890,7 @@ export function RuleEditor({ mode, rule: r, from, rules, tree, accounts, onSaved
           </div>
         )}
       </fieldset>
-      {err.cond && (
-        <p className="ct-err" id={id('cond-err')}>
-          {err.cond}
-        </p>
-      )}
+      <Err id={id('cond-err')} msg={err.cond} />
       <div className={pvClass} role="status">
         <Icon name="search" size={16} stroke={2.4} />
         {pv.kind === 'neterr' ? (
@@ -1041,7 +905,14 @@ export function RuleEditor({ mode, rule: r, from, rules, tree, accounts, onSaved
         )}
       </div>
       <label className="ct-check">
-        <input type="checkbox" checked={d.apply} onChange={(e) => setD((x) => ({ ...x, apply: e.target.checked }))} />
+        <input
+          type="checkbox"
+          checked={d.apply}
+          onChange={(e) => {
+            setD((x) => ({ ...x, apply: e.target.checked }));
+            setErr((x) => ({ ...x, form: undefined }));
+          }}
+        />
         <span>
           <strong>Ook toepassen op bestaande transacties</strong>
           <br />
@@ -1049,11 +920,11 @@ export function RuleEditor({ mode, rule: r, from, rules, tree, accounts, onSaved
         </span>
       </label>
       {err.form && (
-        <p className="ct-form-err" role="alert">
+        <FormError>
           {err.form}
-        </p>
+        </FormError>
       )}
-      <div className="ct-actions">
+      <FormActions>
         {r ? (
           <button type="button" className="ct-btn ct-btn--danger" disabled={!online || busy} onClick={() => void remove()}>
             <Icon name="trash" size={16} stroke={2.2} />
@@ -1067,9 +938,9 @@ export function RuleEditor({ mode, rule: r, from, rules, tree, accounts, onSaved
         <button type="button" className="ct-btn ct-btn--primary" data-key="save" disabled={!online || busy} aria-busy={busy || undefined} onClick={() => void save()}>
           Opslaan
         </button>
-      </div>
+      </FormActions>
       {r && <span className="ct-help">Verwijder je een regel, dan houden transacties de categorie die ze ervan kregen.</span>}
-      <Offline />
+      <OfflineHint action="Opslaan" />
     </div>
   );
 }
@@ -1090,7 +961,12 @@ export function RuleView({ mode, rule: r, rules, tree, accounts, onClose }: { mo
         sub={ownerLong(r.accountId, accounts) + ' · prioriteit ' + pos}
         inSheet={mode === 'p'}
         onClose={onClose}
-        extra={<ReadOnlyChip head />}
+        extra={
+          <>
+            {c?.archived && <PausedChip head />}
+            <ReadOnlyChip head />
+          </>
+        }
       />
       <dl className="ct-dl">
         <dt>Voorwaarden</dt>

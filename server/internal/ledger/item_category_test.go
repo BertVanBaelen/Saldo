@@ -235,16 +235,28 @@ func TestItemCategoryLifecycle(t *testing.T) {
 
 	t.Run("delete without a target", func(t *testing.T) {
 		_, s, state := setup(t, map[string]int64{"Netflix": 24, "Spotify": 5, "Energie": 1})
-		if err := s.RemoveCategory(ctx, 24, 0); err != nil {
+		if _, err := s.RemoveCategory(ctx, bert, 24, 0, demoNow); err != nil {
 			t.Fatal(err)
 		}
 		if got := state("Netflix", "Spotify", "Energie"); got != "Netflix=- Spotify=5 Energie=1" {
 			t.Errorf("after deleting Streaming: %s", got)
 		}
 	})
+	t.Run("delete with a target (0.9.2-7)", func(t *testing.T) {
+		_, s, state := setup(t, map[string]int64{"Netflix": 24, "Spotify": 25, "Energie": 1})
+		if _, err := s.RemoveCategory(ctx, bert, 24, 4, demoNow); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.RemoveCategory(ctx, bert, 25, 26, demoNow); err != nil { // into Sparen: an expense item does not fit
+			t.Fatal(err)
+		}
+		if got := state("Netflix", "Spotify", "Energie"); got != "Netflix=4 Spotify=- Energie=1" {
+			t.Errorf("after deleting Streaming into Vervoer and Telefoon into Sparen: %s", got)
+		}
+	})
 	t.Run("merge into an expense category", func(t *testing.T) {
 		_, s, state := setup(t, map[string]int64{"Netflix": 24, "Spotify": 25, "Energie": 1})
-		if err := s.RemoveCategory(ctx, 24, 4); err != nil {
+		if _, _, err := s.MergeCategory(ctx, bert, 24, 4, demoNow); err != nil {
 			t.Fatal(err)
 		}
 		if got := state("Netflix", "Spotify", "Energie"); got != "Netflix=4 Spotify=25 Energie=1" {
@@ -253,7 +265,7 @@ func TestItemCategoryLifecycle(t *testing.T) {
 	})
 	t.Run("merge into a saving category", func(t *testing.T) {
 		_, s, state := setup(t, map[string]int64{"Netflix": 24, "Spotify": 25, "Energie": 1})
-		if err := s.RemoveCategory(ctx, 24, 26); err != nil {
+		if _, _, err := s.MergeCategory(ctx, bert, 24, 26, demoNow); err != nil {
 			t.Fatal(err)
 		}
 		if got := state("Netflix", "Spotify", "Energie"); got != "Netflix=- Spotify=25 Energie=1" {
@@ -266,13 +278,13 @@ func TestItemCategoryLifecycle(t *testing.T) {
 		if _, err := d.Exec(`UPDATE recurring_items SET category_id = ? WHERE description = 'Naar spaarrekening'`, pot); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.RemoveCategory(ctx, pot, 26); err != nil || state("Naar spaarrekening") != "Naar spaarrekening=26" {
+		if _, _, err := s.MergeCategory(ctx, bert, pot, 26, demoNow); err != nil || state("Naar spaarrekening") != "Naar spaarrekening=26" {
 			t.Errorf("merge into Sparen: %v, %s", err, state("Naar spaarrekening"))
 		}
 		if _, err := d.Exec(`UPDATE recurring_items SET category_id = ? WHERE description = 'Naar spaarrekening'`, pot2); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.RemoveCategory(ctx, pot2, 4); err != nil { // Vervoer: the same type, so allowed, but it does not count as saved
+		if _, _, err := s.MergeCategory(ctx, bert, pot2, 4, demoNow); err != nil { // Vervoer: the same type, so allowed, but it does not count as saved
 			t.Fatal(err)
 		}
 		if got := state("Naar spaarrekening", "Energie"); got != "Naar spaarrekening=- Energie=1" {

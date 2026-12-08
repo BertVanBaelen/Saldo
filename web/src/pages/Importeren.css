@@ -381,11 +381,6 @@
 .im-acc-opt input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--green); }
 .im-acc-opt:has(input:checked) { border-color: var(--green); background: var(--soft); }
 .im-acc-opt:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
-.im-acc-av {
-  width: 36px; height: 36px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; flex: none;
-  color: var(--onAcc);
-}
 
 /* Stap 3 · counts and unreadable rows */
 .im-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -663,15 +658,7 @@
 .im-dlg { display: flex; flex-direction: column; gap: 14px; }
 .im-dlg p { font-size: 14px; line-height: 1.5; }
 .im-dlg p.im-help { font-size: 13px; line-height: 1.45; }
-.im-dlg-head { display: flex; align-items: center; gap: 12px; }
-.im-dlg-head h2 { flex: 1; font-size: 18px; font-weight: 600; }
+
 .im-dlg-icon { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; }
 .im-dlg-icon--neg { background: var(--negSoft); color: var(--negText); }
-.im-close {
-  width: 44px; height: 44px; border-radius: 50%;
-  border: none; background: var(--bg); color: var(--text);
-  display: flex; align-items: center; justify-content: center; flex: none;
-}
-.im-dlg-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
-.im-dlg-actions .im-btn { height: 48px; border-radius: 14px; }
-.im-dlg .im-off { margin: 0; }
+.im-dlg .sheet-actions .im-btn { height: 48px; border-radius: 14px; }

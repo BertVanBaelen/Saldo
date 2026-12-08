@@ -62,6 +62,10 @@ type SavedMapping struct {
 	CategoryID  *int64 `json:"categoryId"`
 }
 
+// liveTarget keeps a saved mapping m (alias m) only when its target is not
+// archived (0.9.2-6): a mapping to an archived category waits for the restore.
+const liveTarget = `NOT EXISTS (SELECT 1 FROM categories a WHERE a.id = m.category_id AND a.archived_at IS NOT NULL)`
+
 // resolved is the target per pair after validation (and creation); 0 is
 // "leave uncategorised". A pair without a choice is absent.
 type resolved map[[2]string]int64
@@ -92,7 +96,7 @@ func resolveChoices(ctx context.Context, tx *sql.Tx, plan *CategoryPlan) (resolv
 		case ActionSkip:
 			out[pair] = 0
 		case ActionMap:
-			if err := categoryExists(ctx, tx, c.CategoryID); err != nil {
+			if err := categoryLive(ctx, tx, c.CategoryID); err != nil {
 				return nil, err
 			}
 			out[pair] = c.CategoryID
@@ -144,13 +148,16 @@ func saveMappings(ctx context.Context, tx *sql.Tx, viewer int64, source string, 
 	return nil
 }
 
-// Mappings lists the viewer's saved mapping for a source.
+// Mappings lists the viewer's saved mapping for a source. A pair mapped to an
+// archived category is left out (no saved choice, never null, which would mean
+// "leave uncategorised"); its row stays and is listed again after a restore.
 func (s *Store) Mappings(ctx context.Context, viewer int64, source string) ([]SavedMapping, error) {
 	if err := validSource(source); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT source_category, source_subcategory, category_id FROM category_mappings
-		WHERE user_id = ? AND source = ? ORDER BY source_category, source_subcategory`, viewer, source)
+	rows, err := s.db.QueryContext(ctx, `SELECT m.source_category, m.source_subcategory, m.category_id FROM category_mappings m
+		WHERE m.user_id = ? AND m.source = ? AND `+liveTarget+`
+		ORDER BY m.source_category, m.source_subcategory`, viewer, source)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +196,7 @@ func (s *Store) PutMappings(ctx context.Context, viewer int64, source string, en
 		}
 		targets[pair] = 0
 		if e.CategoryID != nil {
-			if err := categoryExists(ctx, tx, *e.CategoryID); err != nil {
+			if err := categoryLive(ctx, tx, *e.CategoryID); err != nil {
 				return nil, err
 			}
 			targets[pair] = *e.CategoryID
@@ -241,7 +248,7 @@ func (s *Store) ReapplyCategories(ctx context.Context, viewer, batchID int64) (i
 		  AND m.source_category = transactions.import_category AND m.source_subcategory = transactions.import_subcategory
 		  AND (transactions.category_origin = 'import' OR (transactions.category_origin IS NULL AND transactions.category_id IS NULL))
 		  AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = transactions.id)
-		  AND transactions.category_id IS NOT m.category_id`, viewer, source, batchID)
+		  AND transactions.category_id IS NOT m.category_id AND `+liveTarget, viewer, source, batchID)
 	if err != nil {
 		return 0, err
 	}

@@ -5,9 +5,11 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { CatEmoji, CatIcon } from '../components/CatIcon';
+import { EmptyState, StackedCards } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
+import { ResponsivePicker } from '../components/ResponsivePicker';
 import { Sheet } from '../components/Sheet';
-import { delay, ErrorState, ScopeSwitch, SheetX, useIsDesktop, useTitle } from '../components/ui';
+import { delay, ErrorState, ScopeSwitch, SheetHeader, useIsDesktop, useTitle } from '../components/ui';
 import { accColour, contributionLabel, inScope, isShared } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { catColours, groupTree } from '../lib/categories';
@@ -228,7 +230,7 @@ function categoryChip(param: string | undefined, uncat: boolean, tree: TreeCateg
 
 /** "Alle categorieën", the expense top categories (a subcategory rolls up into its top; a saving one says so and lists the rows that count as Gespaard in it), "Niet gecategoriseerd". No income categories: the drill-down only has the report's expense keys, income is one total on Overzicht. */
 function categoryOptions(tree: TreeCategory[], countText: string): Option[] {
-  const { expense } = groupTree(tree);
+  const { expense } = groupTree(tree, true); // history still points at archived categories
   const tops = (groups: typeof expense, heading: string): Option[] =>
     groups.map((g, i) => ({ key: String(g.top.id), lead: catDot(g.top), name: g.top.name, sub: g.top.saving ? 'Telt als gespaard' : undefined, heading: i === 0 ? heading : undefined }));
   return [
@@ -242,52 +244,6 @@ function categoryOptions(tree: TreeCategory[], countText: string): Option[] {
       sepBefore: true,
     },
   ];
-}
-
-function Popover({ anchor, label, onClose, children }: { anchor: HTMLElement | null; label: string; onClose: () => void; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-
-  useLayoutEffect(() => {
-    const pop = ref.current;
-    if (!pop || !anchor) return;
-    const place = () => {
-      const r = anchor.getBoundingClientRect();
-      pop.style.left = Math.max(16, Math.min(r.left, window.innerWidth - pop.offsetWidth - 16)) + 'px';
-      pop.style.top = r.bottom + 8 + 'px';
-      pop.style.maxHeight = window.innerHeight - r.bottom - 24 + 'px';
-    };
-    place();
-    (pop.querySelector<HTMLElement>('[data-autofocus]') || pop.querySelector<HTMLElement>('button'))?.focus();
-    const outside = (e: Event) => {
-      const t = e.target as Node;
-      if (pop.contains(t) || anchor.contains(t)) return;
-      closeRef.current();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        closeRef.current();
-        anchor.focus();
-      }
-    };
-    document.addEventListener('mousedown', outside);
-    document.addEventListener('focusin', outside);
-    document.addEventListener('keydown', onKey);
-    window.addEventListener('resize', place);
-    return () => {
-      document.removeEventListener('mousedown', outside);
-      document.removeEventListener('focusin', outside);
-      document.removeEventListener('keydown', onKey);
-      window.removeEventListener('resize', place);
-    };
-  }, [anchor]);
-
-  return (
-    <div ref={ref} className="tx-pop" role="dialog" aria-label={label}>
-      <div className="tx-dd-body">{children}</div>
-    </div>
-  );
 }
 
 // ---------- States ----------
@@ -334,23 +290,23 @@ function ListSkeleton() {
 
 function Blank() {
   return (
-    <section className="tx-blank anim-in" style={delay(40)} aria-labelledby="tx-blank-title">
-      <span className="tx-blank-icon" aria-hidden="true">
-        <Icon name="list" size={26} stroke={2.2} />
-      </span>
-      <h2 id="tx-blank-title">Nog geen transacties</h2>
-      <p>Koppel je bank om je transacties elke nacht op te halen, of importeer een CSV-bestand, bijvoorbeeld je export uit Argenta.</p>
-      <div className="tx-blank-actions">
-        <Link className="btn btn--primary" to="/bankkoppelingen">
-          <Icon name="bank" size={18} stroke={2.2} />
-          Bank koppelen
-        </Link>
-        <Link className="btn btn--ghost" to="/importeren">
-          <Icon name="upload" size={18} stroke={2.2} />
-          CSV importeren
-        </Link>
-      </div>
-    </section>
+    <EmptyState
+      visual={<StackedCards icon="list" />}
+      title="Nog geen transacties"
+      description="Koppel je bank om je transacties elke nacht op te halen, of importeer een CSV-bestand, bijvoorbeeld je export uit Argenta."
+      actions={
+        <>
+          <Link className="btn btn--primary" to="/bankkoppelingen">
+            <Icon name="bank" size={18} stroke={2.2} />
+            Bank koppelen
+          </Link>
+          <Link className="btn btn--ghost" to="/importeren">
+            <Icon name="upload" size={18} stroke={2.2} />
+            CSV importeren
+          </Link>
+        </>
+      }
+    />
   );
 }
 
@@ -370,18 +326,20 @@ export function Transacties() {
   const [query, setQuery] = useState('');
   const q = useDebounced(query.trim(), 250);
 
-  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion]);
+  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
   const byId = useMemo(() => new Map((accounts.data || []).map((a) => [a.id, a])), [accounts.data]);
   const inView = useMemo(() => (accounts.data || []).filter((a) => inScope(a, scope)), [accounts.data, scope]);
   const account = accountParam !== undefined && (!accounts.data || inView.some((a) => a.id === accountParam)) ? accountParam : undefined;
   const filterAccount = account !== undefined ? byId.get(account) : undefined;
 
   const filter = { scope, q, uncategorised: uncat, category, account, from, to, limit: PAGE };
-  const first = useAsync((signal) => api.transactions(filter, signal), [scope, q, uncat, category, account, from, to, dataVersion]);
+  const first = useAsync((signal) => api.transactions(filter, signal), [scope, q, uncat, category, account, from, to, dataVersion], 'transacties:' + JSON.stringify(filter));
   const count = useAsync((signal) => api.transactions({ scope, uncategorised: true, limit: 1 }, signal), [scope, dataVersion]);
   // The detail's category tree and the rules that name the source of a category.
   const cats = useAsync((signal) => api.categories(signal), [dataVersion]);
   const rules = useAsync((signal) => api.rules(signal), [dataVersion]);
+  // The "Voorstel" pill of an uncategorised row: one fetch for the page. Loading, a failure and an empty answer all mean no pill, never an error.
+  const sugg = useAsync((signal) => api.suggestions(signal), [dataVersion]);
   const icons = useMemo(() => new Map((cats.data || []).map((c) => [c.id, c.icon])), [cats.data]);
 
   // Rows changed in the detail, as the server answered, shown over the loaded pages. They stay until the
@@ -525,8 +483,7 @@ export function Transacties() {
   const pick = (kind: DropKind, key: string) => {
     if (kind === 'categorie') setCategoryFilter(key);
     else setParam(kind === 'rekening' ? 'rekening' : 'periode', key || null);
-    setDdOpen(null);
-    chipRefs.current[kind]?.focus();
+    setDdOpen(null); // ResponsivePicker puts focus back on the chip
   };
 
   const noAccounts = accounts.data !== undefined && accounts.data.length === 0;
@@ -633,15 +590,18 @@ export function Transacties() {
       note = 'Niets dat past bij deze filters.';
     }
     list = (
-      <div className="tx-empty">
-        <strong>{title}</strong>
-        <span>{note}</span>
-        {filtersSet && (
-          <button type="button" className="tx-clear tx-clear--empty" onClick={clearFilters}>
-            Wis filters
-          </button>
-        )}
-      </div>
+      <EmptyState
+        compact
+        title={title}
+        description={note}
+        actions={
+          filtersSet && (
+            <button type="button" className="tx-clear tx-clear--empty" onClick={clearFilters}>
+              Wis filters
+            </button>
+          )
+        }
+      />
     );
   } else {
     const base = desktop ? 60 : 90;
@@ -672,7 +632,7 @@ export function Transacties() {
     );
   }
 
-  const detailProps = (t: Transaction) => ({ cats, rules: rules.data, newRule: justRule && justRule.txId === t.id ? justRule : null, onChange });
+  const detailProps = (t: Transaction) => ({ cats, rules: rules.data, suggestions: sugg.data, newRule: justRule && justRule.txId === t.id ? justRule : null, onChange });
 
   let dropBody: React.ReactNode = null;
   if (ddOpen === 'rekening') dropBody = <Options items={accountOptions(inView)} value={account === undefined ? '' : String(account)} onPick={(k) => pick('rekening', k)} />;
@@ -714,20 +674,17 @@ export function Transacties() {
           <Detail key={sheetTx.id} t={sheetTx} acc={byId.get(sheetTx.accountId)} mode="sheet" onClose={() => setSheetId(null)} {...detailProps(sheetTx)} />
         </Sheet>
       )}
-      {ddOpen &&
-        (desktop ? (
-          <Popover anchor={chipRefs.current[ddOpen] ?? null} label={DROP_TITLE[ddOpen] + ' kiezen'} onClose={closeDd}>
-            {dropBody}
-          </Popover>
-        ) : (
-          <Sheet onClose={closeDd} labelledBy="tx-dd-title" className="tx-sheet tx-ddsheet" backdropClassName="tx-backdrop">
-            <div className="tx-dd-head">
-              <h2 id="tx-dd-title">{DROP_TITLE[ddOpen]}</h2>
-              <SheetX className="tx-close" onClose={closeDd} />
-            </div>
-            <div className="tx-dd-body">{dropBody}</div>
-          </Sheet>
-        ))}
+      <ResponsivePicker
+        open={!!ddOpen}
+        anchor={ddOpen ? (chipRefs.current[ddOpen] ?? null) : null}
+        label={ddOpen ? DROP_TITLE[ddOpen] + ' kiezen' : ''}
+        onClose={closeDd}
+        sheetClassName="tx-sheet tx-ddsheet"
+        popoverClassName="tx-pop"
+      >
+        {ddOpen && !desktop && <SheetHeader title={DROP_TITLE[ddOpen]} onClose={closeDd} />}
+        {dropBody}
+      </ResponsivePicker>
     </div>
   );
 }

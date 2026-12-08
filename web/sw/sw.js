@@ -97,7 +97,9 @@ function targetPath(raw) {
 
 async function openTarget(path) {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const client = windows.find((c) => c.focused) || windows.find((c) => c.visibilityState === 'visible') || windows[0];
+  // A hidden window (the installed app in the background) is not reused: focus() cannot bring it to the front on a phone, so
+  // the tap would only navigate it unseen. openWindow() raises the app.
+  const client = windows.find((c) => c.focused) || windows.find((c) => c.visibilityState === 'visible');
   if (client) {
     try {
       await client.focus();

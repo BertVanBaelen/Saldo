@@ -592,6 +592,30 @@ describe('references and rows against budget', () => {
     expect(rows.map((r) => r.name)).toEqual(['Wonen', 'Boodschappen', 'Vervoer', 'Abonnementen', 'Vrije tijd', 'Niet gecategoriseerd', 'Overig']);
   });
 
+  it('a capped average (0.9.2-3): counted once per account over the months, summed over accounts, named after "gemiddelde", never on a budget', () => {
+    const entry = (categoryId: number, reference: number, source: 'budget' | 'average', capped?: number) => ({ categoryId, reference, source, ...(capped ? { capped } : {}) });
+    const month = (m: string, a1: ReturnType<typeof entry>[], a4: ReturnType<typeof entry>[]) => ({ month: m, accounts: [{ id: 1, categories: a1 }, { id: 4, categories: a4 }] });
+    const capped: ReportBudgets = {
+      months: [
+        month('2026-10', [entry(1, 10000, 'average', 1), entry(3, 4000, 'average', 1)], [entry(1, 5000, 'average', 1)]),
+        month('2026-11', [entry(1, 10000, 'average', 1), entry(3, 35000, 'budget', 1)], [entry(1, 5000, 'average')]),
+      ],
+    };
+    const both = columnReferences(['2026-10', '2026-11'], capped);
+    // Two accounts with one capped month each: two; the same account's second month adds nothing.
+    expect(both['1']).toEqual({ reference: 30000, source: 'average', capped: 2 });
+    expect(columnReferences(['2026-11'], capped, 1)['1']).toEqual({ reference: 10000, source: 'average', capped: 1 });
+    expect(columnReferences(['2026-11'], capped, 4)['1']).toEqual({ reference: 5000, source: 'average' });
+    // A budget never carries it, also when the entry does; a mix of average and budget keeps the average's.
+    expect(columnReferences(['2026-11'], capped)['3']).toEqual({ reference: 35000, source: 'budget' });
+    expect(both['3']).toEqual({ reference: 39000, source: 'mixed', capped: 1 });
+    const text = (key: string, amount: number) => refText(amount, catRows({ income: 0, saved: 0, expenses: { [key]: amount }, total: amount }, null, TREE, { refs: both })[0].ref!);
+    expect(text('1', 31000)).toBe('€ 310,00 van € 300,00 · 103 % · gemiddelde · 2 uitschieters genegeerd');
+    expect(text('3', 3000)).toBe('€ 30,00 van € 390,00 · 8 % · budget en gemiddelde · 1 uitschieter genegeerd');
+    // Without it the text is the old one.
+    expect(refText(100, { reference: 200, source: 'average', pct: 50, over: 0 })).toBe('€ 1,00 van € 2,00 · 50 % · gemiddelde');
+  });
+
   it('over 100 %: the part above the reference; a reference of 0 has no percentage; a negative row reads 0 %', () => {
     const over = catRows({ income: 0, saved: 0, expenses: { '3': 2500 }, total: 2500 }, null, TREE, { refs: { '3': { reference: 2000, source: 'budget' } } })[0];
     expect(over.ref).toMatchObject({ pct: 125, over: 500, source: 'budget' });

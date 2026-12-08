@@ -2,33 +2,57 @@
 
 Saldo answers one question: *will I have enough money at the end of each coming month, and how much is left or short?* It syncs your bank accounts, categorises your transactions and plans the coming months, and everything stays on your own Home Assistant.
 
-> **Version 0.2 is built but not yet verified with a real bank.** Signing in, the Enable Banking link and the first sync work against test doubles; follow the checklist under "Public access" and spike S1 in the roadmap before you link your real accounts.
-
 ## Installation
 1. In Home Assistant, go to **Settings → Add-ons → Add-on store → ⋮ → Repositories** and add `https://github.com/BertVanBaelen/Saldo`.
 2. Fill in the **Configuration** tab: `public_url` and the mail server (`smtp_*`). Saldo sends every sign-in code by e-mail, so without a mail server nobody can sign in.
 3. Start Saldo and expose it on your own domain with the **Cloudflared** add-on (service `http://<saldo-hostname>:8080`).
 4. Open the **Log** tab. On the first start, while there is no account yet, Saldo writes a one-time link there: `<public_url>/setup/…`. Open it within an hour to create the first admin. Every restart writes a new link; the old one stops working.
 5. Invite others from Instellingen → Gebruikers. There is no self-registration and no "forgot password" link: an admin sends a reset link instead.
+6. Everyone who links a bank sets up their own Enable Banking app, see "Enable Banking" below.
 
 ## Public access
 Saldo holds your bank data on a public address, so set this up before you link a bank.
 
 - **Cloudflared route.** In the Cloudflared add-on, add a host for Saldo, for example `saldo.example.com` with service `http://<saldo-hostname>:8080`. The hostname is on Saldo's **Info** tab (something like `a1b2c3d4-saldo`). Saldo publishes no port on your network; only Cloudflared reaches it. Let Cloudflare redirect http to https ("Always Use HTTPS").
 - **`public_url`.** Set it to the exact address you open, with `https://`, for example `https://saldo.example.com`. Saldo uses it for the links in e-mails and the bank redirect, accepts sign-in requests from that origin, marks the sign-in cookie `Secure` and sends `Strict-Transport-Security`. Without it nobody can be invited and no bank can be linked.
-- **Backups must be encrypted.** The key that encrypts your bank credentials (`/data/secret.key`) sits in the same backup as the database. Only an encrypted Home Assistant backup keeps both safe. If the key is lost (a backup restored without it), the stored bank key cannot be read: store the Enable Banking key again under Instellingen and re-authorise the link at Bankkoppelingen.
+- **Backups must be encrypted.** The key that encrypts your bank credentials sits in the same backup as the database, see "Backups and recovery".
 - **Mail.** Fill in `smtp_host`, `smtp_port`, `smtp_security` (STARTTLS or TLS; the server certificate is checked), `smtp_user`, `smtp_password` and `smtp_from`. Use a mail account with its own two-step sign-in: the code by e-mail is the second factor.
 - **First admin.** On the first start Saldo writes a one-time link `<public_url>/setup/…` to the **Log** tab, valid for an hour; a restart writes a new one. Open it, choose your name, address and password.
 - **Admin recovery.** Locked out as the only admin? Turn `admin_recovery` on, restart, use the link in the log within an hour, then turn it off and restart again.
 
-### Checklist before the first real bank link
-1. Restore test: take an encrypted backup of an empty Saldo, uninstall Saldo, restore the backup and check that it starts with your account.
-2. On the real address, open the browser's developer tools: the `saldo_device` cookie is `Secure`, `HttpOnly` and `SameSite=Strict`, and answers carry `Strict-Transport-Security`.
-3. Run an external TLS and headers check on the address (for example SSL Labs and securityheaders.com): grade A, no plain-http access.
-4. Register `<public_url>/bankkoppelingen/terug` as the redirect URL of your Enable Banking application (Instellingen → Enable Banking shows it).
+### Deployment checklist
+Go through it before you link a real bank, and again after you change the address or the proxy.
+1. **HTTPS only.** Open `http://<your address>`: it must redirect to https. Saldo itself speaks plain http to Cloudflared and relies on it for TLS.
+2. **`public_url` is exact:** the https address you open, without a path or a trailing slash. In the browser's developer tools the `saldo_device` cookie is `Secure`, `HttpOnly` and `SameSite=Strict`, and answers carry `Strict-Transport-Security`.
+3. **The port is not published.** Leave the host port of 8080 empty in the add-on's network settings. From another device on your network, `http://<home-assistant-address>:8080` must not answer.
+4. **`SALDO_MAIL_LOG` is not set.** It is a development switch (an environment variable, not an add-on option) that writes sign-in codes and links to the log instead of mailing them.
+5. **`admin_recovery` is off** (the default). Turn it on only to get back in, and off again right after.
+6. **External TLS and headers check** on the address (for example SSL Labs and securityheaders.com): grade A, no plain-http access.
+7. **Encrypted backups and a restore test.** See "Backups and recovery".
+
+## Enable Banking
+Saldo reads your bank through Enable Banking, with an app of your own. Everyone who links a bank does this once, for their own accounts; it is free and takes about ten minutes.
+1. Create an app at <https://enablebanking.com/> and choose "Restricted production" (your own accounts, not commercial).
+2. Register `<public_url>/bankkoppelingen/terug` as the redirect URL of the app. Instellingen → Enable Banking shows the exact address with a copy button.
+3. Download the app's private key and enter it, with the application ID, under Instellingen → Enable Banking. Saldo tests the key before it saves it and stores it encrypted; it is never shown again.
+4. Link your bank under Bankkoppelingen and approve at the bank. A consent lasts up to 180 days; Saldo warns you before it ends, and you approve again under Bankkoppelingen.
 
 ## Signing in
 You sign in with your e-mail address and password, then with an 8-digit code that Saldo e-mails you (valid 10 minutes, works once). The device or browser is then trusted and stays signed in until you sign it out, change your password, or do not use it for 90 days. Every new device sends you the e-mail "Nieuw toestel aangemeld". Instellingen → Toestellen lists your devices.
+
+## Saldo on your phone
+Saldo is a web app you can install; it then opens like any other app, and push notifications need the installed app.
+- **Android.** Open your Saldo address in Chrome, open the browser menu (⋮) and choose **Install app** (on some versions **Add to Home screen**).
+- **iPhone.** Open it in Safari, tap **Share**, choose **Zet op beginscherm** and open Saldo from the home screen. Push on an iPhone needs iOS 16.4 or newer and the app opened from the home screen. The installed app is a new device for Saldo: you sign in once more and get the e-mail "Nieuw toestel aangemeld" about your own phone.
+
+## Notifications
+Saldo tells you by push on your phone and by e-mail when an account heads into its buffer or below zero, when a bank link is about to expire or stops, when someone joins or invites you and when a new device signs in. A missing contribution to a shared account and the week and month overviews stay off until you switch them on. **Meldingen** sets, per type, whether it comes by push and by e-mail, the quiet hours (22:00 to 07:00: a push waits) and how far ahead the planning warns (1, 3 or 6 months).
+- **Push is per device.** Switch **Pushmeldingen** on for each phone or laptop and try **Stuur een testmelding**. It needs `public_url` with `https://`; without it the switch stays away.
+- **E-mail is per person**, through the mail server of the add-on. The mail about a new device always goes out.
+- A push names the account and the key amount. Whether a locked screen shows it is the phone's own setting (Android's lock-screen notifications, the iPhone's Show Previews).
+
+## Export of your data
+Instellingen → Gegevens downloads your own data: choose what to include (accounts, transactions, categories, rules, recurring items, planned items) and a format. **CSV** is a zip with one file per part, with `;` as separator, which opens correctly in a Belgian Excel; **JSON** is one file. It holds only the accounts you can see, amounts in cents and IBANs masked as in the app, plus the saldo history of manual accounts. It does not hold your sign-in data, your devices, push subscriptions, the Enable Banking key or the files you imported. Each export is written to Saldo's audit log (what was exported, never the content).
 
 ## Options
 | Option | Meaning |
@@ -42,5 +66,30 @@ You sign in with your e-mail address and password, then with an 8-digit code tha
 | `smtp_from` | The sender, for example `Saldo <saldo@example.com>`. Empty uses `smtp_user`. |
 | `admin_recovery` | Off by default. When on, every start writes a link to choose a new password for the first admin to the log (valid 1 hour), with a warning. Use it only when you are locked out, and turn it off right after: anyone who can read the log can use the link. |
 
-## Backups
-Home Assistant backs up Saldo with the add-on stopped (cold backup). The database and the key that encrypts your bank credentials are both in the backup: **encrypt your Home Assistant backups**.
+## Backups and recovery
+Home Assistant backs up Saldo with the add-on stopped (a cold backup), so the database is never copied mid-write. Everything Saldo keeps is in the add-on's `/data` folder, and so in that backup:
+- `saldo.db`, the database;
+- `secret.key`, the key that encrypts your bank credentials. It sits in the same backup as the database, so **encrypt your Home Assistant backups**: only an encrypted backup keeps both safe;
+- `options.json`, the add-on options as Home Assistant wrote them;
+- `backups/`, the last five copies of the database that Saldo made before an update changed it.
+
+### Restore test
+Do this once, on a test system (a second Home Assistant, a virtual machine or a spare device), never over your live Saldo. Home Assistant renames its backup screens between releases, so the steps say what to do, not where to tap.
+1. Take an encrypted backup that includes Saldo.
+2. On the test system, restore the Saldo add-on from the encrypted backup and start it.
+3. It starts: the **Log** tab says Saldo is listening and shows no error.
+4. You can sign in: the code arrives by e-mail.
+5. Your rows show: Rekeningen and Transacties list your accounts and transactions.
+6. The Enable Banking key is there: Instellingen → Enable Banking shows your app as set up, not "Nog niet ingesteld".
+7. A sync runs: Bankkoppelingen → Nu synchroniseren finishes without an error.
+8. Remove the test copy. It has your `public_url`, your mail settings and your bank link, so it can send e-mail and ask your bank for data.
+
+### When something is lost
+- **The key.** A database restored without `secret.key` cannot open the stored bank key: store the Enable Banking key again under Instellingen and re-authorise the link at Bankkoppelingen.
+- **Lapsed consents.** A bank consent lasts up to 180 days. After a restore from an old backup or a long stop it may have ended: re-authorise under Bankkoppelingen. A bank only returns so much history; if Saldo was off for longer than that, fill the gap with the CSV import (Meer → Importeren).
+- **Locked out as the only admin.** See "Admin recovery" under "Public access".
+
+## Updating
+1. Read the entry of the new version in the **Changelog** tab: it says what changes for you and whether the update changes the database. An update that does always tells you to take a backup first (the release fails without that line).
+2. Take a backup of Saldo (encrypted, see above); Home Assistant can do it as part of the update.
+3. Update the add-on. On start Saldo first copies the database to `/data/backups` (the last five stay), then applies the database changes, each in its own transaction, so a failed one leaves nothing half done. The database only moves forward: to go back, restore the backup of step 2.

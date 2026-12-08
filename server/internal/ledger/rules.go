@@ -32,6 +32,9 @@ type RuleView struct {
 	AmountMax          *int64  `json:"amountMax"`
 	CategoryID         int64   `json:"categoryId"`
 	Permission         string  `json:"permission"`
+	// Applied (0.9.2-8, GET /api/rules?applied=1 only): how many of the viewer's
+	// own transactions this rule categorised; a pointer so 0 is shown with the flag.
+	Applied *int `json:"applied,omitempty"`
 }
 
 // RuleInput is the body of POST and PATCH /api/rules: in a PATCH a field
@@ -94,6 +97,36 @@ func (s scanTail) Scan(dest ...any) error { return s.row.Scan(append(dest, s.tai
 // DESC, then the newest first).
 func (s *Store) Rules(ctx context.Context, viewer int64) ([]RuleView, error) {
 	return rulesOf(ctx, s.db, viewer)
+}
+
+// RulesApplied is Rules with, per rule, the number of the viewer's own
+// transactions (on accounts the viewer holds) whose rule_id it is: one grouped
+// query merged here, so another user's rows never enter.
+func (s *Store) RulesApplied(ctx context.Context, viewer int64) ([]RuleView, error) {
+	list, err := s.Rules(ctx, viewer)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT t.rule_id, COUNT(*) FROM transactions t
+		JOIN account_access me ON me.account_id = t.account_id AND me.user_id = ? WHERE t.rule_id IS NOT NULL GROUP BY t.rule_id`, viewer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	counts := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		counts[id] = n
+	}
+	for i := range list {
+		n := counts[list[i].ID]
+		list[i].Applied = &n
+	}
+	return list, rows.Err()
 }
 
 func rulesOf(ctx context.Context, q categorise.DB, viewer int64) ([]RuleView, error) {
@@ -305,6 +338,10 @@ func applyInput(ctx context.Context, q categorise.DB, r *categorise.Rule, in Rul
 		if in.CategoryID.Null {
 			return apperr.Invalid("Kies een categorie.")
 		}
+		// only a named category is checked: a paused rule keeps taking other edits
+		if err := categoryLive(ctx, q, in.CategoryID.V); err != nil {
+			return err
+		}
 		r.CategoryID = in.CategoryID.V
 	}
 	if r.CategoryID == 0 {
@@ -440,7 +477,7 @@ func (s *Store) PreviewRule(ctx context.Context, viewer int64, in RulePreviewInp
 		return RulePreview{}, err
 	}
 	if in.CategoryID.Set && !in.CategoryID.Null {
-		if err := categoryExists(ctx, s.db, in.CategoryID.V); err != nil {
+		if err := categoryLive(ctx, s.db, in.CategoryID.V); err != nil {
 			return RulePreview{}, err
 		}
 		r.CategoryID = in.CategoryID.V
@@ -465,6 +502,12 @@ func (s *Store) ApplyRule(ctx context.Context, viewer, id int64) (int, categoris
 		return 0, categorise.Skipped{}, err
 	}
 	if err := (access{permission: perm}).edit(); err != nil {
+		return 0, categorise.Skipped{}, err
+	}
+	if err := categoryLive(ctx, tx, r.CategoryID); err != nil {
+		if e, ok := errors.AsType[*apperr.InvalidError](err); ok && e.Message == msgArchived {
+			err = apperr.Invalid("Die categorie is gearchiveerd. Zet haar terug om de regel toe te passen.")
+		}
 		return 0, categorise.Skipped{}, err
 	}
 	res, err := categorise.Plan(ctx, tx, r, 0)

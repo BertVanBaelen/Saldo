@@ -1,6 +1,9 @@
 // Small pure helpers around categories, rules and the split editor (docs/api.md, "Categories", "Rules").
 import { eur, eur0, parseMoney } from './format';
-import type { Category, CategoryColour, Rule, SkippedCounts, SplitPartInput, TreeCategory } from './types';
+import type { Category, CategoryColour, Rule, SkippedCounts, SplitPartInput, Suggestion, TreeCategory } from './types';
+
+/** The server's 400 for a pick or a split part that names an archived category (docs/api.md, "Guards"): the tree on screen is stale. */
+export const CATEGORY_ARCHIVED = 'Die categorie is gearchiveerd.';
 
 const PALETTE = /^(?:c(?:[1-9]|1[0-6])|soft)$/;
 const HEX = /^#[0-9a-f]{6}$/;
@@ -38,11 +41,16 @@ export interface TreeGroup {
   subs: TreeCategory[];
 }
 
-/** The flat tree of GET /api/categories as top categories with their subcategories, per type, in server order. */
-export function groupTree(list: TreeCategory[]): { expense: TreeGroup[]; income: TreeGroup[] } {
+/**
+ * The flat tree of GET /api/categories as top categories with their subcategories, per type, in server order.
+ * Archived categories are skipped (the pickers never offer them; a skipped top takes its subcategories along);
+ * `withArchived` keeps them, for a screen that lists them.
+ */
+export function groupTree(list: TreeCategory[], withArchived = false): { expense: TreeGroup[]; income: TreeGroup[] } {
   const out = { expense: [] as TreeGroup[], income: [] as TreeGroup[] };
   const tops = new Map<number, TreeGroup>();
   for (const c of list) {
+    if (c.archived && !withArchived) continue;
     if (c.parentId === null) {
       const g = { top: c, subs: [] };
       tops.set(c.id, g);
@@ -50,6 +58,51 @@ export function groupTree(list: TreeCategory[]): { expense: TreeGroup[]; income:
     } else tops.get(c.parentId)?.subs.push(c);
   }
   return out;
+}
+
+/** What a picker offers: every live category that `only` accepts, flat (expense tops with their subs, then income). */
+export function offered(list: TreeCategory[], only?: (c: TreeCategory) => boolean): TreeCategory[] {
+  const g = groupTree(only ? list.filter(only) : list);
+  return [...g.expense, ...g.income].flatMap((x) => [x.top, ...x.subs]);
+}
+
+// `fold` is a letter-for-letter port of `categorise.Normalise` (server/internal/categorise/rules.go): lower case, white
+// space (Go's unicode.IsSpace, so U+0085 splits and U+FEFF does not) collapsed and trimmed, then the server's letter
+// table. There is no NFD or NFC step, as on the server: a name typed with combining marks stays as it is on both sides.
+// Left over: Go and JavaScript lower-case `İ` and the Greek final sigma differently; a miss only means no suggestion
+// pill or no search hit.
+const SPACE = new Set([0x9, 0xa, 0xb, 0xc, 0xd, 0x20, 0x85, 0xa0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000]);
+for (let c = 0x2000; c <= 0x200a; c++) SPACE.add(c);
+const LETTERS = new Map(Object.entries({ ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th' }));
+for (const [plain, letters] of Object.entries({
+  a: 'àáâãäåāăą', c: 'çćĉċč', d: 'ď', e: 'èéêëēĕėęě', g: 'ĝğġģ', h: 'ĥħ', i: 'ìíîïĩīĭįı', j: 'ĵ', k: 'ķ', l: 'ĺļľŀ', n: 'ñńņňŉ',
+  o: 'òóôõöōŏő', r: 'ŕŗř', s: 'śŝşšș', t: 'ţťŧț', u: 'ùúûüũūŭůűų', w: 'ŵ', y: 'ýÿŷ', z: 'źżž',
+})) for (const ch of letters) LETTERS.set(ch, plain);
+
+/** The text rules and suggestion keys compare: "Café  Ölçer" becomes "cafe olcer". */
+export function fold(s: string): string {
+  let out = '';
+  let gap = false; // a run of white space is one space, and none at either end
+  for (const ch of s.toLowerCase()) {
+    if (SPACE.has(ch.codePointAt(0)!)) gap = out !== '';
+    else {
+      out += (gap ? ' ' : '') + (LETTERS.get(ch) ?? ch);
+      gap = false;
+    }
+  }
+  return out;
+}
+
+/** The categories whose own name contains the query, case and diacritics folded, in the list's order; `[]` for a blank query. */
+export function searchCategories(list: TreeCategory[], query: string): TreeCategory[] {
+  const q = fold(query);
+  return q ? list.filter((c) => fold(c.name).includes(q)) : [];
+}
+
+/** The category GET /api/suggestions offers for a counterparty (its `counterpartyKey` is the fold of the name), or `null`. */
+export function suggestionFor(list: Suggestion[] | undefined, counterparty: string): number | null {
+  const key = fold(counterparty);
+  return key ? (list?.find((s) => s.counterpartyKey === key)?.categoryId ?? null) : null;
 }
 
 /** "Wonen › Energie" for a subcategory, the plain name for a top category. */
@@ -95,6 +148,9 @@ export function ruleConditions(r: Pick<Rule, 'counterparty' | 'counterpartyExact
   else if (max !== null) c.push('Bedrag tot ' + ruleAmount(max));
   return c;
 }
+
+/** A condition as the "en …" of a second one: its first letter in lower case, except an IBAN. */
+export const lowerFirst = (s: string) => (s.startsWith('IBAN') ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
 /** "1 transactie", "3 transacties". */
 export function plural(n: number, one: string, more: string): string {

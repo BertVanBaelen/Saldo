@@ -19,8 +19,12 @@ const (
 	DetailFull    = "full"    // the account, the bank and the key amount
 )
 
+// defaultDetail is full since 0.9.2: the generic text said "Ontgrendel om de details te zien" even on an unlocked phone, which is
+// the user's daily use; the lock screen now shows the account and the key amount. The tests of the generic mechanics pin Detail.
+const defaultDetail = DetailFull
+
 // Detail is the level every push is built at.
-var Detail = DetailGeneric
+var Detail = defaultDetail
 
 // Line is the second line of a generic push.
 const (

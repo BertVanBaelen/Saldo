@@ -47,13 +47,17 @@ describe('StartForecast', () => {
     // Grey: the end balance. Coloured: what the month wins or loses (end minus start).
     expect(texts(zicht, '.fc-res')).toEqual(['+€ 183', '−€ 119', '−€ 453', '−€ 1.769']);
     expect(zicht.querySelector('.fc-plot')!.getAttribute('aria-label')).toBe(
-      'Zichtrekening: november € 1.207, +€ 183 deze maand, boven buffer; december € 1.088, −€ 119 deze maand, boven buffer; januari € 635, −€ 453 deze maand, in de buffer; februari −€ 1.134, −€ 1.769 deze maand, rood',
+      'Zichtrekening: november € 1.207, +€ 183 deze maand, boven buffer; december € 1.088, −€ 119 deze maand, boven buffer; januari € 635, −€ 453 deze maand, in de buffer; februari −€ 1.134, −€ 1.769 deze maand, rood. Laagste punt −€ 1.134 op 1 februari',
     );
+    // 0.9.2-2: this fixture's low of a month is its end; February goes below zero, so the Zichtrekening says what to top up, the shared account stays above its buffer.
+    expect(texts(zicht, '.fc-lo')).toEqual(['↓ 1.207', '↓ 1.088', '↓ 635', '↓ −1.134']);
+    expect(texts(zicht, '.fc-up')).toEqual(['Aanvullen: € 1.135 voor februari om niet onder nul te komen · laagste punt 1 feb']);
 
     expect(texts(gedeeld, '.fc-title')).toEqual(['Gedeelde rekening']);
     expect(texts(gedeeld, '.fc-buf')).toEqual(['Buffer € 600']);
     expect(texts(gedeeld, '.fc-end')).toEqual(['€ 629', '€ 728', '€ 828', '€ 927']);
     expect(texts(gedeeld, '.fc-res')).toEqual(['+€ 100', '+€ 100', '+€ 100', '+€ 100']);
+    expect(gedeeld.querySelector('.fc-up')).toBeNull();
 
     expect(texts(box, '.legend > span')).toEqual(['Boven buffer', 'Onder buffer', 'Rood: negatief saldo']);
   });
@@ -131,5 +135,76 @@ describe('StartForecast', () => {
     expect(gedeeld.querySelector('.fc-plot')).toBeNull();
     expect(texts(gedeeld, '.fc-title')).toEqual(['Gedeelde rekening']);
     expect(within(gedeeld).getByText('Nog geen saldo')).toBeTruthy();
+    expect(gedeeld.querySelector('.fc-up, .fc-lo, .fc-hi')).toBeNull();
+  });
+});
+
+// ---------- 0.9.2-2: low and high per month, and what to top up ----------
+
+/** A month with its own low and high (`[date, balance]`); the states follow the account's buffer as the engine's do. */
+const range = (m: string, start: number, end: number, buffer: number, low: [string, number], high: [string, number]): PlanMonth => {
+  const state = (b: number): PlanState => (b < 0 ? 'red' : b < buffer ? 'buffer' : 'ok');
+  return { ...month(m, start, end, buffer), low: { date: low[0], balance: low[1], state: state(low[1]) }, high: { date: high[0], balance: high[1], state: state(high[1]) } };
+};
+const day = (date: string, balance: number, state: PlanState) => ({ date, balance, state, items: [] });
+/** Zichtrekening: a past dip on 1 nov (ignored, it is behind today), then −€ 278 in December and −€ 397 in January. */
+const ZICHT_RANGE = {
+  ...account(1, 90000, 102355, [120685, 98800, 41000, 73500]),
+  months: [
+    range('2026-11', 102355, 120685, 90000, ['2026-11-01', -43145], ['2026-11-02', 142927]),
+    range('2026-12', 120685, 98800, 90000, ['2026-12-03', -27800], ['2026-12-20', 148000]),
+    range('2027-01', 98800, 41000, 90000, ['2027-01-12', -39700], ['2027-01-02', 98000]),
+    range('2027-02', 41000, 73500, 90000, ['2027-02-05', 21000], ['2027-02-27', 110000]),
+  ],
+  days: [day('2026-11-01', -43145, 'red'), day('2026-11-02', 142927, 'ok'), day('2026-11-18', 100000, 'ok'), day('2026-11-24', 65000, 'buffer'), day('2026-11-30', 120685, 'ok')],
+};
+/** The shared account: never below zero, under its buffer of € 600 in December (€ 460) and January (€ 580). */
+const GEDEELD_RANGE = {
+  ...account(4, 60000, 52927, [62882, 70000, 72000, 80000]),
+  months: [
+    range('2026-11', 52927, 62882, 60000, ['2026-11-18', 61000], ['2026-11-30', 80000]),
+    range('2026-12', 62882, 70000, 60000, ['2026-12-10', 46000], ['2026-12-01', 90000]),
+    range('2027-01', 70000, 72000, 60000, ['2027-01-15', 58000], ['2027-01-02', 95000]),
+    range('2027-02', 72000, 80000, 60000, ['2027-02-01', 70000], ['2027-02-27', 85000]),
+  ].map((m) => ({ ...m, contribution: { need: 0, costs: 0, otherIncome: 0, bufferGap: 0, members: [] } })),
+};
+
+describe('StartForecast low, high and top-up', () => {
+  it('shows the lowest and highest balance of each month (the running month from today on) and what to top up, by the state of the low', async () => {
+    stubApi({ planning: { today: '2026-11-18', accounts: [ZICHT_RANGE, GEDEELD_RANGE], missing: [] } });
+    renderAt('/');
+    const [zicht, gedeeld] = charts(await section());
+
+    // Whole euros without the € sign; the running month ignores the dip of 1 nov and the peak of 2 nov.
+    expect(texts(zicht, '.fc-lo')).toEqual(['↓ 650', '↓ −278', '↓ −397', '↓ 210']);
+    // The low by its own state (the buffer is € 900).
+    expect(Array.from(zicht.querySelectorAll('.fc-lo')).map((e) => e.className)).toEqual(['fc-lo fc-lo--buffer', 'fc-lo fc-lo--red', 'fc-lo fc-lo--red', 'fc-lo fc-lo--buffer']);
+    expect(zicht.querySelector('.fc-hi')).toBeNull(); // the high is not shown
+    // The full value with its day is the title and the accessible name.
+    const names = (selector: string) => Array.from(zicht.querySelectorAll(selector)).map((e) => e.getAttribute('aria-label'));
+    expect(names('.fc-lo')).toEqual(['laagste punt € 650 op 24 november', 'laagste punt −€ 278 op 3 december', 'laagste punt −€ 397 op 12 januari', 'laagste punt € 210 op 5 februari']);
+    expect(Array.from(zicht.querySelectorAll('.fc-lo')).every((e) => e.getAttribute('title') === e.getAttribute('aria-label'))).toBe(true);
+    expect(screen.getByRole('img', { name: 'laagste punt −€ 278 op 3 december' })).toBeTruthy();
+    expect(zicht.querySelector('.fc-plot')!.getAttribute('aria-label')).toMatch(/\. Laagste punt −€ 397 op 12 januari$/);
+
+    // Red: the deeper dip decides the amount, the first month under zero says by when.
+    expect(texts(zicht, '.fc-up')).toEqual(['Aanvullen: € 397 voor december om niet onder nul te komen · laagste punt 12 jan']);
+    expect(zicht.querySelector('.fc-up')!.className).toBe('fc-up fc-up--red');
+    // A shared account gets the same account-level line, in the buffer's colour.
+    expect(texts(gedeeld, '.fc-lo')).toEqual(['↓ 610', '↓ 460', '↓ 580', '↓ 700']);
+    expect(Array.from(gedeeld.querySelectorAll('.fc-lo')).map((e) => e.className)).toEqual(['fc-lo fc-lo--ok', 'fc-lo fc-lo--buffer', 'fc-lo fc-lo--buffer', 'fc-lo fc-lo--ok']);
+    expect(texts(gedeeld, '.fc-up')).toEqual(['Aanvullen: € 140 voor december om boven je buffer te blijven · laagste punt 10 dec']);
+    expect(gedeeld.querySelector('.fc-up')!.className).toBe('fc-up fc-up--buffer');
+  });
+
+  it('shows one line for a flat month, the low only when the wire has no high, and no top-up above the buffer', async () => {
+    const flat = (m: string) => range(m, 95000, 95000, 60000, [m + '-01', 95000], [m + '-01', 95000]);
+    const noHigh = month('2027-01', 95000, 95000, 60000);
+    const plan = { ...account(4, 60000, 95000, [95000, 95000, 95000, 95000]), months: [flat('2026-11'), range('2026-12', 95000, 95000, 60000, ['2026-12-05', 90000], ['2026-12-20', 95000]), noHigh, flat('2027-02')] };
+    stubApi({ planning: { today: '2026-11-18', accounts: [plan], missing: [] } });
+    renderAt('/');
+    const [only] = charts(await section());
+    expect(texts(only, '.fc-lo')).toEqual(['↓ 950', '↓ 900', '↓ 950', '↓ 950']);
+    expect(only.querySelector('.fc-up')).toBeNull();
   });
 });

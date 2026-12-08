@@ -35,15 +35,17 @@ const (
 		WHERE t.account_id = ? AND t.booking_date >= ?
 		ORDER BY t.booking_date, t.id, sp.id`
 	// The last column is the item's top category when it is an expense item whose top is an expense category that is
-	// not saving (0.9.1-3's rule again, so a stale row never counts), else 0.
+	// not saving (0.9.1-3's rule again, so a stale row never counts) and not archived (0.9.2-6), else 0.
 	fcQueryItems = `SELECT i.id, i.description, i.counterparty, COALESCE(i.counterparty_iban, ''), i.amount, i.amount_rule = 'average', i.frequency,
 		i.expected_day, COALESCE(i.expected_month, 0), COALESCE(i.end_date, ''), i.kind, COALESCE(t.id, 0)
 		FROM recurring_items i
 		LEFT JOIN categories c ON c.id = i.category_id
 		LEFT JOIN categories t ON t.id = COALESCE(c.parent_id, c.id) AND i.kind = 'expense' AND t.type = 'expense' AND t.saving = 0
+			AND t.archived_at IS NULL
 		WHERE i.account_id = ? AND i.state = 'confirmed' ORDER BY i.id`
+	// An archived top's budget is paused (0.9.2-6): left out here, so the forecast and Overzicht's reference use the average.
 	fcQueryBudgets = `SELECT b.category_id, b.from_month, b.monthly_amount FROM budgets b JOIN categories c ON c.id = b.category_id
-		WHERE b.account_id = ? AND c.parent_id IS NULL AND c.type = 'expense' AND c.saving = 0 ORDER BY b.category_id, b.from_month`
+		WHERE b.account_id = ? AND c.parent_id IS NULL AND c.type = 'expense' AND c.saving = 0 AND c.archived_at IS NULL ORDER BY b.category_id, b.from_month`
 	fcQueryPlanned = `SELECT id, date, amount, description, whole_month FROM planned_items WHERE account_id = ? AND date >= ? ORDER BY date, id`
 )
 

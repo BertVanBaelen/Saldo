@@ -736,6 +736,10 @@ func privacyRows() []privacyRow {
 				hidden("partner", "GET", "/api/transactions?account="+id(w.bertManual)+"&q=x", "", "/api/transactions?account="+none+"&q=x", "", "bert"),
 				hidden("bert", "GET", "/api/transactions?account="+id(w.partnerAcc), "", "/api/transactions?account="+none, "", "partner"))
 		}, []string{"TestPrivacyPagesAndTotals", "TestTransferIsPerViewer"}},
+		{"GET /api/export", "list", "the store reads behind the list endpoints, so the viewer's accounts and what derives from them only (the shared category tree, the viewer's rules, IBANs masked); format and parts are validated before anything is read; audit-logged as data_exported with format and parts only", func(w *world) []probe {
+			return []probe{read("/api/export?format=json", 200), read("/api/export?format=csv", 200), read("/api/export?format=json&parts=transactions,rules", 200),
+				read("/api/export", 400), read("/api/export?format=json&parts=nope", 400)}
+		}, []string{"TestExportIsPerViewer"}},
 		{"GET /api/reports/months", "list", "visibleTx: sums of the viewer's current accounts only, the other side of a transfer only among them; account must be a current account the viewer holds: another user's (current or savings) is the 404 of a missing one, before its type is looked at", func(w *world) []probe {
 			const path = "/api/reports/months"
 			ps := []probe{}
@@ -1003,15 +1007,45 @@ func privacyRows() []privacyRow {
 		{"POST /api/categories", "shared-tree", "the tree is shared by design: a new category is everyone's", func(w *world) []probe {
 			return []probe{{as: "partner", method: "POST", path: "/api/categories", body: `{"name":"Hobby","type":"expense","colour":"c3"}`, status: 201}}
 		}, []string{"TestCategoryCreateAndUpdate"}},
-		{"PATCH /api/categories/{id}", "shared-tree", "the tree is shared by design; the answer's count is the viewer's", func(w *world) []probe {
-			return []probe{{as: "partner", method: "PATCH", path: "/api/categories/2", body: `{"name":"Boodschappen"}`, status: 200}}
-		}, []string{"TestCategoryCreateAndUpdate"}},
-		{"DELETE /api/categories/{id}", "shared-tree", "the tree is shared by design; known exception: the refusal 'a split uses it' counts every user's split parts", func(w *world) []probe {
+		{"PATCH /api/categories/{id}", "shared-tree", "the tree is shared by design; the answer's count is the viewer's; archiving (0.9.2-6) pauses every user's rules and budgets of it, known effect (D6)", func(w *world) []probe {
+			return []probe{
+				{as: "partner", method: "PATCH", path: "/api/categories/2", body: `{"name":"Boodschappen"}`, status: 200},
+				{as: "partner", method: "PATCH", path: "/api/categories/2", body: `{"archived":true}`, status: 200},
+				{as: "partner", method: "PATCH", path: "/api/categories/2", body: `{"archived":false}`, status: 200},
+				{as: "partner", method: "PATCH", path: "/api/categories/" + none, body: `{"archived":true}`, status: 404},
+			}
+		}, []string{"TestCategoryCreateAndUpdate", "TestCategoryArchiveHandler"}},
+		{"DELETE /api/categories/{id}", "shared-tree", "the tree is shared by design; known exception: the refusal 'a split uses it' counts every user's split parts; deletes every user's rules, budgets and suggestions of the branch (0.9.2-7), known effect (D6)", func(w *world) []probe {
 			return []probe{{as: "partner", method: "DELETE", path: "/api/categories/" + none + "?moveTo=none", status: 404}}
 		}, []string{"TestRemoveCategory"}},
-		{"GET /api/rules", "list", "visibleRules: the viewer's user rules and the rules of accounts the viewer holds", func(w *world) []probe {
-			return []probe{read("/api/rules", 200)}
-		}, []string{"TestPrivacySweep"}},
+		{"POST /api/categories/{id}/merge", "shared-tree", "the tree is shared by design; moves every user's rows and rules and adds budgets on accounts the actor cannot see (0.9.2-7), known effect (D6); the answer's count is the viewer's, no count of moved rows", func(w *world) []probe {
+			return []probe{
+				{as: "partner", method: "POST", path: "/api/categories/19/merge", body: `{"into":18}`, status: 200},
+				{as: "partner", method: "POST", path: "/api/categories/" + none + "/merge", body: `{"into":18}`, status: 404},
+			}
+		}, []string{"TestMergeCategory"}},
+		{"POST /api/category-notices/{id}/read", "byid", "own: WHERE id = ? AND user_id = viewer; the actor's name only to a viewer who shares an account with them, else 'Iemand', and never to the actor (0.9.2-9, TestCategoryNotice)", func(w *world) []probe {
+			bertN := "1"
+			if w.e != nil { // the route enumeration builds the probes without an environment
+				// A notice for Bert by Derde, who exists in every variant; repeatable (a new row per call).
+				bertN = id(w.int(`INSERT INTO category_notices (user_id, actor_id, actor_name, action, name, into_name, created_at)
+					VALUES (?, ?, 'Derde', 'merged', 'Poes', 'Huisdieren', '2026-11-18T10:00:00Z') RETURNING id`, w.bert, w.derde))
+			}
+			return []probe{hidden("partner", "POST", "/api/category-notices/"+bertN+"/read", "", "/api/category-notices/"+none+"/read", "", "bert")}
+		}, []string{"TestCategoryNotice"}},
+		{"PUT /api/categories/order", "shared-tree", "the tree is shared by design: anyone orders it for everyone (0.9.2-8, no audit line); the list must be exactly the live siblings of one set, so another set's ids are as stale as missing ones; the answer's counts are the viewer's", func(w *world) []probe {
+			return []probe{
+				{as: "partner", method: "PUT", path: "/api/categories/order", body: `{"parentId":2,"ids":[16,15]}`, status: 200, verify: func(t *testing.T, w *world) {
+					if w.int(`SELECT sort_order FROM categories WHERE id = 16`) != 1 {
+						t.Error("Partner's order was not saved")
+					}
+				}},
+				{as: "partner", method: "PUT", path: "/api/categories/order", body: `{"parentId":2,"ids":[15]}`, status: 400},
+			}
+		}, []string{"TestReorderCategories"}},
+		{"GET /api/rules", "list", "visibleRules: the viewer's user rules and the rules of accounts the viewer holds; ?applied=1 adds a count of the viewer's own transactions only (0.9.2-8)", func(w *world) []probe {
+			return []probe{read("/api/rules", 200), read("/api/rules?applied=1", 200)}
+		}, []string{"TestPrivacySweep", "TestRulesApplied"}},
 		{"POST /api/rules", "byid", "accountId through accessOf, edit", func(w *world) []probe {
 			return []probe{
 				hidden("partner", "POST", "/api/rules", `{"accountId":`+id(w.bertAcc)+`,"counterparty":"x","categoryId":2}`, "/api/rules", `{"accountId":`+none+`,"counterparty":"x","categoryId":2}`, "bert"),
@@ -1302,6 +1336,9 @@ func TestEveryRouteHasAPrivacyRow(t *testing.T) {
 // status, none of the other user's strings, another user's ids answered
 // exactly as missing ones without writing, and the owner's request real.
 func TestPrivacyRoutes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("about 27 s (a world per route), no goroutines: CI runs it in the plain run, not under -race")
+	}
 	for _, row := range privacyRows() {
 		if row.probes == nil {
 			continue

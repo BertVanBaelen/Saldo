@@ -5,7 +5,7 @@ Analysis: 12 (screen 3), 4.2, 4.3 · Design: Telefoon-Transacties, Desktop-Trans
 ## Content
 - List grouped by day, an account label on every row.
 - Search and filter chips: account, category, period, "Niet gecategoriseerd".
-- Detail sheet: category picker, "apply to similar and create a rule", split, mark as transfer, note. Edit controls hidden for read-only members.
+- Detail sheet: category field with a drawer or popover (0.9.2-5), "apply to similar and create a rule", split, mark as transfer, note. Edit controls hidden for read-only members.
 
 ## Design status
 List, labels and category sheet are designed. Split, transfer, note and rule are to design (0.1-6).
@@ -38,8 +38,10 @@ From Telefoon-Transacties and Desktop-Transacties. Mockup: `finance-mockup/trans
 - Amount Mono 36 (desktop 34) in the row colour, status pill "Geboekt" / "In behandeling" (`--bg`, muted 13/600).
 - Facts (96 px label column, 14 px): "Datum" ("woensdag 18 november 2026"), "Mededeling", "Categorie" (600).
 - Pending: muted note "Nog in behandeling. Telt mee in de totalen zodra de bank ze boekt."
-- Internal transfer to savings: green note "Overschrijving naar je spaarrekening. Telt als gespaard, niet als uitgave." and **no** category picker. The server allows a category on a transfer (decision of 10 Nov 2026), but the picker stays hidden for a transfer without a category until 0.6-3 designs it.
-- Otherwise "Kies een categorie": six pills Wonen, Boodschappen, Vrije tijd, Vervoer, Abonnementen, Overig (40 px, desktop 38; 2 px border in the pastel; selected: pastel fill, `--text` border, check icon). Picking applies at once to the row and the count.
+- Internal transfer to savings: green note "Overschrijving naar je spaarrekening. Telt als gespaard, niet als uitgave." and **no** category field. The server allows a category on a transfer (decision of 10 Nov 2026), but the field stays hidden for a transfer without a category until 0.6-3 designs it.
+- Otherwise a **category field** under the label "Categorie" (0.9.2-5, design "Categorie kiezen" option B): a 62 px button with the current category (icon, name, its main category or "Hoofdcategorie", "Wijzig"), or "Kies een categorie" / "Nog niet gecategoriseerd" and "Kies" when there is none. It opens a **drawer** on the phone (a sheet above the detail, fixed height) and a **popover** under the field on desktop (vertical tabs; Esc closes only the popover): search, "Voorgesteld en recent" (at most 4 chips: the suggestion, then the recents of this device), one tab per main category with its subcategories as tiles ("Geen subcategorie" picks the main category itself), a "Soort" switch (Uitgaven / Inkomsten; the row's sign decides where it opens). Picking applies at once to the row and the count, closes the drawer and puts focus back on the field; offline or while a save runs a pick only toasts and the drawer stays open. A category that has been archived (0.9.2-6) shows "Gearchiveerd · kies een andere" on the field's second line and is not offered.
+- **"Voorstel" pill** under the field, at most one: for an uncategorised row the entry of `GET /api/suggestions` for its counterparty (the page fetches it once; loading, a failure and an empty answer mean no pill, never an error); a categorised row ignores the list (a row whose origin is `suggestion` has its own category as the pressed chip in the drawer). The pill is a plain pick (origin manual): it neither confirms the suggestion nor makes a rule, that is what the checkbox does. No counts ("9×") anywhere.
+- **Split parts**: the button of a part ("Categorie van deel N: Wonen › Energie") opens the same drawer, titled "Categorie van deel N", without suggestions or "Geen categorie" (a part cannot lose its category).
 - Checkbox "Toepassen op vergelijkbare en regel maken" with "Ook 14 andere transacties van Colruyt Laagste Prijzen krijgen deze categorie." (or "Nieuwe transacties van … krijgen deze categorie." when there are none). Unchecked each time a transaction is opened.
 - Two outline buttons "Splitsen" and "Is een overschrijving" (not designed further; mockup shows a toast).
 - "Notitie" field, placeholder "Bijvoorbeeld: verjaardagscadeau".

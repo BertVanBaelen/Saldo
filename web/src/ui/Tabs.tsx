@@ -53,11 +53,13 @@ export function TabList({ children, className, 'aria-label': label }: { children
   );
 }
 
-/** Tab: one tab. `id` is its key (matches the `TabPanel` id); `children` is the visible label. */
-export function Tab({ id, children, className }: { id: Key; children: ReactNode; className?: string }) {
+/** Tab: one tab. `id` is its key (matches the `TabPanel` id); `children` is the visible label. `aria-label` and `data-key` reach the tab as they are. */
+export function Tab({ id, children, className, 'aria-label': label, 'data-key': dataKey }: { id: Key; children: ReactNode; className?: string; 'aria-label'?: string; 'data-key'?: string }) {
   return (
     <AriaTab
       id={id}
+      aria-label={label}
+      data-key={dataKey}
       className={({ isSelected }) =>
         cx(
           'tw:flex tw:min-h-11 tw:cursor-pointer tw:items-center tw:px-3 tw:font-sans tw:text-[15px] tw:font-semibold tw:whitespace-nowrap tw:rounded-control tw:transition-colors tw:duration-150',
@@ -68,6 +70,37 @@ export function Tab({ id, children, className }: { id: Key; children: ReactNode;
     >
       {children}
     </AriaTab>
+  );
+}
+
+/**
+ * TabSwipe: wraps the panels of in-page tabs (never the primary routes) so a horizontal touch swipe selects the adjacent tab
+ * (the NV-03 idea). It goes through the Tabs' own selection, so `onSelectionChange` (the URL), keyboard and focus stay React Aria's.
+ * `pan-y` leaves vertical scrolling to the browser; a horizontal scroller inside keeps its own pan. No animation.
+ */
+export function TabSwipe({ children }: { children: ReactNode }) {
+  const state = useContext(TabListStateContext);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  return (
+    <div
+      className="tw:touch-pan-y"
+      onPointerDown={(e) => {
+        start.current = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY };
+      }}
+      onPointerCancel={() => (start.current = null)}
+      onPointerUp={(e) => {
+        const s = start.current;
+        start.current = null;
+        if (!s || !state) return;
+        const dx = e.clientX - s.x;
+        if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(e.clientY - s.y)) return;
+        const keys = [...state.collection.getKeys()];
+        const next = keys[keys.indexOf(state.selectedKey as Key) + (dx < 0 ? 1 : -1)];
+        if (next !== undefined) state.setSelectedKey(next);
+      }}
+    >
+      {children}
+    </div>
   );
 }
 

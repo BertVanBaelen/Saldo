@@ -336,7 +336,6 @@ describe('Overzicht · account filter', () => {
     fireEvent.click(accountChip());
     const pop = dialog('Rekening kiezen');
     expect(pop.getAttribute('aria-modal')).toBeNull();
-    expect(pop.closest('.ov-tools')).not.toBeNull();
     expect(pop.closest('.sheet')).toBeNull();
     expect(document.activeElement).toBe(within(pop).getByRole('button', { pressed: true }));
     // A click inside stays open; outside closes without taking focus back.
@@ -588,7 +587,7 @@ describe('Overzicht · custom range', () => {
     await waitFor(() => expect(document.activeElement).toBe(eigenButton()));
   });
 
-  it('on desktop it is a popover under the header: Escape and a click outside close it, another trigger replaces it', async () => {
+  it('on desktop it is a popover under the Eigen button: Escape and a click outside close it, another trigger replaces it', async () => {
     isDesktop();
     stubApi({ reports: byScope });
     renderAt('/overzicht');
@@ -596,14 +595,13 @@ describe('Overzicht · custom range', () => {
     fireEvent.click(eigenButton());
     const pop = dialog('Eigen periode');
     expect(pop.getAttribute('aria-modal')).toBeNull();
-    expect(pop.closest('.ov-head')).not.toBeNull();
     expect(pop.closest('.sheet')).toBeNull();
     expect(document.activeElement).toBe(van());
     // Another trigger: the account filter takes its place.
     fireEvent.mouseDown(accountChip());
     fireEvent.click(accountChip());
     expect(screen.queryByRole('dialog', { name: 'Eigen periode' })).toBeNull();
-    expect(screen.getByRole('dialog', { name: 'Rekening kiezen' }).closest('.ov-tools')).not.toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Rekening kiezen' })).toBeTruthy();
     fireEvent.mouseDown(document.body);
     expect(screen.queryByRole('dialog')).toBeNull();
     // Another period button closes it too, and does its own work.
@@ -1107,6 +1105,22 @@ describe('Overzicht · rows against budget', () => {
     expect(d.getByText('€ 1.005,00 van € 1.005,00 · 100 % · gemiddelde')).toBeTruthy();
     // "Naar gedeelde rekening" has no reference.
     expect(d.getByText('geen budget')).toBeTruthy();
+  });
+
+  it('a capped average says how many spikes it ignores: on the row, in its accessible name and in the account sheet; a row without `capped` reads as before (0.9.2-3)', async () => {
+    const capped: ReportBudgets = {
+      months: BUDGETS.months.map((m) => ({ ...m, accounts: m.accounts.map((a) => ({ ...a, categories: a.categories.map((c) => (a.id === 1 && c.categoryId === 3 && c.source === 'average' ? { ...c, capped: 1 } : c)) })) })),
+    };
+    stub({ budgets: capped });
+    renderAt('/overzicht');
+    await loaded();
+    pickOctober();
+    const row = await item('Vrije tijd');
+    expect(refLine(row)).toBe('€ 27,95 van € 40,28 · 69 % · gemiddelde · 1 uitschieter genegeerd');
+    expect(row.querySelector('.ov-cat')!.getAttribute('aria-label')).toContain('van € 40,28 gemiddelde, 1 uitschieter genegeerd');
+    expect(refLine(await item('Overig'))).toBe('€ 65,62 van € 71,47 · 92 % · gemiddelde');
+    fireEvent.click(screen.getByRole('button', { name: /^Zichtrekening: in/ }));
+    expect(within(dialog('Zichtrekening · oktober 2026')).getByText('€ 27,95 van € 40,28 · 69 % · gemiddelde · 1 uitschieter genegeerd')).toBeTruthy();
   });
 });
 

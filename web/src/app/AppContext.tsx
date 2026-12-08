@@ -3,14 +3,23 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, errorMessage } from '../lib/api';
 import { syncPush } from '../lib/push';
+import { clearAsyncCache } from '../lib/useAsync';
 import type { Alert, Me, Scope, SyncStatus, Theme, User } from '../lib/types';
+
+/** A link or a button in the toast (longer on screen): `to` is a router path, `run` an undo, a retry or similar. */
+export type ToastAction = { label: string; to: string } | { label: string; run: () => void };
 
 export interface Toast {
   id: number;
-  text: string;
-  /** A link or a button in the toast (longer on screen): `to` is a router path, `run` an undo or similar. */
-  action?: { label: string; to: string } | { label: string; run: () => void };
+  /** A running toast stays until it is finished (the FB-01 promise toast); the others go after a few seconds. */
+  status: 'running' | 'success' | 'error';
+  title: string;
+  detail?: string;
+  action?: ToastAction;
 }
+
+/** Turns a running toast into its outcome. */
+export type FinishToast = (status: 'success' | 'error', title: string, action?: ToastAction) => void;
 
 export interface AppContextValue {
   me: Me;
@@ -21,11 +30,16 @@ export interface AppContextValue {
   setScope: (s: Scope) => void;
   theme: Theme;
   setTheme: (t: Theme) => void;
-  toast: (text: string, action?: Toast['action']) => void;
-  /** Stop and restart the clock of the toast on screen: while the pointer or the keyboard focus is on it, it stays. */
+  toast: (text: string, action?: ToastAction) => void;
+  /** Shows a running toast; call the result with the outcome. */
+  task: (title: string) => FinishToast;
+  /** Stop and restart the clocks of the toasts on screen: while the pointer or the keyboard focus is on them, they stay. */
   holdToast: () => void;
   releaseToast: () => void;
+  /** The newest toast (a phone shows only this one). */
   current: Toast | null;
+  /** Newest first, at most three (the desktop stack). */
+  toasts: Toast[];
   online: boolean;
   /** When the figures on screen were last loaded from the server. */
   loadedAt: Date;
@@ -94,16 +108,16 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
   const me = useMemo<Me>(() => ({ ...initial, user }), [initial, user]);
   const [scope, setScopeState] = useState<Scope>(me.preferences.scope);
   const [theme, setThemeState] = useState<Theme>(me.preferences.theme);
-  const [current, setCurrent] = useState<Toast | null>(null);
+  const [toasts, setToasts] = useState<Toast[]>([]);
   const [alerts, setAlerts] = useState<Alert[] | null>(null);
   const [uncategorised, setUncategorised] = useState<number | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
   const [loadedAt, setLoadedAt] = useState(() => new Date());
   const online = useOnline();
-  const toastTimer = useRef<number | undefined>(undefined);
-  const toastDeadline = useRef(0);
-  const toastLeft = useRef(0);
+  const toastTimers = useRef(new Map<number, number>());
+  const toastDue = useRef(new Map<number, number>()); // when each finishing toast goes
+  const toastLeft = useRef(new Map<number, number>()); // while held: the time each one has left
   const toastHolds = useRef(0);
   const toastId = useRef(0);
   const syncingRef = useRef(false);
@@ -117,34 +131,66 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
   useEffect(() => {
     void syncPush(initial.user.id);
   }, [initial.user.id]);
+  // The screens' cached answers belong to this viewer: gone when the user changes, signs out or the app closes.
+  useEffect(() => () => clearAsyncCache(), [initial.user.id]);
 
-  const startToastTimer = useCallback((ms: number) => {
-    toastDeadline.current = Date.now() + ms;
-    toastTimer.current = window.setTimeout(() => setCurrent(null), ms);
+  // A finished toast leaves after 2.7 s (6 s with an action): `arm` starts that clock and notes when it ends.
+  const arm = useCallback((id: number, ms: number) => {
+    const timers = toastTimers.current;
+    window.clearTimeout(timers.get(id));
+    toastDue.current.set(id, Date.now() + ms);
+    timers.set(
+      id,
+      window.setTimeout(() => {
+        timers.delete(id);
+        toastDue.current.delete(id);
+        setToasts((list) => list.filter((x) => x.id !== id));
+      }, ms),
+    );
   }, []);
-  const toast = useCallback(
-    (text: string, action?: Toast['action']) => {
-      window.clearTimeout(toastTimer.current);
-      toastHolds.current = 0; // a new toast is a new one: nothing holds it yet (the old toast's pointer or focus is gone with it)
-      toastId.current += 1;
-      setCurrent({ id: toastId.current, text, action });
-      startToastTimer(action ? 6000 : 2700);
-    },
-    [startToastTimer],
-  );
-  // The pointer or the focus is on the toast (an undo can be missed in 6 s, and with a keyboard it is the last thing in the page):
-  // the clock stops, and goes on with the time that was left when they leave. The CSS animation pauses the same way.
-  // Pointer and focus can both be on it: it goes on when the last of them leaves.
+  // The pointer or the focus is on a toast (an undo can be missed in 6 s, and with a keyboard it is the last thing in the page):
+  // every clock stops, and each goes on with the time it had left when the last of them leaves. The CSS animation pauses the same way.
   const holdToast = useCallback(() => {
     if (toastHolds.current++ > 0) return;
-    window.clearTimeout(toastTimer.current);
-    toastLeft.current = Math.max(0, toastDeadline.current - Date.now());
+    const now = Date.now();
+    toastTimers.current.forEach((t) => window.clearTimeout(t));
+    toastTimers.current.clear();
+    toastDue.current.forEach((due, id) => toastLeft.current.set(id, Math.max(0, due - now)));
+    toastDue.current.clear();
   }, []);
+  const letGo = useCallback(() => {
+    toastLeft.current.forEach((ms, id) => arm(id, ms));
+    toastLeft.current.clear();
+  }, [arm]);
   const releaseToast = useCallback(() => {
-    if (toastHolds.current === 0 || --toastHolds.current > 0) return;
-    startToastTimer(toastLeft.current);
-  }, [startToastTimer]);
-  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+    if (toastHolds.current > 0 && --toastHolds.current === 0) letGo();
+  }, [letGo]);
+  // A shown or finished toast moves to the front, and ends a hold: the held toast may be off screen by now, with its pointer
+  // or focus gone and no one left to release it.
+  const show = useCallback(
+    (t: Toast) => {
+      window.clearTimeout(toastTimers.current.get(t.id));
+      toastHolds.current = 0;
+      letGo();
+      setToasts((list) => [t, ...list.filter((x) => x.id !== t.id)].slice(0, 3));
+      if (t.status === 'running') return;
+      arm(t.id, t.action ? 6000 : 2700);
+    },
+    [arm, letGo],
+  );
+  const toast = useCallback((title: string, action?: ToastAction) => show({ id: ++toastId.current, status: 'success', title, action }), [show]);
+  const task = useCallback(
+    (title: string): FinishToast => {
+      const id = ++toastId.current;
+      show({ id, status: 'running', title });
+      return (status, t, action) => show({ id, status, title: t, action });
+    },
+    [show],
+  );
+  useEffect(() => {
+    const timers = toastTimers.current;
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, []);
 
   // The choice works at once; it is saved per user on the server (offline it stays local).
   const save = useCallback(
@@ -195,8 +241,9 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
 
   // The server syncs in the background: poll GET /api/sync until it is done (or gives up after a few
   // minutes), then the screens load their data again and the outcome is toasted.
-  const followSync = useCallback((): Promise<SyncStatus | null> => {
+  const followSync = useCallback((finish?: FinishToast): Promise<SyncStatus | null> => {
     if (following.current) return following.current;
+    const done = finish ?? task('Synchroniseren…');
     syncingRef.current = true;
     setSyncing(true);
     const until = Date.now() + SYNC_MAX_MS;
@@ -214,12 +261,12 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
       setSyncing(false);
       setDataVersion((v) => v + 1);
       refreshShell();
-      toast(syncMessage(s));
+      done(s?.connections.some((c) => c.status === 'failed' || c.status === 'expired') ? 'error' : 'success', syncMessage(s));
       return s;
     });
     following.current = p;
     return p;
-  }, [refreshShell, toast]);
+  }, [refreshShell, task]);
   useEffect(() => () => window.clearTimeout(pollTimer.current), []);
 
   // Sync now: start it on the server, then follow it.
@@ -231,15 +278,16 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
     if (syncingRef.current) return;
     syncingRef.current = true;
     setSyncing(true);
+    const done = task('Synchroniseren…');
     api.sync().then(
-      () => void followSync(),
+      () => void followSync(done),
       (e) => {
         syncingRef.current = false;
         setSyncing(false);
-        toast(errorMessage(e));
+        done('error', errorMessage(e), { label: 'Opnieuw proberen', run: () => startSync() });
       },
     );
-  }, [followSync, toast]);
+  }, [followSync, task, toast]);
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -251,9 +299,11 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
       theme,
       setTheme,
       toast,
+      task,
       holdToast,
       releaseToast,
-      current,
+      current: toasts[0] ?? null,
+      toasts,
       online,
       loadedAt,
       alerts,
@@ -264,7 +314,7 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
       followSync,
       dataVersion,
     }),
-    [me, scope, setScope, theme, setTheme, toast, holdToast, releaseToast, current, online, loadedAt, alerts, uncategorised, refreshShell, syncing, startSync, followSync, dataVersion],
+    [me, scope, setScope, theme, setTheme, toast, task, holdToast, releaseToast, toasts, online, loadedAt, alerts, uncategorised, refreshShell, syncing, startSync, followSync, dataVersion],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

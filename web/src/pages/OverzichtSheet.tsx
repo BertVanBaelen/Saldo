@@ -9,12 +9,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
-import { Sheet, useSheetClose } from '../components/Sheet';
-import { ErrorState, SkelList, useIsDesktop } from '../components/ui';
+import { Sheet } from '../components/Sheet';
+import { ErrorState, SheetHeader, SkelList, useIsDesktop } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { drillHref, drillParams, drillQuery, SAVED_NOTE } from '../lib/drilldown';
 import { categoryEmoji } from '../lib/emoji';
 import { dayHeading, eur } from '../lib/format';
+import { spikeNote } from '../lib/planning';
 import { BUDGET_NOTE, refText, type BdRow, type CatRow, type Total } from '../lib/reports';
 import type { Account, Transaction, TransactionPage } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
@@ -88,6 +89,7 @@ export function catLabel(r: CatRow, compare: string, showRef: boolean): string {
       (ref.pct !== null ? ref.pct + ' % van ' : 'van ') +
       eur(ref.reference) +
       (ref.source === 'budget' ? ' budget' : ref.source === 'average' ? ' gemiddelde' : ' budget en gemiddelde') +
+      (ref.capped ? ', ' + spikeNote(ref.capped) : '') +
       (ref.over > 0 ? ', ' + eur(ref.over) + ' te veel' : '')
     : showRef
       ? ', geen budget'
@@ -199,7 +201,7 @@ export function RowLead({ colour, icon, dot }: { colour: string; icon: string | 
 function Frame({ lead, title, sub, onClose, children }: { lead: ReactNode; title: string; sub: string; onClose: () => void; children: ReactNode }) {
   const desktop = useIsDesktop();
   return (
-    <Sheet variant={desktop ? 'panel' : 'sheet'} onClose={onClose} labelledBy="ov-blad-title" className="ov-blad">
+    <Sheet variant={desktop ? 'panel' : 'sheet'} onClose={onClose} label={title + ' · ' + sub} className="ov-blad">
       <Head lead={lead} title={title} sub={sub} onClose={onClose} />
       {children}
     </Sheet>
@@ -207,20 +209,7 @@ function Frame({ lead, title, sub, onClose, children }: { lead: ReactNode; title
 }
 
 function Head({ lead, title, sub, onClose }: { lead: ReactNode; title: string; sub: string; onClose: () => void }) {
-  const close = useSheetClose();
-  return (
-    <div className="ov-panel-head ov-blad-head">
-      {lead}
-      <div className="ov-panel-title">
-        <h2 id="ov-blad-title">
-          {title} <span>· {sub}</span>
-        </h2>
-      </div>
-      <button type="button" className="ov-close" aria-label="Sluiten" onClick={close ?? onClose}>
-        <Icon name="close" size={18} stroke={2.4} />
-      </button>
-    </div>
-  );
+  return <SheetHeader title={title} description={sub} lead={lead} onClose={onClose} />;
 }
 
 // ---------- Transactions behind a category or the Gespaard tile ----------

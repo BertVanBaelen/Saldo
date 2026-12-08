@@ -2,14 +2,16 @@
 // suggestion (prefilled), or edit and delete one. A `Sheet` with the library controls (src/ui). The first control is "− Uitgave" /
 // "+ Inkomst"; the engine's other kinds (Sparen, Overschrijving, Bijdrage) are the second row under it; "Het bedrag is", "Tegenpartij" and
 // "Einddatum" sit under "Meer opties". The account is the screen's and fixed. A Gewone uitgave and Sparen also pick a category (0.9.1-3):
-// the value, the suggestion of the item's payments as a chip, "Kies…" for the picker limited to what fits the kind.
+// the field (components/CategoryField: the value, the suggestion of the item's payments as the "Meestal" pill, a drawer limited to what fits the
+// kind, with "Geen categorie"), which opens with its drawer already open from "Kies…" of Budgetten › Zonder categorie (`pickCategory`).
 // The server judges the item (sign, kind, month, end date): its Dutch 400 message shows under the fields. Only an empty description and an
 // unreadable amount are caught here, because the amount has to be parsed to cents before it can be sent.
 import { useId, useState, type FormEvent } from 'react';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
-import { CategoryPicker } from '../components/CategoryPicker';
+import { CategoryField } from '../components/CategoryField';
 import { Sheet } from '../components/Sheet';
+import { FormError, OfflineHint, SheetActions, SheetHeader } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { categoryLabel } from '../lib/categories';
 import { cap, MONTHS, parseMoney } from '../lib/format';
@@ -27,7 +29,7 @@ import {
   type RecurringSuggestion,
 } from '../lib/planningItems';
 import { AmountInput, DatePicker, Input, SegmentedControl, Select, type Segment } from '../ui';
-import { DirectionSwitch, FixedAccount, Group, previewLine, SheetHead, type Direction } from './PlanningParts';
+import { DirectionSwitch, FixedAccount, Group, previewLine, type Direction } from './PlanningParts';
 import type { Account, TreeCategory } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 
@@ -42,7 +44,7 @@ export interface ItemFormProps {
   today: string;
   /** The screen's load of the category tree; without it the sheet has no Categorie field. */
   tree?: AsyncState<TreeCategory[]>;
-  /** Opens the sheet with the category picker already open ("Kies…" of Budgetten › Zonder categorie). */
+  /** Opens the sheet with the category drawer already open ("Kies…" of Budgetten › Zonder categorie). */
   pickCategory?: boolean;
   onClose: () => void;
   /** The item was stored, changed or deleted: the screen loads its lists and the forecast again and closes the form. */
@@ -111,7 +113,6 @@ export function ItemForm({ mode, accounts, today, tree, pickCategory, onClose, o
   const [error, setError] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<'description' | 'amount' | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [picking, setPicking] = useState(pickCategory === true);
   const accountId = mode.type === 'edit' ? mode.item.accountId : mode.type === 'confirm' ? mode.suggestion.accountId : (accounts.find((a) => a.permission === 'edit') ?? accounts[0])?.id;
   const account = accounts.find((a) => a.id === accountId);
   if (!account) return null;
@@ -131,7 +132,6 @@ export function ItemForm({ mode, accounts, today, tree, pickCategory, onClose, o
   };
   const pickKind = (kind: ItemKind) => {
     setF((p) => ({ ...p, kind, categoryId: keep(kind, p.categoryId) }));
-    setPicking(false);
     setError(null);
     setInvalid(null);
   };
@@ -142,7 +142,6 @@ export function ItemForm({ mode, accounts, today, tree, pickCategory, onClose, o
       const kind = kindOptions(incoming, shared).some((k) => k.value === p.kind) ? p.kind : incoming ? 'income' : 'expense';
       return { ...p, incoming, kind, categoryId: keep(kind, p.categoryId) };
     });
-    setPicking(false);
     setError(null);
   };
   // An item whose end date has passed stays editable: its own date is the earliest the picker offers.
@@ -212,7 +211,7 @@ export function ItemForm({ mode, accounts, today, tree, pickCategory, onClose, o
   const moreId = uid + '-more';
   const monthly = f.frequency === 'monthly';
   // The category: a field for a Gewone uitgave and Sparen. The suggestion of the item's payments (from the list, the answers of a write carry none) counts
-  // while it fits the kind; it is a chip while the item has no category, a hint when the item's category is another one.
+  // while it fits the kind; the field shows it as a pill while the item has no category, and a hint says so when the item's category is another one.
   const categorised = !!tree && (f.kind === 'expense' || f.kind === 'saving');
   const named = (id: number) => categoryLabel(byId.get(id)!, byId);
   const own = f.categoryId !== null && byId.has(f.categoryId) ? named(f.categoryId) : null;
@@ -220,7 +219,7 @@ export function ItemForm({ mode, accounts, today, tree, pickCategory, onClose, o
   const suggested = sug != null && byId.has(sug) && categoryFits(f.kind, byId.get(sug)!) ? sug : null;
   return (
     <Sheet onClose={guard} labelledBy={titleId}>
-      <SheetHead id={titleId} title={editing ? 'Terugkerende post' : 'Nieuwe terugkerende post'} onClose={guard} busy={busy} />
+      <SheetHeader id={titleId} title={editing ? 'Terugkerende post' : 'Nieuwe terugkerende post'} onClose={guard} busy={busy} />
       <form className="pi-form" aria-labelledby={titleId} onSubmit={submit} noValidate>
         <DirectionSwitch value={f.incoming ? 'in' : 'out'} onChange={pickDirection} />
         <SegmentedControl aria-label="Soort post" className="pi-kind pi-seg" options={kindOptions(f.incoming, shared)} value={f.kind} onChange={pickKind} />
@@ -230,37 +229,20 @@ export function ItemForm({ mode, accounts, today, tree, pickCategory, onClose, o
         </div>
         {categorised && (
           <Group label="Categorie" named>
-            <div className="pi-cat">
-              <span className="pi-fixed">{f.categoryId === null ? 'Zonder categorie' : (own ?? 'Categorie laden…')}</span>
-              <button type="button" className="pi-link" aria-expanded={picking} onClick={() => setPicking((v) => !v)}>
-                Kies…
-              </button>
-              {f.categoryId !== null && (
-                <button type="button" className="pi-link" onClick={() => set('categoryId', null)}>
-                  Geen categorie
-                </button>
-              )}
-            </div>
-            {suggested !== null && f.categoryId === null && (
-              <button type="button" className="pi-chip" onClick={() => set('categoryId', suggested)}>
-                Suggestie: {named(suggested)} · Gebruiken
-              </button>
-            )}
-            {picking && (
-              <CategoryPicker
-                tree={tree.data}
-                error={tree.error}
-                onRetry={tree.reload}
-                amount={-1}
-                value={f.categoryId}
-                only={(c) => categoryFits(f.kind, c)}
-                label="Kies een categorie"
-                onPick={(id) => {
-                  set('categoryId', id);
-                  setPicking(false);
-                }}
-              />
-            )}
+            <CategoryField
+              tree={tree.data}
+              error={tree.error}
+              onRetry={tree.reload}
+              amount={-1}
+              value={f.categoryId}
+              only={(c) => categoryFits(f.kind, c)}
+              onPick={(id) => set('categoryId', id)}
+              none={{ onPick: () => set('categoryId', null) }}
+              suggestions={suggested === null || f.categoryId !== null ? [] : [suggested]}
+              suggestionLabel="Meestal"
+              empty={{ title: 'Zonder categorie', sub: 'Telt in geen budget' }}
+              defaultOpen={pickCategory === true}
+            />
             {suggested !== null && f.categoryId !== null && f.categoryId !== suggested && <span className="pi-help">Betalingen van deze post staan meestal in {named(suggested)}.</span>}
           </Group>
         )}
@@ -302,37 +284,37 @@ export function ItemForm({ mode, accounts, today, tree, pickCategory, onClose, o
           )}
         </div>
         {error && (
-          <p className="pi-err" role="alert">
+          <FormError>
             {error}
-          </p>
+          </FormError>
         )}
         <p className="pi-preview">{previewLine(cents, f.incoming ? 'in' : 'out', FREQUENCY_LABEL[f.frequency].toLowerCase(), account.name, ...(categorised && own ? [own] : []))}</p>
-        {!online && <p className="pi-offline">Je bent offline. Opslaan kan weer zodra je verbinding hebt.</p>}
+        <OfflineHint action="Opslaan" />
         {confirming ? (
           <div className="pi-confirm" role="group" aria-labelledby={confirmId}>
             <h3 className="pi-confirm-title" id={confirmId}>
               Terugkerende post verwijderen?
             </h3>
             <p className="pi-help">Saldo rekent er daarna niet meer mee.</p>
-            <div className="pi-actions">
+            <SheetActions>
               <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setConfirming(false)}>
                 Annuleren
               </button>
               <button type="button" className="btn pi-neg" disabled={!online || busy} aria-busy={busy || undefined} onClick={remove}>
                 Verwijderen
               </button>
-            </div>
+            </SheetActions>
           </div>
         ) : (
           <>
-            <div className="pi-actions">
+            <SheetActions>
               <button type="button" className="btn btn--ghost" disabled={busy} onClick={guard}>
                 Annuleren
               </button>
               <button type="submit" className="btn btn--primary" disabled={!online || busy} aria-busy={busy || undefined}>
                 Opslaan
               </button>
-            </div>
+            </SheetActions>
             {editing && (
               <button type="button" className="btn btn--danger btn--block" disabled={!online || busy} onClick={() => setConfirming(true)}>
                 Verwijderen

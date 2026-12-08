@@ -108,7 +108,7 @@ describe('Bankkoppelingen', () => {
     renderAt('/bankkoppelingen');
     fireEvent.click(await screen.findByRole('button', { name: 'Nu synchroniseren' }));
     expect(stub.sync).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(toast()).toBe('Je synchroniseerde net. Probeer het over 15 minuten opnieuw.'));
+    await waitFor(() => expect(toast()).toBe('Je synchroniseerde net. Probeer het over 15 minuten opnieuw. Opnieuw proberen'));
   });
 
   it('re-authorises a connection: explanation, then POST /api/bank/link with its id and off to the bank', async () => {
@@ -280,7 +280,7 @@ describe('Back from the bank · accounts the consent left out', () => {
     expect(screen.getByText('Koppel opnieuw en vink alle rekeningen aan.')).toBeTruthy();
     expect(screen.queryByText(/Klaar\./)).toBeNull();
     // The notice comes before the account list and the rest of the success text.
-    const notice = screen.getByText('Je hebt bij Argenta niet alle rekeningen gedeeld.').closest('.bk-notice') as HTMLElement;
+    const notice = screen.getByText('Je hebt bij Argenta niet alle rekeningen gedeeld.').closest('.notice') as HTMLElement;
     expect(notice.compareDocumentPosition(screen.getByText(ZICHT.name)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(notice.compareDocumentPosition(screen.getByText('Toestemming tot 17 mei 2027.')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

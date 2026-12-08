@@ -9,15 +9,17 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
-import { delay, ErrorState, ScopeSwitch, Skel, useTitle } from '../components/ui';
+import { AppPageHeader } from '../components/AppPageHeader';
+import { ErrorState, Skel, useTitle } from '../components/ui';
 import { inScope, isCurrent } from '../lib/accounts';
 import { api } from '../lib/api';
 import { eur } from '../lib/format';
 import type { Horizon } from '../lib/planning';
 import type { Account, Scope } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
-import { Tab, TabList, Tabs } from '../ui';
+import { Tab, TabList, Tabs, TabSwipe } from '../ui';
 import { PlanningBudget } from './PlanningBudget';
 import { PlanningKalender } from './PlanningKalender';
 import { PlanningMaanden } from './PlanningMaanden';
@@ -55,18 +57,21 @@ function NoAccounts({ scope, savingsOnly }: { scope: Scope; savingsOnly: boolean
   const shared = scope === 'gedeeld';
   const title = savingsOnly || scope === 'alles' ? 'Nog geen zichtrekening' : 'Nog geen ' + (shared ? 'gedeelde' : 'persoonlijke') + ' rekening';
   return (
-    <div className="card pl-none anim-in" style={delay(40)}>
-      <span className={'group-head-icon group-head-icon--' + (shared ? 'ged' : 'pers')} aria-hidden="true">
-        <Icon name={savingsOnly ? 'card' : shared ? 'people' : 'person'} size={17} stroke={2.2} />
-      </span>
-      <span className="pl-none-text">
-        <strong>{title}</strong>
-        <span>Koppel je bank om hier de komende maanden te zien.</span>
-      </span>
-      <Link className="btn btn--secondary" to="/bankkoppelingen">
-        Bank koppelen
-      </Link>
-    </div>
+    <EmptyState
+      compact
+      visual={
+        <span className={'group-head-icon group-head-icon--' + (shared ? 'ged' : 'pers')} aria-hidden="true">
+          <Icon name={savingsOnly ? 'card' : shared ? 'people' : 'person'} size={17} stroke={2.2} />
+        </span>
+      }
+      title={title}
+      description="Koppel je bank om hier de komende maanden te zien."
+      actions={
+        <Link className="btn btn--secondary" to="/bankkoppelingen">
+          Bank koppelen
+        </Link>
+      }
+    />
   );
 }
 
@@ -99,7 +104,7 @@ export function Planning() {
 
 function PlanningPage() {
   useTitle('Planning');
-  const { me, today, scope, setScope, dataVersion, refreshShell } = useApp();
+  const { today, scope, setScope, dataVersion, refreshShell } = useApp();
   const { search, hash } = useLocation();
   const navigate = useNavigate();
   // The horizon the Maanden tab picked (3 months after the running one by default); a `?maand=` further out widens it (`eff`).
@@ -119,11 +124,11 @@ function PlanningPage() {
   const eff = Math.max(horizon, horizonFor(asking)) as Horizon;
   const tab = TABS.find((t) => '#' + t.id === hash)?.id ?? 'kalender';
 
-  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion]);
+  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
   // The forecast per scope, horizon, month and dataVersion; its key tells an answer for another one (useAsync keeps the last answer while it reloads).
   const monthParam = asking === 0 ? undefined : addMonths(shellMonth, asking);
   const key = scope + '|' + eff + '|' + (monthParam ?? '');
-  const plan = useAsync(async (signal) => ({ key, planning: await api.planning(scope, eff, monthParam, signal) }), [key, dataVersion]);
+  const plan = useAsync(async (signal) => ({ key, planning: await api.planning(scope, eff, monthParam, signal) }), [key, dataVersion], 'planning:' + key);
   const answer = plan.data?.key === key ? plan.data.planning : undefined;
 
   const running = (answer?.today ?? today).slice(0, 7);
@@ -210,9 +215,11 @@ function PlanningPage() {
               </Tab>
             ))}
           </TabList>
-          <PlanningKalender {...props} />
-          <PlanningMaanden {...props} />
-          <PlanningBudget {...props} />
+          <TabSwipe>
+            <PlanningKalender {...props} />
+            <PlanningMaanden {...props} />
+            <PlanningBudget {...props} />
+          </TabSwipe>
         </Tabs>
       </>
     );
@@ -220,21 +227,17 @@ function PlanningPage() {
 
   return (
     <div className="page pl-page">
-      <div className="page-head anim-fade">
-        <div className="page-head-title">
-          <h1>Planning</h1>
-        </div>
-        <ScopeSwitch className="anim-in" />
-        <div className="page-head-actions">
-          {current.length > 0 && <BufferPill accounts={current} />}
-          <Link className="icon-btn" to="/planning/instellen" state={{ fromPlanning: true }} aria-label="Planning instellen">
-            <Cog />
-          </Link>
-          <Link className="avatar only-phone" to="/meer" aria-label="Profiel en meer" style={{ background: 'var(--c2)' }}>
-            {me.user.initial}
-          </Link>
-        </div>
-      </div>
+      <AppPageHeader
+        title="Planning"
+        actions={
+          <>
+            {current.length > 0 && <BufferPill accounts={current} />}
+            <Link className="icon-btn" to="/planning/instellen" state={{ fromPlanning: true }} aria-label="Planning instellen">
+              <Cog />
+            </Link>
+          </>
+        }
+      />
       {body}
     </div>
   );

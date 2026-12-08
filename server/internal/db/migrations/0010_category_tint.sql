@@ -5,5 +5,5 @@
 -- tint holds a c7..c16 key or a hex, and then colour is 'c6' as a placeholder.
 -- Every read uses COALESCE(tint, colour). Existing rows keep their colour and
 -- get tint NULL.
--- shortcut: two columns, widen the CHECK with a table rebuild in 1.0-3 and drop tint.
+-- shortcut: two columns, widen the CHECK with a table rebuild and drop tint: accepted in 1.0, see docs/security-review-v1.md.
 ALTER TABLE categories ADD COLUMN tint TEXT;

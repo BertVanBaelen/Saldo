@@ -6,10 +6,12 @@
 import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { EmptyState } from '../components/EmptyState';
 import { Icon, Logo, type IconName } from '../components/Icon';
-import { delay, ErrorState, ScopeSwitch, Skel, SkelList, useTitle } from '../components/ui';
+import { AccountMark } from '../components/AccountMark';
+import { AppPageHeader } from '../components/AppPageHeader';
+import { delay, ErrorState, Skel, SkelList, useTitle } from '../components/ui';
 import {
-  accColour,
   accountIcon,
   accountState,
   inScope,
@@ -38,28 +40,24 @@ const SCOPE_LABEL: Record<Scope, string> = {
 };
 
 function Header({ bare }: { bare: boolean }) {
-  const { me, today, syncing, startSync, online } = useApp();
+  const { today, syncing, startSync, online } = useApp();
   const label = !online ? 'Synchroniseren kan niet: je bent offline' : syncing ? 'Bezig met synchroniseren' : 'Nu synchroniseren';
   return (
-    <div className={'page-head anim-fade' + (bare ? ' start-head--bare' : '')}>
-      <div className="page-head-title">
-        <h1>Start</h1>
-        <span className="page-date only-desktop">{dateLong(today)}</span>
-      </div>
-      {!bare && <ScopeSwitch className="anim-in" />}
-      <div className="page-head-actions">
-        {!bare && (
-          <button type="button" className="icon-btn start-sync" aria-label={label} aria-disabled={!online || undefined} onClick={startSync}>
+    <AppPageHeader
+      title="Start"
+      subtitle={dateLong(today)}
+      scope={!bare}
+      className={bare ? 'start-head--bare' : undefined}
+      actions={
+        !bare && (
+          <button type="button" className="icon-btn start-sync" aria-label={label} aria-disabled={!online || undefined} onClick={() => startSync()}>
             <span className={syncing ? 'spin' : ''} style={{ display: 'flex' }}>
               <Icon name="sync" size={20} stroke={2.2} />
             </span>
           </button>
-        )}
-        <Link className="avatar only-phone" to="/meer" aria-label="Profiel en meer" style={{ background: 'var(--c2)' }}>
-          {me.user.initial}
-        </Link>
-      </div>
-    </div>
+        )
+      }
+    />
   );
 }
 
@@ -67,7 +65,7 @@ function Header({ bare }: { bare: boolean }) {
 
 function alertIcon(a: Alert): IconName {
   if (a.type === 'consent') return 'clock';
-  if (a.type === 'categorise') return 'tag';
+  if (a.type === 'categorise' || a.type === 'category') return 'tag';
   if (a.type === 'member' || a.type === 'invite') return 'people';
   if (a.type === 'sync') return a.kind === 'neg' ? 'warning' : 'sync';
   return 'warning';
@@ -104,7 +102,7 @@ function AlertRow({ a }: { a: Alert }) {
     const id = a.noticeId;
     const dismiss = () => {
       setBusy(true);
-      api.readNotice(id).then(refreshShell, (e) => {
+      (a.type === 'category' ? api.readCategoryNotice : api.readNotice)(id).then(refreshShell, (e) => {
         setBusy(false);
         toast(errorMessage(e));
       });
@@ -138,7 +136,7 @@ function Alerts({ alerts, inView }: { alerts: Alert[]; inView: Account[] }) {
   return (
     <div className="alerts anim-in" style={delay(30)}>
       {shown.map((a, i) => (
-        <AlertRow key={a.noticeId !== undefined ? 'notice' + a.noticeId : a.type + i} a={a} />
+        <AlertRow key={a.noticeId !== undefined ? a.type + ':notice' + a.noticeId : a.type + i} a={a} />
       ))}
     </div>
   );
@@ -225,9 +223,7 @@ export function MultiHero({ scope, list, withSavings }: { scope: Scope; list: Ac
             return (
               <span className="hero-tile" key={a.id}>
                 <span className="hero-tile-label">
-                  <span className="hero-acc" style={{ background: accColour(a.colour) }} aria-hidden="true">
-                    <Icon name={accountIcon(a)} size={11} stroke={2.4} />
-                  </span>
+                  <AccountMark colour={a.colour} icon={accountIcon(a)} size={18} />
                   <span>{a.name}</span>
                 </span>
                 <span className="mono hero-tile-amount">{eur(a.balance)}</span>
@@ -269,9 +265,7 @@ function SyncSub({ a, today }: { a: Account; today: string }) {
 function AccountRow({ a, today, className = 'row' }: { a: Account; today: string; className?: string }) {
   return (
     <div className={className}>
-      <span className="row-icon" style={{ background: accColour(a.colour), color: 'var(--onAcc)' }} aria-hidden="true">
-        <Icon name={accountIcon(a)} size={18} />
-      </span>
+      <AccountMark colour={a.colour} icon={accountIcon(a)} />
       <div className="row-main">
         <span className="row-name">{a.name}</span>
         <SyncSub a={a} today={today} />
@@ -371,18 +365,21 @@ function Shared({ list, today, contributions }: { list: Account[]; today: string
 function NoAccounts({ scope, savingsOnly = false }: { scope: Scope; savingsOnly?: boolean }) {
   const shared = scope === 'gedeeld';
   return (
-    <div className="card start-none anim-in" style={delay(40)}>
-      <span className={'group-head-icon group-head-icon--' + (shared ? 'ged' : 'pers')} aria-hidden="true">
-        <Icon name={savingsOnly ? 'card' : shared ? 'people' : 'person'} size={17} stroke={2.2} />
-      </span>
-      <span className="start-none-text">
-        <strong>{savingsOnly ? 'Nog geen zichtrekening' : 'Nog geen ' + (shared ? 'gedeelde' : 'persoonlijke') + ' rekening'}</strong>
-        <span>{savingsOnly ? 'Koppel je bank om hier je saldo tegen je buffer te zien.' : 'Koppel je bank om ze hier te zien.'}</span>
-      </span>
-      <Link className="btn btn--secondary" to="/bankkoppelingen">
-        Bank koppelen
-      </Link>
-    </div>
+    <EmptyState
+      compact
+      visual={
+        <span className={'group-head-icon group-head-icon--' + (shared ? 'ged' : 'pers')} aria-hidden="true">
+          <Icon name={savingsOnly ? 'card' : shared ? 'people' : 'person'} size={17} stroke={2.2} />
+        </span>
+      }
+      title={savingsOnly ? 'Nog geen zichtrekening' : 'Nog geen ' + (shared ? 'gedeelde' : 'persoonlijke') + ' rekening'}
+      description={savingsOnly ? 'Koppel je bank om hier je saldo tegen je buffer te zien.' : 'Koppel je bank om ze hier te zien.'}
+      actions={
+        <Link className="btn btn--secondary" to="/bankkoppelingen">
+          Bank koppelen
+        </Link>
+      }
+    />
   );
 }
 
@@ -503,7 +500,7 @@ function StartSkeleton() {
 export function Start() {
   useTitle('Start');
   const { today, scope, alerts, dataVersion } = useApp();
-  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion]);
+  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
   const all = accounts.data;
   const empty = !!all && all.length === 0;
   // Only without accounts: what the first steps need. A request that fails counts as "nothing done yet".
@@ -532,6 +529,7 @@ export function Start() {
           )
         : Promise.resolve(undefined),
     [hasCurrent, scope, month, dataVersion],
+    'start:spend:' + scope + ':' + month,
   );
   // useAsync keeps the last answer while it reloads: an answer for another scope or month is not shown, the card waits.
   const spent = spend.data && spend.data.scope === scope && spend.data.month === month ? spend.data : undefined;

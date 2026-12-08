@@ -61,7 +61,12 @@ const (
 	EventMemberPermission   = "member_permission"
 	EventImportDone         = "import_done"
 	EventImportUndone       = "import_undone"
+	EventDataExported       = "data_exported"
 	EventCategoryRemoved    = "category_removed"
+	EventCategoryMerged     = "category_merged" // 0.9.2-8: ids only, never names or counts
+	EventCategoryArchived   = "category_archived"
+	EventCategoryUnarchived = "category_unarchived"
+	EventCategoryMoved      = "category_moved"
 	EventContributorLinked  = "contributor_linked"   // 0.8.1-7: ids only, never an IBAN
 	EventContribReplaced    = "contributor_replaced" // a member proved the IBAN as their own account
 )

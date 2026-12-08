@@ -53,12 +53,7 @@
 .hero-tile-label { display: flex; align-items: center; gap: 7px; max-width: 100%; font-size: 12px; color: var(--heroText); }
 .hero-tile-label > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Account badge: the account's own colour and icon, ringed so it stays visible on the green or violet hero */
-.hero-acc {
-  width: 18px; height: 18px; border-radius: 50%; flex: none;
-  display: flex; align-items: center; justify-content: center;
-  color: var(--onAcc);
-  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);
-}
+.hero-tile-label .acc-mark { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }
 .hero-tile-amount { font-size: 15px; font-weight: 500; }
 .hero-tile-note { font-size: 12px; color: var(--heroText); }
 .hero-pill { margin-top: 2px; padding: 1px 8px; border-radius: var(--r-pill); font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -142,11 +137,6 @@
   .row-sub { font-size: 12px; }
   .group-head-icon { width: 30px; height: 30px; }
 }
-
-/* A scope without accounts of its kind */
-.start-none { flex-direction: row; align-items: center; gap: 12px; }
-.start-none-text { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
-.start-none-text strong { font-size: 15px; font-weight: 600; color: var(--text); }
 
 /* ---------- Empty state: welcome and first steps (demo state "leeg") ---------- */
 

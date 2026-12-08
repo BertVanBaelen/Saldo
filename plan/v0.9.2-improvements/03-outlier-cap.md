@@ -1,0 +1,70 @@
+# 0.9.2-3 · Averages without spikes (outlier cap)
+
+| | |
+|---|---|
+| Version | [0.9.2 Improvements](README.md) |
+| Status | built, to verify (written 30 Nov 2026) |
+| Size | M |
+| Features | IMP-3 |
+| Concepts | [budget](../../analysis/concepts/budget.md), [forecast](../../analysis/concepts/forecast.md), [recurring-item](../../analysis/concepts/recurring-item.md), [period-overview](../../analysis/concepts/period-overview.md) |
+| Screens | [planning](../../analysis/screens/planning.md), [overzicht](../../analysis/screens/overzicht.md) |
+| Depends on | – (0.9.1-4 budget engine, built). Merge after 0.9.2-2 if both run: both edit `forecast_project.go`, in different places |
+| Who | Opus (the helper, the three hooks, the golden derivation), Sonnet (wire, web note, docs) |
+| Files | `server/internal/planning/reference.go` (the helper, next to `AverageOf`) + `reference_test.go`, `forecast_project.go`, `budget_reference.go`, `server/internal/server/planning_forecast.go`, `reports_budgets.go` (the reference wire), `docs/api.md`, `web/src/lib/planning.ts`, `reports.ts`, `budgetTotal.ts`, `web/src/pages/PlanningInstellenBudget.tsx`, `OverzichtSheet.tsx` (+ tests), `analysis/concepts/budget.md`, `forecast.md`, `recurring-item.md` |
+
+**Builder:** use the graphify skill to find dependencies before editing, and the ponytail skill: the smallest change that fully solves the phase.
+
+## Goal
+User feedback (30 Nov 2026): "voor gemiddelde berekening van budgetten, terugkerende kosten, ... uitschieters zouden [genegeerd] moeten worden". One very large month (a car repair, a yearly bill paid by hand) inflates a category's average for six months, then drops out as a cliff, and with it the plan, the month ends, the warnings and every member's required contribution. Decision of the user (30 Nov 2026): **an automatic rule that caps a spike**, the same rule everywhere an average is taken from history, server only, no schema, and the screens say so.
+
+## What exists (read 30 Nov 2026)
+Three averages, none handles outliers:
+- **The forecast's variable average** `avg[c]` (`planning/forecast_project.go:540-549`): the sum of the monthly net variable spending of a top category over `hist` divided by `len(hist)`, `AverageOf` (`planning/reference.go:95`), floored at 0. `hist` = at most 6 complete months before the running month (`fcHistory = 6`, `:169`; `HistoryMonths`, `reference.go:73-90`), only months with a booked row. It feeds a category **without a budget row** (`:587-590`): the plan, the daily variable spending, every month end and low, the alerts and mails, `Need.Costs` (the contributions), `budgets[].average`, the budget prefill and the "removed budget falls back to the average" impact.
+- **The item amount rule "gemiddelde"** (`forecast_project.go:382-405`): the plain mean of the item's matched booked rows of the 6 calendar months before the running month; it overwrites every occurrence's amount. (n counts rows, not months.)
+- **The Overzicht reference** (`planning/budget_reference.go:41-77`): the full-amount average per account, the same `hist`, summed per category over the months in `hist` (`:60-75`) and divided with `AverageOf`; per viewer (`store.ReportMonths`). It feeds Overzicht's "gemiddelde" rows (`web/src/lib/reports.ts:314-414`), the sheets, the week and month receipt, the mails, and the Budgetten warning "lager dan je gemiddelde" (`web/src/lib/budgetTotal.ts:48-52`, `pages/PlanningInstellenBudget.tsx:381`, `:453-458`).
+- Recurring **detection** already uses a median with a ±10 % tolerance (`planning/detect.go:19-25`, `:333`); it then hands the item to the mean rule above. That stays as it is (known limit: median there, capped mean here).
+- The forecast average (variable only) and the Overzicht reference (everything booked) are different numbers by design (0.9.1 decision 24). This phase gives both the same **rule**, not the same value.
+
+## Rules
+1. **One helper** in `planning/reference.go`: `AverageCapped(values []int64) (avg int64, capped int)`. It takes the per-month totals of one category over the history months (zeros included: a month in `hist` without spending is a 0, as today) and:
+   - does **nothing** (avg = `AverageOf(sum, n)`, capped 0) when `n < spikeMinMonths` (**5**) or the **median of the other months** (every value except the largest) is `<= 0`: little history, or an intermittent category, is never capped;
+   - otherwise it is **leave-one-out** (review finding 2 of `REVIEW-engine.md`: a quartile of all `n` values contains the candidate itself, so with 5 months nothing could ever be capped): the **largest** value `vmax` (the earliest month on a tie) is compared with the **other `m = n - 1` values only**. Sort those and take their quartiles by the **hinge method** with integers: the lower half is the first `m/2` values and the upper half the last `m/2` (the middle value of an odd `m` belongs to neither); `Q1` and `Q3` are the **medians of those halves** (for an even-size half the mean of the two middle values, `fcDivRound(a+b, 2)`); `IQR = Q3 - Q1`; `fence = Q3 + fcDivRound(3*IQR, 2)`;
+   - `vmax` is a **spike** when it is `> fence` **and** `>= 2 x median(others)` (`spikeMinTimesMedian = 2`); it is **capped to the fence** (never dropped, never raised): the average is `AverageOf(sum - (vmax - fence), n)` and `capped` is 1. Only the **high side** is touched. Net-negative months (refunds) stay as they are. **At most one month per window is capped, by design and written down as a limit:** two exceptional months in six are judged against each other and both stay (neither is exceptional against the other months), so a plural "uitschieters" can only come from the item rule, which is unlabelled.
+   - The constants `spikeMinMonths`, `spikeMinTimesMedian` and the factor 1.5 are named constants with one comment each; the lead may tune them after the real-data check (below).
+2. **Hook 1, the forecast average**: replace the inline sum and `AverageOf` (`forecast_project.go:540-549`) by `AverageCapped` over `spent[c][m]` for `m` in `hist`. `Budget` (forecast) gets `Capped int` (the number of months capped in `Average`).
+3. **Hook 2, the item rule**: in the "gemiddelde" mean (`:386-405`) apply the helper to the **magnitudes** of the matched booked amounts of the window (an expense's rows are negative: cap by absolute value, keep the sign); the minimum is **5 rows** (`spikeMinMonths`), fewer rows are averaged as today. No wire change; the item's amount is not labelled, the Terugkerend card keeps showing the stored amount (known limit).
+4. **Hook 3, the Overzicht reference**: `LoadBudgetReference` collects the **per-month** values per category over `hist` (today it adds them up, `budget_reference.go:60-75`; a month without that key is a 0) and uses `AverageCapped`. `BudgetReference` stores the capped count per category **next to `average`** (a second map), and `capped` (`omitempty`) goes on `refWithAverage` (`server/reports_budgets.go:18-23`, built as a **positional literal** at `:67`: update it), because that struct describes `Average`, which is the capped number whatever the source; on `RefCategory` (what `In()` answers and the receipt reads, `receipt/receipt.go:184-193`) only when `Source == "average"`, because otherwise `Reference` is the user's budget and a spike note would be wrong. Every answer without a spike is **byte-identical** to today's.
+5. **Wire** (Sonnet): `planning.Budget.Capped` is converted by `planBudget(b)`, which is a **struct conversion** (`server/planning_forecast.go:224`): the wire struct gets the same field at the same position; `json:"capped,omitempty"`. `docs/api.md`: "Forecast" (`capped` per `budgets` entry) and "Reports" (`capped` on the reference), and one sentence for the rule.
+6. **Screens** (Sonnet): where a value is labelled as an average and `capped > 0`, one muted clause: "1 uitschieter genegeerd" / "2 uitschieters genegeerd" (a helper `spikeNote(n)` in `lib/planning.ts`, `null` for 0): (a) Planning instellen > Budgetten, the average line of a row (`refWithAverage.capped`), the note of the warning "lager dan je gemiddelde" and the "Vaste kosten zonder budget" lines (they show the forecast's `average`, `PlanningInstellenBudget.tsx:698-701`, so `Budget.Capped`); (b) Overzicht's "gemiddelde" reference line of a category row and sheet. Not in this phase (known limit): Planning's Budget and Maanden cards, the receipt and the mails (they show the capped number without the note).
+7. **Not changed:** detection, `suggest.go`, `history.go`, the Terugkerend amounts, the 6-month window (a longer window is a later decision), budgets (a budget row is the user's own number, never capped), `Need` maths.
+8. **Explainable by hand:** the rule must be reproducible with a pencil from the screen's own numbers; the note says how many months were capped, not which.
+
+## Hand-checked cases (euros; the code works in cents)
+- `[100, 100, 100, 100, 100, 900]` (n = 6): `vmax = 900`, the others are `100 x 5` (`m = 5`): lower half `100,100` gives `Q1 = 100`, upper half `100,100` gives `Q3 = 100`; `IQR = 0`, fence 100; 900 > 100 and >= 200: capped to 100; average **100**, capped **1** (uncapped: 1400 / 6 = 233,33).
+- `[100, 100, 100, 100, 900]` (n = 5, the case the first version could not catch): the others are `100 x 4`, fence 100: capped to 100; average **100**, capped **1** (uncapped 260).
+- `[100, 100, 100, 100, 900, 1000]` (two exceptional months): `vmax = 1000` against `100,100,100,100,900`: `Q1 = 100`, `Q3 = fcDivRound(100+900, 2) = 500`, `IQR = 400`, fence `500 + 600 = 1100`; 1000 is not above it: **nothing is capped**, average 383 (2300 / 6), capped 0 (the written-down limit).
+- `[0, 0, 0, 0, 0, 500]`: the others have median 0, so **nothing is capped**: average 83 (83,33), capped 0.
+- `[100, 101, 99, 100, 100, 130]`: `vmax = 130`, the others sorted `99,100,100,100,101`: `Q1 = fcDivRound(99+100, 2) = 100`, `Q3 = fcDivRound(100+101, 2) = 101` (half away from zero), `IQR = 1`, fence `101 + 2 = 103`; 130 > 103 but 130 < `2 x 100`: **not a spike**, average 105.
+- n = 4 (`[10, 10, 10, 900]`): fewer than 5 months, **nothing is capped**.
+- The demo's Vrije tijd months `{24, 71, 24, 28, 67, 28}`: `vmax = 71`, the others sorted `24,24,28,28,67`: `Q1 = 24`, `Q3 = fcDivRound(28+67, 2) = 48`, `IQR = 24`, fence `48 + 36 = 84`; 71 is not above it: capped 0, the average stays **40,28** (from the cents). The lead confirms every other demo category with the throwaway script below.
+- `[10, 12, 11, 10, 11]` (n = 5): `vmax = 12`, the others `10,10,11,11`: `Q1 = 10`, `Q3 = 11`, fence `11 + 2 = 13`; 12 is not above it; capped 0.
+
+## Goldens
+- **Expected unchanged** (the lead verifies with a throwaway script over every fixture's monthly series before the phase, as in 0.9.1; builders never fit a number): `TestForecastDemo` (the demo averages 4028/12900/900/26821/6247 are all of 6 months and flat enough, per the check above), `TestProjectEdges`, `TestWorld`, `TestWorldDayless`, `TestWorldTotal`, `TestHistoryMonths`, the reference tests, `contribution_test.go`, `server/planning_forecast_test.go`, `testdata/alerts_golden.txt`, `testdata/reports_budgets_golden.txt`, `receipt`, `notify`, `demo/planning_test.go`, the ledger report tests. W1 has 2 history months and W2's Boodschappen is flat: no fixture has 5 months with a spike, **by my reading**; the lead's script settles it.
+- **Moves only if the script says so**: the lead lists the test and the new number before the phase starts.
+- **Capping lowers an average of costs**, the less prudent direction: the plan, the month ends, `Need.Costs` and so the required contributions drop with it (`forecast_project.go:704`). The user asked for it; the CHANGELOG and `concepts/forecast.md` say so (review finding 15).
+- **New tests**: `TestAverageCapped` (every case above, including n = 5, two exceptional months, a negative month, an all-zero history and `n = 0`), **a hook 2 engine test**: an `average` item with 6 matched booked rows, one of them a spike, whose occurrences take the capped mean with the sign kept, and a case with 4 rows (unchanged; today only W1's Gym is an average item, with 2 history months, `planning/world_test.go:102`, and every demo item is `fixed`, so no golden reaches hook 2; the lead's script covers item row series too), an engine test with a 6-month fixture that has a spike in a budget-less category (the plan is the capped average; `Capped = 1`; the same category with a budget row ignores the average), a reference test (the capped average and `capped` on the wire), a test that a case without a spike serialises **without** `capped`.
+
+## Steps
+1. **Opus**: the helper and `TestAverageCapped`; the lead's golden script (a throwaway under the scratchpad, never committed) runs first and its result is written into this file's "Goldens".
+2. **Opus**: the three hooks (rules 2 to 4) and their engine and reference tests.
+3. **Sonnet**: the wire fields, `docs/api.md`, `spikeNote`, the two screen notes and their vitest cases (a row with `capped: 1` reads "gemiddelde · 1 uitschieter genegeerd"; without it nothing is added); the three analysis files.
+
+## Who builds it
+- **Opus**: steps 1 and 2 (money, goldens). **Sonnet**: step 3. The lead runs the full gate and the demo walk-through.
+
+## Real-data check (lead, before 0.9.2 is released)
+Run the helper over the real monthly totals of the household (a throwaway script on a copy of the live database, nothing real is ever committed) and look at which categories get capped: the constants (5 months, 1.5 x IQR, 2 x median) are tuned here if they flag a normal month or miss a real spike.
+
+## Done when
+A category whose history holds one month far above the rest has an average that is not pulled up by it, in the forecast, in the "gemiddelde" amount of a recurring item and in Overzicht's reference alike; the Budgetten row and Overzicht say "1 uitschieter genegeerd"; a category with little history or without a clear spike gets exactly today's number; and every golden is unchanged or has a lead-derived new value.

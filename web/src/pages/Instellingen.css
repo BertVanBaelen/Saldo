@@ -136,7 +136,7 @@
 .in-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .in-label { font-size: 14px; font-weight: 600; }
 .in-help { font-size: 12px; line-height: 1.45; color: var(--muted); }
-.in-card .input, .in-sheet .input { border-color: var(--line); }
+.in-card .input, .in-sheet .input { border-color: var(--ctrl); }
 .in-card .input[aria-invalid="true"], .in-sheet .input[aria-invalid="true"] { border-color: var(--neg); }
 .in-inline { display: flex; gap: 8px; align-items: center; }
 .in-inline > .input { flex: 1; min-width: 0; }
@@ -204,7 +204,7 @@ a.in-btn { text-decoration: none; }
 }
 .in-device-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .in-device-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; font-weight: 600; }
-.in-me { font-size: 11px; padding: 2px 8px; }
+.in-me { font-size: 12px; padding: 2px 8px; }
 .in-device-meta { display: flex; flex-direction: column; gap: 1px; font-size: 13px; color: var(--muted); }
 .in-device .in-btn { align-self: center; }
 @media (max-width: 1023.98px) {
@@ -319,7 +319,7 @@ a.in-btn { text-decoration: none; }
   padding: 1px 7px;
   border-radius: var(--r-pill);
   background: var(--bg); color: var(--muted);
-  font-size: 11px; font-weight: 600;
+  font-size: 12px; font-weight: 600;
 }
 .in-user-sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .in-user-self { font-size: 13px; color: var(--muted); padding-top: 10px; border-top: 1px solid var(--line); }

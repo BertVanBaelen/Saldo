@@ -190,8 +190,12 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := clientIP(r)
+	// Per address and IP: a stranger who knows an address then only uses up
+	// their own attempts and cannot keep its owner from signing in. The answer is
+	// the same for a right and a wrong password, so guessing from many IPs
+	// learns nothing, and the codes per user are limited in package auth.
 	if s.limited(w, r, s.limits.loginIP, ip, "login_ip", 0) ||
-		s.limited(w, r, s.limits.loginEmail, strings.ToLower(email), "login_email", 0) {
+		s.limited(w, r, s.limits.loginEmail, strings.ToLower(email)+"|"+ip, "login_email", 0) {
 		return
 	}
 	device := auth.DeviceName(r.UserAgent())

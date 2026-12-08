@@ -33,6 +33,9 @@ export interface AppContextValue {
   toast: (text: string, action?: ToastAction) => void;
   /** Shows a running toast; call the result with the outcome. */
   task: (title: string) => FinishToast;
+  /** Stop and restart the clocks of the toasts on screen: while the pointer or the keyboard focus is on them, they stay. */
+  holdToast: () => void;
+  releaseToast: () => void;
   /** The newest toast (a phone shows only this one). */
   current: Toast | null;
   /** Newest first, at most three (the desktop stack). */
@@ -113,6 +116,9 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
   const [loadedAt, setLoadedAt] = useState(() => new Date());
   const online = useOnline();
   const toastTimers = useRef(new Map<number, number>());
+  const toastDue = useRef(new Map<number, number>()); // when each finishing toast goes
+  const toastLeft = useRef(new Map<number, number>()); // while held: the time each one has left
+  const toastHolds = useRef(0);
   const toastId = useRef(0);
   const syncingRef = useRef(false);
   const following = useRef<Promise<SyncStatus | null> | null>(null);
@@ -128,20 +134,50 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
   // The screens' cached answers belong to this viewer: gone when the user changes, signs out or the app closes.
   useEffect(() => () => clearAsyncCache(), [initial.user.id]);
 
-  // A shown or finished toast moves to the front; a finished one leaves after 2.7 s (6 s with an action).
-  const show = useCallback((t: Toast) => {
+  // A finished toast leaves after 2.7 s (6 s with an action): `arm` starts that clock and notes when it ends.
+  const arm = useCallback((id: number, ms: number) => {
     const timers = toastTimers.current;
-    window.clearTimeout(timers.get(t.id));
-    setToasts((list) => [t, ...list.filter((x) => x.id !== t.id)].slice(0, 3));
-    if (t.status === 'running') return;
+    window.clearTimeout(timers.get(id));
+    toastDue.current.set(id, Date.now() + ms);
     timers.set(
-      t.id,
+      id,
       window.setTimeout(() => {
-        timers.delete(t.id);
-        setToasts((list) => list.filter((x) => x.id !== t.id));
-      }, t.action ? 6000 : 2700),
+        timers.delete(id);
+        toastDue.current.delete(id);
+        setToasts((list) => list.filter((x) => x.id !== id));
+      }, ms),
     );
   }, []);
+  // The pointer or the focus is on a toast (an undo can be missed in 6 s, and with a keyboard it is the last thing in the page):
+  // every clock stops, and each goes on with the time it had left when the last of them leaves. The CSS animation pauses the same way.
+  const holdToast = useCallback(() => {
+    if (toastHolds.current++ > 0) return;
+    const now = Date.now();
+    toastTimers.current.forEach((t) => window.clearTimeout(t));
+    toastTimers.current.clear();
+    toastDue.current.forEach((due, id) => toastLeft.current.set(id, Math.max(0, due - now)));
+    toastDue.current.clear();
+  }, []);
+  const letGo = useCallback(() => {
+    toastLeft.current.forEach((ms, id) => arm(id, ms));
+    toastLeft.current.clear();
+  }, [arm]);
+  const releaseToast = useCallback(() => {
+    if (toastHolds.current > 0 && --toastHolds.current === 0) letGo();
+  }, [letGo]);
+  // A shown or finished toast moves to the front, and ends a hold: the held toast may be off screen by now, with its pointer
+  // or focus gone and no one left to release it.
+  const show = useCallback(
+    (t: Toast) => {
+      window.clearTimeout(toastTimers.current.get(t.id));
+      toastHolds.current = 0;
+      letGo();
+      setToasts((list) => [t, ...list.filter((x) => x.id !== t.id)].slice(0, 3));
+      if (t.status === 'running') return;
+      arm(t.id, t.action ? 6000 : 2700);
+    },
+    [arm, letGo],
+  );
   const toast = useCallback((title: string, action?: ToastAction) => show({ id: ++toastId.current, status: 'success', title, action }), [show]);
   const task = useCallback(
     (title: string): FinishToast => {
@@ -264,6 +300,8 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
       setTheme,
       toast,
       task,
+      holdToast,
+      releaseToast,
       current: toasts[0] ?? null,
       toasts,
       online,
@@ -276,7 +314,7 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
       followSync,
       dataVersion,
     }),
-    [me, scope, setScope, theme, setTheme, toast, task, toasts, online, loadedAt, alerts, uncategorised, refreshShell, syncing, startSync, followSync, dataVersion],
+    [me, scope, setScope, theme, setTheme, toast, task, holdToast, releaseToast, toasts, online, loadedAt, alerts, uncategorised, refreshShell, syncing, startSync, followSync, dataVersion],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -591,7 +591,7 @@
 .im-cut-field .field { width: 200px; }
 .im-cut-field .im-badge { margin-bottom: 12px; }
 .im-cut-field .im-link { padding-bottom: 12px; }
-.im-date { font-family: var(--mono); font-size: 15px; border-color: var(--line); }
+.im-date { font-family: var(--mono); font-size: 16px; border-color: var(--ctrl); }
 @media (max-width: 1023.98px) { .im-cut-field { padding-left: 0; } }
 
 .im-dups { display: flex; flex-direction: column; gap: 8px; }
@@ -607,7 +607,7 @@
 }
 .im-dup.is-forced { border-color: var(--green); }
 .im-dup-side { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.im-dup-tag { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.im-dup-tag { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .im-dup-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .im-dup-date { flex: none; width: 82px; font-size: 13px; color: var(--muted); }
 .im-dup-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

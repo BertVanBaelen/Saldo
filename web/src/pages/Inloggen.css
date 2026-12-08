@@ -78,7 +78,7 @@
 .il-field-error svg { flex: none; margin-top: 2px; }
 
 .il-fixed { position: relative; }
-.il-fixed .input { padding-right: 44px; background: var(--bg); border-color: var(--line); }
+.il-fixed .input { padding-right: 44px; background: var(--bg); border-color: var(--ctrl); }
 .il-fixed-icon { position: absolute; top: 14px; right: 14px; display: flex; color: var(--muted); pointer-events: none; }
 
 /* The 8-digit code: one field, 4 + 4 digits */

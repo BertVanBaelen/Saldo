@@ -121,7 +121,7 @@ export function DatePicker({
       >
         <Label className={fieldLabel}>{label}</Label>
         <Group className="tw:flex">
-          <Button className="tw:flex tw:min-h-11 tw:w-full tw:cursor-pointer tw:items-center tw:justify-between tw:gap-2 tw:rounded-control tw:border tw:border-line-strong tw:bg-surface tw:px-3 tw:text-left tw:font-sans tw:text-[15px] tw:text-text tw:disabled:cursor-not-allowed tw:disabled:opacity-50">
+          <Button className="tw:flex tw:min-h-11 tw:w-full tw:cursor-pointer tw:items-center tw:justify-between tw:gap-2 tw:rounded-control tw:border tw:border-ctrl tw:bg-surface tw:px-3 tw:text-left tw:font-sans tw:text-[16px] tw:text-text tw:disabled:cursor-not-allowed tw:disabled:opacity-50">
             <span className={date ? '' : 'tw:text-muted'}>{date ? formatter.format(date.toDate('UTC')) : placeholder}</span>
             <svg aria-hidden="true" viewBox="0 0 20 20" className="tw:size-5 tw:text-muted" fill="none" stroke="currentColor" strokeWidth="1.8">
               <rect x="3" y="4.5" width="14" height="12" rx="2" />

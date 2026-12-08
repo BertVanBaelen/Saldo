@@ -122,7 +122,7 @@
   padding: 1px 7px;
   border-radius: var(--r-pill);
   border: 1px solid var(--lineStrong);
-  font-size: 11px; font-weight: 600; color: var(--muted);
+  font-size: 12px; font-weight: 600; color: var(--muted);
   white-space: nowrap;
 }
 
@@ -147,7 +147,7 @@
 .rk-field { display: flex; flex-direction: column; gap: 8px; }
 .rk-field--tight { gap: 6px; }
 .rk-label { font-size: 14px; font-weight: 600; }
-.rk-editor .input { border-color: var(--line); }
+.rk-editor .input { border-color: var(--ctrl); }
 .rk-help { font-size: 12px; line-height: 1.45; color: var(--muted); }
 
 /* Colour swatches: radiogroup of 8 */
@@ -190,7 +190,7 @@
 .rk-ro .chip { color: var(--text); }
 
 .rk-opt { font-weight: 400; color: var(--muted); }
-.rk-iban-input { font-family: var(--mono); font-size: 15px; letter-spacing: 0.02em; }
+.rk-iban-input { font-family: var(--mono); font-size: 16px; letter-spacing: 0.02em; }
 .rk-input--err { border-color: var(--neg) !important; }
 .rk-err { font-size: 12px; font-weight: 600; color: var(--negText); }
 
@@ -286,7 +286,7 @@
 .rk-kind-dot {
   width: 20px; height: 20px; margin-top: 1px; flex: none;
   border-radius: 50%;
-  border: 2px solid var(--lineStrong);
+  border: 2px solid var(--ctrl);
   background: var(--surface);
 }
 .rk-kind[aria-checked="true"] .rk-kind-dot { border: 6px solid var(--green); }

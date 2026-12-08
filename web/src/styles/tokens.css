@@ -2,70 +2,74 @@
    See analysis/concepts/design-system.md. Fonts are self-hosted (@fontsource-variable, imported in main.tsx). */
 
 :root {
-  color-scheme: light;
-  --bg: #F4F7F5;
-  --surface: #FFFFFF;
-  --line: #E2E8E4;
-  --lineStrong: #D5DDD8;
-  --text: #121A16;
-  --muted: #56615B;
-  --green: #15803D;
-  --onGreen: #FFFFFF;
-  --greenText: #166534;
-  --soft: #DCFCE7;
-  --softChip: #BBF7D0;
-  --hero: #15803D;
+  /* Both themes in one place: light-dark(light, dark) picks by color-scheme, which follows the system and is
+     fixed by data-theme below. The numbers and nothing else are repeated per theme (light-dark() takes colours only). */
+  color-scheme: light dark;
+  --bg: light-dark(#F4F7F5, #0E1311);
+  --surface: light-dark(#FFFFFF, #161D1A);
+  --line: light-dark(#E2E8E4, #24302A);
+  --lineStrong: light-dark(#D5DDD8, #2E3B34);
+  /* Border of a field, track of an off switch: 3:1 against the page and the card in both themes (WCAG 1.4.11) */
+  --ctrl: light-dark(#7C8781, #6B7871);
+  --text: light-dark(#121A16, #E7EEEA);
+  --muted: light-dark(#56615B, #98A59E);
+  --green: light-dark(#15803D, #4ADE80);
+  --onGreen: light-dark(#FFFFFF, #0E1311);
+  --greenText: light-dark(#166534, #86EFAC);
+  --soft: light-dark(#DCFCE7, #13321F);
+  --softChip: light-dark(#BBF7D0, #1C4A2C);
+  --hero: light-dark(#15803D, #166534);
   --heroSub: #DCFCE7;
   --heroAccent: #FFD59E;
   --onHeroAccent: #121A16;
-  --shared: #5B3FD9;
-  --onShared: #FFFFFF;
-  --sharedText: #4A31C2;
-  --sharedSoft: #ECE8FF;
-  --sharedChip: #DAD2FF;
-  --sharedHero: #5B3FD9;
+  --shared: light-dark(#5B3FD9, #9C86FF);
+  --onShared: light-dark(#FFFFFF, #15111F);
+  --sharedText: light-dark(#4A31C2, #B7A6FF);
+  --sharedSoft: light-dark(#ECE8FF, #231D3D);
+  --sharedChip: light-dark(#DAD2FF, #342B5C);
+  --sharedHero: light-dark(#5B3FD9, #4A33B8);
   --sharedSub: #E9E3FF;
-  --neg: #C62828;
-  --negText: #B42323;
-  --negSoft: #FBE9E9;
-  --onNeg: #FFFFFF;
-  --warn: #8A5A00;
-  --warnSoft: #FFF4DB;
-  --warnChip: #FFE2A3;
-  --onPastel: #121A16;
-  --c1: #BFE0FF;
-  --c2: #FFD59E;
-  --c3: #FFC6DC;
-  --c4: #D8CCFF;
-  --c5: #FFE58A;
-  --c6: #E2E8E4;
-  --onC6: #121A16;
-  --c7: #BDEBD3;
-  --c8: #DCEFA0;
-  --c9: #A6E8E2;
-  --c10: #FFB5A6;
-  --c11: #FFD0BA;
-  --c12: #E8C4F4;
-  --c13: #F2B6C0;
-  --c14: #E8D8B8;
-  --c15: #CBD497;
-  --c16: #A8BEE0;
+  --neg: light-dark(#C62828, #FF6B6B);
+  --negText: light-dark(#B42323, #FF7B7B);
+  --negSoft: light-dark(#FBE9E9, #3A1A1C);
+  --onNeg: light-dark(#FFFFFF, #0E1311);
+  --warn: light-dark(#8A5A00, #F5B94A);
+  --warnSoft: light-dark(#FFF4DB, #2E2414);
+  --warnChip: light-dark(#FFE2A3, #4A3816);
+  --onPastel: light-dark(#121A16, #0E1311);
+  --c1: light-dark(#BFE0FF, #7DBDF0);
+  --c2: light-dark(#FFD59E, #F2B35E);
+  --c3: light-dark(#FFC6DC, #F08FB7);
+  --c4: light-dark(#D8CCFF, #AE9BF7);
+  --c5: light-dark(#FFE58A, #E8CB55);
+  --c6: light-dark(#E2E8E4, #3A4741);
+  --onC6: light-dark(#121A16, #E7EEEA);
+  --c7: light-dark(#BDEBD3, #6DD3A0);
+  --c8: light-dark(#DCEFA0, #B6D84E);
+  --c9: light-dark(#A6E8E2, #4FCFC4);
+  --c10: light-dark(#FFB5A6, #F58A78);
+  --c11: light-dark(#FFD0BA, #F2A582);
+  --c12: light-dark(#E8C4F4, #CF8FE8);
+  --c13: light-dark(#F2B6C0, #E48A9E);
+  --c14: light-dark(#E8D8B8, #CDB98A);
+  --c15: light-dark(#CBD497, #A8B453);
+  --c16: light-dark(#A8BEE0, #7F9CD0);
   /* A custom category colour is clamped to these (unitless, for oklch(from #hex ...) in catColours) */
   --tint-l-min: 0.84; --tint-l-max: 0.93; --tint-c-max: 0.12;
-  --track: #EAEFEC;
-  --dashed: #8A958F;
+  --track: light-dark(#EAEFEC, #222B27);
+  --dashed: light-dark(#8A958F, #5F6B65);
   /* Overzicht chart bars (income, expenses, saved; analysis/screens/overzicht.md) */
-  --ov-inc: var(--green); --ov-sav: #B07F00;
+  --ov-inc: var(--green); --ov-sav: light-dark(#B07F00, #E8CB55);
   /* The merged "Kleine posten" piece of a stacked bar: grey, not --c6 (--line in the light theme, and "Overig"); follows --muted and --surface in every theme */
   --ov-small: color-mix(in srgb, var(--muted) 50%, var(--surface));
   /* Skeleton shimmer and account colours (8 choices, analysis/concepts/account.md) */
-  --skel: #E7EDE9;
-  --skel2: #F3F7F4;
-  --a-green: #15803D; --a-violet: #5B3FD9; --a-blue: #1D6FD1; --a-teal: #0F7A7A;
-  --a-orange: #C2570C; --a-pink: #C0267A; --a-yellow: #A16207; --a-gray: #4B5563;
-  --onAcc: #FFFFFF;
-  --shadow: 0 24px 60px rgba(18, 26, 22, 0.16);
-  --pop: 0 12px 32px rgba(18, 26, 22, 0.18);
+  --skel: light-dark(#E7EDE9, #1F2824);
+  --skel2: light-dark(#F3F7F4, #2A3530);
+  --a-green: light-dark(#15803D, #4ADE80); --a-violet: light-dark(#5B3FD9, #9C86FF); --a-blue: light-dark(#1D6FD1, #6FB1FF); --a-teal: light-dark(#0F7A7A, #4FD1C5);
+  --a-orange: light-dark(#C2570C, #FB923C); --a-pink: light-dark(#C0267A, #F472B6); --a-yellow: light-dark(#A16207, #FACC15); --a-gray: light-dark(#4B5563, #9CA3AF);
+  --onAcc: light-dark(#FFFFFF, #0E1311);
+  --shadow: 0 24px 60px light-dark(rgba(18, 26, 22, 0.16), rgba(0, 0, 0, 0.4));
+  --pop: 0 12px 32px light-dark(rgba(18, 26, 22, 0.18), rgba(0, 0, 0, 0.5));
 
   --font: "Geist Variable", Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "Cascadia Mono", monospace;
@@ -88,128 +92,15 @@
   --sidebar-w: 232px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #0E1311;
-    --surface: #161D1A;
-    --line: #24302A;
-    --lineStrong: #2E3B34;
-    --text: #E7EEEA;
-    --muted: #98A59E;
-    --green: #4ADE80;
-    --onGreen: #0E1311;
-    --greenText: #86EFAC;
-    --soft: #13321F;
-    --softChip: #1C4A2C;
-    --hero: #166534;
-    --heroSub: #DCFCE7;
-    --shared: #9C86FF;
-    --onShared: #15111F;
-    --sharedText: #B7A6FF;
-    --sharedSoft: #231D3D;
-    --sharedChip: #342B5C;
-    --sharedHero: #4A33B8;
-    --sharedSub: #E9E3FF;
-    --neg: #FF6B6B;
-    --negText: #FF7B7B;
-    --negSoft: #3A1A1C;
-    --onNeg: #0E1311;
-    --warn: #F5B94A;
-    --warnSoft: #2E2414;
-    --warnChip: #4A3816;
-    --onPastel: #0E1311;
-    --c1: #7DBDF0;
-    --c2: #F2B35E;
-    --c3: #F08FB7;
-    --c4: #AE9BF7;
-    --c5: #E8CB55;
-    --c6: #3A4741;
-    --onC6: #E7EEEA;
-    --c7: #6DD3A0;
-    --c8: #B6D84E;
-    --c9: #4FCFC4;
-    --c10: #F58A78;
-    --c11: #F2A582;
-    --c12: #CF8FE8;
-    --c13: #E48A9E;
-    --c14: #CDB98A;
-    --c15: #A8B453;
-    --c16: #7F9CD0;
-    /* A custom category colour is clamped to these (unitless, for oklch(from #hex ...) in catColours) */
-    --tint-l-min: 0.68; --tint-l-max: 0.80; --tint-c-max: 0.13;
-    --track: #222B27;
-    --dashed: #5F6B65;
-    --ov-inc: var(--green); --ov-sav: #E8CB55;
-  --skel: #1F2824;
-  --skel2: #2A3530;
-  --a-green: #4ADE80; --a-violet: #9C86FF; --a-blue: #6FB1FF; --a-teal: #4FD1C5;
-  --a-orange: #FB923C; --a-pink: #F472B6; --a-yellow: #FACC15; --a-gray: #9CA3AF;
-  --onAcc: #0E1311;
-    --shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
-    --pop: 0 12px 32px rgba(0, 0, 0, 0.5);
-  }
-}
-
+/* The theme the user chose; without one the system decides (color-scheme above). */
+:root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0E1311;
-  --surface: #161D1A;
-  --line: #24302A;
-  --lineStrong: #2E3B34;
-  --text: #E7EEEA;
-  --muted: #98A59E;
-  --green: #4ADE80;
-  --onGreen: #0E1311;
-  --greenText: #86EFAC;
-  --soft: #13321F;
-  --softChip: #1C4A2C;
-  --hero: #166534;
-  --heroSub: #DCFCE7;
-  --shared: #9C86FF;
-  --onShared: #15111F;
-  --sharedText: #B7A6FF;
-  --sharedSoft: #231D3D;
-  --sharedChip: #342B5C;
-  --sharedHero: #4A33B8;
-  --sharedSub: #E9E3FF;
-  --neg: #FF6B6B;
-  --negText: #FF7B7B;
-  --negSoft: #3A1A1C;
-  --onNeg: #0E1311;
-  --warn: #F5B94A;
-  --warnSoft: #2E2414;
-  --warnChip: #4A3816;
-  --onPastel: #0E1311;
-  --c1: #7DBDF0;
-  --c2: #F2B35E;
-  --c3: #F08FB7;
-  --c4: #AE9BF7;
-  --c5: #E8CB55;
-  --c6: #3A4741;
-  --onC6: #E7EEEA;
-  --c7: #6DD3A0;
-  --c8: #B6D84E;
-  --c9: #4FCFC4;
-  --c10: #F58A78;
-  --c11: #F2A582;
-  --c12: #CF8FE8;
-  --c13: #E48A9E;
-  --c14: #CDB98A;
-  --c15: #A8B453;
-  --c16: #7F9CD0;
   /* A custom category colour is clamped to these (unitless, for oklch(from #hex ...) in catColours) */
   --tint-l-min: 0.68; --tint-l-max: 0.80; --tint-c-max: 0.13;
-  --track: #222B27;
-  --dashed: #5F6B65;
-  --ov-inc: var(--green); --ov-sav: #E8CB55;
-  --skel: #1F2824;
-  --skel2: #2A3530;
-  --a-green: #4ADE80; --a-violet: #9C86FF; --a-blue: #6FB1FF; --a-teal: #4FD1C5;
-  --a-orange: #FB923C; --a-pink: #F472B6; --a-yellow: #FACC15; --a-gray: #9CA3AF;
-  --onAcc: #0E1311;
-  --shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
-  --pop: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --tint-l-min: 0.68; --tint-l-max: 0.80; --tint-c-max: 0.13; }
 }
 
 @keyframes sIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

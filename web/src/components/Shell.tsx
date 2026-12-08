@@ -103,7 +103,7 @@ function OfflineBanner() {
 
 export function Shell() {
   const { pathname, search, hash } = useLocation();
-  const { online, syncing, toasts } = useApp();
+  const { online, syncing, toasts, holdToast, releaseToast } = useApp();
   const desktop = useIsDesktop();
   const active = screenOf(pathname);
   const here = pathname + search + hash;
@@ -139,17 +139,39 @@ export function Shell() {
 
   return (
     <div className="app" data-screen={active ?? undefined}>
+      {/* First stop of the Tab key: past the sidebar's ten links to the page. Focus moves without a #main in the address. */}
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          const main = document.getElementById('main');
+          main?.focus();
+          main?.scrollIntoView?.();
+        }}
+      >
+        Naar de inhoud
+      </a>
       <Sidebar active={active} />
-      <main className="main" id="main" ref={mainRef}>
+      <main className="main" id="main" tabIndex={-1} ref={mainRef}>
         {syncing && <div className="progress" aria-hidden="true" />}
         {!online && <OfflineBanner />}
         <Outlet />
       </main>
       <TabBar active={active} last={last} />
-      {/* One toast on a phone, a small stack on a desktop; newest first in the DOM, nearest the edge on screen. */}
+      {/* One toast on a phone, a small stack on a desktop; newest first in the DOM, nearest the edge on screen.
+          The pointer or the focus on one keeps them all (AppContext.holdToast). */}
       <div className="toasts">
         {toasts.slice(0, desktop ? 3 : 1).map((t) => (
-          <div className={'toast toast--' + t.status + (t.action ? ' toast--action' : '')} role="status" key={t.id}>
+          <div
+            className={'toast toast--' + t.status + (t.action ? ' toast--action' : '')}
+            role="status"
+            key={t.id}
+            onMouseEnter={holdToast}
+            onMouseLeave={releaseToast}
+            onFocus={holdToast}
+            onBlur={releaseToast}
+          >
             {t.title}
             {t.detail && <small className="toast-detail"> {t.detail}</small>}
             {t.action && (

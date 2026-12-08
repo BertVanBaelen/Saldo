@@ -15,10 +15,11 @@
   width: 100%; height: 44px;
   padding: 0 14px 0 42px;
   border-radius: var(--r-control);
-  border: 1px solid var(--line);
+  border: 1px solid var(--ctrl);
   background: var(--surface);
   color: var(--text);
-  font: inherit; font-size: 15px;
+  font: inherit; font-size: 16px;
+  text-overflow: ellipsis; /* the placeholder is long: at 16 px it ends in … on a narrow phone */
 }
 .tx-search-input::placeholder { color: var(--muted); }
 
@@ -85,12 +86,12 @@
 }
 .tx-row-sub-text { overflow: hidden; text-overflow: ellipsis; }
 /* "Jouw bijdrage" / "Bijdrage van Partner" on an incoming row of a shared account (also on the account page) */
-.tx-contrib { flex: none; display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: var(--r-pill); background: var(--sharedSoft); color: var(--sharedText); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.tx-contrib { flex: none; display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: var(--r-pill); background: var(--sharedSoft); color: var(--sharedText); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .tx-row-name .tx-contrib { margin-right: 0; }
 
 /* Compact account label as on the boards (11/600, padding 1×7, no icon), with the account's own
    colour as a 7 px dot (decision 3 Nov 2026: the account colour wherever the account is shown) */
-.acc-label.tx-acc { flex: none; font-size: 11px; padding: 1px 7px 1px 5px; gap: 4px; }
+.acc-label.tx-acc { flex: none; font-size: 12px; padding: 1px 7px 1px 5px; gap: 4px; }
 .tx-acc i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 
 .tx-row-end { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
@@ -99,7 +100,7 @@
 /* "In behandeling" (analysis/concepts/transaction.md: pending) */
 .tx-pending {
   display: inline-block;
-  font-size: 11px; font-weight: 600;
+  font-size: 12px; font-weight: 600;
   padding: 1px 7px;
   border-radius: var(--r-pill);
   border: 1px dashed var(--muted);
@@ -177,7 +178,7 @@
   background: var(--surface); color: var(--text);
   font-size: 14px; font-weight: 600;
 }
-.tx-field .input { border-color: var(--line); }
+.tx-field .input { border-color: var(--ctrl); }
 .tx-save {
   height: 48px;
   border-radius: 14px;
@@ -390,7 +391,7 @@
 /* "Eigen periode": van – tot en met */
 .tx-custom { display: flex; flex-direction: column; gap: 10px; padding: 6px 6px 8px; }
 .tx-custom-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.tx-custom .input { padding: 0 10px; font-size: 14px; border-color: var(--line); min-width: 0; }
+.tx-custom .input { padding: 0 10px; min-width: 0; }
 
 /* Phone: the same content in a bottom sheet */
 .tx-ddsheet { gap: 10px; }
@@ -482,7 +483,7 @@
 .tx-splitchip {
   display: inline-flex; align-items: center;
   flex: none;
-  font-size: 11px; font-weight: 600;
+  font-size: 12px; font-weight: 600;
   padding: 1px 7px;
   border-radius: var(--r-pill);
   border: 1px solid var(--lineStrong);
@@ -508,7 +509,7 @@
 .tx-part-dot--empty { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px dashed var(--muted); }
 .tx-money { position: relative; }
 .tx-money span { position: absolute; left: 11px; top: 12px; font-family: var(--mono); font-size: 14px; color: var(--muted); pointer-events: none; }
-.tx-money-input { padding: 0 10px 0 26px; text-align: right; font-family: var(--mono); font-size: 15px; border-color: var(--line); }
+.tx-money-input { padding: 0 10px 0 26px; text-align: right; font-family: var(--mono); font-size: 16px; }
 .tx-part-del {
   width: 44px; height: 44px;
   border-radius: var(--r-control);

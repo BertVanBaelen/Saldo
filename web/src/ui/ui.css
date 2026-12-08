@@ -17,6 +17,7 @@
   --color-surface: var(--surface);
   --color-line: var(--line);
   --color-line-strong: var(--lineStrong);
+  --color-ctrl: var(--ctrl);
   --color-text: var(--text);
   --color-muted: var(--muted);
   --color-green: var(--green);

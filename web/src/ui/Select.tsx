@@ -34,14 +34,14 @@ export function Select({
       <label htmlFor={id} className={fieldLabel}>
         {label}
       </label>
-      <div className="tw:relative tw:flex tw:items-center tw:rounded-control tw:border tw:border-line-strong tw:bg-surface tw:focus-within:outline-2 tw:focus-within:outline-offset-2 tw:focus-within:outline-green">
+      <div className="tw:relative tw:flex tw:items-center tw:rounded-control tw:border tw:border-ctrl tw:bg-surface tw:focus-within:outline-2 tw:focus-within:outline-offset-2 tw:focus-within:outline-green">
         <select
           {...props}
           id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           aria-describedby={hint ? id + '-hint' : undefined}
-          className="tw:min-h-11 tw:w-full tw:cursor-pointer tw:appearance-none tw:border-0 tw:bg-transparent tw:pr-9 tw:pl-3 tw:font-sans tw:text-[15px] tw:text-text tw:outline-none tw:focus-visible:outline-none tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
+          className="tw:min-h-11 tw:w-full tw:cursor-pointer tw:appearance-none tw:border-0 tw:bg-transparent tw:pr-9 tw:pl-3 tw:font-sans tw:text-[16px] tw:text-text tw:outline-none tw:focus-visible:outline-none tw:disabled:cursor-not-allowed tw:disabled:opacity-50"
         >
           {options.map((o) => (
             <option key={o.value} value={o.value} disabled={o.disabled}>

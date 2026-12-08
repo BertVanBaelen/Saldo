@@ -21,13 +21,13 @@ type FieldProps = Omit<TextFieldProps, 'className' | 'children' | 'isInvalid'> &
 export const fieldBox =
   'tw:flex tw:min-h-11 tw:w-full tw:items-center tw:gap-2 tw:rounded-control tw:border tw:bg-surface tw:px-3 tw:text-text tw:focus-within:outline-2 tw:focus-within:outline-offset-2 tw:focus-within:outline-green';
 export const fieldLabel = 'tw:text-[13px] tw:font-semibold tw:text-muted';
-const inputClass = 'tw:min-w-0 tw:flex-1 tw:border-0 tw:bg-transparent tw:py-2 tw:text-[15px] tw:text-text tw:outline-none tw:focus-visible:outline-none tw:placeholder:text-muted';
+const inputClass = 'tw:min-w-0 tw:flex-1 tw:border-0 tw:bg-transparent tw:py-2 tw:text-[16px] tw:text-text tw:outline-none tw:focus-visible:outline-none tw:placeholder:text-muted';
 
 function Field({ label, hint, error, invalid, placeholder, className, prefix, mono, inputMode, ...props }: FieldProps & { prefix?: string; mono?: boolean; inputMode?: TextFieldProps['inputMode'] }) {
   return (
     <TextField {...props} isInvalid={!!error || !!invalid} className={cx('tw:flex tw:flex-col tw:gap-1.5', className)}>
       <Label className={fieldLabel}>{label}</Label>
-      <div className={cx(fieldBox, error || invalid ? 'tw:border-neg' : 'tw:border-line-strong')}>
+      <div className={cx(fieldBox, error || invalid ? 'tw:border-neg' : 'tw:border-ctrl')}>
         {prefix && (
           <span aria-hidden="true" className="tw:font-mono tw:text-muted">
             {prefix}

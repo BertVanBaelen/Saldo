@@ -660,8 +660,8 @@ describe('Rekening · Bijdragen on every shared account (0.8.1-7)', () => {
     const api = stubApi({ accounts: [ZICHT, VAKANTIEPOT], contributions: alone });
     const first = renderAt('/rekeningen/8');
     const box = await screen.findByRole('heading', { name: 'Bijdragen' }).then((h) => h.closest('section') as HTMLElement);
-    expect(api.contributions).toHaveBeenCalledWith(8, undefined, expect.anything());
     expect(await within(box).findByRole('heading', { name: 'Mijn bijdrage' })).toBeTruthy();
+    expect(api.contributions).toHaveBeenCalledWith(8, undefined, expect.anything());
     expect(within(box).getByText(/Nodig in november/).textContent).toBe('Nodig in november: € 872');
     expect(screen.queryByRole('heading', { name: 'Leden' })).toBeNull();
     first.unmount();

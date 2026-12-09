@@ -69,9 +69,13 @@ func TestSharedMonth(t *testing.T) {
 			transcript = append(transcript, fmt.Sprintf("%s  %-7s  %-7s  %-5s  %s", now.Format("Mon 02 Jan 15:04"), user, sharedType(title), channel, title))
 		}
 	}
-	incoming := func(iban, date string, amount int64) {
-		h.exec(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_name, counterparty_iban, status, dedupe_key, source_connection_id)
-			VALUES (4, ?, ?, 'Bijdrage', ?, 'booked', ?, 2)`, amount, date, iban, "in-"+date+iban)
+	// incoming books a contribution that the sync at arrived brings. created_at is that
+	// sync, not the wall clock: the digest only counts a row booked at most a week before
+	// it arrived, so a default created_at made this test fail from 9 December 2026 on.
+	incoming := func(iban string, arrived time.Time, amount int64) {
+		date := arrived.Format(time.DateOnly)
+		h.exec(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_name, counterparty_iban, status, dedupe_key, source_connection_id, created_at)
+			VALUES (4, ?, ?, 'Bijdrage', ?, 'booked', ?, 2, ?)`, amount, date, iban, "in-"+date+iban, ts(arrived))
 	}
 	var invitation int64
 	for n := 0; n <= 29; n++ {
@@ -89,9 +93,9 @@ func TestSharedMonth(t *testing.T) {
 			batch := h.exec(`INSERT INTO import_batches (source, file_name, file_hash, account_id) VALUES ('csv', 'export.csv', 'h', 1)`)
 			h.bankRows(a1, 0, 50, "2026-10-15", batch)
 		case "2026-12-01":
-			incoming(fullIBAN, date, 60000)
+			incoming(fullIBAN, at(n, 4, 0), 60000)
 		case "2026-12-05":
-			incoming(partnerIBAN, date, 60000)
+			incoming(partnerIBAN, at(n, 4, 0), 60000)
 		}
 		if n%4 == 3 {
 			h.s = h.service() // a restart

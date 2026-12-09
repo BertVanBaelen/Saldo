@@ -1,5 +1,6 @@
 // Instellingen: Profiel (name, password), Toestellen (trusted devices), Enable Banking (the viewer's own app for
-// the bank link), Gegevens (the export) and, for admins, Gebruikers. Phone: an index list (Meer style) that opens one section per path
+// the bank link), Vorderingen (when the weekly receivables reminder comes), Gegevens (the export) and, for admins, Gebruikers.
+// Phone: an index list (Meer style) that opens one section per path
 // (/instellingen/toestellen); desktop: a section nav left of the content, /instellingen shows Profiel.
 // Design: finance-mockup/js/screens/instellingen.js; spec: analysis/screens/instellingen.md.
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
@@ -11,13 +12,14 @@ import { Sheet } from '../components/Sheet';
 import { ROLE_LABEL } from '../components/Shell';
 import { delay, ErrorState, FormError, InlineNotice, SheetActions, SheetHeader, SkelList, useTitle } from '../components/ui';
 import { api, errorMessage, leave } from '../lib/api';
-import { dateYear, isoDate, momentLabel } from '../lib/format';
-import type { Device, EnableBanking, Invitation, User, UserList } from '../lib/types';
+import { DAYS, dateYear, isoDate, momentLabel } from '../lib/format';
+import type { Device, EnableBanking, Invitation, ReceivableReminder, User, UserList } from '../lib/types';
 import { useAsync, type AsyncState } from '../lib/useAsync';
-import { SegmentedControl } from '../ui';
+import { SegmentedControl, Select } from '../ui';
+import { useNotificationSettings } from './MeldingenSettings';
 import './Instellingen.css';
 
-type SectionId = 'profiel' | 'toestellen' | 'enable-banking' | 'gegevens' | 'gebruikers';
+type SectionId = 'profiel' | 'toestellen' | 'enable-banking' | 'vorderingen' | 'gegevens' | 'gebruikers';
 
 interface Section {
   id: SectionId;
@@ -42,6 +44,7 @@ const SECTIONS: Section[] = [
     ink: 'var(--greenText)',
     intro: 'Je eigen app bij Enable Banking. Daarmee leest Saldo je bank.',
   },
+  { id: 'vorderingen', group: 'jij', title: 'Vorderingen', icon: 'people', tile: 'var(--c3)', intro: 'Wanneer Saldo je herinnert aan geld dat nog openstaat.' },
   { id: 'gegevens', group: 'jij', title: 'Gegevens', icon: 'download', tile: 'var(--c5)', intro: 'Download je eigen gegevens als CSV of JSON.' },
   { id: 'gebruikers', group: 'beheer', title: 'Gebruikers', icon: 'people', tile: 'var(--c4)', admin: true, intro: 'Wie mag inloggen op deze Saldo. Alleen beheerders zien dit.' },
 ];
@@ -711,6 +714,45 @@ function EnableBankingSection({ eb }: { eb: AsyncState<EnableBanking> }) {
   );
 }
 
+// ---------- Vorderingen: when the weekly receivables reminder comes (notification settings, `receivableReminder`) ----------
+
+/** What the server answers until the user picks something (a server before 1.1 sends nothing). */
+const REMINDER_DEFAULT: ReceivableReminder = { day: 1, time: '09:00' };
+/** ISO weekdays, Monday first; `DAYS` is Sunday first (Date.getDay), so ISO 7 maps to index 0. */
+const REMINDER_DAYS = [1, 2, 3, 4, 5, 6, 7].map((d) => ({ value: String(d), label: DAYS[d % 7][0].toUpperCase() + DAYS[d % 7].slice(1) }));
+/** 00:00 to 23:45 per quarter hour: the only times the server accepts. */
+const REMINDER_TIMES = Array.from({ length: 96 }, (_, i) => {
+  const t = String(Math.floor(i / 4)).padStart(2, '0') + ':' + String((i % 4) * 15).padStart(2, '0');
+  return { value: t, label: t };
+});
+
+/**
+ * Day and time of the weekly reminder. Each change saves at once, like the look-ahead of Meldingen (the same optimistic hook:
+ * a refused save falls back and toasts the server's message). Day and time always go together: `{ receivableReminder: { day, time } }`.
+ */
+function Vorderingen() {
+  const { settings, change, error, reload } = useNotificationSettings();
+  if (!settings) return error ? <ErrorState message={error} onRetry={reload} /> : <SkelList rows={1} label="Vorderingen laden" />;
+  const r = settings.receivableReminder ?? REMINDER_DEFAULT;
+  return (
+    <section className="in-card anim-in" style={delay(60)} aria-labelledby="in-rem-t">
+      <span className="in-card-text">
+        <h3 className="in-card-title" id="in-rem-t">
+          Wekelijkse herinnering
+        </h3>
+        <span className="in-card-sub">Saldo herinnert je op deze dag en dit tijdstip.</span>
+      </span>
+      <div className="in-pair">
+        <Select label="Dag" options={REMINDER_DAYS} value={String(r.day)} onChange={(day) => change({ receivableReminder: { day: Number(day), time: r.time } })} />
+        <Select label="Tijdstip" options={REMINDER_TIMES} value={r.time} onChange={(time) => change({ receivableReminder: { day: r.day, time } })} />
+      </div>
+      <p className="in-help">
+        Saldo stuurt je elke week één overzicht zolang iemand je nog iets moet terugbetalen. Of dat via push of e-mail komt, kies je in <Link to="/meldingen">Meldingen</Link>.
+      </p>
+    </section>
+  );
+}
+
 // ---------- Gegevens: the export (GET /api/export, docs/api.md "Export") ----------
 
 const PARTS = [
@@ -721,6 +763,7 @@ const PARTS = [
   ['recurring', 'Terugkerende posten', 'Bevestigde posten met bedrag en dag'],
   ['planned', 'Eenmalige posten', 'Geplande uitgaven en verwachte inkomsten'],
   ['budgets', 'Budgetten', 'Gewone budgetten en tijdelijke extra bedragen per maand'],
+  ['receivables', 'Vorderingen', 'Voorgeschoten bedragen, mensen en terugbetalingen'],
 ] as const;
 const FORMATS = {
   csv: { label: 'CSV', help: 'Een zip met één CSV-bestand per onderdeel. Opent in Excel of Numbers.' },
@@ -1095,6 +1138,7 @@ export function Instellingen() {
     if (s.id === 'profiel') return 'Naam en wachtwoord';
     if (s.id === 'toestellen') return devices.data ? (devices.data.length === 1 ? 'Alleen dit toestel' : devices.data.length + ' toestellen aangemeld') : 'Waar je aangemeld blijft';
     if (s.id === 'enable-banking') return bank.data ? (bank.data.configured ? 'Ingesteld · sleutel versleuteld' : 'Nog niet ingesteld') : 'Je eigen app voor je bank';
+    if (s.id === 'vorderingen') return 'Wekelijkse herinnering';
     if (s.id === 'gegevens') return 'Exporteren als CSV of JSON';
     const d = users.data;
     return d ? plural(d.users.length, 'gebruiker', 'gebruikers') + (d.invitations.length ? ' · ' + d.invitations.length + ' uitgenodigd' : '') : 'Uitnodigen en wachtwoordlinks';
@@ -1116,7 +1160,7 @@ export function Instellingen() {
             <span className="only-phone">{active ? active.title : 'Instellingen'}</span>
             <span className="only-desktop">Instellingen</span>
           </h1>
-          <span className="in-head-sub only-desktop">{admin ? 'Profiel, toestellen, Enable Banking, gegevens en gebruikers' : 'Profiel, toestellen, Enable Banking en gegevens'}</span>
+          <span className="in-head-sub only-desktop">{admin ? 'Profiel, toestellen, Enable Banking, vorderingen, gegevens en gebruikers' : 'Profiel, toestellen, Enable Banking, vorderingen en gegevens'}</span>
         </div>
       </div>
 
@@ -1176,6 +1220,7 @@ export function Instellingen() {
           {shown.id === 'profiel' && <Profiel onPasswordChanged={devices.reload} />}
           {shown.id === 'toestellen' && <Toestellen devices={devices} />}
           {shown.id === 'enable-banking' && <EnableBankingSection eb={bank} />}
+          {shown.id === 'vorderingen' && <Vorderingen />}
           {shown.id === 'gegevens' && <Gegevens />}
           {shown.id === 'gebruikers' && <Gebruikers users={users} inviting={inviting} setInviting={setInviting} />}
         </div>

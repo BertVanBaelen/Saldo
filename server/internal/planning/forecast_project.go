@@ -125,13 +125,17 @@ type FactRow struct {
 // FactPart is an amount in a top category (0: uncategorised). Variable: an
 // expense top category that is not saving. Saving: a saving top category. Own
 // is the part's own category, a subcategory or a top one (0: uncategorised);
-// only SuggestCategories reads it.
+// only SuggestCategories reads it. Receivable (1.1): the cents of a row that
+// are advanced for others (negative, on the anchor) or repaid by them
+// (positive, on a linked repayment); such a part has no category, is neither
+// Variable nor Saving, and counts in Out, never in Income.
 type FactPart struct {
-	Category int64
-	Amount   int64
-	Variable bool
-	Saving   bool
-	Own      int64
+	Category   int64
+	Amount     int64
+	Variable   bool
+	Saving     bool
+	Own        int64
+	Receivable bool
 }
 
 // FactItem is a confirmed recurring item.
@@ -645,6 +649,8 @@ func Project(f Facts, today string, horizon int) AccountForecast {
 					saved := r.match >= 0 && f.Items[occs[r.match].item].Kind == "saving"
 					for _, p := range r.Parts {
 						switch {
+						case p.Receivable: // advanced cash is money out; a linked repayment lowers Out, it is never income
+							mo.Out -= p.Amount
 						case saved || p.Saving:
 							mo.Saved -= p.Amount
 						case p.Amount > 0:

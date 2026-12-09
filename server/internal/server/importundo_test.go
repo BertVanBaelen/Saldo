@@ -27,7 +27,7 @@ func TestImportUndo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if r := e.as(e.bert, "GET", path+"/undo-preview", ""); r.status != 200 || strings.TrimSpace(r.body) != `{"batches":1,"rows":2,"changed":1,"categorised":1}` {
+	if r := e.as(e.bert, "GET", path+"/undo-preview", ""); r.status != 200 || strings.TrimSpace(r.body) != `{"batches":1,"rows":2,"changed":1,"categorised":1,"receivables":0}` {
 		t.Fatalf("preview: %d %s", r.status, r.body)
 	}
 	expectError(t, e.as(e.bert, "POST", path+"/undo?run=2", ""), http.StatusBadRequest, "invalid")

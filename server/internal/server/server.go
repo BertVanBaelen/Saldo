@@ -126,6 +126,7 @@ func newServer(o Options) (*Server, http.Handler) {
 	}
 	s.routes()
 	s.planningRoutes()
+	s.receivableRoutes()
 
 	csrf := http.NewCrossOriginProtection()
 	if u, err := url.Parse(o.PublicURL); err == nil && u.Host != "" {

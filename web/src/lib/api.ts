@@ -45,6 +45,15 @@ import type {
   ReportQuery,
   Receipt,
   ReceiptQuery,
+  Receivable,
+  ReceivableInput,
+  ReceivableLinkInput,
+  ReceivableList,
+  ReceivablePerson,
+  ReceivablePersonBody,
+  ReceivableQuery,
+  RepaymentCandidate,
+  SettlementKind,
   Rule,
   RuleApplyResult,
   RuleInput,
@@ -191,6 +200,16 @@ export function reportBudgetsPath(q: ReportBudgetsQuery = {}): string {
   return '/api/reports/budgets' + (q.average ? (s ? s + '&' : '?') + 'average=1' : s);
 }
 
+/** Query string for GET /api/receivables; leaves out empty values (and the default scope). */
+export function receivablesPath(q: ReceivableQuery = {}): string {
+  const p = new URLSearchParams();
+  if (q.scope && q.scope !== 'alles') p.set('scope', q.scope);
+  if (q.account !== undefined) p.set('account', String(q.account));
+  if (q.state) p.set('state', q.state);
+  const s = p.toString();
+  return '/api/receivables' + (s ? '?' + s : '');
+}
+
 export function receiptPath(q: ReceiptQuery): string {
   const p = new URLSearchParams({ periode: q.periode, van: q.van });
   if (q.tot !== undefined) p.set('tot', q.tot);
@@ -300,6 +319,38 @@ export const api = {
   splitTransaction: (id: number, parts: SplitPartInput[]) => request<Transaction>('PUT', '/api/transactions/' + id + '/split', { body: { parts } }),
   /** Removes the parts; the row gets its earlier category back. */
   unsplitTransaction: (id: number) => request<Transaction>('DELETE', '/api/transactions/' + id + '/split'),
+  // Receivables (1.1, docs/api.md "Receivables (1.1)"): money advanced to others, repaid by linked incoming rows. Editors manage, members read.
+  /** The receivables of the scope with the repayment proposals and totals; `state: 'open'` leaves out the ones fully settled. */
+  receivables: (q: ReceivableQuery = {}, signal?: AbortSignal) => request<ReceivableList>('GET', receivablesPath(q), { signal }),
+  /** The receivable of an outgoing row (the anchor); 404 when the row has none. */
+  receivableOf: (transactionId: number, signal?: AbortSignal) => request<Receivable>('GET', '/api/transactions/' + transactionId + '/receivable', { signal }),
+  /** Creates or replaces the receivable of an outgoing booked row on a current account; shares that hold links or a settlement stay. */
+  saveReceivable: (transactionId: number, body: ReceivableInput) => request<Receivable>('PUT', '/api/transactions/' + transactionId + '/receivable', { body }),
+  /** 409 while repayments are still linked. */
+  removeReceivable: (transactionId: number) => request<null>('DELETE', '/api/transactions/' + transactionId + '/receivable'),
+  /** Closes the share's remainder without a bank row: `paid` (cash, no expense) or `forgiven` (the payer's own expense on the anchor's date). */
+  settleShare: (shareId: number, kind: SettlementKind) => request<Receivable>('PUT', '/api/receivable-shares/' + shareId + '/settlement', { body: { kind } }),
+  /** Undoes "paid" or "forgiven": the remainder reopens. */
+  unsettleShare: (shareId: number) => request<Receivable>('DELETE', '/api/receivable-shares/' + shareId + '/settlement'),
+  /** The 30 newest incoming rows of the anchor's account that can repay this share. */
+  repaymentCandidates: (shareId: number, signal?: AbortSignal) => request<{ items: RepaymentCandidate[] }>('GET', '/api/receivable-shares/' + shareId + '/candidates', { signal }),
+  /** Allocates cents of one incoming row to shares ("Ja, koppelen" or a manual pick); 409 when those cents are linked already. Answers every receivable touched. */
+  linkRepayment: (transactionId: number, links: ReceivableLinkInput[]) => request<{ receivables: Receivable[] }>('POST', '/api/receivable-links', { body: { transactionId, links } }),
+  /** Removes one link; the pair is never proposed or linked automatically again. */
+  unlinkRepayment: (linkId: number) => request<Receivable>('DELETE', '/api/receivable-links/' + linkId),
+  /** "Nee" on a proposal: the pair is not proposed again. */
+  rejectProposal: (transactionId: number, shareId: number) => request<null>('POST', '/api/receivable-rejections', { body: { transactionId, shareId } }),
+  /** The people of one account (members read); sender IBANs come masked. */
+  receivablePeople: (accountId: number, signal?: AbortSignal) => request<{ people: ReceivablePerson[] }>('GET', '/api/accounts/' + accountId + '/receivable-people', { signal }),
+  addReceivablePerson: (accountId: number, body: ReceivablePersonBody) => request<ReceivablePerson>('POST', '/api/accounts/' + accountId + '/receivable-people', { body }),
+  /** Only the fields sent change; `null` clears a phone or e-mail. */
+  updateReceivablePerson: (accountId: number, personId: number, patch: Partial<ReceivablePersonBody>) =>
+    request<ReceivablePerson>('PATCH', '/api/accounts/' + accountId + '/receivable-people/' + personId, { body: patch }),
+  /** 409 while the person still has a share. */
+  removeReceivablePerson: (accountId: number, personId: number) => request<null>('DELETE', '/api/accounts/' + accountId + '/receivable-people/' + personId),
+  /** "Vergeten": drops a learned sending account of a person. */
+  forgetReceivableSender: (accountId: number, personId: number, senderId: number) =>
+    request<null>('DELETE', '/api/accounts/' + accountId + '/receivable-people/' + personId + '/senders/' + senderId),
   categories: (signal?: AbortSignal) => request<TreeCategory[]>('GET', '/api/categories', { signal }),
   createCategory: (body: NewCategory) => request<TreeCategory>('POST', '/api/categories', { body }),
   updateCategory: (id: number, patch: CategoryPatch) => request<TreeCategory>('PATCH', '/api/categories/' + id, { body: patch }),

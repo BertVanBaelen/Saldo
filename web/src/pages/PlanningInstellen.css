@@ -109,7 +109,7 @@
   display: flex; align-items: center; justify-content: center;
 }
 .pin-more:disabled { opacity: 0.4; }
-.pin-menu { align-self: flex-end; min-width: 160px; padding: 4px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.pin-menu { min-width: 180px; padding: 4px; } /* the desktop popover of ResponsivePicker; the phone shows the same button in a Sheet */
 .pin-menu-item { width: 100%; min-height: 44px; padding: 0 12px; border: none; border-radius: 8px; background: transparent; color: var(--negText); font-size: 14px; font-weight: 600; text-align: left; }
 .pin-total { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0; border-top: 2px solid var(--text); font-size: 14px; font-weight: 600; }
 .pin-empty { padding: 12px 0; font-size: 14px; color: var(--muted); }

@@ -74,6 +74,7 @@ func TestGenericPushLeaksNothing(t *testing.T) {
 		TypeStop: "Bankkoppeling: actie nodig", TypeJoined: "Gedeelde rekening: er is iets nieuws", TypeInvite: "Gedeelde rekening: er is iets nieuws",
 		TypeContrib: "Gedeelde rekening: let op", TypeCat: "8 transacties te categoriseren", TypeDevice: "Nieuw toestel aangemeld",
 		TypeWeek: "Weekoverzicht: je bon staat klaar", TypeMonth: "Maandoverzicht: je bon staat klaar",
+		TypeReceivables: "Openstaande vorderingen",
 	} {
 		if got := Payload(typ, d, DetailGeneric).Title; got != want {
 			t.Errorf("%s generic title %q, want %q", typ, got, want)

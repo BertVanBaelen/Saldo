@@ -20,6 +20,8 @@ const (
 	TypeDevice  = "device"  // Nieuw toestel aangemeld
 	TypeWeek    = "week"    // Weekoverzicht
 	TypeMonth   = "month"   // Maandoverzicht
+
+	TypeReceivables = "receivables" // Openstaande vorderingen (1.1, the weekly reminder)
 )
 
 // Group is a group of the Meldingen screen. ID is stable (the API and the web
@@ -71,6 +73,7 @@ var Types = []Type{
 	{Key: TypeInvite, Name: "Uitnodiging voor een gedeelde rekening", Subline: "Als een beheerder je uitnodigt", Group: "gedeeld", Dot: "--shared", Push: true, Email: true},
 	{Key: TypeContrib, Name: "Bijdrage ontbreekt", Subline: "Als een bijdrage op de 3e nog niet binnen is", Group: "gedeeld", Dot: "--shared", Push: false, Email: false},
 	{Key: TypeCat, Name: "Te categoriseren", Subline: "Eén keer per dag om 19:00, als er iets is", Group: "transacties", Dot: "--green", Push: true, Email: false},
+	{Key: TypeReceivables, Name: "Openstaande vorderingen", Subline: "Elke week op de dag en het uur die je kiest, zolang er geld openstaat", Group: "transacties", Dot: "--green", Push: true, Email: false},
 	{Key: TypeWeek, Name: "Weekoverzicht", Subline: "Elke zondag om 19:00, met wat je uitgaf per categorie", Group: "overzicht", Dot: "--green", Push: false, Email: false},
 	{Key: TypeMonth, Name: "Maandoverzicht", Subline: "Op de laatste dag van de maand om 19:00, met je budgetten", Group: "overzicht", Dot: "--green", Push: false, Email: false},
 	{Key: TypeDevice, Name: "Nieuw toestel aangemeld", Subline: "Als iemand inlogt op een nieuw toestel", Group: "beveiliging", Dot: "--warn", Push: true, Email: true, AlwaysEmail: true, Security: true},

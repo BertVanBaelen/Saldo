@@ -101,7 +101,7 @@ func TestExportIsPerViewer(t *testing.T) {
 	}
 	files := unzip(t, w.ok(empty, "GET", "/api/export?format=csv", "", 200).body)
 	for name, text := range files {
-		if lines := strings.Count(text, "\n"); len(files) != 9 || (lines != 1 && name != "categories.csv") {
+		if lines := strings.Count(text, "\n"); len(files) != 12 || (lines != 1 && name != "categories.csv") {
 			t.Errorf("a user without accounts: %d files, %s has %d lines", len(files), name, lines)
 		}
 	}

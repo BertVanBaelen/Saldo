@@ -1,6 +1,6 @@
 # Version 1.1 - Receivables, Throw Deck and monthly budget extras
 
-Status: **BUDGET-1 implemented locally**, 8 December 2026 in the working checkout on `v1.0-release`. The user approved native execution of this first slice: storage/API, forecast/reference, explicit monthly editor and export. Automated verification and a fresh code review are complete; visual/device release checks remain open below. Nothing is released or deployed. Receivables and Throw Deck remain in analysis; their proposals below are not approved implementation specifications.
+Status: **BUDGET-1 implemented locally**, 8 December 2026 in the working checkout on `v1.0-release`. The user approved native execution of this first slice: storage/API, forecast/reference, explicit monthly editor and export. Automated verification and a fresh code review are complete; visual/device release checks remain open below. Nothing is released or deployed. **Receivables (CLAIM-1 to CLAIM-4) are built** in the same working checkout, as in [receivables-implementation-plan.md](receivables-implementation-plan.md) (migration 0026, API, weekly reminder, web, demo data, local test notes), and **await the final review and the browser checks**: nothing of them is released or verified in a browser. The Throw Deck remains in analysis; the proposals below for it and for CLAIM-5/6 are not approved implementation specifications.
 
 Roadmap: [../README.md](../README.md). The user moved the existing local-PDF receipt work to [1.2](../v1.2-receipts/README.md), without changing its scope. The Android notification-opening and status-bar-icon bug stays in 1.0, separate from these features.
 
@@ -145,6 +145,17 @@ Planning instellen has a separate "Tijdelijk extra budget" sheet: the fixed acco
 Local verification: the touched Go packages, production web build and final web suite (70 files, 1634 tests) pass. A fresh read-only review found no significant issues. A fake-data browser check saved EUR 200 above a EUR 300 December budget, reloaded the saved EUR 500 total, confirmed January's EUR 300 base and the later cash impact, then removed the extra without changing any ordinary budget rows. One unchanged account-loading test failed in an earlier full run and passed both alone and in the final full run; its intermittent cause is not established.
 
 Still open before release: visual checks at actual phone and full desktop widths, and on the intended devices. The native browser returned no screenshot and has no viewport-resize action; the application's frame protection correctly prevented an iframe-based width check. No security headers were weakened for verification.
+
+## Decisions of 9 December 2026
+
+Taken by the user in chat, binding:
+
+- **Order:** receivables (CLAIM-1 to CLAIM-4) are built first. The Throw Deck follows afterwards; its design is the board **Categoriseren-Stapel** (`project/Categoriseren-Stapel.dc.html` in the design artifact `Saldo – ontwerp`: a card stack, "Saldo stelt voor" with the suggestion or "Tik om een categorie te kiezen", LATER / NEMEN swipe hints, progress "N open" and a percentage). Sharing text and payment QR (CLAIM-5/6) are not part of the first delivery.
+- **Weekly reminder:** goes to the **editors of the account**; the weekday and time are set in the settings (Instellingen), not fixed in code.
+- **Forgiveness (Kwijtschelden):** the forgiven part counts as own expense on the **original transaction date**, so past months and averages are restated.
+- **Small fix, done:** the ⋯ menu on a budget row (Planning instellen → Budgetten) opened an inline "Verwijderen" row; it is now the shared popover (phone: sheet).
+
+Calls by the builder, to be corrected by the user (defaults chosen where the analysis left a gap): a transaction that is split over categories cannot carry a receivable in 1.1 (remove the split first); automatic linking only for an incoming booked transaction whose sender IBAN was linked to the same person by an earlier confirmation, with exactly one open share of that person on that account and an amount not above what is still owed; everything else (partial against several shares, overpayment, unknown sender, two candidates) is a proposal the user confirms; "Markeer als betaald" settles the remainder without a bank row and can be undone; a linked repayment never counts as income.
 
 ## Research order and acceptance work
 

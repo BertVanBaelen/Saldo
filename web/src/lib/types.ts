@@ -52,6 +52,8 @@ export interface NotificationSettings {
   lookahead: Lookahead;
   groups: NotificationGroup[];
   types: NotificationType[];
+  /** The weekly receivables reminder moment of the viewer (1.1); absent from a server before 1.1. */
+  receivableReminder?: ReceivableReminder;
 }
 
 /** What PUT /api/notifications takes: only what changed. */
@@ -59,6 +61,8 @@ export interface NotificationPatch {
   channels?: { email?: boolean; quietHours?: boolean };
   lookahead?: Lookahead;
   types?: Record<string, { push?: boolean; email?: boolean }>;
+  /** Day and time are sent together; `time` must be a quarter hour (the server answers 400 otherwise). */
+  receivableReminder?: ReceivableReminder;
 }
 
 export interface User {
@@ -256,6 +260,10 @@ export interface Transaction {
   transferOverride?: boolean | null;
   /** An incoming row of a shared account that matches a member's declared sender (phase 0.6-5); `null` when it matches none. */
   contribution?: { name: string; me: boolean; contributorId?: number } | null;
+  /** Set on an outgoing row that is the anchor of a receivable (1.1): the figures of that receivable; `null` or absent otherwise. */
+  receivable?: TxReceivable | null;
+  /** Set on an incoming row linked as a repayment (1.1): how much of it is linked and from whom; `null` or absent otherwise. */
+  repayment?: TxRepayment | null;
 }
 
 export type TransferKind = 'saved' | 'shared' | 'internal';
@@ -896,6 +904,196 @@ export interface UserRemovalPreview {
   leftAccounts: number;
   /** Bank links that are cut. */
   connections: number;
+}
+
+// ---- Receivables (1.1, "Vorderingen"): money advanced to other people, repaid by linked incoming rows. ----
+// Shapes of docs/api.md "Receivables (1.1)"; all amounts are positive integer cents. The bank rows keep their
+// own amounts: every figure here is derived by the server.
+
+/** How the shares of a receivable were divided: equally (the server recomputes them) or by hand. */
+export type ReceivableMode = 'equal' | 'custom';
+
+/** `open` while money is outstanding; else how the share was closed: repaid by links, `paid` in cash, or `forgiven`. */
+export type ShareState = 'open' | 'repaid' | 'paid' | 'forgiven';
+
+/** What "Markeer als betaald" (`paid`) or "Kwijtschelden" (`forgiven`) does to a share's remainder. */
+export type SettlementKind = 'paid' | 'forgiven';
+
+/** Why a proposal was made, best first: the sender is learned, a combined amount, an equal amount, or a name match. */
+export type ProposalEvidence = 'sender' | 'combined' | 'amount' | 'name';
+
+export interface ReceivablePersonRef {
+  id: number;
+  name: string;
+}
+
+/** An incoming booked row whose cents repay a share; `auto` was linked by Saldo, `manual` by a person. */
+export interface ReceivableLink {
+  id: number;
+  transactionId: number;
+  bookingDate: string;
+  counterparty: string;
+  amount: number;
+  source: 'auto' | 'manual';
+}
+
+/** How a share's remainder was closed without a bank row (`PUT /api/receivable-shares/{id}/settlement`). */
+export interface ReceivableSettlement {
+  kind: SettlementKind;
+  /** The cents closed: the share's `outstanding` at that moment. */
+  amount: number;
+  createdAt: string;
+}
+
+/** What one person owes on one receivable: `outstanding = amount - linked - paid - forgiven`. */
+export interface ReceivableShare {
+  id: number;
+  person: ReceivablePersonRef;
+  amount: number;
+  linked: number;
+  paid: number;
+  forgiven: number;
+  outstanding: number;
+  state: ShareState;
+  /** Set when the remainder was closed as `paid` (cash) or `forgiven`; `null` otherwise. */
+  settlement?: ReceivableSettlement | null;
+  links: ReceivableLink[];
+}
+
+/**
+ * One advance: the outgoing booked row (the anchor, `amount` as booked, so presumably negative like the row; helpers use its absolute value) and the shares owed on it.
+ * `ownShare` is what the payer keeps and `ownExpense = ownShare + forgiven` is what counts as the payer's expense.
+ */
+export interface Receivable {
+  id: number;
+  transactionId: number;
+  accountId: number;
+  bookingDate: string;
+  counterparty: string;
+  amount: number;
+  mode: ReceivableMode;
+  payerIncluded: boolean;
+  owed: number;
+  ownShare: number;
+  ownExpense: number;
+  linked: number;
+  paid: number;
+  forgiven: number;
+  outstanding: number;
+  /** The viewer edits the anchor's account. Members who only read see everything without the actions. */
+  canEdit: boolean;
+  shares: ReceivableShare[];
+}
+
+/** One link to make: `amount` cents of the incoming row go to the share. */
+export interface ReceivableLinkInput {
+  shareId: number;
+  amount: number;
+}
+
+/** A suggested repayment (derived on read, never stored): the incoming row, who it probably repays and what stays income (`rest`). */
+export interface RepaymentProposal {
+  transactionId: number;
+  accountId: number;
+  bookingDate: string;
+  counterparty: string;
+  amount: number;
+  /** Cents of the incoming row that are not linked yet. */
+  remaining: number;
+  evidence: ProposalEvidence;
+  links: { shareId: number; receivableId: number; person: ReceivablePersonRef; amount: number }[];
+  rest: number;
+}
+
+/** An incoming row that can still be linked to a share (GET /api/receivable-shares/{id}/candidates). */
+export interface RepaymentCandidate {
+  transactionId: number;
+  accountId: number;
+  bookingDate: string;
+  counterparty: string;
+  amount: number;
+  remaining: number;
+}
+
+/** Sums over the answered receivables of GET /api/receivables. */
+export interface ReceivableTotals {
+  outstanding: number;
+  owed: number;
+  linked: number;
+  paid: number;
+  forgiven: number;
+}
+
+/** GET /api/receivables. */
+export interface ReceivableList {
+  receivables: Receivable[];
+  proposals: RepaymentProposal[];
+  totals: ReceivableTotals;
+}
+
+/** Query of GET /api/receivables; `state` is `open` (only receivables with money outstanding) or `all`. */
+export interface ReceivableQuery {
+  scope?: Scope;
+  account?: number;
+  state?: 'open' | 'all';
+}
+
+/** A learned sending account of a person, masked (`BE•• •••• •••• 1234`): the full IBAN is never returned. */
+export interface ReceivableSender {
+  id: number;
+  iban: string;
+}
+
+/** A person who owes money, per account (no global address book); phone and e-mail are optional. `shares` counts their shares. */
+export interface ReceivablePerson {
+  id: number;
+  /** The account the person belongs to (people are per account). */
+  accountId?: number;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  shares: number;
+  senders: ReceivableSender[];
+}
+
+/** Body of POST (and, partial with `null` to clear, PATCH) of a person. */
+export interface ReceivablePersonBody {
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+}
+
+/** One share to save: the person's id and cents. */
+export interface ReceivableShareInput {
+  personId: number;
+  amount: number;
+}
+
+/** Body of PUT /api/transactions/{id}/receivable. Shares are in list order; for `equal` the server refuses a division that differs from `equalShares`. */
+export interface ReceivableInput {
+  mode: ReceivableMode;
+  payerIncluded: boolean;
+  shares: ReceivableShareInput[];
+}
+
+/** `Transaction.receivable`, on the anchor row. */
+export interface TxReceivable {
+  owed: number;
+  ownExpense: number;
+  outstanding: number;
+}
+
+/** `Transaction.repayment`, on a linked incoming row. */
+export interface TxRepayment {
+  linked: number;
+  /** First names or names of the people repaid, never IBANs. */
+  people: string[];
+}
+
+/** When the weekly receivables reminder comes: ISO weekday 1 (maandag) to 7 (zondag) and a quarter-hour `HH:MM`. */
+export interface ReceivableReminder {
+  day: number;
+  time: string;
 }
 
 export interface ApiErrorBody {

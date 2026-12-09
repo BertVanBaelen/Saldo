@@ -1,0 +1,65 @@
+/* The "Geld voorgeschoten" editor (AdvanceEditor.tsx): self-contained, so Vorderingen can open it without Transacties.css.
+   The sheet, header, actions, FormError and the controls of web/src/ui/ bring their own styles; tokens only. */
+
+.adv-root { display: flex; flex-direction: column; gap: 16px; }
+.adv-total { font-size: 16px; font-weight: 600; white-space: nowrap; }
+
+.adv-help { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.adv-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+
+.adv-group { display: flex; flex-direction: column; gap: 8px; }
+.adv-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+.adv-skel { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* The people: a pill per person with its checkbox (a native one, so keyboard and screen reader work as they should) */
+.adv-people { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.adv-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 0 16px 0 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--lineStrong);
+  background: var(--surface); color: var(--text);
+  font-size: 14px; font-weight: 600;
+  cursor: pointer;
+}
+.adv-chip input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--green); }
+.adv-chip--on { background: var(--soft); border-color: transparent; color: var(--greenText); }
+.adv-chip--off { opacity: 0.5; cursor: not-allowed; }
+.adv-chip:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
+
+.adv-addbtn, .adv-remove {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 0 12px;
+  border: none; border-radius: 10px;
+  background: transparent;
+  font-size: 14px; font-weight: 600;
+}
+.adv-addbtn { align-self: flex-start; margin-left: -12px; color: var(--greenText); }
+.adv-remove { align-self: center; color: var(--negText); }
+.adv-remove:disabled { opacity: 0.5; }
+
+.adv-add { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 14px; background: var(--bg); }
+.adv-add-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.adv-add-actions .btn:disabled { opacity: 0.6; }
+
+/* The equal division, one line per person */
+.adv-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.adv-rows li { display: flex; align-items: baseline; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 14px; }
+.adv-rows li:first-child { border-top: none; }
+.adv-row-name { min-width: 0; flex: 1; overflow-wrap: anywhere; font-weight: 500; }
+.adv-rows .mono { font-weight: 600; }
+.adv-cent { flex: none; font-size: 12px; font-weight: 600; color: var(--greenText); }
+
+/* What the payer keeps; red when more than the amount is divided */
+.adv-summary { display: flex; flex-direction: column; gap: 6px; }
+.adv-summary:empty { display: none; }
+.adv-own { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px; border-radius: 14px; background: var(--soft); color: var(--greenText); font-size: 14px; font-weight: 600; }
+.adv-own-sub { font-weight: 500; opacity: 0.85; }
+.adv-own-sub::before { content: '· '; }
+.adv-own-amount { margin-left: auto; font-size: 16px; font-weight: 600; }
+.adv-own--neg { background: var(--negSoft); color: var(--negText); }
+
+.adv-btn--neg { background: var(--neg); color: var(--onNeg); }
+.adv-btn--neg:disabled { opacity: 0.6; }
+
+@media (pointer: coarse) { .adv-addbtn, .adv-remove { min-height: 44px; } }

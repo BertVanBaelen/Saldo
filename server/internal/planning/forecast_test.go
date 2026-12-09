@@ -428,3 +428,145 @@ func TestProjectEdges(t *testing.T) {
 		fcCompare(t, c.name, c.check(f), c.want)
 	}
 }
+
+// fcRecvWorld is one current account (id 1, balance 1000,00 on fcToday) with
+// an expense top category 100 and the given booked rows (name, date, amount,
+// category; 0 = uncategorised). It returns the row ids by name.
+func fcRecvWorld(t *testing.T, rows []fcRecvRow) (*sql.DB, map[string]int64) {
+	t.Helper()
+	d := fcOpen(t)
+	exec := func(q string, args ...any) int64 {
+		t.Helper()
+		res, err := d.Exec(q, args...)
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		id, _ := res.LastInsertId()
+		return id
+	}
+	exec(`INSERT INTO categories (id, name, parent_id, type, colour, tint, saving, sort_order) VALUES (100, 'Boodschappen', NULL, 'expense', 'c3', NULL, 0, 1)`)
+	exec(`INSERT INTO accounts (id, type, source, iban, name) VALUES (1, 'current', 'manual', 'BE00000000000000', 'Zicht')`)
+	exec(`INSERT INTO balance_snapshots (account_id, balance, date, origin) VALUES (1, 100000, ?, 'manual')`, fcToday)
+	ids := map[string]int64{}
+	for _, r := range rows {
+		var cat any
+		if r.cat != 0 {
+			cat = r.cat
+		}
+		ids[r.name] = exec(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_name, status, dedupe_key, category_id)
+			VALUES (1, ?, ?, ?, 'booked', ?, ?)`, r.amount, r.date, r.name, r.name, cat)
+	}
+	return d, ids
+}
+
+type fcRecvRow struct {
+	name, date  string
+	amount, cat int64
+}
+
+// fcBudgetOf is the month's budget line of a category (zero without one).
+func fcBudgetOf(m planning.Month, category int64) planning.Budget {
+	for _, b := range m.Budgets {
+		if b.CategoryID == category {
+			return b
+		}
+	}
+	return planning.Budget{}
+}
+
+// TestForecastReceivables is plan 1.1-4's forecast part (§4b): the loader
+// splits an anchor into its own share and a Receivable part, a linked
+// repayment is a Receivable part only; the month chain counts both in Out (a
+// repayment is never Income) so Start+Income-Out-Saved==End holds; the
+// balance line up to today is unchanged; the variable average sees only the
+// own share, and a repayment in an expense category no longer lowers it.
+func TestForecastReceivables(t *testing.T) {
+	rows := []fcRecvRow{
+		{"h1", "2026-05-03", -1000, 100},
+		{"a1", "2026-10-10", -5000, 100}, // Anna owes 2500, Bram 1500: own share 1000
+		{"p1", "2026-10-20", 1500, 100},  // fully linked to Bram, categorised in the expense category
+		{"a2", "2026-11-03", -3000, 100}, // Chris owes 3000: own share 0
+		{"p2", "2026-11-05", 2500, 0},    // fully linked to Anna, in the running month before today
+	}
+	d, ids := fcRecvWorld(t, rows)
+	before := fcForecast(t, d, 1, fcToday, 3)
+
+	exec := func(q string, args ...any) int64 {
+		t.Helper()
+		res, err := d.Exec(q, args...)
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		id, _ := res.LastInsertId()
+		return id
+	}
+	person := func(n string) int64 { return exec(`INSERT INTO receivable_people (account_id, name) VALUES (1, ?)`, n) }
+	r1 := exec(`INSERT INTO receivables (transaction_id, split_mode) VALUES (?, 'custom')`, ids["a1"])
+	anna := exec(`INSERT INTO receivable_shares (receivable_id, person_id, amount) VALUES (?, ?, 2500)`, r1, person("Anna"))
+	bram := exec(`INSERT INTO receivable_shares (receivable_id, person_id, amount) VALUES (?, ?, 1500)`, r1, person("Bram"))
+	r2 := exec(`INSERT INTO receivables (transaction_id, split_mode) VALUES (?, 'equal')`, ids["a2"])
+	exec(`INSERT INTO receivable_shares (receivable_id, person_id, amount) VALUES (?, ?, 3000)`, r2, person("Chris"))
+	exec(`INSERT INTO receivable_links (share_id, transaction_id, amount, source) VALUES (?, ?, 1500, 'manual')`, bram, ids["p1"])
+	exec(`INSERT INTO receivable_links (share_id, transaction_id, amount, source) VALUES (?, ?, 2500, 'auto')`, anna, ids["p2"])
+
+	// The loader: the parts per row, and they still sum to the bank amount.
+	f, err := planning.LoadFacts(context.Background(), d, 1, fcToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat := planning.FactPart{Category: 100, Variable: true, Own: 100}
+	recv := func(a int64) planning.FactPart { return planning.FactPart{Amount: a, Receivable: true} }
+	withAmount := func(p planning.FactPart, a int64) planning.FactPart { p.Amount = a; return p }
+	want := map[string][]planning.FactPart{
+		"h1": {withAmount(cat, -1000)},
+		"a1": {withAmount(cat, -1000), recv(-4000)},
+		"p1": {recv(1500)},
+		"a2": {recv(-3000)},
+		"p2": {recv(2500)},
+	}
+	for _, r := range f.Rows {
+		var sum int64
+		for _, p := range r.Parts {
+			sum += p.Amount
+		}
+		if sum != r.Amount {
+			t.Errorf("row %s: parts sum %d != amount %d", r.Name, sum, r.Amount)
+		}
+		if !reflect.DeepEqual(r.Parts, want[r.Name]) {
+			t.Errorf("row %s: parts %+v, want %+v", r.Name, r.Parts, want[r.Name])
+		}
+	}
+
+	after := fcForecast(t, d, 1, fcToday, 3) // fcIdentities: Start+Income-Out-Saved==End in every month
+
+	// The balance line up to today is the bank's: unchanged.
+	if after.Balance != before.Balance || after.Months[0].Start != before.Months[0].Start {
+		t.Errorf("balance %d start %d, before %d %d", after.Balance, after.Months[0].Start, before.Balance, before.Months[0].Start)
+	}
+	for i, day := range after.Days["2026-11"] {
+		if day.Date <= fcToday && day.Balance != before.Days["2026-11"][i].Balance {
+			t.Errorf("%s: balance %d, before %d", day.Date, day.Balance, before.Days["2026-11"][i].Balance)
+		}
+	}
+
+	// The running month: p2 is no income; the booked rows still net to -500
+	// (a2's 3000 out, p2's 2500 back), now both in Out.
+	run, was := after.Months[0], before.Months[0]
+	if was.Income != 2500 || run.Income != 0 {
+		t.Errorf("running month income %d (before %d), want 0 (before 2500)", run.Income, was.Income)
+	}
+	if got := fcBudgetOf(run, 100).Spent; got != 0 || fcBudgetOf(was, 100).Spent != 3000 {
+		t.Errorf("running month spent %d (before %d), want 0 (before 3000)", got, fcBudgetOf(was, 100).Spent)
+	}
+	// Out minus the projected variable spending is the booked out: 3000 - 2500.
+	if booked := run.Out - (-fcLine(run, "variable")); booked != 500 {
+		t.Errorf("running month booked out %d, want 500 (lines %s)", booked, fcLines(run))
+	}
+
+	// The variable average is that of a world with only the own share (a1 as -1000, no advances or repayments).
+	plain, _ := fcRecvWorld(t, []fcRecvRow{{"h1", "2026-05-03", -1000, 100}, {"a1", "2026-10-10", -1000, 100}})
+	got, wantAvg := fcBudgetOf(after.Months[1], 100).Average, fcBudgetOf(fcForecast(t, plain, 1, fcToday, 3).Months[1], 100).Average
+	if got != wantAvg || got == fcBudgetOf(before.Months[1], 100).Average {
+		t.Errorf("average %d, want %d (the own-share world), before %d", got, wantAvg, fcBudgetOf(before.Months[1], 100).Average)
+	}
+}

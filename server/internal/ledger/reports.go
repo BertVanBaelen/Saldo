@@ -67,15 +67,44 @@ type ReportAccount struct {
 	ReportTotals
 }
 
+// ReceivableAdjustSQL is the one financial rule of receivables (1.1, plan
+// §0.2 and §1 "Derivation"): one row (tx_id, delta) per transaction that is an
+// anchor or a repayment, in cents. An anchor's delta is owed - forgiven
+// (positive: amount + delta = -ownExpense, on the anchor's own date, so
+// forgiving restates that month); a repayment's is -linked (negative: amount +
+// delta is the unlinked rest, still income). A paid settlement changes
+// nothing: cash outside the bank is no income and no expense. The settlement's
+// primary key is share_id, so the join cannot repeat a share. It takes no
+// parameters and reads only account-level tables; the report (reportParts)
+// and the forecast (planning's fcQueryRows) both join it by transaction id.
+// Cash balances never use it: they keep the full bank amounts.
+const ReceivableAdjustSQL = `SELECT tx_id, SUM(delta) AS delta FROM (
+        SELECT r.transaction_id AS tx_id,
+               SUM(s.amount) - SUM(CASE WHEN st.kind = 'forgiven' THEN st.amount ELSE 0 END) AS delta
+        FROM receivables r JOIN receivable_shares s ON s.receivable_id = r.id
+        LEFT JOIN receivable_settlements st ON st.share_id = s.id
+        GROUP BY r.transaction_id
+        UNION ALL
+        SELECT transaction_id, -SUM(amount) FROM receivable_links GROUP BY transaction_id
+    ) GROUP BY tx_id`
+
 // reportParts extends visibleTx (it starts with a comma, after the tx CTE)
 // with the report layer: first_booked is the first booked date per visible
-// account, parts one row per booked transaction or per split part, with the
+// account, recv_adj the receivable delta per transaction (ReceivableAdjustSQL),
+// parts one row per booked transaction or per split part, with the
 // part's amount, own category (cat_id) and top category, its top category's saving flag (0.8-0a), the
 // other side's type, shared (IsShared) and first booked date. It takes no parameters.
+// A non-split row's amount is its bank amount plus the receivable delta; a row
+// that the delta brings to exactly 0 (a fully linked repayment, an anchor
+// fully advanced with nothing forgiven) is left out, so it is no income 0 and
+// no drill-down row. A split row cannot be an anchor or a repayment (1.1-2
+// guards), so its parts stay as they are.
 const reportParts = `, first_booked AS (
     SELECT account_id, MIN(booking_date) AS first FROM booked GROUP BY account_id
+), recv_adj AS MATERIALIZED (
+    ` + ReceivableAdjustSQL + `
 ), parts AS (
-    SELECT tx.id, tx.account_id, tx.booking_date, COALESCE(sp.amount, tx.amount) AS amount, tx.shared,
+    SELECT tx.id, tx.account_id, tx.booking_date, COALESCE(sp.amount, tx.amount + COALESCE(ra.delta, 0)) AS amount, tx.shared,
            tx.is_transfer, tx.other_id, ov.type AS other_type, ov.shared AS other_shared, fb.first AS other_first,
            COALESCE(c.parent_id, c.id) AS top_id, c.id AS cat_id, c.type AS cat_type, COALESCE(tc.saving, 0) AS saving
     FROM tx
@@ -84,7 +113,8 @@ const reportParts = `, first_booked AS (
     LEFT JOIN categories tc ON tc.id = COALESCE(c.parent_id, c.id)
     LEFT JOIN vis ov ON ov.account_id = tx.other_id
     LEFT JOIN first_booked fb ON fb.account_id = tx.other_id
-    WHERE tx.status = 'booked'
+    LEFT JOIN recv_adj ra ON ra.tx_id = tx.id
+    WHERE tx.status = 'booked' AND NOT (sp.id IS NULL AND ra.delta IS NOT NULL AND tx.amount + ra.delta = 0)
 )`
 
 // reportBase is the prefix of every report query: visibleTx with tx

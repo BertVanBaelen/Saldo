@@ -3,7 +3,7 @@
 // the detail and closes after its 300 ms exit, so a test waits for it with `gone()`.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '../lib/api';
+import { api as client, ApiError } from '../lib/api';
 import type { Suggestion, Transaction } from '../lib/types';
 import { ACCOUNTS, CATEGORIES, GEDEELD, renderAt, RULES, stubApi, TRANSACTIONS } from '../test/helpers';
 
@@ -961,5 +961,211 @@ describe('Transactie detail · contribution (0.6-5)', () => {
     const dialog = await open('Partner Janssens');
     expect(within(dialog).getByText('Alleen lezen')).toBeTruthy();
     expect(within(dialog).queryByRole('group', { name: 'Dit is de bijdrage van …' })).toBeNull();
+  });
+});
+
+// Phase 1.1-9: "Geld voorgeschoten" (an advance on an outgoing row), the notes of an advance and of a repayment.
+describe('Transactie detail · geld voorgeschoten (1.1-9)', () => {
+  const editor = () => screen.findByRole('dialog', { name: 'Geld voorgeschoten' });
+  const stubPeople = () => vi.spyOn(client, 'receivablePeople').mockResolvedValue({ people: [{ id: 1, name: 'Anna', phone: null, email: null, shares: 0, senders: [] }] });
+
+  it('cannot start an advance on a pending row: the button is disabled and the help says why', async () => {
+    stubApi();
+    const people = stubPeople();
+    renderAt('/transacties');
+    const dialog = await open('Bol.com');
+    const button = await within(dialog).findByRole('button', { name: 'Geld voorgeschoten' });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(within(dialog).getByText('Een voorschot kan pas als de bank de transactie boekt.').id).toBe(button.getAttribute('aria-describedby'));
+    fireEvent.click(button);
+    expect(toast()).toBe('Een voorschot kan pas als de bank de transactie boekt.');
+    expect(screen.queryByRole('dialog', { name: 'Geld voorgeschoten' })).toBeNull();
+    expect(people).not.toHaveBeenCalled();
+  });
+
+  it('offers the button on an outgoing booked row only: not on an incoming one, a transfer or a row the viewer may only read', async () => {
+    stubApi({ accounts: ACCOUNTS.map((a) => (a.id === GEDEELD.id ? { ...a, permission: 'read' as const, role: 'member' as const } : a)) });
+    renderAt('/transacties');
+    expect(within(await open('Bakkerij De Graankorrel')).getByRole('button', { name: 'Geld voorgeschoten' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Sluiten' }));
+    expect(within(await open('CM Ziekenfonds')).queryByRole('button', { name: 'Geld voorgeschoten' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sluiten' }));
+    expect(within(await open('Naar spaarrekening')).queryByRole('button', { name: 'Geld voorgeschoten' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sluiten' }));
+    const readOnly = await open('Colruyt Laagste Prijzen');
+    expect(within(readOnly).getByText('Alleen lezen')).toBeTruthy();
+    expect(within(readOnly).queryByRole('button', { name: 'Geld voorgeschoten' })).toBeNull();
+  });
+
+  it('saves an advance: the row gets its note and chip, the split button goes, the list loads again and the note’s link has the focus', async () => {
+    const api = stubApi();
+    stubPeople();
+    const save = vi.spyOn(client, 'saveReceivable').mockResolvedValue({
+      id: 7,
+      transactionId: 112,
+      accountId: 1,
+      bookingDate: '2026-11-17',
+      counterparty: 'Bakkerij De Graankorrel',
+      amount: -840,
+      mode: 'equal',
+      payerIncluded: false,
+      owed: 840,
+      ownShare: 0,
+      ownExpense: 0,
+      linked: 0,
+      paid: 0,
+      forgiven: 0,
+      outstanding: 840,
+      canEdit: true,
+      shares: [{ id: 1, person: { id: 1, name: 'Anna' }, amount: 840, linked: 0, paid: 0, forgiven: 0, outstanding: 840, state: 'open', links: [] }],
+    });
+    renderAt('/transacties');
+    const dialog = await open('Bakkerij De Graankorrel');
+    expect(within(dialog).getByRole('button', { name: 'Splitsen' })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Geld voorgeschoten' }));
+    const sheet = await editor();
+    fireEvent.click(await within(sheet).findByRole('checkbox', { name: 'Anna' }));
+    const loads = api.transactions.mock.calls.length;
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Opslaan' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(112, { mode: 'equal', payerIncluded: false, shares: [{ personId: 1, amount: 840 }] }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Geld voorgeschoten' })).toBeNull());
+
+    expect(within(dialog).getByText('€ 8,40 voorgeschoten')).toBeTruthy();
+    expect(within(dialog).getByText('€ 8,40 open · jouw deel € 0,00')).toBeTruthy();
+    const link = within(dialog).getByRole('link', { name: 'Bekijk in Vorderingen' });
+    expect(link.getAttribute('href')).toBe('/vorderingen?uitgave=112');
+    expect(document.activeElement).toBe(link);
+    expect(within(dialog).queryByRole('button', { name: 'Geld voorgeschoten' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Splitsen' })).toBeNull();
+    expect(within(row('Bakkerij De Graankorrel')).getByText('Voorschot')).toBeTruthy();
+    expect(toast()).toBe('Voorschot opgeslagen');
+    await waitFor(() => expect(api.transactions.mock.calls.length).toBeGreaterThan(loads));
+  });
+
+  it('shows the figures of an advance and of a repayment, without a split button', async () => {
+    stubApi({
+      transactions: TRANSACTIONS.map((t) =>
+        t.id === 114
+          ? { ...t, receivable: { owed: 4000, ownExpense: 2210, outstanding: 2500 } }
+          : t.id === 110
+            ? { ...t, repayment: { linked: 1000, people: ['Anna', 'Bram'] } }
+            : t,
+      ),
+    });
+    renderAt('/transacties');
+    const anchor = await open('TotalEnergies');
+    expect(within(anchor).getByText('€ 40,00 voorgeschoten')).toBeTruthy();
+    expect(within(anchor).getByText('€ 25,00 open · jouw deel € 22,10')).toBeTruthy();
+    expect(within(anchor).getByRole('link', { name: 'Bekijk in Vorderingen' }).getAttribute('href')).toBe('/vorderingen?uitgave=114');
+    expect(within(anchor).queryByRole('button', { name: 'Splitsen' })).toBeNull();
+    expect(within(anchor).queryByRole('button', { name: 'Geld voorgeschoten' })).toBeNull();
+    expect(within(row('TotalEnergies')).getByText('Voorschot')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Sluiten' }));
+
+    const repaid = await open('CM Ziekenfonds');
+    expect(within(repaid).getByText('Terugbetaling van Anna en Bram · € 10,00 · telt niet als inkomen · € 8,50 blijft inkomen')).toBeTruthy();
+    // The fixture's category is called "Terugbetaling" too: the chip is the one with its own class.
+    expect(row('CM Ziekenfonds').querySelector('.tx-tag')?.textContent).toBe('Terugbetaling');
+  });
+});
+
+// "Koppel aan vordering" (1.1): the other way round of Vorderingen's "Koppel een betaling", from an incoming booked row.
+describe('Transactie detail · koppel aan vordering', () => {
+  const button = (dialog: HTMLElement) => within(dialog).queryByRole('button', { name: 'Koppel aan vordering' });
+  const RESTAURANT = {
+    id: 7,
+    transactionId: 50,
+    accountId: 1,
+    bookingDate: '2026-11-10',
+    counterparty: 'Restaurant De Gans',
+    amount: -3000,
+    mode: 'equal' as const,
+    payerIncluded: true,
+    owed: 2000,
+    ownShare: 1000,
+    ownExpense: 1000,
+    linked: 0,
+    paid: 0,
+    forgiven: 0,
+    outstanding: 2000,
+    canEdit: true,
+    shares: [
+      { id: 11, person: { id: 1, name: 'Anna' }, amount: 1000, linked: 0, paid: 0, forgiven: 0, outstanding: 1000, state: 'open' as const, settlement: null, links: [] },
+      { id: 12, person: { id: 2, name: 'Bram' }, amount: 1000, linked: 0, paid: 0, forgiven: 0, outstanding: 1000, state: 'open' as const, settlement: null, links: [] },
+    ],
+  };
+
+  it('is on an incoming booked row of an account the viewer edits, and not on an outgoing row, a transfer or a row the viewer may only read', async () => {
+    stubApi({
+      accounts: ACCOUNTS.map((a) => (a.id === GEDEELD.id ? { ...a, permission: 'read' as const, role: 'member' as const } : a)),
+      transactions: withRow(115, { amount: 8642 }), // Colruyt on the shared account, now incoming
+    });
+    renderAt('/transacties');
+    const incoming = await open('CM Ziekenfonds');
+    expect(button(incoming)?.getAttribute('data-key')).toBe('link-receivable');
+    expect(button(incoming)?.getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sluiten' }));
+    expect(button(await open('Bakkerij De Graankorrel'))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sluiten' }));
+    expect(button(await open('Naar spaarrekening'))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sluiten' }));
+    const readOnly = await open('Colruyt Laagste Prijzen');
+    expect(within(readOnly).getByText('Alleen lezen')).toBeTruthy();
+    expect(button(readOnly)).toBeNull();
+  });
+
+  it('waits on a pending incoming row: disabled, with the help that says why', async () => {
+    stubApi({ transactions: withRow(110, { status: 'pending' }) });
+    const receivables = vi.spyOn(client, 'receivables');
+    renderAt('/transacties');
+    const dialog = await open('CM Ziekenfonds');
+    const b = button(dialog)!;
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    expect(within(dialog).getByText('Een terugbetaling kan pas als de bank de transactie boekt.').id).toBe(b.getAttribute('aria-describedby'));
+    fireEvent.click(b);
+    expect(toast()).toBe('Een terugbetaling kan pas als de bank de transactie boekt.');
+    expect(screen.queryByRole('dialog', { name: 'Koppel aan vordering' })).toBeNull();
+    expect(receivables).not.toHaveBeenCalled();
+  });
+
+  it('is gone when the whole payment is already linked', async () => {
+    stubApi({ transactions: withRow(110, { repayment: { linked: 1850, people: ['Anna'] } }) });
+    renderAt('/transacties');
+    expect(button(await open('CM Ziekenfonds'))).toBeNull();
+  });
+
+  it('stays on a row of which only a part is linked', async () => {
+    stubApi({ transactions: withRow(110, { repayment: { linked: 1000, people: ['Anna'] } }) });
+    renderAt('/transacties');
+    expect(button(await open('CM Ziekenfonds'))).toBeTruthy();
+  });
+
+  it('is not offered for a contribution', async () => {
+    stubApi({ transactions: withRow(110, { contribution: { name: 'Bert', me: true } }) });
+    renderAt('/transacties');
+    expect(button(await open('CM Ziekenfonds'))).toBeNull();
+  });
+
+  it('links the payment to a share, shows the note of the repayment, says so and loads the list again', async () => {
+    const api = stubApi();
+    vi.spyOn(client, 'receivables').mockResolvedValue({ receivables: [structuredClone(RESTAURANT)], proposals: [], totals: { outstanding: 2000, owed: 2000, linked: 0, paid: 0, forgiven: 0 } });
+    const link = vi.spyOn(client, 'linkRepayment').mockResolvedValue({ receivables: [] });
+    renderAt('/transacties');
+    const dialog = await open('CM Ziekenfonds');
+    fireEvent.click(button(dialog)!);
+    const sheet = await screen.findByRole('dialog', { name: 'Koppel aan vordering' });
+    fireEvent.click((await within(sheet).findByRole('list', { name: 'Open vorderingen' })).querySelector('button')!);
+    // € 18,50 came in and Anna owes € 10,00: the field starts at the smaller.
+    expect(((await within(sheet).findByLabelText('Bedrag voor Anna')) as HTMLInputElement).value).toBe('10,00');
+    const loads = api.transactions.mock.calls.length;
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Koppelen' }));
+
+    await waitFor(() => expect(link).toHaveBeenCalledWith(110, [{ shareId: 11, amount: 1000 }]));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Koppel aan vordering' })).toBeNull());
+    expect(within(dialog).getByText('Terugbetaling van Anna · € 10,00 · telt niet als inkomen · € 8,50 blijft inkomen')).toBeTruthy();
+    expect(toast()).toBe('Gekoppeld');
+    await waitFor(() => expect(api.transactions.mock.calls.length).toBeGreaterThan(loads));
+    // € 8,50 is still free: it can be linked again.
+    expect(button(dialog)).toBeTruthy();
   });
 });

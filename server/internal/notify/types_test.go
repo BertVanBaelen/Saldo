@@ -67,6 +67,7 @@ func TestTypeTexts(t *testing.T) {
 		{"invite", "Uitnodiging voor een gedeelde rekening", "Als een beheerder je uitnodigt", "gedeeld", "--shared"},
 		{"contrib", "Bijdrage ontbreekt", "Als een bijdrage op de 3e nog niet binnen is", "gedeeld", "--shared"},
 		{"cat", "Te categoriseren", "Eén keer per dag om 19:00, als er iets is", "transacties", "--green"},
+		{"receivables", "Openstaande vorderingen", "Elke week op de dag en het uur die je kiest, zolang er geld openstaat", "transacties", "--green"},
 		{"week", "Weekoverzicht", "Elke zondag om 19:00, met wat je uitgaf per categorie", "overzicht", "--green"},
 		{"month", "Maandoverzicht", "Op de laatste dag van de maand om 19:00, met je budgetten", "overzicht", "--green"},
 		{"device", "Nieuw toestel aangemeld", "Als iemand inlogt op een nieuw toestel", "beveiliging", "--warn"},

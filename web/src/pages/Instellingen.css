@@ -140,6 +140,7 @@
 .in-card .input[aria-invalid="true"], .in-sheet .input[aria-invalid="true"] { border-color: var(--neg); }
 .in-inline { display: flex; gap: 8px; align-items: center; }
 .in-inline > .input { flex: 1; min-width: 0; }
+.in-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 
 .in-btn {
   height: 44px; padding: 0 16px;

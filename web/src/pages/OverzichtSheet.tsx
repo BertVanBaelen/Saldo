@@ -233,6 +233,7 @@ function Row({ t, acc, multi, first, href }: { t: Transaction; acc: Account | un
       </span>
       <span className="tx-row-end">
         <span className={'tx-amount mono ' + amountClass(t)}>{eur(t.amount, true)}</span>
+        {t.receivable && <span className="tx-own mono">Eigen deel {eur(t.receivable.ownExpense)}</span>}
         {pending && <span className="tx-pending">In behandeling</span>}
       </span>
     </Link>

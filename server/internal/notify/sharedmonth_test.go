@@ -69,9 +69,12 @@ func TestSharedMonth(t *testing.T) {
 			transcript = append(transcript, fmt.Sprintf("%s  %-7s  %-7s  %-5s  %s", now.Format("Mon 02 Jan 15:04"), user, sharedType(title), channel, title))
 		}
 	}
+	// Arrived with the 04:00 sync of its booking day; an explicit created_at
+	// (as bankRows has) keeps the test independent of the real date, which
+	// UncategorisedSince compares with.
 	incoming := func(iban, date string, amount int64) {
-		h.exec(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_name, counterparty_iban, status, dedupe_key, source_connection_id)
-			VALUES (4, ?, ?, 'Bijdrage', ?, 'booked', ?, 2)`, amount, date, iban, "in-"+date+iban)
+		h.exec(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_name, counterparty_iban, status, dedupe_key, source_connection_id, created_at)
+			VALUES (4, ?, ?, 'Bijdrage', ?, 'booked', ?, 2, strftime('%Y-%m-%dT03:00:00Z', ?))`, amount, date, iban, "in-"+date+iban, date)
 	}
 	var invitation int64
 	for n := 0; n <= 29; n++ {

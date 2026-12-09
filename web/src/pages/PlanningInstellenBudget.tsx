@@ -18,7 +18,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
 import { CategoryDrawer } from '../components/CategoryDrawer';
 import { Icon } from '../components/Icon';
-import { OfflineHint } from '../components/ui';
+import { ResponsivePicker } from '../components/ResponsivePicker';
+import { OfflineHint, SheetHeader, useIsDesktop } from '../components/ui';
 import { accColour } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { assignedItems, budgetWarnings, misplaced, misplacedWarnings, monthlyFixed, topOf, uncategorised } from '../lib/budgetTotal';
@@ -409,7 +410,13 @@ export function BudgetSection({ account, editor, editable, tree, onItemSaved }: 
   /** The category whose tile the "Budget toevoegen" drawer opens on and focuses (a tap on "Vaste kosten zonder budget"). */
   const [pick, setPick] = useState<number | null>(null);
   const addBtn = useRef<HTMLButtonElement>(null);
+  const desktop = useIsDesktop();
   const [menu, setMenu] = useState<number | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const closeMenu = () => {
+    setMenu(null);
+    setMenuAnchor(null);
+  };
   /** The categories whose "Vaste kosten" list is open. */
   const [shown, setShown] = useState<ReadonlySet<number>>(new Set());
   /** The item sheet: from the items behind "Vast", or from "Kies…" of "Zonder categorie" (`pick`: with the category picker open). */
@@ -553,34 +560,29 @@ export function BudgetSection({ account, editor, editable, tree, onItemSaved }: 
               <div className="pin-brow-foot">
                 <span className="pin-brow-note">{note}</span>
                 {editable && (
-                  <button type="button" className="pin-more" aria-label={'Meer voor ' + l.name} aria-haspopup="menu" aria-expanded={menu === l.categoryId} disabled={!online} onClick={() => setMenu(menu === l.categoryId ? null : l.categoryId)}>
+                  <button type="button" className="pin-more" aria-label={'Meer voor ' + l.name} aria-haspopup="dialog" aria-expanded={menu === l.categoryId} disabled={!online} onClick={(e) => {
+                      if (menu === l.categoryId) return closeMenu();
+                      setMenuAnchor(e.currentTarget);
+                      setMenu(l.categoryId);
+                    }}>
                     <Icon name="more" size={18} stroke={3} />
                   </button>
                 )}
               </div>
-              {menu === l.categoryId && (
-                <div
-                  className="pin-menu"
-                  role="menu"
-                  aria-label={'Opties voor ' + l.name}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') setMenu(null);
+              <ResponsivePicker open={menu === l.categoryId} anchor={menuAnchor} label={'Opties voor ' + l.name} onClose={closeMenu} sheetClassName="pin-menu-sheet" popoverClassName="pin-menu">
+                {!desktop && <SheetHeader title={l.name} onClose={closeMenu} />}
+                <button
+                  type="button"
+                  className="pin-menu-item"
+                  data-autofocus
+                  onClick={() => {
+                    closeMenu();
+                    editor.remove(account.id, l.categoryId);
                   }}
                 >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="pin-menu-item"
-                    autoFocus
-                    onClick={() => {
-                      setMenu(null);
-                      editor.remove(account.id, l.categoryId);
-                    }}
-                  >
-                    Verwijderen
-                  </button>
-                </div>
-              )}
+                  Verwijderen
+                </button>
+              </ResponsivePicker>
               {items.length > 0 && (
                 <>
                   <button

@@ -479,11 +479,11 @@ describe('Budgetten · add and remove', () => {
     await screen.findByText('€ 350');
 
     fireEvent.click(screen.getByRole('button', { name: 'Meer voor Vrije tijd' }));
-    const menu = within(screen.getByRole('menu', { name: 'Opties voor Vrije tijd' }));
-    fireEvent.click(menu.getByRole('menuitem', { name: 'Verwijderen' }));
+    const menu = within(screen.getByRole('dialog', { name: 'Opties voor Vrije tijd' }));
+    fireEvent.click(menu.getByRole('button', { name: 'Verwijderen' }));
     await waitFor(() => expect(save).toHaveBeenCalledWith({ accountId: 1, categoryId: 3, fromMonth: '2026-11', amount: null }));
     expect(screen.queryByRole('group', { name: /^Vrije tijd: budget/ })).toBeNull();
-    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Opties voor Vrije tijd' })).toBeNull();
     await waitFor(() => expect(toast()).toBe('Budget Vrije tijd verwijderd · de planning rekent met het gemiddelde'));
     // Back in the list of categories without a budget.
     fireEvent.click(screen.getByRole('button', { name: 'Budget toevoegen' }));

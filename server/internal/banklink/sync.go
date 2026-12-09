@@ -329,6 +329,11 @@ func (s *Service) storeAccount(ctx context.Context, connection int64, src source
 	if err != nil {
 		return err
 	}
+	// New incoming rows can be certain repayments (receivables, plan §3); a
+	// matching failure never costs the synced rows.
+	if err := ledger.MatchRepaymentsLenient(ctx, tx, src.account, s.log); err != nil {
+		return err
+	}
 	balanceDate := ""
 	if b, ok := pickBalance(bals); ok {
 		balanceDate = cmp.Or(b.Date, today)

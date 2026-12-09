@@ -87,7 +87,8 @@ type trigger struct {
 
 // triggers are the triggers in the order Run runs them. Later phases
 // register theirs here, each with its own baseline: 0.9-3b joined, invite,
-// contrib, digest (cat) after planning; 0.9-3e week and month after those.
+// contrib, digest (cat) after planning; 1.1 the weekly receivables reminder
+// after the digest; 0.9-3e week and month after those.
 // (The device message is not a trigger: sign-in delivers it directly.)
 func (s *Service) triggers() []trigger {
 	return []trigger{
@@ -97,6 +98,8 @@ func (s *Service) triggers() []trigger {
 		{"invite", s.baselineInvite, s.Invitations}, // 0.9-3b
 		{"contrib", s.baselineContrib, s.Contrib},   // 0.9-3b
 		{"digest", s.baselineDigest, s.Digest},      // 0.9-3b, the cat digest
+		// 1.1, the weekly receivables reminder (each user's own day and time)
+		{"receivables", s.baselineReceivables, s.Receivables},
 		// 0.9-3e, the week first, so a month that ends on a Sunday sends both in that order
 		{"week", s.baselineWeek, s.OverviewWeek}, {"month", s.baselineMonth, s.OverviewMonth},
 	}

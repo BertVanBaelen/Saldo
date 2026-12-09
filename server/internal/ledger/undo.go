@@ -26,6 +26,10 @@ type UndoPreview struct {
 	Rows        int `json:"rows"`
 	Changed     int `json:"changed"`
 	Categorised int `json:"categorised"`
+	// Receivables counts what goes with the rows (1.1): the receivables whose
+	// anchor is in the batches, plus the repayment links whose incoming row is.
+	// A settled share that loses such a link is reopened (its settlement goes).
+	Receivables int `json:"receivables"`
 }
 
 // undoBatches finds the batches an undo of id covers, after checking that the
@@ -108,14 +112,17 @@ func (s *Store) UndoPreview(ctx context.Context, viewer, id int64, run bool) (Un
 	}
 	p := UndoPreview{Batches: len(ids)}
 	for _, b := range ids {
-		var rows, changed, categorised int
+		var rows, changed, categorised, receivables int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*),
 			COALESCE(SUM(category_origin IN ('manual', 'suggestion') OR EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.id)), 0),
-			COALESCE(SUM(category_id IS NOT NULL), 0)
-			FROM transactions t WHERE import_batch_id = ?`, b).Scan(&rows, &changed, &categorised); err != nil {
+			COALESCE(SUM(category_id IS NOT NULL), 0),
+			COALESCE(SUM((SELECT COUNT(*) FROM receivables r WHERE r.transaction_id = t.id)
+			           + (SELECT COUNT(*) FROM receivable_links l WHERE l.transaction_id = t.id)), 0)
+			FROM transactions t WHERE import_batch_id = ?`, b).Scan(&rows, &changed, &categorised, &receivables); err != nil {
 			return UndoPreview{}, err
 		}
 		p.Rows, p.Changed, p.Categorised = p.Rows+rows, p.Changed+changed, p.Categorised+categorised
+		p.Receivables += receivables
 	}
 	return p, nil
 }
@@ -126,7 +133,10 @@ func (s *Store) UndoPreview(ctx context.Context, viewer, id int64, run bool) (Un
 // overrides go with their transactions (ON DELETE CASCADE). Only rows with the
 // batch's id are removed: manual and synced transactions, and the stored
 // category mapping, stay. Categories created by the import and categories
-// handed to existing transactions (0.5-4) stay too. It returns the number of
+// handed to existing transactions (0.5-4) stay too. Receivables anchored on
+// the rows and repayment links from them go with them (cascade); a settled
+// share that loses a link this way loses its settlement too and is open again
+// (see the loop). It returns the number of
 // removed transactions; errors as undoBatches.
 func (s *Store) Undo(ctx context.Context, viewer, id int64, run bool, now time.Time) (batches, removed int, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -139,6 +149,23 @@ func (s *Store) Undo(ctx context.Context, viewer, id int64, run bool, now time.T
 		return 0, 0, err
 	}
 	for _, b := range ids {
+		// A settlement closed a share's remainder next to its links. When a
+		// linked row of the batch goes, the share would be open again next to
+		// a settlement that no longer closes it (open, yet Settle, Link and the
+		// matching refuse it), so that settlement goes too and the share is
+		// simply open: the user settles again if the money really came. The
+		// settlement amount is never adjusted, which would turn a removed bank
+		// payment into cash or forgiven expense. Only shares a batch row links
+		// to, and only when they would have money outstanding.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM receivable_settlements WHERE share_id IN (
+			    SELECT s.id FROM receivable_shares s JOIN receivable_settlements st ON st.share_id = s.id
+			    WHERE EXISTS (SELECT 1 FROM receivable_links l JOIN transactions t ON t.id = l.transaction_id
+			                  WHERE l.share_id = s.id AND t.import_batch_id = ?1)
+			      AND s.amount - st.amount - COALESCE((SELECT SUM(l.amount) FROM receivable_links l
+			            JOIN transactions t ON t.id = l.transaction_id
+			            WHERE l.share_id = s.id AND COALESCE(t.import_batch_id, 0) <> ?1), 0) > 0)`, b); err != nil {
+			return 0, 0, err
+		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM transactions WHERE import_batch_id = ?`, b)
 		if err != nil {
 			return 0, 0, err

@@ -38,6 +38,10 @@ type Transaction struct {
 	// Contribution names the member whose claimed sender paid this incoming
 	// booked row of a shared account (0.6-5); nil elsewhere.
 	Contribution *ContributionLabel `json:"contribution"`
+	// Receivable is set on an anchor (a booked expense with a receivable),
+	// Repayment on an incoming row with repayment links (1.1); nil elsewhere.
+	Receivable *TxReceivable `json:"receivable"`
+	Repayment  *TxRepayment  `json:"repayment"`
 }
 
 // Split is one part of a split transaction, signed like its amount.
@@ -164,8 +168,16 @@ const transferKind = `CASE WHEN tx.is_transfer = 0 THEN NULL
     ELSE 'internal' END`
 
 // uncategorisedCond: no category, no split, and not a transfer for the viewer.
+// Nor (1.1) an incoming row whose repayment links cover its whole amount, or an
+// anchor with no own expense (owed - forgiven equals the whole amount): neither
+// leaves a cent to categorise. No parameters, so argument order is unchanged.
 const uncategorisedCond = `tx.category_id IS NULL AND tx.is_transfer = 0
-    AND NOT EXISTS (SELECT 1 FROM transaction_splits sp WHERE sp.transaction_id = tx.id)`
+    AND NOT EXISTS (SELECT 1 FROM transaction_splits sp WHERE sp.transaction_id = tx.id)
+    AND NOT (tx.amount > 0 AND COALESCE((SELECT SUM(rl.amount) FROM receivable_links rl WHERE rl.transaction_id = tx.id), 0) >= tx.amount)
+    AND NOT EXISTS (SELECT 1 FROM receivables rr WHERE rr.transaction_id = tx.id
+        AND (SELECT SUM(rs.amount) FROM receivable_shares rs WHERE rs.receivable_id = rr.id)
+          - COALESCE((SELECT SUM(st.amount) FROM receivable_settlements st JOIN receivable_shares rs ON rs.id = st.share_id
+                      WHERE rs.receivable_id = rr.id AND st.kind = 'forgiven'), 0) = -tx.amount)`
 
 // Transactions returns one page of the viewer's transactions, newest first
 // (booking date, then id). A hidden account answers apperr.ErrNotFound.
@@ -268,7 +280,10 @@ func (s *Store) items(ctx context.Context, viewer int64, prefix string, where []
 		return nil, err
 	}
 	rows.Close()
-	return items, s.splits(ctx, items)
+	if err := s.splits(ctx, items); err != nil {
+		return nil, err
+	}
+	return items, s.receivableNotes(ctx, items)
 }
 
 // splits fills the split parts of items, in stored order, and hides the

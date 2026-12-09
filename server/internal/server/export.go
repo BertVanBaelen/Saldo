@@ -22,7 +22,7 @@ import (
 // behind its list endpoint, so scoping, masking and shapes are theirs and nothing is scoped or masked again here.
 
 // exportParts are the values of ?parts, in output order.
-var exportParts = []string{"accounts", "transactions", "categories", "rules", "recurring", "planned", "budgets"}
+var exportParts = []string{"accounts", "transactions", "categories", "rules", "recurring", "planned", "budgets", "receivables"}
 
 // exportTimeout lets a long export finish writing; the server's WriteTimeout is 60 s.
 const exportTimeout = 5 * time.Minute
@@ -77,6 +77,8 @@ func (s *Server) getExport(w http.ResponseWriter, r *http.Request) {
 			if out[p], err = s.store.Budgets(ctx, viewer, "alles"); err == nil {
 				out["budgetExtras"], err = s.store.BudgetExtras(ctx, viewer, "alles")
 			}
+		case "receivables":
+			err = s.exportReceivables(ctx, viewer, now, out)
 		}
 		if err != nil {
 			s.fail(w, r, err, msgNotFound)
@@ -129,6 +131,55 @@ func (s *Server) exportBalances(ctx context.Context, viewer int64, accounts []le
 		}
 	}
 	return out, nil
+}
+
+// exportReceivableLink is one repayment link of the receivableLinks array, flat: the share and its person, the anchor
+// row it belongs to and the incoming row that repays it (its booking date and counterparty).
+type exportReceivableLink struct {
+	ID                  int64  `json:"id"`
+	ReceivableID        int64  `json:"receivableId"`
+	AnchorTransactionID int64  `json:"anchorTransactionId"`
+	AccountID           int64  `json:"accountId"`
+	ShareID             int64  `json:"shareId"`
+	PersonID            int64  `json:"personId"`
+	Person              string `json:"person"`
+	TransactionID       int64  `json:"transactionId"`
+	BookingDate         string `json:"bookingDate"`
+	Counterparty        string `json:"counterparty"`
+	Amount              int64  `json:"amount"`
+	Source              string `json:"source"`
+}
+
+// exportReceivables fills receivablePeople (the people of every account the viewer holds, sender IBANs masked),
+// receivables (with their nested shares, as GET /api/receivables with state=all) and receivableLinks (flat).
+func (s *Server) exportReceivables(ctx context.Context, viewer int64, now time.Time, out map[string]any) error {
+	accounts, err := s.store.Accounts(ctx, viewer, now)
+	if err != nil {
+		return err
+	}
+	people := []ledger.Person{}
+	for _, a := range accounts {
+		list, err := s.store.People(ctx, viewer, a.ID)
+		if err != nil {
+			return err
+		}
+		people = append(people, list...)
+	}
+	receivables, err := s.store.Receivables(ctx, viewer, ledger.ReceivableQuery{Scope: "alles"})
+	if err != nil {
+		return err
+	}
+	links := []exportReceivableLink{}
+	for _, r := range receivables {
+		for _, sh := range r.Shares {
+			for _, l := range sh.Links {
+				links = append(links, exportReceivableLink{l.ID, r.ID, r.TransactionID, r.AccountID, sh.ID, sh.Person.ID, sh.Person.Name,
+					l.TransactionID, l.BookingDate, l.Counterparty, l.Amount, l.Source})
+			}
+		}
+	}
+	out["receivablePeople"], out["receivables"], out["receivableLinks"] = people, receivables, links
+	return nil
 }
 
 // exportTransactions reads every page of the viewer's transactions, as the list endpoint serves them.

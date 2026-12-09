@@ -7,20 +7,22 @@ const tabbar = () => document.querySelector('.tabbar') as HTMLElement;
 const current = (root: HTMLElement) => Array.from(root.querySelectorAll('[aria-current="page"]')).map((el) => el.textContent?.trim());
 
 describe('app shell', () => {
-  it('shows the sidebar groups and the five tabs, with Start current', async () => {
+  it('shows the sidebar groups and the six tabs (Vorderingen before Meer), with Start current', async () => {
     stubApi();
     renderAt('/');
     await screen.findByText('Saldo nu · alle rekeningen');
 
     const side = within(sidebar());
-    for (const label of ['Start', 'Transacties', 'Overzicht', 'Planning', 'Rekeningen', 'Bankkoppelingen', 'Categorieën', 'Importeren', 'Meldingen', 'Instellingen']) {
+    for (const label of ['Start', 'Transacties', 'Overzicht', 'Planning', 'Vorderingen', 'Rekeningen', 'Bankkoppelingen', 'Categorieën', 'Importeren', 'Meldingen', 'Instellingen']) {
       expect(side.getByRole('link', { name: new RegExp('^' + label) })).toBeTruthy();
     }
     expect(side.getByText('Beheer')).toBeTruthy();
     expect(side.getByRole('link', { name: /Bert/ }).getAttribute('href')).toBe('/meer');
 
     const tabs = within(tabbar()).getAllByRole('link').map((a) => a.textContent);
-    expect(tabs).toEqual(['Start', 'Transacties', 'Overzicht', 'Planning', 'Meer']);
+    expect(tabs).toEqual(['Start', 'Transacties', 'Overzicht', 'Planning', 'Vorderingen', 'Meer']);
+    // Vorderingen is a tab of its own now: the sidebar and the tab bar link to the same page.
+    expect(within(tabbar()).getByRole('link', { name: 'Vorderingen' }).getAttribute('href')).toBe('/vorderingen');
     expect(current(sidebar())).toEqual(['Start']);
     expect(current(tabbar())).toEqual(['Start']);
   });

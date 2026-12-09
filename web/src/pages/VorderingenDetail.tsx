@@ -26,6 +26,8 @@ export interface DetailProps {
   onChanged: (r: Receivable) => void;
   /** "Voorschot aanpassen": the page opens the advance editor. */
   onAdjust: () => void;
+  /** "Stuur bericht" on an open share: the page opens the message sheet for that share. Without it the button is left out. */
+  onRemind?: (share: ReceivableShare) => void;
 }
 
 type View =
@@ -52,7 +54,7 @@ function BackButton({ onClick, disabled }: { onClick: () => void; disabled?: boo
   );
 }
 
-function Body({ receivable: r, onChanged, onAdjust, onClose, titleId }: DetailProps & { titleId: string }) {
+function Body({ receivable: r, onChanged, onAdjust, onRemind, onClose, titleId }: DetailProps & { titleId: string }) {
   const { online, toast } = useApp();
   const [view, setView] = useState<View>({ k: 'main' });
   const [error, setError] = useState<string | null>(null);
@@ -239,7 +241,7 @@ function Body({ receivable: r, onChanged, onAdjust, onClose, titleId }: DetailPr
                 ))}
               </ul>
             )}
-            {edit && <ShareActions s={s} busy={busy} online={online} act={act} open={open} onUndo={() => void write(() => api.unsettleShare(s.id), 'Ongedaan gemaakt')} />}
+            {edit && <ShareActions s={s} busy={busy} online={online} act={act} open={open} onRemind={onRemind} onUndo={() => void write(() => api.unsettleShare(s.id), 'Ongedaan gemaakt')} />}
           </li>
         ))}
       </ul>
@@ -264,7 +266,23 @@ function Body({ receivable: r, onChanged, onAdjust, onClose, titleId }: DetailPr
 }
 
 /** The buttons of one share: an open one can be linked (the main action), marked as paid or forgiven; a settled one can be undone. */
-function ShareActions({ s, busy, online, act, open, onUndo }: { s: ReceivableShare; busy: boolean; online: boolean; act: (fn: () => void) => () => void; open: (v: View, key: string) => void; onUndo: () => void }) {
+function ShareActions({
+  s,
+  busy,
+  online,
+  act,
+  open,
+  onRemind,
+  onUndo,
+}: {
+  s: ReceivableShare;
+  busy: boolean;
+  online: boolean;
+  act: (fn: () => void) => () => void;
+  open: (v: View, key: string) => void;
+  onRemind?: (share: ReceivableShare) => void;
+  onUndo: () => void;
+}) {
   const who = ' voor ' + s.person.name;
   const off = !online || undefined;
   if (s.settlement) {
@@ -304,6 +322,13 @@ function ShareActions({ s, busy, online, act, open, onUndo }: { s: ReceivableSha
         <Icon name="check" size={16} stroke={2.4} />
         Markeer als betaald
       </button>
+      {onRemind && (
+        // Nothing is written and nothing waits for the network (the text is only copied or opened in the user's own app), so no offline guard.
+        <button type="button" className="btn btn--secondary vd-btn" aria-label={'Stuur bericht aan ' + s.person.name} aria-haspopup="dialog" data-key={'remind-' + s.id} onClick={() => onRemind(s)}>
+          <Icon name="message" size={16} stroke={2.2} />
+          Stuur bericht
+        </button>
+      )}
       <button
         type="button"
         className="btn vd-btn vd-btn--quiet vd-btn--neg"

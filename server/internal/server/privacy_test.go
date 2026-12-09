@@ -73,7 +73,8 @@ var (
 		"246001", "246002", "246003", "246004", // planning: an item, a budget, a planned item and a monthly extra on her own account
 		"Partnervriend", "vriend-partner@example.com"} // receivables (1.1-5): a person and e-mail of hers
 	derdeSecrets = []string{"Derdes Rekening", "Derdewinkel", "derde@example.com"}
-	// Never rendered at all (full IBANs are masked): checked only for absence.
+	// Never rendered at all (full IBANs are masked): checked only for absence, compact and in
+	// groups of four (forbidden); the one exception is the payment-IBAN route in allowed.
 	neverShown = []string{ibanPersonal, ibanPartner, ibanDerde, "BE11000000000071", "BE22000000000082", ibanContributor, ibanRecvSender}
 	// The family account's data: every member sees it.
 	sharedSecrets = []string{"Gezinsrekening", "6769", "Gedeelde notitie", "Runwinkel Samen", "Gedeeld Proef", "Bijdrage van Bert", "Gezinsabonnement", "Grootmoeder"}
@@ -413,6 +414,9 @@ func (w *world) send(p probe, as string) (response, string) {
 // forbidden are the strings the viewer must never see in state.
 func forbidden(viewer, state string) []string {
 	out := append(slices.Clone(derdeSecrets), neverShown...)
+	for _, iban := range neverShown { // and each written in groups of four, as GET /api/accounts/{id}/payment-iban would
+		out = append(out, ledger.FormatIBAN(iban))
+	}
 	switch viewer {
 	case "bert":
 		out = append(out, partnerSecrets...)
@@ -433,6 +437,13 @@ var allowed = map[string]map[string][]string{
 	"GET /api/users": {"bert": {"partner@jouw-domein.be", "derde@example.com"}},
 	// Partner's own manual account with the IBAN of Bert's: her own input.
 	"POST /api/accounts": {"partner": {"5615"}},
+	// The repayment message (decided 9 Dec 2026): an editor reads the full IBAN of an account
+	// they edit, formatted. Only each viewer's own account's IBAN, only on this route; the
+	// compact form and every other user's IBAN stay forbidden here too.
+	"GET /api/accounts/{id}/payment-iban": {
+		"bert":    {ledger.FormatIBAN(ibanPersonal)},
+		"partner": {ledger.FormatIBAN(ibanPartner)},
+	},
 }
 
 // leaks fails for each forbidden string in an answer.
@@ -1005,6 +1016,16 @@ func privacyRows() []privacyRow {
 					recvPeoplePath(id(w.bertAcc), "/"+none+"/senders/"+id(w.bertRecvSender)), "", ""),
 			}
 		}, []string{"TestReceivablePeopleRoutes"}},
+		{"GET /api/accounts/{id}/payment-iban", "byid", "accessOf, edit (read-only 403): only the account's own full IBAN (the one exception in allowed); another user's account is a missing one and shows no IBAN", func(w *world) []probe {
+			path := func(account string) string { return "/api/accounts/" + account + "/payment-iban" }
+			return []probe{
+				{as: "bert", method: "GET", path: path(id(w.bertAcc)), status: 200},
+				{as: "partner", method: "GET", path: path(id(w.shared)), status: 200},
+				hidden("partner", "GET", path(id(w.bertAcc)), "", path(none), "", "bert"),
+				hidden("partner", "GET", path(id(w.bertManual)), "", path(none), "", "bert"),
+				hidden("bert", "GET", path(id(w.partnerAcc)), "", path(none), "", "partner"),
+			}
+		}, []string{"TestPaymentIBANRoute"}},
 		{"GET /api/receivables", "list", "the receivables of the accounts the viewer holds (scope, or one account through accessOf); proposals only for accounts the viewer edits; the totals sum the answered ones", func(w *world) []probe {
 			return []probe{
 				read("/api/receivables", 200),

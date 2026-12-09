@@ -110,6 +110,8 @@ function setup(all: Receivable[] = [RESTAURANT, PIZZA], proposals: RepaymentProp
   return {
     receivables: vi.spyOn(api, 'receivables').mockImplementation(async (q) => list(q)),
     people: vi.spyOn(api, 'receivablePeople').mockResolvedValue({ people: [] }),
+    // The message sheet asks for the IBAN of the paying account; most cases read an account without one (no line in the message).
+    iban: vi.spyOn(api, 'paymentIban').mockResolvedValue({ iban: null }),
     link: vi.spyOn(api, 'linkRepayment').mockResolvedValue({ receivables: [] }),
     reject: vi.spyOn(api, 'rejectProposal').mockResolvedValue(null),
     settle: vi.spyOn(api, 'settleShare'),
@@ -327,7 +329,8 @@ describe('Vorderingen: a message to ask for repayment', () => {
   const ANNA_PERSON: ReceivablePerson = { id: 1, accountId: 1, name: 'Anna', phone: '0471 23 45 67', email: 'anna@example.com', shares: 2, senders: [] };
   /** € 5,00 more for Anna on another expense, so she has two open shares. */
   const CAMPING: Receivable = { ...RESTAURANT, id: 9, transactionId: 52, bookingDate: '2026-11-05', counterparty: 'Camping Zon', owed: 500, ownShare: 0, ownExpense: 0, outstanding: 500, shares: [share(31, ANNA, 500)] };
-  const message = () => screen.getByLabelText('Bericht') as HTMLTextAreaElement;
+  /** The message shows once the people and the IBAN of the account have been read. */
+  const message = async () => (await screen.findByLabelText('Bericht')) as HTMLTextAreaElement;
 
   it('opens the message sheet from the person card with all their open shares, and from one share of the detail with just that one', async () => {
     const s = setup([RESTAURANT, CAMPING], []);
@@ -337,13 +340,14 @@ describe('Vorderingen: a message to ask for repayment', () => {
     // Per person: Anna owes on two expenses, Bram on one; each card has its own button.
     fireEvent.click(await screen.findByRole('button', { name: 'Stuur bericht aan Anna' }));
     const sheet = await screen.findByRole('dialog', { name: 'Stuur een bericht' });
-    expect(message().value).toBe(
+    expect((await message()).value).toBe(
       'Hoi Anna, er staat nog € 15,00 open bij mij:\n- Camping Zon (5 november): € 5,00\n- Restaurant De Gans (17 november): € 10,00\n\nKan je dat naar me overschrijven? Alvast bedankt!',
     );
     const wa = (await within(sheet).findByRole('link', { name: 'WhatsApp' })) as HTMLAnchorElement;
     expect(wa.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/32471234567\?text=Hoi%20Anna/);
-    // Nothing is written anywhere: only the people of the account were read.
+    // Nothing is written anywhere: only the people and the IBAN of the account were read.
     expect(s.link).not.toHaveBeenCalled();
+    expect(s.iban).toHaveBeenCalledWith(1, expect.anything());
     fireEvent.click(within(sheet).getByRole('button', { name: 'Sluiten' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Stuur een bericht' })).toBeNull());
 
@@ -355,7 +359,7 @@ describe('Vorderingen: a message to ask for repayment', () => {
     fireEvent.click(within(detail).getByRole('button', { name: 'Stuur bericht aan Bram' }));
     const second = await screen.findByRole('dialog', { name: 'Stuur een bericht' });
     expect(within(second).getByText('Bram')).toBeTruthy();
-    expect(message().value).toBe('Hoi Bram, ik schoot € 10,00 voor je voor bij Restaurant De Gans op 17 november. Jouw deel is € 10,00. Kan je dat naar me overschrijven? Alvast bedankt!');
+    expect((await message()).value).toBe('Hoi Bram, ik schoot € 10,00 voor je voor bij Restaurant De Gans op 17 november. Jouw deel is € 10,00. Kan je dat naar me overschrijven? Alvast bedankt!');
 
     // Bram has no phone and no e-mail: the apps are off and the people sheet opens for him.
     await within(second).findAllByText('Geen telefoonnummer');
@@ -375,15 +379,19 @@ describe('Vorderingen: a message to ask for repayment', () => {
   });
 
   it('asks only for the open shares, also under Alles where settled ones are listed', async () => {
-    setup([RESTAURANT, PIZZA], []);
+    const s = setup([RESTAURANT, PIZZA], []);
+    s.iban.mockResolvedValue({ iban: 'BE68 5390 0754 7034' });
     renderAt('/vorderingen?weergave=persoon&toon=alles');
     const list = await screen.findByRole('list', { name: 'Personen met voorgeschoten geld' });
     // Anna has one open share (the restaurant) next to her repaid pizza; Bram one.
     expect(within(list).getAllByRole('button', { name: /^Stuur bericht aan/ })).toHaveLength(2);
     fireEvent.click(within(list).getByRole('button', { name: 'Stuur bericht aan Anna' }));
     await screen.findByRole('dialog', { name: 'Stuur een bericht' });
-    expect(message().value).toContain('Restaurant De Gans');
-    expect(message().value).not.toContain('Pizzeria Roma');
+    const text = (await message()).value;
+    expect(text).toContain('Restaurant De Gans');
+    expect(text).not.toContain('Pizzeria Roma');
+    // The message names the account number of the account the expense was paid from.
+    expect(text.endsWith('\n\nRekeningnummer: BE68 5390 0754 7034')).toBe(true);
   });
 });
 

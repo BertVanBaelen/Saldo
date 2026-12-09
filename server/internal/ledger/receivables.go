@@ -315,6 +315,29 @@ func editAccount(ctx context.Context, q categorise.DB, viewer, account int64) er
 	return a.edit()
 }
 
+// PaymentIBAN is the full IBAN of an account the viewer edits, formatted in
+// groups of four (FormatIBAN), or nil when the account has none: the one full
+// IBAN that leaves the server, for the repayment message (docs/api.md
+// "Receivables (1.1)"). Only the account's own IBAN, never a counterparty's.
+// Hidden is apperr.ErrNotFound, read rights only apperr.ErrForbidden. Never
+// put the IBAN in an error or a log line.
+func (s *Store) PaymentIBAN(ctx context.Context, viewer, account int64) (*string, error) {
+	if err := editAccount(ctx, s.db, viewer, account); err != nil {
+		return nil, err
+	}
+	var iban string
+	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(iban, '') FROM accounts WHERE id = ?`, account).Scan(&iban); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, apperr.ErrNotFound
+		}
+		return nil, err
+	}
+	if f := FormatIBAN(iban); f != "" {
+		return &f, nil
+	}
+	return nil, nil
+}
+
 // AddPerson adds a person to an account the viewer edits.
 func (s *Store) AddPerson(ctx context.Context, viewer, account int64, in PersonInput) (Person, error) {
 	if err := editAccount(ctx, s.db, viewer, account); err != nil {

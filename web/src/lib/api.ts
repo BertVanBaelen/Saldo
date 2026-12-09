@@ -31,6 +31,7 @@ import type {
   NewCategory,
   NotificationPatch,
   NotificationSettings,
+  PaymentIban,
   PendingJoinOffer,
   Permission,
   Preferences,
@@ -342,6 +343,8 @@ export const api = {
   rejectProposal: (transactionId: number, shareId: number) => request<null>('POST', '/api/receivable-rejections', { body: { transactionId, shareId } }),
   /** The people of one account (members read); sender IBANs come masked. */
   receivablePeople: (accountId: number, signal?: AbortSignal) => request<{ people: ReceivablePerson[] }>('GET', '/api/accounts/' + accountId + '/receivable-people', { signal }),
+  /** The full IBAN of the account (editors only, 403 for a reader, 404 for an unknown account), or `null` when it has none. For the repayment message: not cached, not stored. */
+  paymentIban: (accountId: number, signal?: AbortSignal) => request<PaymentIban>('GET', '/api/accounts/' + accountId + '/payment-iban', { signal }),
   addReceivablePerson: (accountId: number, body: ReceivablePersonBody) => request<ReceivablePerson>('POST', '/api/accounts/' + accountId + '/receivable-people', { body }),
   /** Only the fields sent change; `null` clears a phone or e-mail. */
   updateReceivablePerson: (accountId: number, personId: number, patch: Partial<ReceivablePersonBody>) =>

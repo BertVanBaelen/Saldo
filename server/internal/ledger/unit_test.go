@@ -25,6 +25,22 @@ func TestMaskIBAN(t *testing.T) {
 	}
 }
 
+func TestFormatIBAN(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"BE68539007547034", "BE68 5390 0754 7034"},
+		{" be68-5390 0754.7034 ", "BE68 5390 0754 7034"},
+		{"NL91ABNA0417164300", "NL91 ABNA 0417 1643 00"},
+		{"FR1420041010050500013M02606", "FR14 2004 1010 0505 0001 3M02 606"},
+		{"", ""},
+		{" - ", ""},
+	}
+	for _, tt := range tests {
+		if got := FormatIBAN(tt.in); got != tt.want {
+			t.Errorf("FormatIBAN(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
 func TestState(t *testing.T) {
 	str := func(p *string) string {
 		if p == nil {

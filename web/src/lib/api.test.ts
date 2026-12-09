@@ -188,6 +188,13 @@ describe('categorisation calls', () => {
     expect(sent(fetch)).toEqual({ url: '/api/accounts/2/transfers', method: 'GET', body: undefined });
   });
 
+  it('reads the payment IBAN of an account with a plain GET and no body', async () => {
+    const fetch = respond(200, { iban: 'BE68 5390 0754 7034' });
+    vi.stubGlobal('fetch', fetch);
+    await expect(api.paymentIban(2)).resolves.toEqual({ iban: 'BE68 5390 0754 7034' });
+    expect(sent(fetch)).toEqual({ url: '/api/accounts/2/payment-iban', method: 'GET', body: undefined });
+  });
+
   it('reads the preview of "apply to similar" without a body', async () => {
     const preview = { counterparty: 'Colruyt Laagste Prijzen', scope: 'user', count: 14, skipped };
     const fetch = respond(200, preview);

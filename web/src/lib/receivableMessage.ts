@@ -37,17 +37,21 @@ export function phoneDigits(phone: string | null | undefined): string | null {
   return /^\d{8,15}$/.test(s) ? s : null;
 }
 
-/** The text of the message, Dutch and informal: one advance in a sentence, several as a list with the total. */
-export function reminderText({ name, items }: { name: string; items: ReminderItem[] }): string {
+/**
+ * The text of the message, Dutch and informal: one advance in a sentence, several as a list with the total. With an `iban` (as the server
+ * formatted it) a blank line and "Rekeningnummer: <iban>" close the message; without one (or an empty one) the text is as it was.
+ */
+export function reminderText({ name, items, iban }: { name: string; items: ReminderItem[]; iban?: string | null }): string {
   const ask = 'Kan je dat naar me overschrijven? Alvast bedankt!';
+  const account = iban?.trim() ? '\n\nRekeningnummer: ' + iban.trim() : '';
   if (items.length === 1) {
     const i = items[0];
     const open = i.outstanding === i.amount ? 'Jouw deel is ' + eur(i.amount) + '.' : 'Er staat nog ' + eur(i.outstanding) + ' open.';
-    return 'Hoi ' + name + ', ik schoot ' + eur(i.amount) + ' voor je voor bij ' + i.what + ' op ' + dayMonth(i.date) + '. ' + open + ' ' + ask;
+    return 'Hoi ' + name + ', ik schoot ' + eur(i.amount) + ' voor je voor bij ' + i.what + ' op ' + dayMonth(i.date) + '. ' + open + ' ' + ask + account;
   }
   const total = items.reduce((sum, i) => sum + i.outstanding, 0);
   const lines = items.map((i) => '- ' + i.what + ' (' + dayMonth(i.date) + '): ' + eur(i.outstanding));
-  return 'Hoi ' + name + ', er staat nog ' + eur(total) + ' open bij mij:\n' + lines.join('\n') + '\n\n' + ask;
+  return 'Hoi ' + name + ', er staat nog ' + eur(total) + ' open bij mij:\n' + lines.join('\n') + '\n\n' + ask + account;
 }
 
 /** The subject of the e-mail: the advance for one, a general line for several. */

@@ -31,6 +31,7 @@ func (s *Server) receivableRoutes() {
 	m.HandleFunc("PATCH /api/accounts/{id}/receivable-people/{personId}", s.patchReceivablePerson)
 	m.HandleFunc("DELETE /api/accounts/{id}/receivable-people/{personId}", s.deleteReceivablePerson)
 	m.HandleFunc("DELETE /api/accounts/{id}/receivable-people/{personId}/senders/{senderId}", s.deleteReceivableSender)
+	m.HandleFunc("GET /api/accounts/{id}/payment-iban", s.getPaymentIBAN)
 	m.HandleFunc("GET /api/receivables", s.getReceivables)
 	m.HandleFunc("GET /api/transactions/{id}/receivable", s.getReceivable)
 	m.HandleFunc("PUT /api/transactions/{id}/receivable", s.putReceivable)
@@ -41,6 +42,24 @@ func (s *Server) receivableRoutes() {
 	m.HandleFunc("POST /api/receivable-links", s.postReceivableLinks)
 	m.HandleFunc("DELETE /api/receivable-links/{id}", s.deleteReceivableLink)
 	m.HandleFunc("POST /api/receivable-rejections", s.postReceivableRejection)
+}
+
+// getPaymentIBAN answers the full IBAN of the account, for the repayment
+// message: the one deliberate exception to "IBANs are always masked"
+// (docs/api.md). Editors only (read-only 403, hidden the 404 of a missing
+// account); not cached, not audited, never logged.
+func (s *Server) getPaymentIBAN(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, msgAccountNotFound)
+	if !ok {
+		return
+	}
+	iban, err := s.store.PaymentIBAN(r.Context(), viewerOf(r), id)
+	if err != nil {
+		s.fail(w, r, err, msgAccountNotFound)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]*string{"iban": iban})
 }
 
 // personPath reads {id} (the account) and {personId}; anything else answers the

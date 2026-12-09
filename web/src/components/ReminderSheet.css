@@ -1,8 +1,8 @@
 /* "Stuur een bericht" sheet (ReminderSheet.tsx): self-contained, tokens only. The sheet, header, action row, .field, .input and .btn bring their own styles. */
 
 .rm-root { display: flex; flex-direction: column; gap: 14px; }
-/* A textarea in the app's .input look: 16 px (Safari on iPhone zooms in on a smaller field), grows with its text by hand */
-.input.rm-text { display: block; height: auto; min-height: 150px; padding: 10px 14px; line-height: 1.45; resize: vertical; }
+/* A textarea in the app's .input look: 16 px (Safari on iPhone zooms in on a smaller field), grows with its text (ReminderSheet.tsx) and by hand */
+.input.rm-text { display: block; height: auto; min-height: 150px; max-height: 50vh; padding: 10px 14px; line-height: 1.45; resize: vertical; }
 .rm-note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
 
 /* The three apps: equal cells that wrap when a phone is narrow; a disabled one says why under it */

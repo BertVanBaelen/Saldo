@@ -52,6 +52,24 @@ describe('reminderText', () => {
       ].join('\n'),
     );
   });
+
+  const IBAN = 'BE68 5390 0754 7034';
+  it('ends one advance with a blank line and the account number, and changes nothing else', () => {
+    const plain = reminderText({ name: 'Anna', items: [ONE] });
+    expect(reminderText({ name: 'Anna', items: [ONE], iban: IBAN })).toBe(plain + '\n\nRekeningnummer: BE68 5390 0754 7034');
+  });
+  it('ends a list of advances with the account number after the closing sentence', () => {
+    const plain = reminderText({ name: 'Bram', items: [ONE, PART] });
+    const text = reminderText({ name: 'Bram', items: [ONE, PART], iban: IBAN });
+    expect(text).toBe(plain + '\n\nRekeningnummer: BE68 5390 0754 7034');
+    expect(text.endsWith('Alvast bedankt!\n\nRekeningnummer: BE68 5390 0754 7034')).toBe(true);
+  });
+  it('is the text as before without an account number: absent, null or empty', () => {
+    for (const items of [[ONE], [ONE, PART]]) {
+      const plain = reminderText({ name: 'Anna', items });
+      for (const iban of [undefined, null, '', '   ']) expect(reminderText({ name: 'Anna', items, iban })).toBe(plain);
+    }
+  });
 });
 
 describe('reminderSubject', () => {

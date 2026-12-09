@@ -587,3 +587,32 @@ func TestReceivableExport(t *testing.T) {
 		t.Errorf("Partner's export: %s", r.body)
 	}
 }
+
+// The payment IBAN (the repayment message): the one route with a full IBAN, for an editor of the account only.
+func TestPaymentIBANRoute(t *testing.T) {
+	p := newPair(t)
+	p.exec(`UPDATE accounts SET iban = 'be68 5390 0754 7034' WHERE id = 1`)
+	p.exec(`UPDATE accounts SET iban = 'BE71096123456769' WHERE id = 4`)
+	path := func(account string) string { return "/api/accounts/" + account + "/payment-iban" }
+
+	r := p.bert("GET", path("1"), "")
+	if r.status != 200 || r.body != `{"iban":"BE68 5390 0754 7034"}`+"\n" || r.header.Get("Cache-Control") != "no-store" {
+		t.Errorf("editor: %d %q, Cache-Control %q", r.status, r.body, r.header.Get("Cache-Control"))
+	}
+	bertReadsShared(p)
+	if msg := expectError(t, p.bert("GET", path("4"), ""), 403, "forbidden"); msg != "Je mag deze rekening alleen bekijken." {
+		t.Errorf("read-only member: %q", msg)
+	}
+	if r := p.partner("GET", path("4"), ""); r.status != 200 || !strings.Contains(r.body, `"BE71 0961 2345 6769"`) {
+		t.Errorf("the manager: %d %s", r.status, r.body)
+	}
+	// Another user's account answers byte for byte as a missing one, without the IBAN.
+	hidden, missing := p.partner("GET", path("1"), ""), p.partner("GET", path("999"), "")
+	if hidden.status != 404 || hidden.body != missing.body || strings.Contains(hidden.body, "7034") {
+		t.Errorf("another user's account: %d %s; missing: %d %s", hidden.status, hidden.body, missing.status, missing.body)
+	}
+	// Reserve (3) is Bert's manual account without an IBAN.
+	if r := p.bert("GET", path("3"), ""); r.status != 200 || r.body != `{"iban":null}`+"\n" {
+		t.Errorf("manual account without IBAN: %d %q", r.status, r.body)
+	}
+}

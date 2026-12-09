@@ -524,6 +524,15 @@ describe('breakdown (the rows of the Inkomen, Uitgaven and Gespaard sheets)', ()
 });
 
 describe('references and rows against budget', () => {
+  it('sums monthly extras once across a period and names them separately from the average', () => {
+    const b: ReportBudgets = { months: [
+      { month: '2026-11', accounts: [{ id: 1, categories: [{ categoryId: 3, reference: 50000, source: 'average', monthExtra: 20000 }] }] },
+      { month: '2026-12', accounts: [{ id: 1, categories: [{ categoryId: 3, reference: 30000, source: 'average' }] }] },
+    ] };
+    const refs = columnReferences(['2026-11', '2026-12'], b, 1);
+    const row = catRows({ income: 0, saved: 0, expenses: { '3': 40000 }, total: 40000 }, null, TREE, { refs })[0];
+    expect(refText(row.amount, row.ref!)).toBe('€ 400,00 van € 800,00 · 50 % · gemiddelde · inclusief tijdelijk extra € 200,00');
+  });
   // November (running): account 1 has budgets for Vrije tijd, Vervoer and Overig, averages for Wonen and Abonnementen; account 4 a budget for Boodschappen, averages for the rest.
   const budgets: ReportBudgets = {
     months: [

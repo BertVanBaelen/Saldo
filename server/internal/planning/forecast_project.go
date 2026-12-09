@@ -80,7 +80,7 @@ type Line struct {
 // Budget is a variable category's plan for a month. Source: budget | average.
 // A budget row is the month's total for the category (plan 0.9.1-4): Plan is
 // the extra on top of Recurring, max(0, Total - Recurring); without a row Plan
-// is the variable average and Total is 0. Spent is the running month's (0
+// is the variable average plus MonthExtra and Total is 0. Spent is the running month's (0
 // later); Rest = max(0, Plan - Spent).
 type Budget struct {
 	CategoryID int64
@@ -89,23 +89,25 @@ type Budget struct {
 	Spent      int64
 	Rest       int64
 	Average    int64 // the category's history average (variable spending), whatever Source is
-	Total      int64 // the budget row in effect (0 for average)
+	Total      int64 // the effective fixed total including MonthExtra (0 for average)
 	Recurring  int64 // the month's occurrences of the confirmed expense items assigned to the category
 	Capped     int   // the history months capped in Average (AverageCapped)
+	MonthExtra int64 // added only in this month, already included in Plan and fixed Total
 }
 
 // Facts are what the forecast of one account is built on, all account-level.
 type Facts struct {
-	AccountID   int64
-	Buffer      int64
-	Balance     int64  // the latest snapshot's balance
-	BalanceDate string // its date
-	DataDate    string // see rule 5: newest ok sync (bank) or the later of snapshot and newest booked row
-	FirstBooked string // the account's first booked row ever, "" without one
-	Rows        []FactRow
-	Items       []FactItem // confirmed only
-	Budgets     []FactBudget
-	Planned     []FactPlanned
+	AccountID    int64
+	Buffer       int64
+	Balance      int64  // the latest snapshot's balance
+	BalanceDate  string // its date
+	DataDate     string // see rule 5: newest ok sync (bank) or the later of snapshot and newest booked row
+	FirstBooked  string // the account's first booked row ever, "" without one
+	Rows         []FactRow
+	Items        []FactItem // confirmed only
+	Budgets      []FactBudget
+	BudgetExtras []FactBudgetExtra
+	Planned      []FactPlanned
 }
 
 // FactRow is a transaction of the account; Parts are its category parts (one
@@ -123,13 +125,17 @@ type FactRow struct {
 // FactPart is an amount in a top category (0: uncategorised). Variable: an
 // expense top category that is not saving. Saving: a saving top category. Own
 // is the part's own category, a subcategory or a top one (0: uncategorised);
-// only SuggestCategories reads it.
+// only SuggestCategories reads it. Receivable (1.1): the cents of a row that
+// are advanced for others (negative, on the anchor) or repaid by them
+// (positive, on a linked repayment); such a part has no category, is neither
+// Variable nor Saving, and counts in Out, never in Income.
 type FactPart struct {
-	Category int64
-	Amount   int64
-	Variable bool
-	Saving   bool
-	Own      int64
+	Category   int64
+	Amount     int64
+	Variable   bool
+	Saving     bool
+	Own        int64
+	Receivable bool
 }
 
 // FactItem is a confirmed recurring item.
@@ -153,6 +159,12 @@ type FactBudget struct {
 	Category int64
 	From     string // YYYY-MM
 	Amount   *int64
+}
+
+type FactBudgetExtra struct {
+	Category int64
+	Month    string
+	Amount   int64
 }
 
 // FactPlanned is a planned one-off item. WholeMonth: no day, Date is the
@@ -540,6 +552,9 @@ func Project(f Facts, today string, horizon int) AccountForecast {
 	for _, b := range f.Budgets {
 		cats[b.Category] = true
 	}
+	for _, b := range f.BudgetExtras {
+		cats[b.Category] = true
+	}
 	for c := range recurring {
 		cats[c] = true
 	}
@@ -593,8 +608,10 @@ func Project(f Facts, today string, horizon int) AccountForecast {
 		var varTotal, planTotal int64
 		var spreadDays int
 		for _, c := range catList {
-			b := Budget{CategoryID: c, Plan: avg[c], Source: "average", Average: avg[c], Recurring: recurring[c][m], Capped: capped[c]}
+			extra := BudgetExtraFor(f.BudgetExtras, c, m)
+			b := Budget{CategoryID: c, Plan: avg[c] + extra, Source: "average", Average: avg[c], Recurring: recurring[c][m], Capped: capped[c], MonthExtra: extra}
 			if total, ok := BudgetFor(f.Budgets, c, m); ok { // the total: the plan is what is left above the assigned costs
+				total += extra
 				b.Total, b.Plan, b.Source = total, max(0, total-b.Recurring), "budget"
 			}
 			planTotal += b.Plan
@@ -632,6 +649,8 @@ func Project(f Facts, today string, horizon int) AccountForecast {
 					saved := r.match >= 0 && f.Items[occs[r.match].item].Kind == "saving"
 					for _, p := range r.Parts {
 						switch {
+						case p.Receivable: // advanced cash is money out; a linked repayment lowers Out, it is never income
+							mo.Out -= p.Amount
 						case saved || p.Saving:
 							mo.Saved -= p.Amount
 						case p.Amount > 0:

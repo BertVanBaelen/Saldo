@@ -1,13 +1,13 @@
-# 1.1-1 · Belgian PDF layouts and local worker
+# 1.2-1 · Belgian PDF layouts and local worker
 
 | | |
 |---|---|
-| Version | [1.1 Local receipts](README.md) |
+| Version | [1.2 Local receipts](README.md) |
 | Status | planned |
 | Size | M |
 | Features | RECEIPT-2, RECEIPT-5 |
 | Concepts | import, categorisation-rule, category, transaction, money-and-format, user-and-visibility |
-| Depends on | 1.0 release |
+| Depends on | [1.1](../v1.1-receivables-and-planning/README.md) in roadmap order; 1.0 provides backup/export |
 
 ## Goal
 Prove that a selectable-text PDF can be parsed and classified on the intended Home Assistant hardware without cloud access.

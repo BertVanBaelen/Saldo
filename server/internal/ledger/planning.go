@@ -523,30 +523,8 @@ func (s *Store) SetBudget(ctx context.Context, viewer int64, in BudgetInput, now
 	if _, err := editableCurrent(ctx, tx, viewer, in.AccountID); err != nil {
 		return nil, err
 	}
-	var top, saving, archived bool
-	var typ string
-	err = tx.QueryRowContext(ctx, `SELECT parent_id IS NULL, type, saving = 1, archived_at IS NOT NULL FROM categories WHERE id = ?`, in.CategoryID).Scan(&top, &typ, &saving, &archived)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil, apperr.Invalid("Die categorie bestaat niet.")
-	case err != nil:
+	if err := validateBudgetTarget(ctx, tx, in.CategoryID, in.FromMonth, now); err != nil {
 		return nil, err
-	case archived:
-		return nil, apperr.Invalid("Een gearchiveerde categorie heeft geen budget.")
-	case typ != "expense":
-		return nil, apperr.Invalid("Kies een uitgavencategorie.")
-	case !top:
-		return nil, apperr.Invalid("Een budget hoort bij een hoofdcategorie.")
-	case saving:
-		return nil, apperr.Invalid("Voor een spaarcategorie stel je geen budget in.")
-	}
-	if _, err := parseMonth(in.FromMonth); err != nil {
-		return nil, err
-	}
-	first := now.In(clock.Brussels)
-	first = time.Date(first.Year(), first.Month(), 1, 0, 0, 0, 0, clock.Brussels)
-	if in.FromMonth < first.Format("2006-01") || in.FromMonth > first.AddDate(0, planningMonths, 0).Format("2006-01") {
-		return nil, apperr.Invalid("Kies een maand vanaf deze maand, tot 24 maanden vooruit.")
 	}
 	switch {
 	case !in.Amount.Set:
@@ -555,6 +533,17 @@ func (s *Store) SetBudget(ctx context.Context, viewer int64, in BudgetInput, now
 		return nil, apperr.Invalid("Een budget is niet negatief.")
 	case in.Amount.V > MaxBuffer:
 		return nil, apperr.Invalid("Dit bedrag is te groot.")
+	}
+	if !in.Amount.Null {
+		var exceeds bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM budget_extras
+			WHERE account_id = ? AND category_id = ? AND month >= ? AND amount > ?)`,
+			in.AccountID, in.CategoryID, in.FromMonth, MaxBuffer-in.Amount.V).Scan(&exceeds); err != nil {
+			return nil, err
+		}
+		if exceeds {
+			return nil, apperr.Invalid("Het budget met het extra bedrag is te groot.")
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM budgets WHERE account_id = ? AND category_id = ? AND from_month > ?`,
 		in.AccountID, in.CategoryID, in.FromMonth); err != nil {
@@ -585,6 +574,35 @@ func (s *Store) SetBudget(ctx context.Context, viewer int64, in BudgetInput, now
 		return nil, err
 	}
 	return commitBudgets(ctx, tx, in)
+}
+
+func validateBudgetTarget(ctx context.Context, tx *sql.Tx, category int64, month string, now time.Time) error {
+	var top, saving, archived bool
+	var typ string
+	err := tx.QueryRowContext(ctx, `SELECT parent_id IS NULL, type, saving = 1, archived_at IS NOT NULL FROM categories WHERE id = ?`, category).Scan(&top, &typ, &saving, &archived)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return apperr.Invalid("Die categorie bestaat niet.")
+	case err != nil:
+		return err
+	case archived:
+		return apperr.Invalid("Een gearchiveerde categorie heeft geen budget.")
+	case typ != "expense":
+		return apperr.Invalid("Kies een uitgavencategorie.")
+	case !top:
+		return apperr.Invalid("Een budget hoort bij een hoofdcategorie.")
+	case saving:
+		return apperr.Invalid("Voor een spaarcategorie stel je geen budget in.")
+	}
+	if _, err := parseMonth(month); err != nil {
+		return err
+	}
+	first := now.In(clock.Brussels)
+	first = time.Date(first.Year(), first.Month(), 1, 0, 0, 0, 0, clock.Brussels)
+	if month < first.Format("2006-01") || month > first.AddDate(0, planningMonths, 0).Format("2006-01") {
+		return apperr.Invalid("Kies een maand vanaf deze maand, tot 24 maanden vooruit.")
+	}
+	return nil
 }
 
 func commitBudgets(ctx context.Context, tx *sql.Tx, in BudgetInput) ([]Budget, error) {

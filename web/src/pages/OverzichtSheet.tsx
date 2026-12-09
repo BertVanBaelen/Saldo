@@ -89,6 +89,7 @@ export function catLabel(r: CatRow, compare: string, showRef: boolean): string {
       (ref.pct !== null ? ref.pct + ' % van ' : 'van ') +
       eur(ref.reference) +
       (ref.source === 'budget' ? ' budget' : ref.source === 'average' ? ' gemiddelde' : ' budget en gemiddelde') +
+      (ref.monthExtra ? ', inclusief tijdelijk extra ' + eur(ref.monthExtra) : '') +
       (ref.capped ? ', ' + spikeNote(ref.capped) : '') +
       (ref.over > 0 ? ', ' + eur(ref.over) + ' te veel' : '')
     : showRef
@@ -232,6 +233,7 @@ function Row({ t, acc, multi, first, href }: { t: Transaction; acc: Account | un
       </span>
       <span className="tx-row-end">
         <span className={'tx-amount mono ' + amountClass(t)}>{eur(t.amount, true)}</span>
+        {t.receivable && <span className="tx-own mono">Eigen deel {eur(t.receivable.ownExpense)}</span>}
         {pending && <span className="tx-pending">In behandeling</span>}
       </span>
     </Link>

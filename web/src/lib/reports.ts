@@ -318,6 +318,7 @@ export interface Ref {
   /** Cents, summed over the column's months and the selection's accounts. */
   reference: number;
   source: RefSource;
+  monthExtra?: number;
   /** The history months capped as a spike in the average part of `reference`, one count per account (0.9.2-3); absent when none. */
   capped?: number;
 }
@@ -396,7 +397,8 @@ export function columnReferences(months: string[], budgets: ReportBudgets | null
       if (accountId !== undefined && a.id !== accountId) continue;
       for (const c of a.categories) {
         const k = String(c.categoryId);
-        out[k] = { reference: (out[k]?.reference ?? 0) + c.reference, source: c.source };
+        const extra = (out[k]?.monthExtra ?? 0) + (c.monthExtra ?? 0);
+        out[k] = { reference: (out[k]?.reference ?? 0) + c.reference, source: c.source, ...(extra ? { monthExtra: extra } : {}) };
         (sources[k] ??= new Set()).add(c.source);
         if (c.source === 'average' && c.capped && !counted.has(k + ':' + a.id)) {
           counted.add(k + ':' + a.id);
@@ -417,7 +419,7 @@ function rowRef(amount: number, r: Ref): RowRef {
 /** "€ 66,90 van € 350,00 · 19 %", then "gemiddelde" or "budget en gemiddelde" when the reference is not all budget, then "1 uitschieter genegeerd" when its average capped a spike. The text under a row. */
 export function refText(amount: number, r: RowRef): string {
   const spike = spikeNote(r.capped); // only set on a reference with an average part (columnReferences)
-  return eur(amount) + ' van ' + eur(r.reference) + (r.pct !== null ? ' · ' + r.pct + ' %' : '') + (r.source === 'average' ? ' · gemiddelde' : r.source === 'mixed' ? ' · budget en gemiddelde' : '') + (spike ? ' · ' + spike : '');
+  return eur(amount) + ' van ' + eur(r.reference) + (r.pct !== null ? ' · ' + r.pct + ' %' : '') + (r.source === 'average' ? ' · gemiddelde' : r.source === 'mixed' ? ' · budget en gemiddelde' : '') + (r.monthExtra ? ' · inclusief tijdelijk extra ' + eur(r.monthExtra) : '') + (spike ? ' · ' + spike : '');
 }
 
 /** The footnote under the rows read against a budget or an average. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Connection } from '../lib/types';
 import { connectionsSub } from './Meer';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { ApiError } from '../lib/api';
 import { CONNECTIONS, renderAt, stubApi } from '../test/helpers';
 
@@ -54,5 +54,19 @@ describe('Meer · Categorieën en regels line', () => {
     await waitFor(() => expect(api.suggestions).toHaveBeenCalled());
     expect(await line()).toBe('Categorieën, regels en suggesties');
     expect(screen.getByRole('heading', { name: 'Meer' })).toBeTruthy();
+  });
+});
+
+describe('Meer · menus', () => {
+  it('no longer lists Vorderingen (it is a tab of its own) and keeps the other Geld rows', async () => {
+    stubApi();
+    renderAt('/meer');
+    // The sidebar has the same links: look at the page's own rows only.
+    const page = within(((await screen.findByRole('heading', { name: 'Meer' })).closest('.mr-page') as HTMLElement) ?? document.body);
+    await page.findByRole('link', { name: /^Rekeningen/ });
+    expect(page.queryByRole('link', { name: /^Vorderingen/ })).toBeNull();
+    for (const name of [/^Rekeningen/, /^Bankkoppelingen/, /^Categorieën en regels/, /^Importeren/, /^Instellingen/, /^Meldingen/]) {
+      expect(page.getByRole('link', { name })).toBeTruthy();
+    }
   });
 });

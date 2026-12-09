@@ -8,6 +8,7 @@ package planning
 // fit the kind count: a variable (expense) part for an expense item, a saving
 // part for a saving item. Parts are counted, not amounts (a split of 30 and 10
 // is a tie); a tie goes to the category on the newest row, then to the lower id.
+// A receivable part (1.1) never votes: it carries no category.
 // An item without a fitting payment has no entry.
 func SuggestCategories(f Facts, today string) map[int64]int64 {
 	type vote struct {
@@ -23,7 +24,7 @@ func SuggestCategories(f Facts, today string) map[int64]int64 {
 		}
 		r := pass.rows[oc.row]
 		for _, p := range r.Parts {
-			if p.Own == 0 || it.Kind == "expense" && !p.Variable || it.Kind == "saving" && !p.Saving {
+			if p.Receivable || p.Own == 0 || it.Kind == "expense" && !p.Variable || it.Kind == "saving" && !p.Saving {
 				continue
 			}
 			if votes[it.ID] == nil {

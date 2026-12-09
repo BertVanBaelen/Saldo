@@ -32,7 +32,7 @@ const PLANNED: PlannedItem[] = [
 const SUGGESTIONS: RecurringSuggestion[] = [{ accountId: 1, counterparty: 'Decathlon', description: 'Decathlon', amount: -4290, amountRule: 'fixed', frequency: 'quarterly', day: 27, month: 9, kind: 'expense', seen: 4 }];
 
 const stub = (extra: Parameters<typeof stubApi>[0] = {}) => {
-  vi.spyOn(api, 'planningBudgets').mockResolvedValue({ budgets: [] });
+  vi.spyOn(api, 'planningBudgets').mockResolvedValue({ budgets: [], extras: [] });
   return stubApi({ planning: demoPlanning, items: ITEMS, planned: PLANNED, planningSuggestions: SUGGESTIONS, ...extra });
 };
 const where = () => screen.getByTestId('where').textContent;

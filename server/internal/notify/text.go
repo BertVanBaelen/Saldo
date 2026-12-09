@@ -38,10 +38,10 @@ type Text struct {
 	Account string // the account's name
 	Bank    string // the bank of a connection
 	Month   string // the month as the app writes it ("februari")
-	Amount  int64  // the key amount in cents (end balance, missing part)
+	Amount  int64  // the key amount in cents (end balance, missing part, what is still owed to the user)
 	Under   int64  // how far under the buffer (buffer)
 	Days    int    // days left (consent)
-	Count   int    // how many (cat): the only number a generic push shows
+	Count   int    // how many: transactions (cat; the only number a generic push shows), people (receivables, full only)
 	Who     string // a person (joined, invite)
 	Device  string // the new device (device)
 }
@@ -108,6 +108,14 @@ func Payload(typ string, d Text, detail string) push.Payload {
 		if full && d.Device != "" {
 			p.Body = d.Device
 		}
+	case TypeReceivables:
+		// Privacy as 0.9.2: the total and how many people, never a name (of a
+		// friend, a shop or an account) on the lock screen.
+		p.Title = "Openstaande vorderingen"
+		if full {
+			p.Title = "Nog " + eurCents(d.Amount) + " open"
+			p.Body = "Bij " + strconv.Itoa(d.Count) + persons(d.Count) + " · tik om te bekijken"
+		}
 	case TypeWeek:
 		p.Title, p.Body = "Weekoverzicht: je bon staat klaar", LineOverview
 	case TypeMonth:
@@ -116,6 +124,14 @@ func Payload(typ string, d Text, detail string) push.Payload {
 		p.Title = "Saldo"
 	}
 	return p
+}
+
+// persons is " persoon" or " personen".
+func persons(n int) string {
+	if n == 1 {
+		return " persoon"
+	}
+	return " personen"
 }
 
 func days(n int) string {

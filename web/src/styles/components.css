@@ -95,15 +95,18 @@ html { scroll-padding-bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-
   z-index: 20;
 }
 
+/* Six tabs on a phone: 360 px gives each about 59 px, so the labels are 11 px up to 399 px and the pill (the current-tab
+   indicator) never wider than its cell. The label may run a pixel or two past its cell: its neighbours' labels are shorter. */
 .tabbar {
   position: fixed;
   left: 0; right: 0; bottom: 0;
   height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
-  padding: 8px 8px calc(22px + env(safe-area-inset-bottom, 0px));
+  padding: 8px 2px calc(22px + env(safe-area-inset-bottom, 0px));
   background: var(--surface);
   border-top: 1px solid var(--line);
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   z-index: 10;
 }
 
@@ -113,16 +116,23 @@ html { scroll-padding-bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-
   align-items: center;
   justify-content: center;
   gap: 3px;
+  min-width: 0;
   text-decoration: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
 }
+.tab-label { white-space: nowrap; }
 .tab-pill {
-  width: 56px; height: 30px;
+  width: 56px; max-width: 100%; height: 30px;
   border-radius: 15px;
   display: flex; align-items: center; justify-content: center;
   transition: background var(--dur-feedback) ease;
+}
+@media (max-width: 339px) { .tab { font-size: 10px; } }
+@media (min-width: 400px) {
+  .tabbar { padding-inline: 8px; }
+  .tab { font-size: 12px; }
 }
 .tab[aria-current="page"] { color: var(--greenText); font-weight: 600; }
 .tab[aria-current="page"] .tab-pill { background: var(--soft); }

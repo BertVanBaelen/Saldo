@@ -1,12 +1,52 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from '../lib/api';
 import type { Me, UserRemovalPreview } from '../lib/types';
 import { EB_OFF, EB_ON, ME, REMOVAL, renderAt, stubApi, USERS } from '../test/helpers';
+import { stubNotifications } from '../test/notifications';
 
 const content = () => document.getElementById('in-content') as HTMLElement;
 const nav = () => screen.getByRole('navigation', { name: 'Instellingen' });
 const toast = () => document.querySelector('.toast')?.textContent;
+
+it('exports ordinary budgets and monthly extras as an explicit selectable part', async () => {
+  stubApi();
+  renderAt('/instellingen/gegevens');
+  const budgets = await screen.findByRole('checkbox', { name: /Budgetten/ });
+  const link = screen.getByRole('link', { name: 'Exporteren als CSV' });
+  expect(link.getAttribute('href')).toContain('budgets');
+  fireEvent.click(budgets);
+  expect(link.getAttribute('href')).not.toContain('budgets');
+});
+
+describe('Instellingen · Vorderingen', () => {
+  it('shows the weekly reminder and saves a changed day and time together', async () => {
+    stubApi();
+    const notif = stubNotifications();
+    renderAt('/instellingen/vorderingen');
+
+    const day = (await within(content()).findByLabelText('Dag')) as HTMLSelectElement;
+    const time = within(content()).getByLabelText('Tijdstip') as HTMLSelectElement;
+    expect(day.value).toBe('1');
+    expect(time.value).toBe('09:00');
+    expect(Array.from(day.options).map((o) => o.textContent)).toEqual(['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag']);
+    expect(time.options).toHaveLength(96);
+    expect(time.options[95].textContent).toBe('23:45');
+    expect(within(content()).getByRole('link', { name: 'Meldingen' }).getAttribute('href')).toBe('/meldingen');
+
+    fireEvent.change(day, { target: { value: '5' } });
+    await waitFor(() => expect(notif.save).toHaveBeenCalledWith({ receivableReminder: { day: 5, time: '09:00' } }));
+    fireEvent.change(time, { target: { value: '18:15' } });
+    await waitFor(() => expect(notif.save).toHaveBeenLastCalledWith({ receivableReminder: { day: 5, time: '18:15' } }));
+    expect(notif.server().receivableReminder).toEqual({ day: 5, time: '18:15' });
+
+    // After a reload the saved state shows.
+    cleanup();
+    renderAt('/instellingen/vorderingen');
+    expect(((await within(content()).findByLabelText('Dag')) as HTMLSelectElement).value).toBe('5');
+    expect((within(content()).getByLabelText('Tijdstip') as HTMLSelectElement).value).toBe('18:15');
+  });
+});
 
 describe('Instellingen · Toestellen', () => {
   it('lists the devices with this one first and signs one out after confirming', async () => {

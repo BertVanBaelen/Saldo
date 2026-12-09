@@ -156,6 +156,17 @@ func (s *Store) ImportFiles(ctx context.Context, viewer int64, files []ImportFil
 			return nil, nil, err
 		}
 	}
+	// New incoming rows can be certain repayments (receivables, plan §3); a
+	// matching failure never costs the imported rows.
+	matched := map[int64]bool{}
+	for _, b := range batches {
+		if b.Imported > 0 && !matched[b.AccountID] {
+			matched[b.AccountID] = true
+			if err := MatchRepaymentsLenient(ctx, tx, b.AccountID, nil); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, nil, err
 	}

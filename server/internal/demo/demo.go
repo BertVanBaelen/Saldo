@@ -1,7 +1,9 @@
 // Package demo seeds an empty database with the demo story (analysis section
 // 12, analysis/concepts/demo-data.md) for demo mode: two users, five
 // accounts, two bank connections, the default category tree and about a year
-// of transactions fetched through the fake bank provider.
+// of transactions fetched through the fake bank provider. SeedReceivables
+// (receivables.go) adds one small receivables story on top for demo mode; the
+// tests' story stays without it.
 package demo
 
 import (

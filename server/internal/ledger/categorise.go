@@ -329,6 +329,11 @@ func (s *Store) SetSplit(ctx context.Context, viewer, id int64, parts []SplitPar
 	if t.status != "booked" {
 		return Transaction{}, apperr.Invalid("Splitsen kan pas als de bank de transactie boekt.")
 	}
+	if busy, err := recvBusy(ctx, tx, id); err != nil {
+		return Transaction{}, err
+	} else if busy {
+		return Transaction{}, apperr.Invalid(msgRecvNoSplit)
+	}
 	if len(parts) < 2 || len(parts) > maxParts {
 		return Transaction{}, apperr.Invalid("Splits in 2 tot 10 delen.")
 	}

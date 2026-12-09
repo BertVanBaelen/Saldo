@@ -1,0 +1,133 @@
+/* Vorderingen: the list, the proposals and the detail sheet (Vorderingen.tsx, VorderingenProposals.tsx, VorderingenDetail.tsx).
+   Tokens only. A phone is one column; from 1024 px the page is capped (it is a list, not a dashboard) and the detail is a side panel. */
+
+.vd-head { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.vd-head-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vd-head-title h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+.vd-head-sub { font-size: 14px; color: var(--muted); }
+.vd-people-btn { flex: none; height: 40px; padding: 0 14px; font-size: 14px; }
+
+.vd-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.vd-controls > * { flex: 1 1 auto; }
+
+@media (min-width: 1024px) {
+  .page.vd-page { max-width: 760px; }
+  .vd-head-title h1 { font-size: 28px; line-height: 1.2; }
+  .vd-controls > * { flex: 0 0 auto; }
+  .vd-controls { gap: 12px; }
+}
+
+.vd-dim { font-size: 13px; line-height: 1.45; color: var(--muted); }
+.vd-help { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+
+/* The thin progress bar (VorderingenParts.tsx) */
+.vd-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.vd-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--green); }
+
+/* Summary */
+.vd-sum { gap: 8px; }
+.vd-sum-amt { font-size: 28px; font-weight: 500; letter-spacing: -0.01em; }
+
+/* Lists */
+.vd-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.vd-row {
+  width: 100%; min-height: 64px; padding: 12px 14px;
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--line); border-radius: var(--r-card);
+  text-align: left; font: inherit;
+}
+.vd-row:active, .vd-share-row:active { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--text) 6%, transparent); }
+.vd-av { flex: none; }
+.vd-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.vd-row-title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.vd-row-sub { font-size: 13px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.vd-row-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.vd-row-amt { font-size: 15px; font-weight: 500; white-space: nowrap; }
+.vd-chip--quiet { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+
+/* Per person: a card with the person's total and one line per expense */
+.vd-person { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); }
+.vd-person-head { display: flex; align-items: center; gap: 12px; }
+.vd-person-head .vd-row-title { margin: 0; }
+.vd-person-shares { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.vd-person-shares li + li { border-top: 1px solid var(--line); }
+.vd-share-row {
+  width: 100%; min-height: 52px; padding: 8px 0;
+  display: flex; align-items: center; gap: 10px;
+  background: transparent; color: var(--text); border: none; text-align: left; font: inherit;
+}
+
+/* Proposals */
+.vd-props { display: flex; flex-direction: column; gap: 10px; }
+.vd-prop-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.vd-prop { display: flex; flex-direction: column; gap: 8px; padding: 14px; background: var(--soft); border-radius: var(--r-card); }
+.vd-prop-title { margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.vd-prop-for { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--greenText); }
+.vd-prop-rest { margin: 0; font-size: 13px; color: var(--muted); }
+.vd-prop-why { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--greenText); }
+.vd-prop-why svg { flex: none; }
+.vd-prop-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.vd-prop-actions .btn { height: 44px; padding: 0 16px; }
+.vd-prop-actions .btn:disabled { opacity: 0.6; }
+
+/* "Ander voorschot…": the phone sheet and the desktop popover (the frame is ResponsivePicker's .rp-pop) */
+.vd-pop { width: 340px; padding: 6px; }
+.vd-pick-empty { margin: 0; padding: 10px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.vd-targets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.vd-target {
+  width: 100%; min-height: 52px; padding: 8px 10px;
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  background: transparent; color: var(--text); border: none; border-radius: 10px; text-align: left; font: inherit;
+}
+.vd-target:hover { background: var(--bg); }
+.vd-target-name { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.vd-target-sub { font-size: 12px; color: var(--muted); }
+
+/* The detail: a phone sheet, a side panel from 1024 px (Sheet variant) */
+.vd-detail { display: flex; flex-direction: column; gap: 14px; }
+.vd-ro { align-self: flex-start; }
+.vd-facts { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.vd-facts p { margin: 0; }
+.vd-fig { font-weight: 500; margin-left: 4px; }
+.vd-progress { display: flex; flex-direction: column; gap: 6px; }
+
+.vd-shares { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.vd-share { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+.vd-share-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.vd-share-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.vd-share-amount { font-size: 15px; font-weight: 500; }
+.vd-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
+.vd-links li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* The buttons of the detail: the app's .btn system (primary, secondary, ghost) at one size, 44 px high. Each row of buttons is a
+   wrapping flex row: a button never shrinks below its own text (`min-width: max-content`), so when the row is too narrow (a phone's
+   card is about 292 px) they wrap and each takes the full width, and when it is wide enough (the 440 px panel) they share the row at
+   equal widths. The main action of a share always has the row to itself. Disabled or offline (aria-disabled) buttons are dimmed
+   like the ones in a sheet's action row. */
+.vd-detail .vd-btn { flex: 1 1 0; min-width: max-content; height: 44px; padding: 0 12px; font-size: 14px; white-space: nowrap; }
+.vd-detail .vd-btn:disabled, .vd-detail .vd-btn[aria-disabled="true"] { opacity: 0.6; }
+.vd-detail .vd-btn--wide { flex-basis: 100%; }
+.vd-detail .vd-btn--sm { flex: none; min-width: 0; padding: 0 12px; font-size: 13px; }
+/* Low emphasis: no fill, the hairline of a ghost button, the red text of a forgiving (it makes the money an own expense) */
+.vd-detail .vd-btn--quiet { background: transparent; border: 1px solid var(--line); color: var(--text); }
+.vd-detail .vd-btn--neg { color: var(--negText); }
+.vd-acts, .vd-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.vd-acts { margin-top: 4px; }
+
+.vd-confirm { margin: 0; font-size: 15px; line-height: 1.5; }
+.vd-step { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+/* "Staat de betaling er niet bij?": the help text, then the way to the account's transactions across the row */
+.vd-more { display: flex; flex-direction: column; gap: 8px; }
+.vd-detail .vd-more .vd-btn { flex: none; }
+
+.vd-cands { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.vd-cand {
+  width: 100%; min-height: 56px; padding: 10px 14px;
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-card); text-align: left; font: inherit;
+}
+.vd-cand-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vd-cand-name { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.vd-cand-sub { font-size: 13px; color: var(--muted); }
+.vd-cand-amount { flex: none; font-size: 15px; font-weight: 500; }

@@ -264,6 +264,14 @@ func previewMails() []previewMail {
 			return saldomail.UncategorisedDigest(to, saldomail.UncategorisedDigestData{Links: l, Count: 1,
 				ActionURL: l.BaseURL + "/transacties?filter=niet-gecategoriseerd"})
 		}},
+		{"ReceivablesReminder", "", func(to string, l saldomail.Links) (saldomail.Message, error) {
+			return saldomail.ReceivablesReminder(to, saldomail.ReceivablesReminderData{Links: l, Total: 6550, People: 3,
+				Groups: []saldomail.ReceivablesGroup{{Account: previewZicht.Name, Total: 6550, Lines: []saldomail.ReceivablesLine{
+					{Person: "Anna", Amount: 1517, What: "Restaurant Het Hoekje, 24 oktober"},
+					{Person: "Bram", Amount: 2517, What: "Restaurant Het Hoekje, 24 oktober"},
+					{Person: "Chris", Amount: 2516, What: "Restaurant Het Hoekje, 24 oktober"}}}},
+				ActionURL: l.BaseURL + "/vorderingen"})
+		}},
 		{"WeekOverview", "", func(to string, l saldomail.Links) (saldomail.Message, error) {
 			d := previewOverview(false)
 			d.Links, d.ReceiptURL = l, l.BaseURL+"/overzicht/bon/week/2026-11-16?scope=alles"

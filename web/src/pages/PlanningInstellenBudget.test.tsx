@@ -3,7 +3,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from '../lib/api';
-import type { Planning, SavedBudget } from '../lib/planning';
+import type { BudgetExtra, Planning, SavedBudget } from '../lib/planning';
 import type { RecurringItem } from '../lib/planningItems';
 import type { ReportBudgets } from '../lib/types';
 import { CATEGORIES, stubApi, ZICHT } from '../test/helpers';
@@ -25,8 +25,126 @@ const averages = (byCategory: Record<number, number>): ReportBudgets => ({
   months: [{ month: '2026-11', accounts: [{ id: 1, categories: Object.entries(byCategory).map(([id, average]) => ({ categoryId: Number(id), reference: average, source: 'average' as const, average })) }] }],
 });
 
-const saved = (...rows: Omit<SavedBudget, 'id'>[]) => vi.spyOn(api, 'planningBudgets').mockResolvedValue({ budgets: rows.map((r, i) => ({ id: i + 1, ...r })) });
+const saved = (...rows: Omit<SavedBudget, 'id'>[]) => vi.spyOn(api, 'planningBudgets').mockResolvedValue({ budgets: rows.map((r, i) => ({ id: i + 1, ...r })), extras: [] });
 const setBudget = () => vi.spyOn(api, 'setBudget').mockResolvedValue({ budgets: [] });
+
+describe('Temporary monthly budget', () => {
+  const extra = (): BudgetExtra => ({ accountId: 1, categoryId: 4, month: '2026-12', amount: 20000 });
+  const openExisting = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Tijdelijk extra aanpassen: Vervoer' }));
+    return within(screen.getByRole('dialog', { name: 'Tijdelijk extra budget' }));
+  };
+
+  it('previews and saves December extra separately, without a permanent budget write', async () => {
+    saved();
+    const permanent = setBudget();
+    stubApi({ planning: demoPlanning });
+    renderInstellen('/planning/instellen?maand=2026-12');
+    fireEvent.click(await screen.findByRole('button', { name: 'Tijdelijk extra budget' }));
+    const save = vi.spyOn(api, 'setBudgetExtra').mockResolvedValue({ extras: [] });
+    const form = within(screen.getByRole('dialog', { name: 'Tijdelijk extra budget' }));
+    fireEvent.click(form.getByRole('button', { name: 'Categorie kiezen' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Categorie voor tijdelijk budget' })).getByRole('button', { name: /Vervoer/ }));
+    await waitFor(() => expect(form.getByRole('button', { name: 'Categorie: Vervoer' })).toBeTruthy());
+    fireEvent.change(form.getByLabelText('Extra bedrag (€)'), { target: { value: '200,00' } });
+    expect(form.getByText('Normaal budget: € 300,00')).toBeTruthy();
+    expect(form.getByText('Totaal december 2026: € 500,00')).toBeTruthy();
+    expect(form.getByText(/€ 200 minder/)).toBeTruthy();
+    fireEvent.click(form.getByRole('button', { name: 'Opslaan' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ accountId: 1, categoryId: 4, month: '2026-12', amount: 20000 }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tijdelijk extra budget' })).toBeNull());
+    expect(permanent).not.toHaveBeenCalled();
+  });
+
+  it('keeps temporary money out of the permanent +/- control', async () => {
+    saved();
+    const permanent = setBudget();
+    stubApi({ planning: (scope, h) => {
+      const p = structuredClone(demoPlanning(scope, h));
+      const b = p.accounts[0].months[0].budgets.find((b) => b.categoryId === 4)!;
+      Object.assign(b, { total: 50000, plan: 50000, monthExtra: 20000 });
+      return p;
+    } });
+    renderInstellen('/planning/instellen');
+    await screen.findByRole('group', { name: 'Vervoer: budget € 300 per maand' });
+    more('Vervoer', '€ 300');
+    await waitFor(() => expect(permanent).toHaveBeenCalledWith({ accountId: 1, categoryId: 4, fromMonth: '2026-11', amount: 31000 }), SAVE_WAIT);
+  });
+
+  it('keeps the input after a failed save, supports retry and removes only this extra', async () => {
+    let extras = [extra()];
+    vi.spyOn(api, 'planningBudgets').mockImplementation(async () => ({ budgets: [], extras }));
+    const save = vi.spyOn(api, 'setBudgetExtra')
+      .mockRejectedValueOnce(new ApiError(400, 'invalid', 'Dit bedrag is te groot.'))
+      .mockImplementation(async (body) => {
+        extras = body.amount === 0 ? [] : [body];
+        return { extras };
+      });
+    stubApi({ planning: demoPlanning });
+    renderInstellen('/planning/instellen?maand=2026-12');
+    const form = await openExisting();
+    fireEvent.change(form.getByLabelText('Extra bedrag (€)'), { target: { value: '250,00' } });
+    fireEvent.click(form.getByRole('button', { name: 'Opslaan' }));
+    expect(await form.findByRole('alert')).toHaveProperty('textContent', 'Dit bedrag is te groot.');
+    expect(form.getByLabelText('Extra bedrag (€)')).toHaveProperty('value', '250,00');
+    fireEvent.click(form.getByRole('button', { name: 'Opslaan' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tijdelijk extra budget' })).toBeNull());
+    expect(save).toHaveBeenLastCalledWith({ ...extra(), amount: 25000 });
+    const reopened = await openExisting();
+    fireEvent.click(reopened.getByRole('button', { name: 'Extra verwijderen' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Tijdelijk extra aanpassen: Vervoer' })).toBeNull());
+    expect(save).toHaveBeenLastCalledWith({ ...extra(), amount: 0 });
+  });
+
+  it('keeps its original account, month and input if the page selection changes', async () => {
+    vi.spyOn(api, 'planningBudgets').mockResolvedValue({ budgets: [], extras: [extra()] });
+    const save = vi.spyOn(api, 'setBudgetExtra').mockResolvedValue({ extras: [] });
+    stubApi({ planning: demoPlanning });
+    renderInstellen('/planning/instellen?maand=2026-12');
+    await screen.findByText('€ 350');
+    const next = screen.getByRole('button', { name: 'Volgende maand' });
+    const other = tile(/^Gedeelde/);
+    const form = await openExisting();
+    fireEvent.change(form.getByLabelText('Extra bedrag (€)'), { target: { value: '125,00' } });
+    fireEvent.click(next);
+    fireEvent.click(other);
+    expect(form.getByLabelText('Extra bedrag (€)')).toHaveProperty('value', '125,00');
+    expect(form.getByText('Alleen december 2026')).toBeTruthy();
+    fireEvent.click(form.getByRole('button', { name: 'Opslaan' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ ...extra(), amount: 12500 }));
+  });
+
+  it('uses the average plus assigned costs without converting them to a permanent budget', async () => {
+    vi.spyOn(api, 'planningBudgets').mockResolvedValue({ budgets: [], extras: [{ ...extra(), categoryId: 2 }] });
+    const permanent = setBudget();
+    stubApi({ planning: (scope, h) => {
+      const p = structuredClone(demoPlanning(scope, h));
+      p.accounts[0].months[1].budgets.push({ categoryId: 2, source: 'average', plan: 24000, average: 4000, monthExtra: 20000, recurring: 1000, spent: 0, rest: 24000 });
+      return p;
+    } });
+    renderInstellen('/planning/instellen?maand=2026-12');
+    fireEvent.click(await screen.findByRole('button', { name: 'Tijdelijk extra aanpassen: Boodschappen' }));
+    const form = within(screen.getByRole('dialog', { name: 'Tijdelijk extra budget' }));
+    expect(form.getByText('Normaal budget: € 50,00')).toBeTruthy();
+    expect(form.getByText('Totaal december 2026: € 250,00')).toBeTruthy();
+    expect(form.getByText(/Het gemiddelde blijft meebewegen/)).toBeTruthy();
+    fireEvent.click(form.getByRole('button', { name: 'Annuleren' }));
+    expect(permanent).not.toHaveBeenCalled();
+  });
+
+  it.each(['offline', 'read'] as const)('does not allow temporary edits when %s', async (mode) => {
+    if (mode === 'offline') vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    vi.spyOn(api, 'planningBudgets').mockResolvedValue({ budgets: [], extras: [extra()] });
+    stubApi({ accounts: [{ ...ZICHT, permission: mode === 'read' ? 'read' : 'edit' }], planning: demoPlanning });
+    renderInstellen('/planning/instellen?maand=2026-12');
+    await screen.findByText('Tijdelijke extra bedragen · december 2026');
+    for (const name of ['Tijdelijk extra budget', 'Tijdelijk extra aanpassen: Vervoer']) {
+      const button = screen.queryByRole('button', { name });
+      if (mode === 'offline') expect(button).toHaveProperty('disabled', true);
+      else expect(button).toBeNull();
+    }
+  });
+});
 
 /** The server's answer after Vrije tijd € 360 on the Zichtrekening: the plan and the month ends are the estimate's. */
 const afterVrijeTijd = (scope: Parameters<typeof demoPlanning>[0], horizon = 3): Planning => {
@@ -361,11 +479,11 @@ describe('Budgetten · add and remove', () => {
     await screen.findByText('€ 350');
 
     fireEvent.click(screen.getByRole('button', { name: 'Meer voor Vrije tijd' }));
-    const menu = within(screen.getByRole('menu', { name: 'Opties voor Vrije tijd' }));
-    fireEvent.click(menu.getByRole('menuitem', { name: 'Verwijderen' }));
+    const menu = within(screen.getByRole('dialog', { name: 'Opties voor Vrije tijd' }));
+    fireEvent.click(menu.getByRole('button', { name: 'Verwijderen' }));
     await waitFor(() => expect(save).toHaveBeenCalledWith({ accountId: 1, categoryId: 3, fromMonth: '2026-11', amount: null }));
     expect(screen.queryByRole('group', { name: /^Vrije tijd: budget/ })).toBeNull();
-    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Opties voor Vrije tijd' })).toBeNull();
     await waitFor(() => expect(toast()).toBe('Budget Vrije tijd verwijderd · de planning rekent met het gemiddelde'));
     // Back in the list of categories without a budget.
     fireEvent.click(screen.getByRole('button', { name: 'Budget toevoegen' }));

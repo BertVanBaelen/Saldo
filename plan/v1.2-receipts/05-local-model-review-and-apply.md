@@ -1,13 +1,13 @@
-# 1.1-5 · Local model fallback, review and split apply
+# 1.2-5 · Local model fallback, review and split apply
 
 | | |
 |---|---|
-| Version | [1.1 Local receipts](README.md) |
+| Version | [1.2 Local receipts](README.md) |
 | Status | planned |
 | Size | L |
 | Features | RECEIPT-5, RECEIPT-6 |
 | Concepts | app-shell, categorisation-rule, category, design-system, money-and-format, transaction, user-and-visibility |
-| Depends on | [1.1-4](04-transaction-match-and-learning.md) |
+| Depends on | [1.2-4](04-transaction-match-and-learning.md) |
 
 ## Goal
 Use a constrained local model only for unmatched lines, then require a complete review before applying ordinary Saldo split parts.
@@ -15,7 +15,7 @@ Use a constrained local model only for unmatched lines, then require a complete 
 ## Steps
 1. Send one unmatched line plus a fixed category ID/name candidate list to the local companion worker. If it is unavailable, keep the line unresolved for manual review and continue the rest of Saldo normally.
 2. Use constrained decoding or score each candidate; reject an unknown category ID. The candidate list holds only categories whose archived flag is false (0.9.2; a split part cannot name an archived category either), and the review row's category control reuses the 0.9.2 picker field (`CategoryField` with its drawer and popover).
-3. Calibrate the percentage on 1.1-1 fixtures. Do not trust or display free-form model confidence prose.
+3. Calibrate the percentage on 1.2-1 fixtures. Do not trust or display free-form model confidence prose.
 4. Keep low-confidence lines unresolved and let the user choose a category.
 5. Group receipt lines by final category and sum their signed integer-cent amounts.
 6. Reconcile the grouped total with both the receipt total and the booked transaction amount.

@@ -476,6 +476,10 @@ func (s *Store) UpdateCategory(ctx context.Context, viewer, id int64, in Categor
 			return TreeCategory{}, err
 		}
 	} else if typ == "income" && c.typ != "income" || flagged || parentSaving {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM budget_extras WHERE category_id = ?1
+			OR (?2 AND category_id IN (SELECT id FROM categories WHERE parent_id = ?1))`, id, flagged); err != nil {
+			return TreeCategory{}, err
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM budgets WHERE category_id = ?1
 			OR (?2 AND category_id IN (SELECT id FROM categories WHERE parent_id = ?1))`, id, flagged); err != nil {
 			return TreeCategory{}, err

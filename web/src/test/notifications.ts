@@ -20,6 +20,7 @@ const type = (key: string, name: string, subline: string, group: string, dot: st
 export const NOTIFICATIONS: NotificationSettings = {
   channels: { email: true, quietHours: true },
   lookahead: 3,
+  receivableReminder: { day: 1, time: '09:00' },
   groups: [
     { id: 'planning', label: 'Planning' },
     { id: 'bank', label: 'Bank' },
@@ -37,6 +38,7 @@ export const NOTIFICATIONS: NotificationSettings = {
     type('invite', 'Uitnodiging voor een gedeelde rekening', 'Als een beheerder je uitnodigt', 'gedeeld', 'shared', true, true),
     type('contrib', 'Bijdrage ontbreekt', 'Als een bijdrage op de 3e nog niet binnen is', 'gedeeld', 'shared', false, false),
     type('cat', 'Te categoriseren', 'Eén keer per dag om 19:00, als er iets is', 'transacties', 'green', true, false),
+    type('receivables', 'Openstaande vorderingen', 'Elke week op de dag en het uur die je kiest, zolang er geld openstaat', 'transacties', 'green', true, false),
     type('week', 'Weekoverzicht', 'Elke zondag om 19:00, met wat je uitgaf per categorie', 'overzicht', 'green', false, false),
     type('month', 'Maandoverzicht', 'Op de laatste dag van de maand om 19:00, met je budgetten', 'overzicht', 'green', false, false),
     type('device', 'Nieuw toestel aangemeld', 'Als iemand inlogt op een nieuw toestel', 'beveiliging', 'warn', true, true, true),
@@ -49,6 +51,7 @@ function applyOnServer(s: NotificationSettings, patch: NotificationPatch): Notif
   if (patch.channels?.email !== undefined) next.channels.email = patch.channels.email;
   if (patch.channels?.quietHours !== undefined) next.channels.quietHours = patch.channels.quietHours;
   if (patch.lookahead !== undefined) next.lookahead = patch.lookahead;
+  if (patch.receivableReminder) next.receivableReminder = { ...next.receivableReminder, ...patch.receivableReminder };
   for (const [key, choice] of Object.entries(patch.types ?? {})) {
     const t = next.types.find((x) => x.key === key);
     if (!t) throw new ApiError(400, 'invalid', 'Onbekende melding: ' + key + '.');

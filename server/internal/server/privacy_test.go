@@ -53,6 +53,9 @@ type world struct {
 	bertSender, partnerSender, bertContribution            int64
 	bertContributor                                        int64  // Grootmoeder, a contributor without Saldo Bert added to the family account (0.8.1-7)
 	bertItem, partnerItem, bertPlanned, partnerPlanned     int64  // planning: recurring items and planned items on the personal accounts
+	bertPerson, partnerPerson, bertAnchor, partnerAnchor   int64  // receivables (1.1-5): a person and an advance (anchor row) on each personal account
+	bertShare, partnerShare, bertRepayment, bertLink       int64  // the share of each advance, the incoming row that repays Bert's and its link
+	bertRecvSender                                         int64  // a sender IBAN learned for Bert's person (masked, never in full)
 	bertState                                              string // a pending link state of Bert
 }
 
@@ -62,14 +65,16 @@ var (
 	bertSecrets = []string{"Zichtrekening", "7034", "Koffiebar", "Bakkerij Voorbeeld", "Werkgever NV", "Loon november", "196882",
 		"Spaarpot", "5615", "Geheimbakker", "bert-geheim.csv", "Geheimnotitie", "Geheimwinkel", "0071", "Geheimloon",
 		"Geheimcat", "Runwinkel Prive", "bert@jouw-domein.be", "Chrome op Windows", "nieuw@example.com", "BERTFOUT_X",
-		"7193"} // the masked IBAN of the contributor Bert added: the creator and the manager only
+		"7193",                                            // the masked IBAN of the contributor Bert added: the creator and the manager only
+		"Geheimvriend", "vriend-bert@example.com", "7215"} // receivables (1.1-5): a person and e-mail of his, and the masked sender learned for the person
 	partnerSecrets = []string{"Eigen rekening", "7061", "Werkgever BV", "246000", "143215", "Potje Partner", "Partnerbakker",
 		"partner-geheim.csv", "Partnergeheim", "Partnerwinkel", "0082", "Partnerloon", "Partnercat", "Partnerzaak",
 		"partner@jouw-domein.be", "Safari op iPhone", "Overschrijving Bert", "PARTNERFOUT_Y",
-		"246001", "246002", "246003"} // planning: an item, a budget and a planned item on her own account
+		"246001", "246002", "246003", "246004", // planning: an item, a budget, a planned item and a monthly extra on her own account
+		"Partnervriend", "vriend-partner@example.com"} // receivables (1.1-5): a person and e-mail of hers
 	derdeSecrets = []string{"Derdes Rekening", "Derdewinkel", "derde@example.com"}
 	// Never rendered at all (full IBANs are masked): checked only for absence.
-	neverShown = []string{ibanPersonal, ibanPartner, ibanDerde, "BE11000000000071", "BE22000000000082", ibanContributor}
+	neverShown = []string{ibanPersonal, ibanPartner, ibanDerde, "BE11000000000071", "BE22000000000082", ibanContributor, ibanRecvSender}
 	// The family account's data: every member sees it.
 	sharedSecrets = []string{"Gezinsrekening", "6769", "Gedeelde notitie", "Runwinkel Samen", "Gedeeld Proef", "Bijdrage van Bert", "Gezinsabonnement", "Grootmoeder"}
 )
@@ -135,6 +140,7 @@ func newWorld(t *testing.T) *world {
 	w.partnerItem = decode[ledger.Item](t, w.ok(w.partner, "POST", "/api/planning/items", planningBody(w.partnerAcc, fmt.Sprintf(itemRest, 246001)), 201).body).ID
 	w.bertItem = decode[ledger.Item](t, w.ok(w.bert, "POST", "/api/planning/items", planningBody(w.bertAcc, fmt.Sprintf(itemRest, 100500)), 201).body).ID
 	w.ok(w.partner, "PUT", "/api/planning/budgets", planningBody(w.partnerAcc, `"categoryId":2,"fromMonth":"2026-11","amount":246002`), 200)
+	w.ok(w.partner, "PUT", "/api/planning/budget-extras", planningBody(w.partnerAcc, `"categoryId":2,"month":"2026-12","amount":246004`), 200)
 	w.partnerPlanned = decode[ledger.Planned](t, w.ok(w.partner, "POST", "/api/planning/planned", planningBody(w.partnerAcc, `"date":"2026-12-01","amount":246003,"description":"Eigen plan"`), 201).body).ID
 	w.bertPlanned = decode[ledger.Planned](t, w.ok(w.bert, "POST", "/api/planning/planned", planningBody(w.bertAcc, `"date":"2026-12-02","amount":-7700,"description":"Bert plan"`), 201).body).ID
 	shared := decode[ledger.Item](t, w.ok(w.bert, "POST", "/api/planning/items", planningBody(w.shared, `"description":"Gezinsabonnement","counterparty":"Bijdrage","amount":-1100,"frequency":"monthly","day":9,"kind":"expense"`), 201).body)
@@ -222,6 +228,29 @@ func newWorld(t *testing.T) *world {
 	// is his alone), Partner's link failed as a whole.
 	w.exec(`UPDATE account_sources SET status = 'failed', last_error = 'BERTFOUT_X' WHERE account_id = ? AND connection_id = ?`, w.shared, w.bertConn)
 	w.exec(`UPDATE provider_connections SET sync_status = 'failed', last_error = 'PARTNERFOUT_Y' WHERE id = ?`, w.partnerConn)
+
+	// Receivables (1.1-5): each personal account has a person (with an e-mail) and an advance of its own, on a booked
+	// expense of an import. Bert's is repaid in part by an incoming row, and a sender is learned for his person.
+	person := func(user, account int64, name, email string) int64 {
+		return decode[ledger.Person](t, w.ok(user, "POST", "/api/accounts/"+id(account)+"/receivable-people",
+			`{"name":"`+name+`","email":"`+email+`"}`, 201).body).ID
+	}
+	w.bertPerson = person(w.bert, w.bertAcc, "Geheimvriend", "vriend-bert@example.com")
+	w.partnerPerson = person(w.partner, w.partnerAcc, "Partnervriend", "vriend-partner@example.com")
+	w.bertAnchor, w.partnerAnchor = row("Geheimbakker"), row("Partnerbakker")
+	advance := func(user, anchor, who, amount int64) int64 {
+		body := fmt.Sprintf(`{"mode":"custom","payerIncluded":false,"shares":[{"personId":%d,"amount":%d}]}`, who, amount)
+		return decode[ledger.Receivable](t, w.ok(user, "PUT", txPath(anchor, "/receivable"), body, 200).body).Shares[0].ID
+	}
+	w.bertShare = advance(w.bert, w.bertAnchor, w.bertPerson, 300)
+	w.partnerShare = advance(w.partner, w.partnerAnchor, w.partnerPerson, 500)
+	w.bertRepayment = w.int(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_name, status, dedupe_key)
+		VALUES (?, 100, '2026-11-15', 'Terugbetaling Geheimvriend', 'booked', 'recv-repay-1') RETURNING id`, w.bertAcc)
+	repaid := decode[struct {
+		Receivables []ledger.Receivable `json:"receivables"`
+	}](t, w.ok(w.bert, "POST", "/api/receivable-links", fmt.Sprintf(`{"transactionId":%d,"links":[{"shareId":%d,"amount":100}]}`, w.bertRepayment, w.bertShare), 200).body)
+	w.bertLink = repaid.Receivables[0].Shares[0].Links[0].ID
+	w.bertRecvSender = w.int(`INSERT INTO receivable_senders (account_id, iban, person_id) VALUES (?, ?, ?) RETURNING id`, w.bertAcc, ibanRecvSender, w.bertPerson)
 
 	// A pending link of Bert (its state), after which the clock moves past
 	// the sync cooldown.
@@ -341,6 +370,9 @@ const none = "999999" // an id that exists nowhere
 
 // ibanContributor is a contributor's IBAN (0.8.1-7): stored for matching, never returned in full.
 const ibanContributor = "BE37000000007193"
+
+// ibanRecvSender is the sender learned for Bert's person (1.1-5): stored for matching, never returned in full.
+const ibanRecvSender = "BE12000000007215"
 
 // send runs one request as a user and returns the answer and the mux pattern it reached.
 func (w *world) send(p probe, as string) (response, string) {
@@ -867,6 +899,16 @@ func privacyRows() []privacyRow {
 				hidden("bert", "PUT", path, body(id(w.partnerAcc)), path, body(none), "partner"),
 			}
 		}, []string{"TestPlanningRoutes"}},
+		{"PUT /api/planning/budget-extras", "byid", "account-level: accountId through accessOf before category, month or amount; writes need Bewerken", func(w *world) []probe {
+			body := func(account string) string {
+				return `{"accountId":` + account + `,"categoryId":2,"month":"2026-12","amount":100}`
+			}
+			const path = "/api/planning/budget-extras"
+			return []probe{
+				hidden("partner", "PUT", path, body(id(w.bertAcc)), path, body(none), "bert"),
+				hidden("bert", "PUT", path, body(id(w.partnerAcc)), path, body(none), "partner"),
+			}
+		}, []string{"TestBudgetExtrasValidation", "TestPrivacySentinels"}},
 		{"GET /api/planning/planned", "list", "account-level: the current accounts of the scope the viewer holds", func(w *world) []probe {
 			return []probe{read("/api/planning/planned", 200), read("/api/planning/planned?scope=persoonlijk", 200), read("/api/planning/planned?scope=gedeeld", 200)}
 		}, []string{"TestPlanningRoutes", "TestPrivacySentinels"}},
@@ -924,6 +966,124 @@ func privacyRows() []privacyRow {
 		{"DELETE /api/transactions/{id}/split", "byid", "editable()", func(w *world) []probe {
 			return []probe{hidden("partner", "DELETE", txPath(w.bertSplit, "/split"), "", txPath(999999, "/split"), "", "bert")}
 		}, []string{"TestWritePermissions"}},
+		{"GET /api/accounts/{id}/receivable-people", "byid", "accessOf (any member reads): the people of this account only; sender IBANs masked, never in full", func(w *world) []probe {
+			return []probe{
+				read(recvPeoplePath(id(w.shared), ""), 200),
+				{as: "bert", method: "GET", path: recvPeoplePath(id(w.bertAcc), ""), status: 200},
+				hidden("partner", "GET", recvPeoplePath(id(w.bertAcc), ""), "", recvPeoplePath(none, ""), "", "bert"),
+				hidden("bert", "GET", recvPeoplePath(id(w.partnerAcc), ""), "", recvPeoplePath(none, ""), "", "partner"),
+				hidden("partner", "GET", recvPeoplePath(id(w.bertManual), ""), "", recvPeoplePath(none, ""), "", ""),
+			}
+		}, []string{"TestReceivablePeopleRoutes", "TestReceivableExport"}},
+		{"POST /api/accounts/{id}/receivable-people", "byid", "accessOf, edit; the person is stored on this account only", func(w *world) []probe {
+			body := `{"name":"Nieuwe vriend"}`
+			return []probe{
+				hidden("partner", "POST", recvPeoplePath(id(w.bertAcc), ""), body, recvPeoplePath(none, ""), body, "bert"),
+				hidden("bert", "POST", recvPeoplePath(id(w.partnerAcc), ""), body, recvPeoplePath(none, ""), body, "partner"),
+			}
+		}, []string{"TestReceivablePeopleRoutes"}},
+		{"PATCH /api/accounts/{id}/receivable-people/{personId}", "byid", "accessOf, edit, the person of this account: another account's person is a missing one; the body is merged onto the stored person", func(w *world) []probe {
+			body := `{"name":"Anders"}`
+			return []probe{
+				hidden("partner", "PATCH", recvPeoplePath(id(w.bertAcc), "/"+id(w.bertPerson)), body, recvPeoplePath(none, "/"+id(w.bertPerson)), body, "bert"),
+				hidden("bert", "PATCH", recvPeoplePath(id(w.partnerAcc), "/"+id(w.partnerPerson)), body, recvPeoplePath(none, "/"+id(w.partnerPerson)), body, "partner"),
+				hidden("bert", "PATCH", recvPeoplePath(id(w.bertAcc), "/"+id(w.partnerPerson)), body, recvPeoplePath(id(w.bertAcc), "/"+none), body, ""),
+			}
+		}, []string{"TestReceivablePeopleRoutes"}},
+		{"DELETE /api/accounts/{id}/receivable-people/{personId}", "byid", "accessOf, edit, the person of this account; refused while the person has a share", func(w *world) []probe {
+			return []probe{
+				hidden("partner", "DELETE", recvPeoplePath(id(w.bertAcc), "/"+id(w.bertPerson)), "", recvPeoplePath(none, "/"+id(w.bertPerson)), "", "bert"),
+				hidden("bert", "DELETE", recvPeoplePath(id(w.partnerAcc), "/"+id(w.partnerPerson)), "", recvPeoplePath(none, "/"+id(w.partnerPerson)), "", "partner"),
+				hidden("bert", "DELETE", recvPeoplePath(id(w.bertAcc), "/"+id(w.partnerPerson)), "", recvPeoplePath(id(w.bertAcc), "/"+none), "", ""),
+			}
+		}, []string{"TestReceivablePeopleRoutes"}},
+		{"DELETE /api/accounts/{id}/receivable-people/{personId}/senders/{senderId}", "byid", "accessOf, edit, the sender of this person of this account", func(w *world) []probe {
+			sender := "/" + id(w.bertPerson) + "/senders/" + id(w.bertRecvSender)
+			return []probe{
+				hidden("partner", "DELETE", recvPeoplePath(id(w.bertAcc), sender), "", recvPeoplePath(none, sender), "", "bert"),
+				hidden("bert", "DELETE", recvPeoplePath(id(w.bertAcc), "/"+id(w.partnerPerson)+"/senders/"+id(w.bertRecvSender)), "",
+					recvPeoplePath(id(w.bertAcc), "/"+none+"/senders/"+id(w.bertRecvSender)), "", ""),
+			}
+		}, []string{"TestReceivablePeopleRoutes"}},
+		{"GET /api/receivables", "list", "the receivables of the accounts the viewer holds (scope, or one account through accessOf); proposals only for accounts the viewer edits; the totals sum the answered ones", func(w *world) []probe {
+			return []probe{
+				read("/api/receivables", 200),
+				read("/api/receivables?state=all", 200),
+				read("/api/receivables?scope=persoonlijk", 200),
+				read("/api/receivables?scope=gedeeld&state=all", 200),
+				read("/api/receivables?account="+id(w.shared), 200),
+				hidden("partner", "GET", "/api/receivables?account="+id(w.bertAcc), "", "/api/receivables?account="+none, "", "bert"),
+				hidden("bert", "GET", "/api/receivables?account="+id(w.partnerAcc), "", "/api/receivables?account="+none, "", "partner"),
+				hidden("partner", "GET", "/api/receivables?account="+id(w.bertManual), "", "/api/receivables?account="+none, "", ""),
+			}
+		}, []string{"TestReceivableRoutes", "TestReceivableExport"}},
+		{"GET /api/transactions/{id}/receivable", "byid", "the row through account_access (read-only too); a row without a receivable answers as a missing one", func(w *world) []probe {
+			return []probe{
+				{as: "bert", method: "GET", path: txPath(w.bertAnchor, "/receivable"), status: 200},
+				hidden("partner", "GET", txPath(w.bertAnchor, "/receivable"), "", txPath(999999, "/receivable"), "", "bert"),
+				hidden("bert", "GET", txPath(w.partnerAnchor, "/receivable"), "", txPath(999999, "/receivable"), "", "partner"),
+				{as: "bert", method: "GET", path: txPath(w.bertTx, "/receivable"), status: 404,
+					missing: &probe{as: "bert", method: "GET", path: txPath(999999, "/receivable"), status: 404}},
+			}
+		}, []string{"TestReceivableRoutes"}},
+		{"PUT /api/transactions/{id}/receivable", "byid", "the row through account_access, edit; the people must be of the row's account (another account's person is a missing one)", func(w *world) []probe {
+			bert, partner := recvShareBody(id(w.bertPerson), 300), recvShareBody(id(w.partnerPerson), 500)
+			return []probe{
+				hidden("partner", "PUT", txPath(w.bertAnchor, "/receivable"), bert, txPath(999999, "/receivable"), bert, "bert"),
+				hidden("bert", "PUT", txPath(w.partnerAnchor, "/receivable"), partner, txPath(999999, "/receivable"), partner, "partner"),
+				{as: "partner", method: "PUT", path: txPath(w.partnerAnchor, "/receivable"), body: recvShareBody(id(w.bertPerson), 300), status: 400,
+					missing: &probe{as: "partner", method: "PUT", path: txPath(w.partnerAnchor, "/receivable"), body: recvShareBody(none, 300), status: 400}},
+			}
+		}, []string{"TestReceivableRoutes"}},
+		{"DELETE /api/transactions/{id}/receivable", "byid", "the row through account_access, edit; refused while repayments are linked", func(w *world) []probe {
+			return []probe{
+				hidden("partner", "DELETE", txPath(w.bertAnchor, "/receivable"), "", txPath(999999, "/receivable"), "", "bert"),
+				hidden("bert", "DELETE", txPath(w.partnerAnchor, "/receivable"), "", txPath(999999, "/receivable"), "", "partner"),
+			}
+		}, []string{"TestReceivableRoutes"}},
+		{"PUT /api/receivable-shares/{id}/settlement", "byid", "the share through its anchor's account_access, edit", func(w *world) []probe {
+			body := `{"kind":"paid"}`
+			return []probe{
+				hidden("partner", "PUT", recvSharePath(id(w.bertShare), "/settlement"), body, recvSharePath(none, "/settlement"), body, "bert"),
+				hidden("bert", "PUT", recvSharePath(id(w.partnerShare), "/settlement"), body, recvSharePath(none, "/settlement"), body, "partner"),
+			}
+		}, []string{"TestReceivableSettlementRoutes"}},
+		{"DELETE /api/receivable-shares/{id}/settlement", "byid", "as PUT settlement", func(w *world) []probe {
+			return []probe{
+				hidden("partner", "DELETE", recvSharePath(id(w.bertShare), "/settlement"), "", recvSharePath(none, "/settlement"), "", "bert"),
+				hidden("bert", "DELETE", recvSharePath(id(w.partnerShare), "/settlement"), "", recvSharePath(none, "/settlement"), "", "partner"),
+			}
+		}, []string{"TestReceivableSettlementRoutes"}},
+		{"GET /api/receivable-shares/{id}/candidates", "byid", "the share through its anchor's account_access (read-only too); only incoming rows of the anchor's account", func(w *world) []probe {
+			return []probe{
+				{as: "bert", method: "GET", path: recvSharePath(id(w.bertShare), "/candidates"), status: 200},
+				hidden("partner", "GET", recvSharePath(id(w.bertShare), "/candidates"), "", recvSharePath(none, "/candidates"), "", "bert"),
+				hidden("bert", "GET", recvSharePath(id(w.partnerShare), "/candidates"), "", recvSharePath(none, "/candidates"), "", "partner"),
+			}
+		}, []string{"TestReceivableLinkRoutes"}},
+		{"POST /api/receivable-links", "byid", "the incoming row and every share through account_access, edit, on one account; another user's row or share is a missing one", func(w *world) []probe {
+			return []probe{
+				hidden("partner", "POST", "/api/receivable-links", recvLinkBody(id(w.bertRepayment), id(w.bertShare)), "/api/receivable-links", recvLinkBody(none, none), "bert"),
+				{as: "partner", method: "POST", path: "/api/receivable-links", body: recvLinkBody(id(w.partnerTx), id(w.bertShare)), status: 404,
+					missing: &probe{as: "partner", method: "POST", path: "/api/receivable-links", body: recvLinkBody(id(w.partnerTx), none), status: 404}},
+				{as: "bert", method: "POST", path: "/api/receivable-links", body: recvLinkBody(id(w.bertTx), id(w.partnerShare)), status: 404,
+					missing: &probe{as: "bert", method: "POST", path: "/api/receivable-links", body: recvLinkBody(id(w.bertTx), none), status: 404}},
+			}
+		}, []string{"TestReceivableLinkRoutes"}},
+		{"DELETE /api/receivable-links/{id}", "byid", "the link through its share's anchor account_access, edit", func(w *world) []probe {
+			return []probe{
+				hidden("partner", "DELETE", "/api/receivable-links/"+id(w.bertLink), "", "/api/receivable-links/"+none, "", "bert"),
+			}
+		}, []string{"TestReceivableLinkRoutes"}},
+		{"POST /api/receivable-rejections", "byid", "the share through its anchor's account_access, edit, and a row of the same account", func(w *world) []probe {
+			return []probe{
+				hidden("partner", "POST", "/api/receivable-rejections", recvRejectBody(id(w.bertRepayment), id(w.bertShare)), "/api/receivable-rejections", recvRejectBody(none, none), "bert"),
+				{as: "partner", method: "POST", path: "/api/receivable-rejections", body: recvRejectBody(id(w.partnerTx), id(w.bertShare)), status: 404,
+					missing: &probe{as: "partner", method: "POST", path: "/api/receivable-rejections", body: recvRejectBody(id(w.partnerTx), none), status: 404}},
+				{as: "bert", method: "POST", path: "/api/receivable-rejections", body: recvRejectBody(id(w.bertTx), id(w.partnerShare)), status: 404,
+					missing: &probe{as: "bert", method: "POST", path: "/api/receivable-rejections", body: recvRejectBody(id(w.bertTx), none), status: 404}},
+			}
+		}, []string{"TestReceivableLinkRoutes"}},
 		{"PUT /api/transactions/{id}/transfer", "byid", "visible row through account_access (read-only too); the viewer's own override only", func(w *world) []probe {
 			return []probe{
 				hidden("partner", "PUT", txPath(w.bertTx, "/transfer"), `{"transfer":true}`, txPath(999999, "/transfer"), `{"transfer":true}`, "bert"),

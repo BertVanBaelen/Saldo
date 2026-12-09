@@ -24,6 +24,7 @@ export function applyPatch(s: NotificationSettings, patch: NotificationPatch): N
     ...s,
     channels: { email: patch.channels?.email ?? s.channels.email, quietHours: patch.channels?.quietHours ?? s.channels.quietHours },
     lookahead: patch.lookahead ?? s.lookahead,
+    ...(patch.receivableReminder ? { receivableReminder: patch.receivableReminder } : {}),
     types: types
       ? s.types.map((t) => {
           const p = types[t.key];

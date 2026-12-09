@@ -605,3 +605,17 @@
 /* "Dit is de bijdrage van …": mij, or someone without Saldo (0.8.1-7) */
 .tx-claim { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .tx-claim-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+
+/* Geld voorgeschoten (1.1): the chip on a row of an advance or a repayment, the figure of an advance in the Overzicht drill-down,
+   the button of the detail and the note of a repayment. */
+.tx-tag { flex: none; display: inline-block; padding: 1px 7px; border-radius: var(--r-pill); background: var(--soft); color: var(--greenText); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.tx-own { font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.tx-advance { display: flex; flex-direction: column; gap: 10px; }
+.tx-note--repay {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--soft); color: var(--greenText);
+  font-size: 13px; font-weight: 600; line-height: 1.45;
+}
+.tx-note--repay svg { flex: none; margin-top: 1px; }

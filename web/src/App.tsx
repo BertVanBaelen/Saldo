@@ -16,6 +16,7 @@ import { BankKoppelen, Bankkoppelingen, BankTerug } from './pages/Bankkoppelinge
 import { NotBuilt } from './pages/NotBuilt';
 import { Overzicht } from './pages/Overzicht';
 import { Importeren } from './pages/Importeren';
+import { Vorderingen } from './pages/Vorderingen';
 import { Categorieen } from './pages/Categorieen';
 import { LinkPage, SignIn } from './pages/Inloggen';
 
@@ -104,6 +105,7 @@ export function AppRoutes() {
         <Route path="bankkoppelingen/terug" element={<BankTerug />} />
         <Route path="categorieen" element={<Categorieen />} />
         <Route path="importeren" element={<Importeren />} />
+        <Route path="vorderingen" element={<Vorderingen />} />
         <Route
           path="meldingen"
           element={

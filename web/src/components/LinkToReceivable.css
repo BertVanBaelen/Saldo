@@ -1,0 +1,22 @@
+/* "Koppel aan vordering" (LinkToReceivable.tsx): self-contained, so Transacties can open it without Vorderingen.css.
+   The sheet, header, actions, FormError and the amount field bring their own styles; tokens only. */
+
+.ltr-root { display: flex; flex-direction: column; gap: 14px; }
+.ltr-text { margin: 0; font-size: 15px; line-height: 1.5; }
+.ltr-help { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.ltr-state { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.ltr-state .btn { align-self: flex-start; }
+.ltr-btn { height: 44px; padding: 0 16px; font-size: 14px; }
+
+.ltr-opts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ltr-opt {
+  width: 100%; min-height: 60px; padding: 10px 14px;
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-card); text-align: left; font: inherit;
+}
+.ltr-opt:active { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--text) 6%, transparent); }
+.ltr-opt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ltr-opt-name { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.ltr-opt-sub { font-size: 13px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.ltr-opt-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.ltr-opt-amount { font-size: 15px; font-weight: 500; white-space: nowrap; }

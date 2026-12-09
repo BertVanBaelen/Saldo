@@ -218,10 +218,12 @@ const fixedOf = (b: PlanBudget) => (b.source === 'budget' ? (b.recurring ?? 0) :
 /** What one budget entry says about itself in the breakdown: spent against the plan (running month) or the full plan; with fixed costs the plan is the extra above them. */
 function budgetNote(b: PlanBudget, running: boolean): string {
   const fixed = fixedOf(b);
-  if (running) return b.source === 'budget' ? eur(b.spent) + ' van ' + eur(b.plan) + (fixed > 0 ? ' extra al besteed · vast ' + eur(fixed) : ' al besteed') : 'Gemiddelde ' + eur(b.plan) + ' · ' + eur(b.spent) + ' al besteed';
-  if (b.source !== 'budget') return 'Gemiddelde ' + eur(b.plan);
+  const extra = b.monthExtra ? ' · tijdelijk extra ' + eur(b.monthExtra) : '';
+  const average = 'Gemiddelde ' + eur(b.plan - (b.monthExtra ?? 0)) + extra;
+  if (running) return b.source === 'budget' ? eur(b.spent) + ' van ' + eur(b.plan) + (fixed > 0 ? ' extra al besteed · vast ' + eur(fixed) : ' al besteed') + extra : average + ' · ' + eur(b.spent) + ' al besteed';
+  if (b.source !== 'budget') return average;
   // "Totaal" is what the month costs in the plan, as the sum line of Planning instellen: the extra plus the fixed costs.
-  return fixed > 0 ? 'Extra ' + eur(b.plan) + ' · totaal ' + eur(fixed + b.plan) : 'Volledig budget ' + eur(b.plan);
+  return (fixed > 0 ? 'Extra ' + eur(b.plan) + ' · totaal ' + eur(fixed + b.plan) : 'Volledig budget ' + eur(b.plan)) + extra;
 }
 
 /**
@@ -285,7 +287,7 @@ export function budgetView(p: PlanAccount, m: PlanMonth, accountName: string, ca
 export function categoryBar(b: PlanBudget) {
   const over = b.spent > b.plan;
   const fixed = fixedOf(b);
-  const text = eur(b.spent) + ' van ' + eur(b.plan) + (fixed > 0 ? ' extra' : '') + (over ? ' · ' + eur(b.spent - b.plan) + ' te veel' : '') + (fixed > 0 ? ' · vast ' + eur(fixed) : '') + (b.source === 'average' ? ' · gemiddelde' : '');
+  const text = eur(b.spent) + ' van ' + eur(b.plan) + (fixed > 0 ? ' extra' : '') + (over ? ' · ' + eur(b.spent - b.plan) + ' te veel' : '') + (fixed > 0 ? ' · vast ' + eur(fixed) : '') + (b.source === 'average' ? ' · gemiddelde' : '') + (b.monthExtra ? (b.source === 'average' ? ' + ' : ' · ') + 'tijdelijk extra ' + eur(b.monthExtra) : '');
   return { over, fill: over ? 100 : b.plan === 0 ? 0 : Math.round((b.spent / b.plan) * 100), text };
 }
 

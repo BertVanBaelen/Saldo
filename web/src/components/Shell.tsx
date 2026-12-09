@@ -68,7 +68,7 @@ function Sidebar({ active }: { active: ScreenId | null }) {
   );
 }
 
-/** The paths of the five primary tabs: each keeps its last location and scroll position. */
+/** The paths of the primary tabs: each keeps its last location and scroll position. */
 const TABS = new Set(NAV.filter((n) => n.tab).map((n) => n.to));
 
 function TabBar({ active, last }: { active: ScreenId | null; last: Map<string, string> }) {
@@ -81,7 +81,7 @@ function TabBar({ active, last }: { active: ScreenId | null; last: Map<string, s
           <span className="tab-pill">
             <Icon name={n.icon} size={22} stroke={n.stroke} />
           </span>
-          {n.label}
+          <span className="tab-label">{n.label}</span>
         </Link>
       ))}
     </nav>

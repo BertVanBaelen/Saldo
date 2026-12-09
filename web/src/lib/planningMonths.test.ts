@@ -75,6 +75,16 @@ const lh = (m: string, low: Point, high?: Point): PlanMonth => ({
 });
 const day = (date: string, balance: number, state: PlanState): PlanDay => ({ date, balance, state, items: [] });
 const acct = (buffer: number, months: PlanMonth[], days?: PlanDay[]): PlanAccount => ({ id: 1, buffer, balance: 0, balanceDate: TODAY, months, days });
+
+it('labels an average separately from its monthly extra instead of calling the increased plan an average', () => {
+  const m = month('2026-12', 100000, 50000, 'ok');
+  const b: PlanBudget = { categoryId: 2, plan: 50000, source: 'average', average: 30000, monthExtra: 20000, spent: 0, rest: 50000 };
+  m.budgets = [b];
+  m.lines = [{ key: 'variable', amount: -50000, labels: [] }];
+  const view = budgetView(acct(0, [m]), m, 'Zicht', () => ({ name: 'Boodschappen', colour: 'green' }), 'green');
+  expect(view.rows.find((r) => r.key === 'b2')?.note).toBe('Gemiddelde € 300,00 · tijdelijk extra € 200,00');
+  expect(categoryBar(b).text).toContain('gemiddelde + tijdelijk extra € 200,00');
+});
 const pt = (date: string, balance: number, state: PlanState) => ({ date, balance, state });
 
 describe('dayMonth', () => {

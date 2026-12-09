@@ -18,14 +18,15 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
 import { CategoryDrawer } from '../components/CategoryDrawer';
 import { Icon } from '../components/Icon';
-import { OfflineHint } from '../components/ui';
+import { ResponsivePicker } from '../components/ResponsivePicker';
+import { OfflineHint, SheetHeader, useIsDesktop } from '../components/ui';
 import { accColour } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { assignedItems, budgetWarnings, misplaced, misplacedWarnings, monthlyFixed, topOf, uncategorised } from '../lib/budgetTotal';
 import { catColours, categoryLabel } from '../lib/categories';
 import { eur, eur0, MONTHS } from '../lib/format';
 import { spikeNote, type PlanBudget, type Planning, type SavedBudget } from '../lib/planning';
-import { diffText, impactMonth, impactOf, restoreSequence, type AssignChange, type BudgetChange, type Impact } from '../lib/planningImpact';
+import { diffText, impactMonth, impactOf, restoreSequence, type AssignChange, type BudgetChange, type BudgetExtraChange, type Impact } from '../lib/planningImpact';
 import { categoryFits, itemRhythm, monthYear, type RecurringItem } from '../lib/planningItems';
 import { stateLabel } from '../lib/planningMonths';
 import type { Account, Scope, TreeCategory } from '../lib/types';
@@ -49,6 +50,7 @@ export interface BudgetLine {
   colour: string;
   /** What − / + change: the budget of the month, fixed costs included. */
   total: number;
+  monthExtra: number;
   /** The month's occurrences of the expense items assigned to the category ("Vast"); 0 when none. */
   recurring: number;
   /** "Extra": `max(0, total − recurring)`, what the plan spreads. */
@@ -77,7 +79,8 @@ export interface BudgetEditor {
   /** The account's budgets added up per month (cents), `null` without a forecast. */
   totalOf: (accountId: number) => number | null;
   /** The strip: the budget presses of the account, plus `assign`, the assignment of "Zonder categorie" that is being previewed (0.9.1-5b). */
-  impactOf: (accountId: number, assign?: AssignChange | null) => Impact | null;
+  impactOf: (accountId: number, change?: AssignChange | BudgetExtraChange | null) => Impact | null;
+  baseForExtra: (accountId: number, categoryId: number, month: string) => { amount: number; average: boolean } | null;
   /** The account's confirmed expense items without a category. */
   uncategorised: (accountId: number) => RecurringItem[];
   /** The last month of the forecast in view (`YYYY-MM`): "laagste maand tot februari". */
@@ -152,11 +155,11 @@ export function useBudgetEditor({ planning, saved, tree, items, scope, fromMonth
   const entryOf = (id: number, categoryId: number) => runMonth(id)?.budgets.find((b) => b.categoryId === categoryId) ?? planMonth(id)?.budgets.find((b) => b.categoryId === categoryId);
   const averageOf = (id: number, categoryId: number) => {
     const e = entryOf(id, categoryId);
-    return e ? (e.average ?? (e.source === 'average' ? e.plan : null)) : null;
+    return e ? (e.average ?? (e.source === 'average' ? e.plan - (e.monthExtra ?? 0) : null)) : null;
   };
 
   /** The total of a forecast entry (`plan` for an answer that carries no `total`). */
-  const totalIn = (e: PlanBudget | undefined) => e?.total ?? e?.plan ?? 0;
+  const totalIn = (e: PlanBudget | undefined) => (e?.total ?? e?.plan ?? 0) - (e?.monthExtra ?? 0);
 
   const linesOf = (id: number): BudgetLine[] | null => {
     const pm = planMonth(id);
@@ -175,13 +178,15 @@ export function useBudgetEditor({ planning, saved, tree, items, scope, fromMonth
         const cat = byId.get(c);
         const total = draft ?? totalIn(entry);
         const recurring = entry?.recurring ?? 0;
+        const monthExtra = entry?.monthExtra ?? 0;
         return {
           categoryId: c,
           name: cat?.name ?? 'Categorie',
           colour: cat ? catColours(cat.colour).bg : 'var(--c6)',
           total,
+          monthExtra,
           recurring,
-          plan: Math.max(0, total - recurring),
+          plan: Math.max(0, total + monthExtra - recurring),
           spent: rm?.budgets.find((b) => b.categoryId === c)?.spent ?? 0,
         };
       });
@@ -317,6 +322,14 @@ export function useBudgetEditor({ planning, saved, tree, items, scope, fromMonth
     fromMonth,
     running,
     linesOf,
+    baseForExtra: (id, categoryId, month) => {
+      const pm = accountPlan(id)?.months.find((m) => m.month === month);
+      if (!pm) return null;
+      const entry = pm.budgets.find((b) => b.categoryId === categoryId);
+      const draft = month >= fromMonth ? drafts[keyOf(id, categoryId)] : undefined;
+      const average = draft === null || (draft === undefined && entry?.source !== 'budget');
+      return { amount: average ? (averageOf(id, categoryId) ?? 0) + (entry?.recurring ?? 0) : draft ?? totalIn(entry), average };
+    },
     totalOf: (id) => linesOf(id)?.reduce((s, l) => s + l.total, 0) ?? null,
     impactOf: (id, assign) => {
       const p = accountPlan(id);
@@ -397,7 +410,13 @@ export function BudgetSection({ account, editor, editable, tree, onItemSaved }: 
   /** The category whose tile the "Budget toevoegen" drawer opens on and focuses (a tap on "Vaste kosten zonder budget"). */
   const [pick, setPick] = useState<number | null>(null);
   const addBtn = useRef<HTMLButtonElement>(null);
+  const desktop = useIsDesktop();
   const [menu, setMenu] = useState<number | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const closeMenu = () => {
+    setMenu(null);
+    setMenuAnchor(null);
+  };
   /** The categories whose "Vaste kosten" list is open. */
   const [shown, setShown] = useState<ReadonlySet<number>>(new Set());
   /** The item sheet: from the items behind "Vast", or from "Kies…" of "Zonder categorie" (`pick`: with the category picker open). */
@@ -483,7 +502,7 @@ export function BudgetSection({ account, editor, editable, tree, onItemSaved }: 
         {lines.map((l) => {
           const average = references.get(l.categoryId)?.average ?? null;
           const spike = spikeNote(references.get(l.categoryId)?.capped);
-          const warnings = budgetWarnings(l.total, l.recurring, average, editor.fromMonth, spike);
+          const warnings = budgetWarnings(l.total + l.monthExtra, l.recurring, average, editor.fromMonth, spike);
           const fixes = misplacedWarnings(editor.misplaced(account.id, l.categoryId), l.name, tree.data ?? []);
           // The bar is the running month's variable spending against the extra (Overzicht reads everything booked against the total).
           const over = l.spent > l.plan;
@@ -511,6 +530,7 @@ export function BudgetSection({ account, editor, editable, tree, onItemSaved }: 
                   <span className="mono pin-amount pin-amount--read">{eur0(l.total)}</span>
                 )}
               </div>
+              {l.monthExtra > 0 && <span className="pin-brow-sum">{'Tijdelijk extra ' + eur(l.monthExtra) + ' · totaal ' + eur(l.total + l.monthExtra) + ' in ' + monthName(editor.fromMonth)}</span>}
               {l.recurring > 0 && <span className="pin-brow-sum">{'Vast ' + eur0(l.recurring) + ' + Extra ' + eur0(l.plan) + ' = ' + eur0(l.recurring + l.plan)}</span>}
               {warnings.map((w) => (
                 <p className="pin-brow-warn" role="note" key={w}>
@@ -540,34 +560,29 @@ export function BudgetSection({ account, editor, editable, tree, onItemSaved }: 
               <div className="pin-brow-foot">
                 <span className="pin-brow-note">{note}</span>
                 {editable && (
-                  <button type="button" className="pin-more" aria-label={'Meer voor ' + l.name} aria-haspopup="menu" aria-expanded={menu === l.categoryId} disabled={!online} onClick={() => setMenu(menu === l.categoryId ? null : l.categoryId)}>
+                  <button type="button" className="pin-more" aria-label={'Meer voor ' + l.name} aria-haspopup="dialog" aria-expanded={menu === l.categoryId} disabled={!online} onClick={(e) => {
+                      if (menu === l.categoryId) return closeMenu();
+                      setMenuAnchor(e.currentTarget);
+                      setMenu(l.categoryId);
+                    }}>
                     <Icon name="more" size={18} stroke={3} />
                   </button>
                 )}
               </div>
-              {menu === l.categoryId && (
-                <div
-                  className="pin-menu"
-                  role="menu"
-                  aria-label={'Opties voor ' + l.name}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') setMenu(null);
+              <ResponsivePicker open={menu === l.categoryId} anchor={menuAnchor} label={'Opties voor ' + l.name} onClose={closeMenu} sheetClassName="pin-menu-sheet" popoverClassName="pin-menu">
+                {!desktop && <SheetHeader title={l.name} onClose={closeMenu} />}
+                <button
+                  type="button"
+                  className="pin-menu-item"
+                  data-autofocus
+                  onClick={() => {
+                    closeMenu();
+                    editor.remove(account.id, l.categoryId);
                   }}
                 >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="pin-menu-item"
-                    autoFocus
-                    onClick={() => {
-                      setMenu(null);
-                      editor.remove(account.id, l.categoryId);
-                    }}
-                  >
-                    Verwijderen
-                  </button>
-                </div>
-              )}
+                  Verwijderen
+                </button>
+              </ResponsivePicker>
               {items.length > 0 && (
                 <>
                   <button

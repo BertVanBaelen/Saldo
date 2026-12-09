@@ -20,6 +20,7 @@ import (
 const defaultNotifications = `{
 	"channels": {"email": true, "quietHours": true},
 	"lookahead": 3,
+	"receivableReminder": {"day": 1, "time": "09:00"},
 	"groups": [
 		{"id": "planning", "label": "Planning"}, {"id": "bank", "label": "Bank"}, {"id": "gedeeld", "label": "Gedeeld"},
 		{"id": "transacties", "label": "Transacties"}, {"id": "overzicht", "label": "Overzicht"}, {"id": "beveiliging", "label": "Beveiliging"}
@@ -33,6 +34,7 @@ const defaultNotifications = `{
 		{"key": "invite", "name": "Uitnodiging voor een gedeelde rekening", "subline": "Als een beheerder je uitnodigt", "group": "gedeeld", "dot": "shared", "push": true, "email": true, "emailLocked": false},
 		{"key": "contrib", "name": "Bijdrage ontbreekt", "subline": "Als een bijdrage op de 3e nog niet binnen is", "group": "gedeeld", "dot": "shared", "push": false, "email": false, "emailLocked": false},
 		{"key": "cat", "name": "Te categoriseren", "subline": "Eén keer per dag om 19:00, als er iets is", "group": "transacties", "dot": "green", "push": true, "email": false, "emailLocked": false},
+		{"key": "receivables", "name": "Openstaande vorderingen", "subline": "Elke week op de dag en het uur die je kiest, zolang er geld openstaat", "group": "transacties", "dot": "green", "push": true, "email": false, "emailLocked": false},
 		{"key": "week", "name": "Weekoverzicht", "subline": "Elke zondag om 19:00, met wat je uitgaf per categorie", "group": "overzicht", "dot": "green", "push": false, "email": false, "emailLocked": false},
 		{"key": "month", "name": "Maandoverzicht", "subline": "Op de laatste dag van de maand om 19:00, met je budgetten", "group": "overzicht", "dot": "green", "push": false, "email": false, "emailLocked": false},
 		{"key": "device", "name": "Nieuw toestel aangemeld", "subline": "Als iemand inlogt op een nieuw toestel", "group": "beveiliging", "dot": "warn", "push": true, "email": true, "emailLocked": true}
@@ -152,7 +154,8 @@ func TestNotificationSettings(t *testing.T) {
 
 	// An empty body (or empty parts) changes nothing and answers the state.
 	before := e.getSettings(e.a).body
-	for _, body := range []string{`{}`, `{"channels":{}}`, `{"types":{}}`, `{"types":{"rood":{}}}`, `{"lookahead":null}`} {
+	for _, body := range []string{`{}`, `{"channels":{}}`, `{"types":{}}`, `{"types":{"rood":{}}}`, `{"lookahead":null}`,
+		`{"receivableReminder":{}}`, `{"receivableReminder":null}`, `{"receivableReminder":{"day":null,"time":null}}`} {
 		if r := e.putSettings(e.a, body); r.status != http.StatusOK || r.body != before {
 			t.Errorf("%s: %d %s", body, r.status, r.body)
 		}
@@ -234,6 +237,31 @@ func TestNotificationSettingsValidation(t *testing.T) {
 		`{"channels":{"email":false},"lookahead":2}`:                 "Kies 1, 3 of 6 maanden.",
 		`{"lookahead":2,"types":{"toestel":{"push":true}}}`:          "Kies 1, 3 of 6 maanden.",
 		`{"types":{"rood":{"push":false},"device":{"email":false}}}`: "Deze e-mail kan je niet uitzetten.",
+		// The weekly receivables reminder: a weekday 1-7 and a quarter-hour "HH:MM", checked after the
+		// look-ahead (day, then time) and before the type keys; the types of the body are never half applied.
+		`{"receivableReminder":{"day":0}}`:                                   "Kies een dag van de week.",
+		`{"receivableReminder":{"day":8}}`:                                   "Kies een dag van de week.",
+		`{"receivableReminder":{"day":-1}}`:                                  "Kies een dag van de week.",
+		`{"receivableReminder":{"time":"09:10"}}`:                            "Kies een tijdstip per kwartier.",
+		`{"receivableReminder":{"time":"24:00"}}`:                            "Kies een tijdstip per kwartier.",
+		`{"receivableReminder":{"time":"9:00"}}`:                             "Kies een tijdstip per kwartier.",
+		`{"receivableReminder":{"time":"09:60"}}`:                            "Kies een tijdstip per kwartier.",
+		`{"receivableReminder":{"time":"09:75"}}`:                            "Kies een tijdstip per kwartier.",
+		`{"receivableReminder":{"time":"09:00:00"}}`:                         "Kies een tijdstip per kwartier.",
+		`{"receivableReminder":{"time":"ab:cd"}}`:                            "Kies een tijdstip per kwartier.",
+		`{"receivableReminder":{"time":""}}`:                                 "Kies een tijdstip per kwartier.",
+		`{"receivableReminder":{"day":2,"time":"09:10"}}`:                    "Kies een tijdstip per kwartier.",
+		`{"receivableReminder":{"day":9,"time":"9:00"}}`:                     "Kies een dag van de week.",
+		`{"lookahead":6,"receivableReminder":{"day":9}}`:                     "Kies een dag van de week.",
+		`{"lookahead":2,"receivableReminder":{"day":9}}`:                     "Kies 1, 3 of 6 maanden.",
+		`{"receivableReminder":{"time":"09:10"},"types":{"toestel":{}}}`:     "Kies een tijdstip per kwartier.",
+		`{"channels":{"email":false},"receivableReminder":{"time":"09:10"}}`: "Kies een tijdstip per kwartier.",
+		`{"receivableReminder":{"day":"1"}}`:                                 bad,
+		`{"receivableReminder":{"day":1.5}}`:                                 bad,
+		`{"receivableReminder":{"time":900}}`:                                bad,
+		`{"receivableReminder":{"hour":9}}`:                                  bad,
+		`{"receivableReminder":5}`:                                           bad,
+		`{"receivableReminder":[]}`:                                          bad,
 	} {
 		if msg := expectError(t, e.putSettings(e.a, body), http.StatusBadRequest, "invalid"); msg != want {
 			t.Errorf("%s: %q, want %q", body, msg, want)
@@ -253,6 +281,51 @@ func TestNotificationSettingsValidation(t *testing.T) {
 		header: map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example.org"}}), http.StatusForbidden, "forbidden")
 	expectError(t, e.do(call{method: "POST", path: "/api/notifications", device: e.a, body: `{}`}), http.StatusMethodNotAllowed, "method_not_allowed")
 	equalJSON(t, e.getSettings(e.a).body, defaultNotifications)
+}
+
+// The weekly receivables reminder moment (1.1): day and time together or each
+// alone, stored per user, the other fields untouched.
+func TestNotificationReminderSettings(t *testing.T) {
+	e := newNotifEnv(t)
+	reminder := func(r response) notificationReminder { return e.settings(r).ReceivableReminder }
+	if got := reminder(e.getSettings(e.a)); got != (notificationReminder{Day: 1, Time: "09:00"}) {
+		t.Fatalf("default %+v, want Monday 09:00", got)
+	}
+	for _, c := range []struct {
+		body string
+		want notificationReminder
+	}{
+		{`{"receivableReminder":{"day":5}}`, notificationReminder{5, "09:00"}},                              // day alone
+		{`{"receivableReminder":{"time":"18:45"}}`, notificationReminder{5, "18:45"}},                       // time alone
+		{`{"receivableReminder":{"day":7,"time":"00:00"}}`, notificationReminder{7, "00:00"}},               // both, the edges
+		{`{"receivableReminder":{"day":1,"time":"23:45"}}`, notificationReminder{1, "23:45"}},               // the other edges
+		{`{"receivableReminder":{"day":3,"time":"12:15"},"lookahead":6}`, notificationReminder{3, "12:15"}}, // with another part
+	} {
+		r := e.putSettings(e.a, c.body)
+		if got := reminder(r); got != c.want {
+			t.Errorf("%s: %+v, want %+v", c.body, got, c.want)
+		}
+		if again := reminder(e.getSettings(e.a)); again != c.want {
+			t.Errorf("%s: not stored: %+v", c.body, again)
+		}
+	}
+	if b := e.settings(e.getSettings(e.a)); b.Lookahead != 6 || !b.Channels.Email || !b.Channels.QuietHours {
+		t.Errorf("the reminder changed the other settings: %+v", b)
+	}
+	// Per user: Partner still has the default, and the stored columns are the ones the trigger reads.
+	if got := reminder(e.getSettings(e.p)); got != (notificationReminder{Day: 1, Time: "09:00"}) {
+		t.Errorf("Partner %+v", got)
+	}
+	var day int
+	var tm string
+	if err := e.db.QueryRow(`SELECT receivable_reminder_day, receivable_reminder_time FROM users WHERE id = ?`, e.bert).Scan(&day, &tm); err != nil || day != 3 || tm != "12:15" {
+		t.Errorf("stored %d %q, %v", day, tm, err)
+	}
+	// A refused body changes nothing, the valid day of it included.
+	expectError(t, e.putSettings(e.a, `{"receivableReminder":{"day":6,"time":"12:10"}}`), http.StatusBadRequest, "invalid")
+	if got := reminder(e.getSettings(e.a)); got != (notificationReminder{Day: 3, Time: "12:15"}) {
+		t.Errorf("a refused body saved %+v", got)
+	}
 }
 
 // One user's changes never reach another's, in either direction.

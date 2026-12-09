@@ -46,7 +46,7 @@ const SUGG: Suggestion[] = [
 const NEW_RULE = rule({ id: 12, accountId: null, priority: 0, counterparty: 'Bakkerij De Graankorrel', counterpartyExact: true, categoryId: 2 });
 
 // The dialogs of a main category read the viewer's budgets (scope alles) when they open; none unless a test sets some.
-const budgets = (rows: Omit<SavedBudget, 'id'>[] = []) => vi.spyOn(api, 'planningBudgets').mockResolvedValue({ budgets: rows.map((r, i) => ({ id: i + 1, ...r })) });
+const budgets = (rows: Omit<SavedBudget, 'id'>[] = []) => vi.spyOn(api, 'planningBudgets').mockResolvedValue({ budgets: rows.map((r, i) => ({ id: i + 1, ...r })), extras: [] });
 // A category's detail (0.9.2-12) asks for its latest transactions; none unless a test says so.
 const stub = (over: Parameters<typeof stubApi>[0] = {}) => {
   budgets();

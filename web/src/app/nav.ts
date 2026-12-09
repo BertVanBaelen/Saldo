@@ -5,6 +5,7 @@ export type ScreenId =
   | 'transacties'
   | 'overzicht'
   | 'planning'
+  | 'vorderingen'
   | 'meer'
   | 'rekeningen'
   | 'bankkoppelingen'
@@ -34,6 +35,7 @@ export const NAV: NavItem[] = [
   { id: 'transacties', label: 'Transacties', to: '/transacties', icon: 'list', tab: true, side: 'main' },
   { id: 'overzicht', label: 'Overzicht', to: '/overzicht', icon: 'chart', tab: true, side: 'main' },
   { id: 'planning', label: 'Planning', to: '/planning', icon: 'calendar', tab: true, side: 'main' },
+  { id: 'vorderingen', label: 'Vorderingen', to: '/vorderingen', icon: 'people', tab: true, side: 'main' },
   { id: 'meer', label: 'Meer', to: '/meer', icon: 'more', tab: true, stroke: 3 },
   { id: 'rekeningen', label: 'Rekeningen', to: '/rekeningen', icon: 'card', side: 'beheer', tabParent: 'meer' },
   { id: 'bankkoppelingen', label: 'Bankkoppelingen', to: '/bankkoppelingen', icon: 'link', side: 'beheer', tabParent: 'meer' },

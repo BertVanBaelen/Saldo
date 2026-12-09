@@ -1,13 +1,13 @@
-# 1.1-6 · Hardening, real-device test and release
+# 1.2-6 · Hardening, real-device test and release
 
 | | |
 |---|---|
-| Version | [1.1 Local receipts](README.md) |
+| Version | [1.2 Local receipts](README.md) |
 | Status | planned |
 | Size | S |
 | Features | all |
 | Concepts | authentication, categorisation-rule, category, design-system, transaction, user-and-visibility |
-| Depends on | [1.1-5](05-local-model-review-and-apply.md) |
+| Depends on | [1.2-5](05-local-model-review-and-apply.md) |
 
 ## Goal
 Release the local receipt flow only after hostile-document, hardware, privacy, backup and real-device checks.
@@ -21,7 +21,7 @@ Release the local receipt flow only after hostile-document, hardware, privacy, b
 6. Back up and restore Saldo cold with receipt metadata, PDF files and learned mappings.
 7. Match and split one real bank transaction from a real local PDF on the Home Assistant server.
 8. Record the measured processing time, peak RAM and supported hardware in `saldo/DOCS.md`, including operation without the companion.
-9. Update `docs/api.md`, `docs/architecture.md`, `docs/security-baseline.md`, the changelog and the v1.1 status.
+9. Update `docs/api.md`, `docs/architecture.md`, `docs/security-baseline.md`, the changelog and the v1.2 status.
 
 ## Tests
 - Full Go and web gates.

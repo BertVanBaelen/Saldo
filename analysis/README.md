@@ -10,6 +10,10 @@ This folder is the shared memory between three sources:
 
 Every **concept** file describes one domain object or idea once, and links to the analysis sections, design boards, screens and phases that touch it. Every **screen** file describes one screen and links to the concepts it shows. When something changes, update the concept file first, then the places that link to it.
 
+## Analysis in progress
+
+On 8 Dec 2026 the user assigned receivables, Throw Deck and one-month budget extras to [version 1.1](../plan/v1.1-receivables-and-planning/README.md). Budget extras are implemented locally with automated verification complete; receivables and Throw Deck remain in analysis. That document separates confirmed requirements, implemented behavior, design evidence and open decisions, including the remaining visual/device checks; nothing in 1.1 is released yet. The existing local-receipts analysis moved unchanged in scope to [version 1.2](../plan/v1.2-receipts/README.md). The `v1.2` label on the root analysis document is a document revision, not this product release.
+
 ## Concepts
 
 | Concept | File | Analysis |

@@ -6,7 +6,7 @@
 // replaces the entry and keeps the router state (`fromPlanning`), so "‹ Planning" can still go back in the history.
 // Accounts stay independent (plan 0.8 decision 1): one tile per current account of the app-wide scope, every number belongs to the tile
 // chosen, nothing is added over tiles. Phone: tiles, a three-part section control, one section. From 1024 px: all three sections at once.
-import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { EmptyState } from '../components/EmptyState';
@@ -23,6 +23,7 @@ import { Tab, TabList, TabPanel, Tabs } from '../ui';
 import { BudgetSection, MonthStepper, useBudgetEditor, type BudgetEditor } from './PlanningInstellenBudget';
 import { PlanningEenmalig } from './PlanningEenmalig';
 import { PlanningTerugkerend } from './PlanningTerugkerend';
+import { BudgetExtraForm, BudgetExtraList, type BudgetExtraTarget } from './PlanningBudgetExtra';
 import { addMonths, horizonFor, monthOffset, SECTIONS, type InstellenSection, type PlanningSectionProps } from './planningTabs';
 import './PlanningInstellen.css';
 
@@ -128,6 +129,7 @@ export function PlanningInstellen() {
   const navigate = useNavigate();
   const desk = useIsDesktop();
   const uid = useId();
+  const [extraTarget, setExtraTarget] = useState<BudgetExtraTarget | null>(null);
   const params = new URLSearchParams(location.search);
   const section = SECTIONS.find((s) => '#' + s === location.hash) ?? 'budgetten';
   const fromPlanning = (location.state as RouteState | null)?.fromPlanning === true;
@@ -229,6 +231,12 @@ export function PlanningInstellen() {
               }}
             />
           )}
+          {budgets.error ? <ErrorState message={budgets.error} onRetry={budgets.reload} /> : budgets.data && tree.data && (
+            <BudgetExtraList
+              account={account} month={fromMonth} extras={budgets.data.extras} tree={tree.data}
+              onEdit={(categoryId) => setExtraTarget({ account, month: fromMonth, categoryId })}
+            />
+          )}
         </>
       ),
       terugkerend: <PlanningTerugkerend {...sectionProps} items={items} tree={tree} />,
@@ -302,6 +310,18 @@ export function PlanningInstellen() {
         {account && <p className="pin-note pin-head-note">{NOTE}</p>}
       </header>
       {body}
+      {extraTarget && (
+        <BudgetExtraForm
+          target={extraTarget} extras={budgets.data?.extras ?? []} tree={tree.data ?? []} editor={editor}
+          editable={(accounts.data ?? []).some((a) => a.id === extraTarget.account.id && a.permission === 'edit')}
+          onClose={() => setExtraTarget(null)}
+          onSaved={() => {
+            setExtraTarget(null);
+            budgets.reload();
+            reload();
+          }}
+        />
+      )}
     </div>
   );
 }

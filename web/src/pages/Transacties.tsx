@@ -109,6 +109,7 @@ function TxRow({ t, acc, first, desktop, pressed, icon, onOpen }: RowProps) {
         </span>
         <span className="tx-row-sub">
           <AccLabel acc={acc} />
+          {(t.receivable || t.repayment) && <span className="tx-tag">{t.receivable ? 'Voorschot' : 'Terugbetaling'}</span>}
           <span className="visually-hidden only-phone">{acc?.name},</span>
           <span className={(cv.split ? 'tx-splitchip' : 'tx-row-sub-text') + ' only-phone'}>{cv.name}</span>
           <span className="only-desktop tx-row-sub-text">{acc?.name}</span>
@@ -412,6 +413,16 @@ export function Transacties() {
     [first.reload, rules.reload, count.reload, refreshShell],
   );
 
+  // After a write that can change other rows too (a new advance can link a payment that was booked earlier): the first page again,
+  // with only the row just answered kept as it is.
+  const onReload = useCallback(
+    (id: number) => {
+      setChanged((m) => new Map([...m].filter(([k]) => k === id)));
+      first.reload();
+    },
+    [first.reload],
+  );
+
   useEffect(() => {
     if (desktop && sheetId !== null) {
       setSel(sheetId);
@@ -632,7 +643,7 @@ export function Transacties() {
     );
   }
 
-  const detailProps = (t: Transaction) => ({ cats, rules: rules.data, suggestions: sugg.data, newRule: justRule && justRule.txId === t.id ? justRule : null, onChange });
+  const detailProps = (t: Transaction) => ({ cats, rules: rules.data, suggestions: sugg.data, newRule: justRule && justRule.txId === t.id ? justRule : null, onChange, onReload });
 
   let dropBody: React.ReactNode = null;
   if (ddOpen === 'rekening') dropBody = <Options items={accountOptions(inView)} value={account === undefined ? '' : String(account)} onPick={(k) => pick('rekening', k)} />;

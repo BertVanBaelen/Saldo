@@ -49,7 +49,8 @@ Every concept and screen file starts with a header line: analysis sections, data
 | [0.9.1 Improvements](plan/v0.9.1-improvements/README.md) | open a subcategory in its own sheet, see the running month, quarter and year on Overzicht, give recurring costs a category and set each budget as the total per month (Vast + Extra), with a warning when it is too low | 2 S · 4 M | released (0.9.1), verifying |
 | [0.9.2 Improvements](plan/v0.9.2-improvements/README.md) | see the lowest balance of each coming month and how much to top up, be warned when a recurring cost is not counted in its budget, have averages ignore one exceptional month, pick a category with one field and a drawer, and manage categories with archive, merge and a notice to the others | 3 S · 9 M · 1 L | released (0.9.2), verifying |
 | [1.0 Release](plan/v1.0-release/README.md) | run it with a full security review, tested backups and an export | 3 S · 1 M | ready as 1.0.0, releases when merged to main |
-| [1.1 Local receipts](plan/v1.1-receipts/README.md) | attach PDF receipts, categorise their lines locally and confirm them as transaction splits | 1 S · 4 M · 1 L | planned |
+| [1.1 Receivables, Throw Deck and monthly budget extras](plan/v1.1-receivables-and-planning/README.md) | track repayments for money advanced to others, categorise transactions quickly, and plan an extra budget for one month | remaining work to size | budget extras implemented locally, not released; other features in analysis |
+| [1.2 Local receipts](plan/v1.2-receipts/README.md) | attach PDF receipts, categorise their lines locally and confirm them as transaction splits | 1 S · 4 M · 1 L | planned; moved from 1.1 on 8 Dec 2026 |
 | [2.0 Investments](plan/v2.0-investments/README.md) | see net worth per platform | 1 S · 2 M | later |
 
 S = a few days of focused work, M = about a week, L = two weeks or more. The order, the release policy and every feature are in [plan/README.md](plan/README.md).

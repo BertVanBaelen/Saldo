@@ -6,16 +6,18 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { AdvanceEditor } from '../components/AdvanceEditor';
 import { CatIcon } from '../components/CatIcon';
 import { CategoryDrawer } from '../components/CategoryDrawer';
 import { CategoryField } from '../components/CategoryField';
 import { Icon } from '../components/Icon';
+import { LinkToReceivable, type LinkToReceivableProps } from '../components/LinkToReceivable';
 import { OfflineHint, SheetHeader } from '../components/ui';
 import { accColour, contributionLabel, isShared, manager } from '../lib/accounts';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { catColours, CATEGORY_ARCHIVED, categoryLabel, plural, ruleLabel, skippedText, splitState, suggestionFor, toParts, type SplitDraft } from '../lib/categories';
 import { dateFull, eur } from '../lib/format';
-import type { Account, Rule, SimilarPreview, Split, Suggestion, Transaction, TransferKind, TreeCategory } from '../lib/types';
+import type { Account, Receivable, Rule, SimilarPreview, Split, Suggestion, Transaction, TransferKind, TreeCategory } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 import { useAsync } from '../lib/useAsync';
 import { useMutationGuard } from '../lib/useMutationGuard';
@@ -112,6 +114,9 @@ export function AccLabel({ acc }: { acc: Account | undefined }) {
 
 const OFFLINE_TOAST = 'Je bent offline · wijzigen kan weer zodra je verbinding hebt';
 const PENDING_SPLIT = 'Splitsen kan pas als de bank de transactie boekt.';
+const PENDING_ADVANCE = 'Een voorschot kan pas als de bank de transactie boekt.';
+const SPLIT_ADVANCE = 'Maak eerst de splitsing ongedaan.';
+const PENDING_REPAY = 'Een terugbetaling kan pas als de bank de transactie boekt.';
 const MAX_PARTS = 10;
 
 
@@ -155,6 +160,9 @@ export function similarText(p: SimilarPreview, acc: Account | undefined): string
 
 const fmtIn = (cents: number) => (Math.abs(cents) / 100).toFixed(2).replace('.', ',');
 
+/** "Anna", "Anna en Bram", "Anna, Bram en Chris". */
+const nameList = (names: string[]) => (names.length > 1 ? names.slice(0, -1).join(', ') + ' en ' + names[names.length - 1] : (names[0] ?? ''));
+
 type Part = SplitDraft & { k: number };
 
 export interface JustRule {
@@ -175,11 +183,13 @@ interface DetailProps {
   newRule: JustRule | null;
   /** The server's answer for this row; `rule` set: after "apply to similar", `null`: the category changed. */
   onChange: (t: Transaction, rule?: JustRule | null) => void;
+  /** After a write that can change other rows too (a new advance can link a payment that was already booked): load the list again, keeping this row's answer. */
+  onReload?: (id: number) => void;
 }
 
 // ---------- Detail ----------
 
-export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRule, onChange }: DetailProps) {
+export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRule, onChange, onReload }: DetailProps) {
   const { me, toast, online } = useApp();
   const sheet = mode === 'sheet';
   const pending = t.status === 'pending';
@@ -200,6 +210,10 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   const [parts, setParts] = useState<Part[] | null>(null);
   /** The `k` of the split part whose picker is open. */
   const [pickPart, setPickPart] = useState<number | null>(null);
+  /** The "Geld voorgeschoten" editor is open. */
+  const [advance, setAdvance] = useState(false);
+  /** The "Koppel aan vordering" sheet is open. */
+  const [linking, setLinking] = useState(false);
   const nextKey = useRef(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const focusKey = useRef<string | null>(null);
@@ -290,6 +304,49 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
     focusKey.current = 'split';
   };
   const setPart = (i: number, patch: Partial<SplitDraft>) => setParts((ps) => ps && ps.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+
+  // ---------- Geld voorgeschoten (1.1) ----------
+
+  // An outgoing booked row of a current account the viewer edits can be the anchor of an advance; a transfer between own accounts cannot.
+  const canAdvance = acc !== undefined && acc.type === 'current' && acc.permission === 'edit' && t.amount < 0 && !t.transfer && !t.receivable;
+  const advanceHint = pending ? PENDING_ADVANCE : t.splits ? SPLIT_ADVANCE : null;
+  const startAdvance = () => {
+    if (advanceHint) return toast(advanceHint);
+    if (!online) return toast(OFFLINE_TOAST);
+    if (busy) return;
+    setAdvance(true);
+  };
+  /** The server's answer after a save: the row follows at once, and the list loads again (a payment that was booked earlier can be linked now). */
+  const advanced = (r: Receivable) => {
+    setAdvance(false);
+    focusKey.current = 'advance-link'; // the opening button is gone: the note's link takes the focus
+    onChange({ ...t, receivable: { owed: r.owed, ownExpense: r.ownExpense, outstanding: r.outstanding } });
+    onReload?.(t.id);
+    toast('Voorschot opgeslagen');
+  };
+
+  // ---------- Koppel aan vordering (1.1) ----------
+
+  // An incoming booked row of a current account the viewer edits can repay shares of that account, as far as it is not linked yet.
+  // The server refuses a split row, a transfer between own accounts and a contribution, so those get no button.
+  const linkedCents = t.repayment?.linked ?? 0;
+  const toLink = t.amount - linkedCents;
+  const canLink = acc !== undefined && acc.type === 'current' && acc.permission === 'edit' && t.amount > 0 && !t.transfer && !t.splits && !t.contribution && !t.receivable && toLink > 0;
+  const linkHint = pending ? PENDING_REPAY : null;
+  const startLink = () => {
+    if (linkHint) return toast(linkHint);
+    if (!online) return toast(OFFLINE_TOAST);
+    if (busy) return;
+    setLinking(true);
+  };
+  /** The server linked cents of this row: the note of the repayment follows at once (what was linked before plus these cents), and the list loads again (the shares changed, so did other rows). */
+  const linked: LinkToReceivableProps['onLinked'] = ({ share, amount }) => {
+    setLinking(false);
+    if (amount >= toLink) focusKey.current = 'note'; // the whole payment is linked: the button is gone, the note field takes the focus
+    onChange({ ...t, repayment: { linked: linkedCents + amount, people: [...new Set([...(t.repayment?.people ?? []), share.person.name])] } });
+    onReload?.(t.id);
+    toast('Gekoppeld');
+  };
 
   if (parts && !ro) {
     const st = splitState(t.amount, parts);
@@ -483,6 +540,27 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
       <span>{contributionLabel(t.contribution)}</span>
     </div>
   );
+  // The anchor of an advance and a payment that repays one (1.1): both stay what the bank booked, the figures come from the receivable.
+  const advanceStrip =
+    t.receivable &&
+    strip(
+      '',
+      <Icon name="people" size={18} stroke={2.2} />,
+      eur(t.receivable.owed) + ' voorgeschoten',
+      (t.receivable.outstanding > 0 ? eur(t.receivable.outstanding) + ' open' : 'niets meer open') + ' · jouw deel ' + eur(t.receivable.ownExpense),
+      <Link className="tx-src-link" data-key="advance-link" to={'/vorderingen?uitgave=' + t.id}>
+        Bekijk in Vorderingen
+      </Link>,
+    );
+  const repaymentNote = t.repayment && (
+    <div className="tx-note tx-note--repay">
+      <Icon name="coins" size={18} stroke={2.2} />
+      <span>
+        {'Terugbetaling' + (t.repayment.people.length ? ' van ' + nameList(t.repayment.people) : '') + ' · ' + eur(t.repayment.linked) + ' · telt niet als inkomen'}
+        {t.repayment.linked < t.amount && ' · ' + eur(t.amount - t.repayment.linked) + ' blijft inkomen'}
+      </span>
+    </div>
+  );
   // An incoming payment on a shared account you may edit, from a sender nobody declared yet. A payment from one of your own accounts is a transfer, not a contribution.
   const canClaim = acc !== undefined && isShared(acc) && acc.permission === 'edit' && t.amount > 0 && !t.transfer && !t.contribution;
   const claim = () =>
@@ -601,20 +679,25 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
             </span>
           </label>
         )}
-        <button
-          type="button"
-          className="tx-action tx-action--wide"
-          data-key="split"
-          aria-disabled={pending || off || !tree || undefined}
-          aria-describedby={pending ? splitHint : undefined}
-          onClick={startSplit}
-        >
-          Splitsen
-        </button>
-        {pending && (
-          <p className="tx-help" id={splitHint}>
-            {PENDING_SPLIT}
-          </p>
+        {/* An advance or a repayment cannot be split (the server refuses it): no button there. */}
+        {!t.receivable && !t.repayment && (
+          <>
+            <button
+              type="button"
+              className="tx-action tx-action--wide"
+              data-key="split"
+              aria-disabled={pending || off || !tree || undefined}
+              aria-describedby={pending ? splitHint : undefined}
+              onClick={startSplit}
+            >
+              Splitsen
+            </button>
+            {pending && (
+              <p className="tx-help" id={splitHint}>
+                {PENDING_SPLIT}
+              </p>
+            )}
+          </>
         )}
       </div>
     );
@@ -680,6 +763,8 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
       )}
       {transferNote}
       {contributionNote}
+      {advanceStrip}
+      {repaymentNote}
       {canClaim && (
         <div className="tx-claim" role="group" aria-labelledby={'tx-claim-' + mode}>
           <span className="tx-claim-label" id={'tx-claim-' + mode}>
@@ -711,6 +796,61 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
         />
       )}
       {edit}
+      {canAdvance && (
+        <div className="tx-advance">
+          <button
+            type="button"
+            className="tx-action tx-action--wide"
+            data-key="advance"
+            aria-haspopup="dialog"
+            aria-disabled={!!advanceHint || off || undefined}
+            aria-describedby={advanceHint ? 'tx-advance-hint-' + mode : undefined}
+            onClick={startAdvance}
+          >
+            <Icon name="people" size={16} stroke={2.2} />
+            Geld voorgeschoten
+          </button>
+          {advanceHint && (
+            <p className="tx-help" id={'tx-advance-hint-' + mode}>
+              {advanceHint}
+            </p>
+          )}
+        </div>
+      )}
+      {advance && acc && <AdvanceEditor transactionId={t.id} accountId={t.accountId} amount={t.amount} counterparty={t.counterparty} onClose={() => setAdvance(false)} onSaved={advanced} />}
+      {canLink && (
+        <div className="tx-advance">
+          <button
+            type="button"
+            className="tx-action tx-action--wide"
+            data-key="link-receivable"
+            aria-haspopup="dialog"
+            aria-disabled={!!linkHint || off || undefined}
+            aria-describedby={linkHint ? 'tx-link-hint-' + mode : undefined}
+            onClick={startLink}
+          >
+            <Icon name="link" size={16} stroke={2.2} />
+            Koppel aan vordering
+          </button>
+          {linkHint && (
+            <p className="tx-help" id={'tx-link-hint-' + mode}>
+              {linkHint}
+            </p>
+          )}
+        </div>
+      )}
+      {linking && canLink && (
+        <LinkToReceivable
+          transactionId={t.id}
+          accountId={t.accountId}
+          bookingDate={t.bookingDate}
+          counterparty={t.counterparty}
+          amount={t.amount}
+          remaining={toLink}
+          onClose={() => setLinking(false)}
+          onLinked={linked}
+        />
+      )}
       {transferMark}
       {!ro && (
         <>

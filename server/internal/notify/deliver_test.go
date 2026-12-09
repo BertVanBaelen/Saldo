@@ -22,7 +22,7 @@ func TestDefaults(t *testing.T) {
 	want := map[string]Pref{
 		"rood": {true, true}, "buffer": {true, false}, "consent": {true, true}, "stop": {true, true},
 		"joined": {true, true}, "invite": {true, true}, "contrib": {false, false}, "cat": {true, false},
-		"device": {true, true}, "week": {false, false}, "month": {false, false},
+		"device": {true, true}, "week": {false, false}, "month": {false, false}, "receivables": {true, false},
 	}
 	got := Effective(nil)
 	if len(got) != len(want) || len(Types) != len(want) {

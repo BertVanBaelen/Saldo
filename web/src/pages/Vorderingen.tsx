@@ -10,12 +10,14 @@ import { AdvanceEditor } from '../components/AdvanceEditor';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { ReceivablePeopleSheet } from '../components/ReceivablePeopleSheet';
+import { ReminderSheet } from '../components/ReminderSheet';
 import { delay, ErrorState, ScopeSwitch, SkelList, useTitle } from '../components/ui';
 import { api, errorMessage, isAbort } from '../lib/api';
 import { inScope } from '../lib/accounts';
 import { eur, names } from '../lib/format';
+import { reminderItemOf, type ReminderItem } from '../lib/receivableMessage';
 import { byPerson, progress, type PersonGroup } from '../lib/receivables';
-import type { Receivable, ReceivableLinkInput, ReceivableShare, RepaymentProposal } from '../lib/types';
+import type { Receivable, ReceivableLinkInput, ReceivablePersonRef, ReceivableShare, RepaymentProposal } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import { useMutationGuard } from '../lib/useMutationGuard';
 import { SegmentedControl } from '../ui';
@@ -70,6 +72,11 @@ export function Vorderingen() {
   const [detail, setDetail] = useState<Receivable | null>(null);
   const [adjust, setAdjust] = useState<Receivable | null>(null);
   const [people, setPeople] = useState(false);
+  // "Stuur bericht" (CLAIM-5): the message sheet of one share or of all the open shares of a person. "Contactgegevens toevoegen" in it opens
+  // the people sheet on that account (`peopleAccount`); `peopleRev` makes the message sheet read the contact details again after a change.
+  const [reminder, setReminder] = useState<{ accountId: number; person: ReceivablePersonRef; items: ReminderItem[] } | null>(null);
+  const [peopleAccount, setPeopleAccount] = useState<number | undefined>(undefined);
+  const [peopleRev, setPeopleRev] = useState(0);
   const [busy, run] = useMutationGuard();
 
   const changed = () => {
@@ -207,7 +214,17 @@ export function Vorderingen() {
           {view === 'uitgave' ? (
             <PerExpense receivables={receivables} onOpen={setDetail} />
           ) : (
-            <PerPerson groups={byPerson(receivables, { openOnly: show === 'open' })} onOpen={setDetail} />
+            <PerPerson
+              groups={byPerson(receivables, { openOnly: show === 'open' })}
+              onOpen={setDetail}
+              onRemind={(g) =>
+                setReminder({
+                  accountId: g.accountId,
+                  person: g.person,
+                  items: openShares(g).map(({ receivable: r, share: s }) => reminderItemOf(r, s)),
+                })
+              }
+            />
           )}
         </>
       )}
@@ -222,6 +239,7 @@ export function Vorderingen() {
             changed();
           }}
           onAdjust={() => setAdjust(detail)}
+          onRemind={(s) => setReminder({ accountId: detail.accountId, person: s.person, items: [reminderItemOf(detail, s)] })}
         />
       )}
       {adjust && (
@@ -244,7 +262,33 @@ export function Vorderingen() {
           }}
         />
       )}
-      {people && editable.length > 0 && <ReceivablePeopleSheet accounts={editable} accountId={detail?.accountId} onClose={() => setPeople(false)} onChanged={changed} />}
+      {reminder && (
+        <ReminderSheet
+          accountId={reminder.accountId}
+          person={reminder.person}
+          items={reminder.items}
+          reloadKey={peopleRev}
+          onAddContacts={() => {
+            setPeopleAccount(reminder.accountId);
+            setPeople(true);
+          }}
+          onClose={() => setReminder(null)}
+        />
+      )}
+      {people && editable.length > 0 && (
+        <ReceivablePeopleSheet
+          accounts={editable}
+          accountId={peopleAccount ?? detail?.accountId}
+          onClose={() => {
+            setPeople(false);
+            setPeopleAccount(undefined);
+          }}
+          onChanged={() => {
+            setPeopleRev((n) => n + 1);
+            changed();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -316,11 +360,15 @@ function PerExpense({ receivables, onOpen }: { receivables: Receivable[]; onOpen
   );
 }
 
-function PerPerson({ groups, onOpen }: { groups: PersonGroup[]; onOpen: (r: Receivable) => void }) {
+/** The shares of a person that an editor can still ask money for: money open, on an advance the viewer may change (read-only members get none). */
+const openShares = (g: PersonGroup) => g.shares.filter(({ receivable: r, share: s }) => r.canEdit && s.outstanding > 0);
+
+function PerPerson({ groups, onOpen, onRemind }: { groups: PersonGroup[]; onOpen: (r: Receivable) => void; onRemind: (g: PersonGroup) => void }) {
   return (
     <ul className="vd-list vd-list--people anim-in" aria-label="Personen met voorgeschoten geld" style={delay(90)}>
       {groups.map((g) => {
         const prog = progress({ owed: g.owed, linked: g.linked, paid: g.paid });
+        const canRemind = g.outstanding > 0 && openShares(g).length > 0;
         return (
           <li key={g.person.id} className="vd-person">
             <div className="vd-person-head">
@@ -341,6 +389,12 @@ function PerPerson({ groups, onOpen }: { groups: PersonGroup[]; onOpen: (r: Rece
               </span>
             </div>
             <Bar now={prog.now} max={prog.max} text={prog.text} label={'Terugbetaald door ' + g.person.name} />
+            {canRemind && (
+              <button type="button" className="btn btn--secondary vd-remind" aria-label={'Stuur bericht aan ' + g.person.name} aria-haspopup="dialog" data-key={'remind-' + g.person.id} onClick={() => onRemind(g)}>
+                <Icon name="message" size={16} stroke={2.2} />
+                Stuur bericht
+              </button>
+            )}
             <ul className="vd-person-shares" aria-label={'Uitgaven van ' + g.person.name}>
               {g.shares.map(({ receivable: r, share: s }) => (
                 <li key={s.id}>

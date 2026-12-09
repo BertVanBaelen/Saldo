@@ -1056,6 +1056,14 @@ export interface ReceivablePerson {
   senders: ReceivableSender[];
 }
 
+/**
+ * The account number an account's repayments should go to (GET /api/accounts/{id}/payment-iban, editors only): the full IBAN as the server
+ * formats it (groups of four), or `null` when the account has none. Read for the repayment message only: never cached or stored here.
+ */
+export interface PaymentIban {
+  iban: string | null;
+}
+
 /** Body of POST (and, partial with `null` to clear, PATCH) of a person. */
 export interface ReceivablePersonBody {
   name: string;

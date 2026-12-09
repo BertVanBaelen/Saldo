@@ -529,7 +529,9 @@ func waitSync(t *testing.T, h http.Handler) syncBody {
 	}
 }
 
-var fullIBAN = regexp.MustCompile(`[A-Z]{2}\d{2}[A-Z0-9]{8,30}`)
+// fullIBAN is an unmasked IBAN, compact or in groups of four (as only GET
+// /api/accounts/{id}/payment-iban answers it, a route this test does not read).
+var fullIBAN = regexp.MustCompile(`[A-Z]{2}\d{2}[A-Z0-9]{8,30}|[A-Z]{2}\d{2}(?: [A-Z0-9]{4}){2,}`)
 
 // Privacy (analysis 2): Bert never sees Partner's own account in any
 // endpoint, Partner never sees Bert's personal accounts, and a hidden

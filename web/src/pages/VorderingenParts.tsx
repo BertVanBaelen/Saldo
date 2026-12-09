@@ -1,16 +1,12 @@
 // Small pieces shared by the Vorderingen page, its detail sheet and the proposal cards (1.1, plan section 7): texts, the
 // progress bar, the initial of a name and the state chip of a share. No requests here.
-import { MONTHS, toDate } from '../lib/format';
 import { stateLabel } from '../lib/receivables';
 import type { ProposalEvidence, ReceivableShare } from '../lib/types';
 
 export const OFFLINE_TOAST = 'Je bent offline · wijzigen kan weer zodra je verbinding hebt';
 
-/** "4 december" (the year is left out: the lists of open money are recent). */
-export function dayMonth(d: string): string {
-  const x = toDate(d);
-  return x.getDate() + ' ' + MONTHS[x.getMonth()];
-}
+/** "4 december" (the year is left out: the lists of open money are recent); it lives in lib/format.ts and is re-exported for the Vorderingen files. */
+export { dayMonth } from '../lib/format';
 
 /** Why a repayment is proposed, in words. A proposal is never applied by itself. */
 export const EVIDENCE: Record<ProposalEvidence, string> = {

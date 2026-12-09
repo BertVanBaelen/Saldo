@@ -45,6 +45,12 @@ export function dateLong(d: string | Date): string {
   return cap(DAYS[x.getDay()]) + ' ' + x.getDate() + ' ' + MONTHS[x.getMonth()];
 }
 
+/** "4 december" (no year: the lists of open money are recent). */
+export function dayMonth(d: string | Date): string {
+  const x = toDate(d);
+  return x.getDate() + ' ' + MONTHS[x.getMonth()];
+}
+
 /** "2 nov" */
 export function dateShort(d: string | Date): string {
   const x = toDate(d);

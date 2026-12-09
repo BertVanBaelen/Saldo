@@ -1,0 +1,15 @@
+/* "Stuur een bericht" sheet (ReminderSheet.tsx): self-contained, tokens only. The sheet, header, action row, .field, .input and .btn bring their own styles. */
+
+.rm-root { display: flex; flex-direction: column; gap: 14px; }
+/* A textarea in the app's .input look: 16 px (Safari on iPhone zooms in on a smaller field), grows with its text (ReminderSheet.tsx) and by hand */
+.input.rm-text { display: block; height: auto; min-height: 150px; max-height: 50vh; padding: 10px 14px; line-height: 1.45; resize: vertical; }
+.rm-note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+
+/* The three apps: equal cells that wrap when a phone is narrow; a disabled one says why under it */
+.rm-chans { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; align-items: start; }
+.rm-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.btn.rm-chan { width: 100%; height: 48px; border-radius: 14px; }
+.btn.rm-chan:disabled { opacity: 0.6; }
+.rm-hint { font-size: 12px; line-height: 1.35; color: var(--muted); text-align: center; overflow-wrap: anywhere; }
+
+.btn.rm-add { align-self: flex-start; height: 44px; }

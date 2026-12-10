@@ -20,6 +20,7 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/notify"
 	"github.com/BertVanBaelen/Saldo/server/internal/push"
 	"github.com/BertVanBaelen/Saldo/server/internal/ratelimit"
+	"github.com/BertVanBaelen/Saldo/server/internal/till"
 )
 
 // DemoViewer is the user demo mode acts as (Bert); DemoPartner is the other
@@ -76,6 +77,12 @@ type Options struct {
 	// Now is the clock of rate limits, sign-in codes, links and devices;
 	// time.Now when nil.
 	Now func() time.Time
+	// ReceiptDir holds the PDFs of till receipts (1.2, <state dir>/receipts);
+	// empty switches uploads off (503).
+	ReceiptDir string
+	// ReadPDF reads a stored PDF into lines; till.Read (pdftotext) when nil.
+	// Tests replace it so they need no PDF reader.
+	ReadPDF func(ctx context.Context, path string) (till.Parsed, error)
 }
 
 // Server holds the handler's dependencies.
@@ -89,12 +96,14 @@ type Server struct {
 	cooldown *ratelimit.Cooldown
 	limits   limits
 	imports  importLimits
-	secure   bool // device cookie only over https
-	mails    sync.WaitGroup
-	syncs    sync.WaitGroup // background syncs, for tests
-	runsMu   sync.Mutex
-	runs     map[int64]syncRun
-	mux      *http.ServeMux
+	// receiptUploads limits receipt uploads per user.
+	receiptUploads *ratelimit.Limiter
+	secure         bool // device cookie only over https
+	mails          sync.WaitGroup
+	syncs          sync.WaitGroup // background syncs, for tests
+	runsMu         sync.Mutex
+	runs           map[int64]syncRun
+	mux            *http.ServeMux
 }
 
 // New returns the complete HTTP handler with its middleware.
@@ -111,22 +120,25 @@ func newServer(o Options) (*Server, http.Handler) {
 		o.Now = time.Now
 	}
 	s := &Server{
-		opts:     o,
-		db:       o.DB,
-		store:    ledger.New(o.DB),
-		auth:     auth.New(o.DB, o.Now),
-		pushes:   push.NewStore(o.DB),
-		log:      o.Logger,
-		cooldown: ratelimit.NewCooldown(SyncCooldown, o.Now),
-		limits:   newLimits(o.Now),
-		imports:  importLimits{preview: ratelimit.NewLimiter(60, time.Hour, o.Now), run: ratelimit.NewLimiter(20, time.Hour, o.Now)},
-		secure:   strings.HasPrefix(o.PublicURL, "https://"),
-		runs:     map[int64]syncRun{},
-		mux:      http.NewServeMux(),
+		opts:           o,
+		db:             o.DB,
+		store:          ledger.New(o.DB),
+		auth:           auth.New(o.DB, o.Now),
+		pushes:         push.NewStore(o.DB),
+		log:            o.Logger,
+		cooldown:       ratelimit.NewCooldown(SyncCooldown, o.Now),
+		limits:         newLimits(o.Now),
+		imports:        importLimits{preview: ratelimit.NewLimiter(60, time.Hour, o.Now), run: ratelimit.NewLimiter(20, time.Hour, o.Now)},
+		receiptUploads: ratelimit.NewLimiter(40, time.Hour, o.Now),
+		secure:         strings.HasPrefix(o.PublicURL, "https://"),
+		runs:           map[int64]syncRun{},
+		mux:            http.NewServeMux(),
 	}
 	s.routes()
 	s.planningRoutes()
 	s.receivableRoutes()
+	s.receiptRoutes()
+	s.sweepReceiptFiles()
 
 	csrf := http.NewCrossOriginProtection()
 	if u, err := url.Parse(o.PublicURL); err == nil && u.Host != "" {

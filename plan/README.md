@@ -51,7 +51,7 @@ flowchart LR
 
 - **1.0:** the [Android notification fix](v1.0-release/bugs/BUG-week-history-notification.md) is implemented locally and awaits a physical-phone retest after deployment. The reported icon cause is not yet confirmed on the device.
 - **1.1:** BUDGET-1 is implemented locally; finish its visual/device release checks. Continue the [receivables and Throw Deck analysis](v1.1-receivables-and-planning/README.md): net-own-expense accounting and certainty-based automatic repayment matching are confirmed, but lifecycle edge cases and the deck interaction still need decisions before their implementation plans.
-- **1.2:** the receipt plan has moved unchanged; its first phase still needs real PDF samples and local-model/hardware measurements. Investments remain in 2.0.
+- **1.2 (10 Dec 2026):** 1.1.0 is released. Receipts are built in the working tree as the **learned-list version, without a model** (PDF text with `pdftotext`, discounts, rest line, review, split, learned list); the local model (RECEIPT-5), the transaction suggestion (RECEIPT-3) and a screen for the learned list are deferred. Still to check on the real add-on: Poppler's `-raw` output on the user's tickets, opening the PDF on a phone, and a sample from other shops. See [v1.2-receipts](v1.2-receipts/README.md). Investments remain in 2.0.
 
 ## Historical next steps (10 Nov 2026)
 Written 10 Nov 2026, after 0.3.0 was released. The order is the one set on 3 Nov; this section says what to do now, which phases come next and what each needs, and what 0.3 left behind. No dates, as before.
@@ -248,10 +248,10 @@ Scope confirmed on 8 Dec 2026; the [analysis](v1.1-receivables-and-planning/READ
 |---|---|---|
 | RECEIPT-1 | Private PDF receipt upload, storage, viewing and removal under an account/transaction | 1.2-2 |
 | RECEIPT-2 | Local selectable-text extraction and conservative line/amount parsing | 1.2-3 |
-| RECEIPT-3 | Explicit/confirmed transaction matching by amount, date and merchant | 1.2-4 |
-| RECEIPT-4 | User-specific fixed list that learns from confirmations and corrections | 1.2-4 |
-| RECEIPT-5 | Small local model fallback with constrained category IDs and calibrated confidence | 1.2-5 |
-| RECEIPT-6 | Reconciled category grouping and confirmed application as a normal transaction split | 1.2-5 |
+| RECEIPT-3 | Explicit/confirmed transaction matching by amount, date and merchant (deferred: a receipt is uploaded from its transaction) | 1.2-4 |
+| RECEIPT-4 | User-specific fixed list that learns from confirmations and corrections (built, no model) | 1.2-4 |
+| RECEIPT-5 | Small local model fallback with constrained category IDs and calibrated confidence (deferred, after a month of use) | 1.2-5 |
+| RECEIPT-6 | Reconciled category grouping, discounts and a rest line, applied as a normal transaction split (built) | 1.2-5 |
 
 ### 2.0 · Investments
 | Id | Feature | Phase |

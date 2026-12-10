@@ -1,5 +1,6 @@
 // Saldo service worker (analysis/concepts/app-shell.md, "Offline").
 // Caches only the app shell and static assets. Never /api or /healthz: financial data is never cached.
+// The one exception is a PDF shared to the app (share_target): kept in its own cache until the Kassabon page takes it, see handleShare.
 // Built into dist/sw.js by sw-plugin.ts, which fills in the version and the file list.
 const VERSION = '__SW_VERSION__';
 const SHELL = __SW_FILES__;
@@ -25,10 +26,41 @@ function isPrivate(url) {
   return url.pathname === '/api' || url.pathname.startsWith('/api/') || url.pathname === '/healthz';
 }
 
+// A PDF shared to the installed app (manifest share_target) is kept for the /kassabon page and never goes to the network.
+// The cache has its own name: the activation cleanup above only removes saldo-shell-* caches.
+const SHARE_CACHE = 'saldo-share';
+const SHARE_KEY = '/__share/file';
+const SHARE_MAX = 10 * 1024 * 1024;
+
+function sharedTo(result) {
+  return Response.redirect(new URL('/kassabon?delen=' + result, self.location.origin).href, 303);
+}
+
+async function handleShare(req) {
+  try {
+    const file = (await req.formData()).get('file');
+    const usable = file && typeof file !== 'string' && file.size > 0 && file.size <= SHARE_MAX
+      && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || ''));
+    if (!usable) return sharedTo('fout');
+    const cache = await caches.open(SHARE_CACHE);
+    await cache.delete(SHARE_KEY);
+    await cache.put(SHARE_KEY, new Response(file, {
+      headers: { 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent(file.name || 'kassabon.pdf') },
+    }));
+    return sharedTo('1');
+  } catch (e) {
+    return sharedTo('fout');
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (req.method === 'POST' && url.origin === self.location.origin && url.pathname === '/kassabon') {
+    event.respondWith(handleShare(req));
+    return;
+  }
+  if (req.method !== 'GET') return;
   // Other origins and the API go straight to the network and are never stored.
   if (url.origin !== self.location.origin || isPrivate(url)) return;
 

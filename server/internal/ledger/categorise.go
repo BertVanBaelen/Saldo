@@ -326,55 +326,66 @@ func (s *Store) SetSplit(ctx context.Context, viewer, id int64, parts []SplitPar
 	if err != nil {
 		return Transaction{}, err
 	}
-	if t.status != "booked" {
-		return Transaction{}, apperr.Invalid("Splitsen kan pas als de bank de transactie boekt.")
-	}
-	if busy, err := recvBusy(ctx, tx, id); err != nil {
+	if err := writeSplit(ctx, tx, id, t, parts); err != nil {
 		return Transaction{}, err
-	} else if busy {
-		return Transaction{}, apperr.Invalid(msgRecvNoSplit)
-	}
-	if len(parts) < 2 || len(parts) > maxParts {
-		return Transaction{}, apperr.Invalid("Splits in 2 tot 10 delen.")
-	}
-	var sum int64
-	for _, p := range parts {
-		if p.Amount == 0 || (p.Amount < 0) != (t.amount < 0) {
-			return Transaction{}, apperr.Invalid("Elk deel heeft het teken van het bedrag en is niet 0.")
-		}
-		if abs(p.Amount) > abs(t.amount) { // also keeps the sum from overflowing
-			return Transaction{}, apperr.Invalid(msgSumDiff)
-		}
-		sum += p.Amount
-	}
-	if sum != t.amount {
-		return Transaction{}, apperr.Invalid(msgSumDiff)
-	}
-	for _, p := range parts {
-		var kept bool // a part may keep the (archived) category a stored part has
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM transaction_splits WHERE transaction_id = ? AND category_id = ?)`,
-			id, p.CategoryID).Scan(&kept); err != nil {
-			return Transaction{}, err
-		}
-		if !kept {
-			if err := categoryLive(ctx, tx, p.CategoryID); err != nil {
-				return Transaction{}, err
-			}
-		}
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM transaction_splits WHERE transaction_id = ?`, id); err != nil {
-		return Transaction{}, err
-	}
-	for _, p := range parts {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO transaction_splits (transaction_id, category_id, amount) VALUES (?, ?, ?)`,
-			id, p.CategoryID, p.Amount); err != nil {
-			return Transaction{}, err
-		}
 	}
 	if err := tx.Commit(); err != nil {
 		return Transaction{}, err
 	}
 	return s.transaction(ctx, viewer, id)
+}
+
+// writeSplit is SetSplit's checks and writes on a transaction t the viewer may
+// edit (editable), inside the caller's database transaction; a receipt's
+// apply (receipts.go) goes through it too, so both obey the same 2-10 part,
+// sign and sum rules.
+func writeSplit(ctx context.Context, tx *sql.Tx, id int64, t txRow, parts []SplitPart) error {
+	if t.status != "booked" {
+		return apperr.Invalid("Splitsen kan pas als de bank de transactie boekt.")
+	}
+	if busy, err := recvBusy(ctx, tx, id); err != nil {
+		return err
+	} else if busy {
+		return apperr.Invalid(msgRecvNoSplit)
+	}
+	if len(parts) < 2 || len(parts) > maxParts {
+		return apperr.Invalid("Splits in 2 tot 10 delen.")
+	}
+	var sum int64
+	for _, p := range parts {
+		if p.Amount == 0 || (p.Amount < 0) != (t.amount < 0) {
+			return apperr.Invalid("Elk deel heeft het teken van het bedrag en is niet 0.")
+		}
+		if abs(p.Amount) > abs(t.amount) { // also keeps the sum from overflowing
+			return apperr.Invalid(msgSumDiff)
+		}
+		sum += p.Amount
+	}
+	if sum != t.amount {
+		return apperr.Invalid(msgSumDiff)
+	}
+	for _, p := range parts {
+		var kept bool // a part may keep the (archived) category a stored part has
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM transaction_splits WHERE transaction_id = ? AND category_id = ?)`,
+			id, p.CategoryID).Scan(&kept); err != nil {
+			return err
+		}
+		if !kept {
+			if err := categoryLive(ctx, tx, p.CategoryID); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM transaction_splits WHERE transaction_id = ?`, id); err != nil {
+		return err
+	}
+	for _, p := range parts {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO transaction_splits (transaction_id, category_id, amount) VALUES (?, ?, ?)`,
+			id, p.CategoryID, p.Amount); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RemoveSplit removes a transaction's split parts: its earlier category (or

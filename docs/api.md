@@ -220,7 +220,8 @@ Query: `account` (id, optional), `scope` (`alles` | `persoonlijk` | `gedeeld`, o
       "transferOverride": null,
       "contribution": null,
       "receivable": null,
-      "repayment": null
+      "repayment": null,
+      "hasReceipt": false
     }
   ],
   "next": null,
@@ -809,6 +810,65 @@ Proposals and automatic links work on **account-level facts only** (no viewer, n
 - No receivable is proposed or linked from another account, an own Saldo account, a contribution sender, a pending row or a row dated before the anchor.
 
 Covered by `ledger/receivables_test.go`, `ledger/receivable_match_test.go`, `ledger/reports_receivables_test.go` and, over HTTP, `server/receivables_test.go`; the privacy suite has a row per route.
+
+## Receipts (1.2)
+A PDF till receipt ("Kassabon") hangs off one booked **outgoing** transaction (at most one per transaction). Saldo reads the PDF text on the server (`pdftotext`, Poppler; nothing leaves the machine), lists the lines with their discounts, prefills a category per line from a **learned list** and, when the user applies it, writes the totals per category as the transaction's split. There is no model in 1.2; design and decisions: `docs/superpowers/specs/2026-12-10-receipts-learned-list-design.md`. The parser is `till/parse.go`, the rest `ledger/receipts.go` and `server/receipts.go`. Everything is reached through the transaction (the one exception is `POST /api/receipts/match`, below): whoever sees the transaction reads the receipt and its file, an editor of its account (`permission: edit`) changes it; a hidden transaction answers `404` byte for byte like a missing one.
+
+`Transaction.hasReceipt` (boolean) is on every transaction answer and, like every key of a transaction, becomes the last column of `transactions.csv` and a key of the JSON export.
+
+### `ReceiptView`
+```json
+{
+  "transactionId": 101, "fileName": "kassabon.pdf", "state": "review", "merchant": "OKAY", "date": "2026-12-05",
+  "totalCents": 2971, "transactionCents": 2971, "warnings": [],
+  "items": [
+    {"id": 1, "position": 0, "text": "EVERYDAY emmental geraspt 500g", "quantity": 1, "cents": 410, "discountCents": 0, "discountText": "", "netCents": 410,
+     "categoryId": 2, "source": "geleerd"},
+    {"id": 3, "position": 2, "text": "bacon 200g", "quantity": 1, "cents": 570, "discountCents": -285, "discountText": "Okay korting 50%", "netCents": 285,
+     "categoryId": null, "source": null}
+  ],
+  "restCents": 0, "restCategoryId": null,
+  "groups": [{"categoryId": 2, "cents": 410}],
+  "canEdit": true, "canApply": false, "applyBlocked": "Kies nog een categorie voor 1 regel."
+}
+```
+- `state` is `review` (editable) or `applied` (read-only; delete the receipt to start over). `date` and `totalCents` are what the PDF says (`null` when not found); `transactionCents` is the booked amount, positive.
+- **Identical lines.** The same product scanned twice (same text, price and promotion) is one item with `quantity: 2`; `cents` and `discountCents` are then the totals of both, so the groups, the rest and the split need no other rule, and one category covers them. Only lines of one upload are merged (a stored receipt is not regrouped).
+- **Discounts.** `cents` is the gross line, `discountCents` is `<= 0` (a promotion line under the article, such as `Okay korting 50%`, is attached to it and named in `discountText`) and `netCents = cents + discountCents`. The line's category covers its discount. Groups, the rest and the split use **net** amounts; info lines (volume advantage, saving actions, weight tables) are ignored.
+- `source` of a line with a category: `geleerd` (exact match in the learned list), `gelijkaardig` (a similar line: character-trigram Dice at least 0.8 and a margin of 0.03 over any other category; the UI shows it as a suggestion) or `zelf` (the user chose it). `null` without a category.
+- **Rest.** `restCents = transactionCents - sum(netCents)`. A positive rest (the bank took more than the lines: a bag, a line that was not read) needs `restCategoryId` and becomes one part of the split; a negative rest blocks the apply. `groups` are the net lines per category plus the rest, per category.
+- `canApply` is true when every line has a category, the rest is `>= 0` (with a category when `> 0`), no category sums to `<= 0` and there are at most 10 groups; otherwise `applyBlocked` says why in Dutch ("Kies nog een categorie voor 3 regels.", "De regels tellen € x meer op dan de transactie. Verwijder een verkeerd gelezen regel.", "Kies een categorie voor het verschil van € x tussen de kassabon en de transactie.", …).
+- `warnings` (Dutch): no lines found, no total found, "De bedragen van de regels tellen niet op tot het totaal van de kassabon.", more than 200 lines. The review is still shown so the user can fix it.
+
+### Routes
+- `GET /api/transactions/{id}/receipt` answers the `ReceiptView`; `404` "Kassabon niet gevonden." (none, or the transaction is hidden).
+- `POST /api/transactions/{id}/receipt` is `multipart/form-data` with one part `file` (a PDF of at most 10 MB, starting with `%PDF-`) and answers `201` with the `ReceiptView`. The editor, the booked and outgoing state and "no receipt yet" are checked **before the body is read**. `400` "Dit is geen PDF-bestand.", "In deze PDF staat geen leesbare tekst. …" (a scan: no OCR in 1.2), "Een kassabon kan pas als de bank de transactie boekt.", "Een kassabon hoort bij een uitgave."; `409` "Er hangt al een kassabon aan deze transactie. Verwijder die eerst."; `413` "Het bestand is groter dan 10 MB."; `429` after 40 uploads an hour per user; `503` "Er wordt al een kassabon gelezen. …" (one PDF is read at a time, 20 s at most) or "Kassabonnen zijn nu niet beschikbaar." (no `pdftotext`, or no receipt folder). A receipt that is not stored leaves no file behind.
+- `GET /api/transactions/{id}/receipt/file` serves the PDF (`application/pdf`, inline, `Cache-Control: no-store`). The stored name is random, never the uploaded one.
+- `DELETE /api/transactions/{id}/receipt` answers `204` and removes the PDF, the lines and the receipt (also when applied: the split it made stays and can be changed like any split). The learned list keeps what it learned.
+- `PATCH /api/transactions/{id}/receipt/items/{itemId}` with `{"categoryId": 2}` (`null` clears) sets a line's category, marks it `zelf` and answers the `ReceiptView`. `400` "Kies een categorie voor uitgaven." (an income category), "Die categorie bestaat niet.", "Die categorie is gearchiveerd.". A line of another transaction's receipt: `404`.
+- `DELETE /api/transactions/{id}/receipt/items/{itemId}` removes a wrongly read line (its amount moves to the rest) and answers the `ReceiptView`.
+- `PUT /api/transactions/{id}/receipt/rest` with `{"categoryId": 3}` (`null` clears) sets the category of the rest and answers the `ReceiptView`.
+- `POST /api/transactions/{id}/receipt/apply` answers `{"transaction": Transaction, "receipt": ReceiptView}`. One group sets the transaction's plain category (existing splits are removed); two to ten groups write the split (negative parts summing exactly to the transaction). In the same database transaction every line's choice is stored in the learned list. `400` with the `applyBlocked` text when the receipt is not complete.
+- On an `applied` receipt every change answers `409` "Deze kassabon is al toegepast. Verwijder hem om opnieuw te beginnen."; a read-only member gets `403` on every write.
+
+### `POST /api/receipts/match`
+Which of my transactions does this PDF belong to? `multipart/form-data` with one part `file`, the same PDF rules and per-user upload limit as the upload above. The PDF is read and **not stored**: it is written to a temporary file in the receipt folder, read, and removed before the answer. Nothing is written to the database. Answers `200`:
+```json
+{"fileName": "kassabon.pdf", "merchant": "OKAY VOORBEELDDORP", "date": "2026-11-05", "totalCents": 1364,
+ "candidates": [{"transactionId": 349, "accountId": 1, "accountName": "Zichtrekening", "bookingDate": "2026-11-06",
+                 "counterparty": "Okay", "amount": -1364, "categoryId": null, "dateFits": true}]}
+```
+- `date` and `totalCents` are `null` when the PDF has none (or a total of `0` or less); `candidates` is then `[]` (never `null`).
+- **A candidate** is a `booked` transaction with `amount = -totalCents` on an account where the viewer has `permission: edit` (the rule of every receipt write), that has **no receipt** and **no receivable**. A row that already has a split or a category is still offered (`categoryId` says which): applying the receipt replaces the split. A pending row, an income row, another amount, and a row of an account the viewer may only read, or does not hold, is never listed, and there is no count of them either: another user's total gets `[]`.
+- There is no date window: the exact amount is the filter. `dateFits` is `true` when the booking date is 0 to 5 days **after** the ticket date (card payments book late; a booking before the ticket date does not fit), `false` without a ticket date.
+- **Order:** `dateFits` first, then the smaller distance in days to the ticket date, then the newest id; at most 20. Without a date: newest id first.
+- Errors as the upload: `400` "Dit is geen PDF-bestand.", "In deze PDF staat geen leesbare tekst. …"; `413` "Het bestand is groter dan 10 MB."; `429` (the same limit of 40 PDFs an hour per user, counted together with the uploads); `503` "Er wordt al een kassabon gelezen. …" or "Kassabonnen zijn nu niet beschikbaar.". There is no transaction id, so there is no `404`: the access check is the candidate query itself.
+- A pick is then `POST /api/transactions/{id}/receipt` with the same PDF; the candidates are a suggestion, that route checks everything again.
+
+### The learned list
+Per user (never shared: one user's receipts never teach another's): `receipt_mappings` holds `(merchant key, normalised line text) -> category` with a confirmation count. The **merchant key** is the first word of three or more letters of the merchant ("okay"), so two branches share it. A line matches **exact** first (the same merchant key before any other), then **similar**; an archived or deleted category never matches. Merging, moving or removing a category carries the lines, the rest category and the mappings with it (`ledger/categories.go`). Not in 1.2: a screen to browse or forget what was learned, and a model for lines that stay unknown (the seam: a `source` value `model` and a probability column, in a later migration).
+
+Covered by `till/parse_test.go`, `till/pdf_test.go` (needs `pdftotext`, else skipped) and, over HTTP, `server/receipts_test.go`; the privacy suite has a row per route and a receipt in its world.
 
 ## Reports (phase 0.7-1)
 One query for what came in, what was put aside and what went out per month, for the viewer, with the rules written once (`ledger/reports.go`) and reused by the Transactions drill-down (0.7-2). Another user's accounts never enter a sum (privacy rule 5).

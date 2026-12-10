@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | [1.2 Local receipts](README.md) |
-| Status | planned |
+| Status | review and apply built (RECEIPT-6, 10 Dec 2026); the local model (RECEIPT-5) is deferred |
 | Size | L |
 | Features | RECEIPT-5, RECEIPT-6 |
 | Concepts | app-shell, categorisation-rule, category, design-system, money-and-format, transaction, user-and-visibility |

@@ -46,6 +46,8 @@ import type {
   ReportQuery,
   Receipt,
   ReceiptQuery,
+  ReceiptMatch,
+  ReceiptView,
   Receivable,
   ReceivableInput,
   ReceivableLinkInput,
@@ -219,6 +221,10 @@ export function receiptPath(q: ReceiptQuery): string {
   return '/api/reports/receipt?' + p.toString();
 }
 
+const txReceipt = (id: number) => '/api/transactions/' + id + '/receipt';
+/** The stored PDF of a row's till receipt (1.2): a link for a new tab, the session cookie authorises it. */
+export const receiptFileUrl = (id: number) => txReceipt(id) + '/file';
+
 export const api = {
   /** Income, expenses per category and saved per month for a selection (docs/api.md, "Reports"). */
   reportMonths: (q: ReportQuery = {}, signal?: AbortSignal) => request<ReportMonths>('GET', reportMonthsPath(q), { signal }),
@@ -320,6 +326,35 @@ export const api = {
   splitTransaction: (id: number, parts: SplitPartInput[]) => request<Transaction>('PUT', '/api/transactions/' + id + '/split', { body: { parts } }),
   /** Removes the parts; the row gets its earlier category back. */
   unsplitTransaction: (id: number) => request<Transaction>('DELETE', '/api/transactions/' + id + '/split'),
+  // Till receipts (1.2, docs/superpowers/specs/2026-12-10-receipts-learned-list-design.md): one PDF per booked outgoing row; anyone who sees the row reads it, editors change it.
+  /** The receipt of a row, or `null` when it has none (404). */
+  getReceipt: (id: number, signal?: AbortSignal) =>
+    request<ReceiptView>('GET', txReceipt(id), { signal }).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }),
+  /** Stores the PDF, reads its lines and prefills their categories. 400 not a PDF, too big or no text; 409 already one, or the row is not booked and outgoing; 503 busy or no PDF reader. */
+  uploadReceipt: (id: number, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<ReceiptView>('POST', txReceipt(id), { form });
+  },
+  /** Reads a PDF without storing it and lists the booked rows it could belong to (the share target and "Kassabon koppelen"). Same errors as the upload. */
+  matchReceipt: (file: File, signal?: AbortSignal) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<ReceiptMatch>('POST', '/api/receipts/match', { form, signal });
+  },
+  /** Removes the receipt and its PDF; a split it applied stays. */
+  deleteReceipt: (id: number) => request<null>('DELETE', txReceipt(id)),
+  /** `null` clears the line's category. */
+  setReceiptItemCategory: (id: number, itemId: number, categoryId: number | null) => request<ReceiptView>('PATCH', txReceipt(id) + '/items/' + itemId, { body: { categoryId } }),
+  /** Removes a wrongly read line. */
+  deleteReceiptItem: (id: number, itemId: number) => request<ReceiptView>('DELETE', txReceipt(id) + '/items/' + itemId),
+  /** The category of the "rest" (what the lines do not cover); `null` clears it. */
+  setReceiptRest: (id: number, categoryId: number | null) => request<ReceiptView>('PUT', txReceipt(id) + '/rest', { body: { categoryId } }),
+  /** Writes the split (or the plain category) and learns the choices; the review becomes read-only. */
+  applyReceipt: (id: number) => request<{ transaction: Transaction; receipt: ReceiptView }>('POST', txReceipt(id) + '/apply'),
   // Receivables (1.1, docs/api.md "Receivables (1.1)"): money advanced to others, repaid by linked incoming rows. Editors manage, members read.
   /** The receivables of the scope with the repayment proposals and totals; `state: 'open'` leaves out the ones fully settled. */
   receivables: (q: ReceivableQuery = {}, signal?: AbortSignal) => request<ReceivableList>('GET', receivablesPath(q), { signal }),

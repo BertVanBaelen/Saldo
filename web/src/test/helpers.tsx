@@ -22,6 +22,7 @@ import type {
   Me,
   PendingJoinOffer,
   Permission,
+  ReceiptView,
   ReportBalances,
   ReportBudgets,
   ReportMonths,
@@ -127,6 +128,7 @@ const tx = (id: number, bookingDate: string, accountId: number, amount: number, 
   transfer: false,
   transferKind: null,
   transferOverride: null,
+  hasReceipt: false,
   ...extra,
 });
 
@@ -162,6 +164,29 @@ export const CATEGORIES: TreeCategory[] = [
   cat(8, 'Terugbetaling', 'soft', null, 'income'),
   cat(9, 'Gespaard', 'soft', null, 'income'),
 ];
+/** The review of an invented till receipt on the `Bakkerij De Graankorrel` row (112, € 10,00): two lines known, a line with a discount, a return, and € 3,47 of rest. */
+export const RECEIPT_VIEW: ReceiptView = {
+  transactionId: 112,
+  fileName: 'appel.pdf',
+  state: 'review',
+  merchant: 'Winkel De Appel',
+  date: '2026-11-17',
+  totalCents: 653,
+  transactionCents: 1000,
+  warnings: ['De bedragen van de regels tellen niet op tot het totaal.'],
+  items: [
+    { id: 1, position: 1, text: 'MELK HALFVOL 1L', quantity: 1, cents: 129, discountCents: 0, discountText: '', netCents: 129, categoryId: 2, source: 'geleerd' },
+    { id: 2, position: 2, text: 'BRUIN BROOD 800G', quantity: 1, cents: 289, discountCents: 0, discountText: '', netCents: 289, categoryId: 2, source: 'gelijkaardig' },
+    { id: 3, position: 3, text: 'BACON 125G', quantity: 1, cents: 570, discountCents: -285, discountText: 'Appel korting 4678 50%', netCents: 285, categoryId: null, source: null },
+    { id: 4, position: 4, text: 'LEEGGOED RETOUR', quantity: 1, cents: -50, discountCents: 0, discountText: '', netCents: -50, categoryId: null, source: null },
+  ],
+  restCents: 347,
+  restCategoryId: null,
+  groups: [{ categoryId: 2, cents: 418 }],
+  canEdit: true,
+  canApply: false,
+  applyBlocked: 'Kies nog een categorie voor 2 regels.',
+};
 export const RULES: Rule[] = [
   {
     id: 3,

@@ -264,6 +264,8 @@ export interface Transaction {
   receivable?: TxReceivable | null;
   /** Set on an incoming row linked as a repayment (1.1): how much of it is linked and from whom; `null` or absent otherwise. */
   repayment?: TxRepayment | null;
+  /** A till receipt (a PDF, 1.2) is stored for this row. */
+  hasReceipt: boolean;
 }
 
 export type TransferKind = 'saved' | 'shared' | 'internal';
@@ -542,6 +544,80 @@ export interface SimilarResult {
 export interface SplitPartInput {
   categoryId: number;
   amount: number;
+}
+
+// ---------- The till receipt of a transaction (1.2, docs/superpowers/specs/2026-12-10-receipts-learned-list-design.md) ----------
+
+/** Where a line's category came from: the learned list (exact or similar) or the viewer's own choice in this review. */
+export type ReceiptSource = 'geleerd' | 'gelijkaardig' | 'zelf';
+
+/** One line read from the PDF, with the discount printed under it. Integer cents: positive spending; a standalone return is a negative line. */
+export interface ReceiptItem {
+  id: number;
+  position: number;
+  /** As printed. */
+  text: string;
+  /** Identical lines merged into this one (a product scanned twice): `cents` and `discountCents` are their totals. */
+  quantity: number;
+  /** As printed (gross). */
+  cents: number;
+  /** Zero or negative: the promotion printed under the line, which follows the line's category. */
+  discountCents: number;
+  /** The promotion's own text ("Okay korting 4678 50%"); empty without one. */
+  discountText: string;
+  /** `cents + discountCents`, computed by the server: what the groups, the rest and the split count. */
+  netCents: number;
+  categoryId: number | null;
+  /** `null` while the line has no category. */
+  source: ReceiptSource | null;
+}
+
+/** GET /api/transactions/{id}/receipt and every change of it. The server computes `groups`, `applyBlocked` and `canApply`; the UI holds no rules. */
+export interface ReceiptView {
+  transactionId: number;
+  fileName: string;
+  /** `applied` is read-only. */
+  state: 'review' | 'applied';
+  merchant: string;
+  /** `YYYY-MM-DD`; `null` when the parser found none. */
+  date: string | null;
+  /** The total printed on the ticket; `null` when the parser found none. */
+  totalCents: number | null;
+  /** The booked amount, positive. */
+  transactionCents: number;
+  /** Dutch sentences. */
+  warnings: string[];
+  items: ReceiptItem[];
+  /** `|transaction| - sum(lines)`: above zero it needs a category (`restCategoryId`), below zero a line is too many. */
+  restCents: number;
+  restCategoryId: number | null;
+  /** The preview of the parts: lines plus rest, per category. */
+  groups: { categoryId: number; cents: number }[];
+  canEdit: boolean;
+  canApply: boolean;
+  /** A ready Dutch sentence, or `null`. */
+  applyBlocked: string | null;
+}
+
+/** A booked outgoing row a PDF could belong to (POST /api/receipts/match). `dateFits`: booked 0 to 5 days after the ticket date. */
+export interface ReceiptCandidate {
+  transactionId: number;
+  accountId: number;
+  accountName: string;
+  bookingDate: string;
+  counterparty: string;
+  amount: number;
+  categoryId: number | null;
+  dateFits: boolean;
+}
+
+/** What the server read from a PDF it did not store, and the rows it could go with (`[]` without a total). */
+export interface ReceiptMatch {
+  fileName: string;
+  merchant: string;
+  date: string | null;
+  totalCents: number | null;
+  candidates: ReceiptCandidate[];
 }
 
 /** PATCH /api/transactions/{id}: at least one field; `note` `null` or `""` clears it. */

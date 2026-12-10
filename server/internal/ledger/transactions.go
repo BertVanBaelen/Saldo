@@ -42,6 +42,8 @@ type Transaction struct {
 	// Repayment on an incoming row with repayment links (1.1); nil elsewhere.
 	Receivable *TxReceivable `json:"receivable"`
 	Repayment  *TxRepayment  `json:"repayment"`
+	// HasReceipt: a till receipt (1.2) hangs on this transaction.
+	HasReceipt bool `json:"hasReceipt"`
 }
 
 // Split is one part of a split transaction, signed like its amount.
@@ -281,6 +283,9 @@ func (s *Store) items(ctx context.Context, viewer int64, prefix string, where []
 	}
 	rows.Close()
 	if err := s.splits(ctx, items); err != nil {
+		return nil, err
+	}
+	if err := s.receiptFlags(ctx, items); err != nil {
 		return nil, err
 	}
 	return items, s.receivableNotes(ctx, items)

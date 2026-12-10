@@ -17,6 +17,7 @@ import { NotBuilt } from './pages/NotBuilt';
 import { Overzicht } from './pages/Overzicht';
 import { Importeren } from './pages/Importeren';
 import { Vorderingen } from './pages/Vorderingen';
+import { Kassabon } from './pages/Kassabon';
 import { Categorieen } from './pages/Categorieen';
 import { LinkPage, SignIn } from './pages/Inloggen';
 
@@ -106,6 +107,7 @@ export function AppRoutes() {
         <Route path="categorieen" element={<Categorieen />} />
         <Route path="importeren" element={<Importeren />} />
         <Route path="vorderingen" element={<Vorderingen />} />
+        <Route path="kassabon" element={<Kassabon />} />
         <Route
           path="meldingen"
           element={

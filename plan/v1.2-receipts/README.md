@@ -15,7 +15,7 @@ What this changes in the phases below (the text of each phase keeps its original
 - Added the same evening at the user's request (Android phone): a fit warning before the review, the line-by-line review with a main category and a progress bar, `POST /api/receipts/match`, the share target and the Kassabon koppelen screen. Section "Additions" of the design has the rules.
 - The design is in [docs/superpowers/specs/2026-12-10-receipts-learned-list-design.md](../../docs/superpowers/specs/2026-12-10-receipts-learned-list-design.md).
 
-Status: **built in the working tree, not released** (10 December 2026). Original status: **planned**. Written 30 November 2026 after review against `main` at `740bcb2`; moved from 1.1 to **1.2** at the user's request on 8 December 2026. The receipt scope and feature IDs are unchanged. Version [1.1](../v1.1-receivables-and-planning/README.md) now covers receivables, Throw Deck and one-month budget increases. Roadmap: [../README.md](../README.md).
+Status: **built, version 1.2.0 set and pushed on branch `v1.2-receipts`** (10 December 2026); released when the branch is merged to `main` and CI passes (`release.yml`, see `analysis.md` 13.7). Original status: **planned**. Written 30 November 2026 after review against `main` at `740bcb2`; moved from 1.1 to **1.2** at the user's request on 8 December 2026. The receipt scope and feature IDs are unchanged. Version [1.1](../v1.1-receivables-and-planning/README.md) now covers receivables, Throw Deck and one-month budget increases. Roadmap: [../README.md](../README.md).
 
 Everything in this version runs on the user's Home Assistant installation. Receipt PDFs, extracted line items, learned mappings and local-model input never go to a cloud OCR, embedding or AI service.
 

@@ -1,0 +1,66 @@
+/* The till receipt review (ReceiptSheet.tsx): self-contained, so Transacties can open it without other page styles.
+   The sheet, header, actions, FormError, InlineNotice and the category field bring their own styles; tokens only. */
+
+/* A phone: the sheet takes the height of the screen (a long receipt scrolls inside it) */
+.sheet.rcp-sheet { height: calc(100dvh - 24px); max-height: none; }
+
+.rcp-root { display: flex; flex-direction: column; gap: 16px; }
+.rcp-total { font-size: 16px; font-weight: 600; white-space: nowrap; }
+.rcp-help { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.rcp-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.rcp-skel { display: flex; flex-direction: column; gap: 10px; }
+
+/* One line of the receipt, and the rest: the text and its amount, the category under it */
+.rcp-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.rcp-lines:focus { outline: none; }
+.rcp-line { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; border-radius: 14px; background: var(--bg); }
+.rcp-line-head { display: flex; align-items: flex-start; gap: 10px; }
+.rcp-line-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.rcp-line-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+/* The calculation of a line with a discount, and the discount's own text */
+.rcp-calc { display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.rcp-src { padding: 1px 8px; border-radius: var(--r-pill); background: var(--soft); color: var(--greenText); font-size: 12px; font-weight: 600; }
+.rcp-cents { flex: none; padding-top: 1px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.rcp-del { width: 44px; height: 44px; margin: -10px -10px -10px 0; flex: none; border: none; border-radius: 50%; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.rcp-del:disabled { opacity: 0.5; }
+.rcp-cat { font-size: 14px; }
+
+/* The preview of the parts */
+.rcp-groups { display: flex; flex-direction: column; gap: 8px; }
+.rcp-h { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.rcp-groups ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.rcp-groups li { display: flex; align-items: baseline; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 14px; }
+.rcp-groups li:first-child { border-top: none; }
+.rcp-groups li span:first-child { min-width: 0; flex: 1; overflow-wrap: anywhere; font-weight: 500; }
+.rcp-groups .mono { font-weight: 600; }
+
+.rcp-apply { display: flex; flex-direction: column; gap: 8px; }
+.rcp-apply .btn { height: 48px; border-radius: 14px; }
+.rcp-apply .btn:disabled { opacity: 0.6; }
+
+/* The fit check: the receipt and the transaction side by side, what differs in the warning colour */
+.rcp-compare { display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px 14px; align-items: baseline; padding: 12px 14px; border-radius: 14px; background: var(--bg); font-size: 14px; }
+.rcp-v { font-weight: 500; }
+.rcp-diff { font-weight: 700; color: var(--warn); }
+
+/* The steps: a bar, one line with its chips, the main category, Vorige / Volgende */
+.rcp-steps { display: flex; flex-direction: column; gap: 16px; }
+.rcp-progress { display: flex; flex-direction: column; gap: 6px; }
+.rcp-bar { height: 8px; border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
+.rcp-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--green); transition: width 200ms ease; }
+.rcp-card { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 14px; border-radius: 14px; background: var(--bg); }
+.rcp-card:focus { outline: none; }
+.rcp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.rcp-chip {
+  min-height: 44px; max-width: 100%; padding: 0 14px 0 10px;
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: var(--r-pill); border: 1.5px solid var(--line);
+  background: var(--surface); color: var(--text); font-size: 14px; font-weight: 600; text-align: left;
+}
+.rcp-chip .cat-emoji { font-size: 16px; }
+.rcp-chip[aria-pressed="true"] { border-color: var(--green); background: var(--soft); color: var(--greenText); }
+.rcp-chip[aria-disabled="true"] { opacity: 0.6; }
+.rcp-chip--plain { padding: 0 14px; border-style: dashed; color: var(--muted); }
+.rcp-main { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rcp-link { min-height: 44px; padding: 0 4px; border: none; background: transparent; color: var(--greenText); font-size: 14px; font-weight: 600; }
+.rcp-link--center { align-self: center; }

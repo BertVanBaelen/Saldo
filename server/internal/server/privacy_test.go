@@ -56,6 +56,8 @@ type world struct {
 	bertPerson, partnerPerson, bertAnchor, partnerAnchor   int64  // receivables (1.1-5): a person and an advance (anchor row) on each personal account
 	bertShare, partnerShare, bertRepayment, bertLink       int64  // the share of each advance, the incoming row that repays Bert's and its link
 	bertRecvSender                                         int64  // a sender IBAN learned for Bert's person (masked, never in full)
+	bertReceiptItem                                        int64  // a line of the till receipt on Bert's split expense (1.2)
+	bertMatchTx                                            int64  // a booked expense of Bert's (8765 cents) without a receipt: what a ticket of that total matches
 	bertState                                              string // a pending link state of Bert
 }
 
@@ -65,8 +67,8 @@ var (
 	bertSecrets = []string{"Zichtrekening", "7034", "Koffiebar", "Bakkerij Voorbeeld", "Werkgever NV", "Loon november", "196882",
 		"Spaarpot", "5615", "Geheimbakker", "bert-geheim.csv", "Geheimnotitie", "Geheimwinkel", "0071", "Geheimloon",
 		"Geheimcat", "Runwinkel Prive", "bert@jouw-domein.be", "Chrome op Windows", "nieuw@example.com", "BERTFOUT_X",
-		"7193",                                            // the masked IBAN of the contributor Bert added: the creator and the manager only
-		"Geheimvriend", "vriend-bert@example.com", "7215"} // receivables (1.1-5): a person and e-mail of his, and the masked sender learned for the person
+		"7193",                                                                                                    // the masked IBAN of the contributor Bert added: the creator and the manager only
+		"Geheimvriend", "vriend-bert@example.com", "7215", "Geheimkassabon", "Geheimbrood", "Geheimkassa-uitgave"} // receivables (1.1-5): a person and e-mail of his, and the masked sender learned for the person
 	partnerSecrets = []string{"Eigen rekening", "7061", "Werkgever BV", "246000", "143215", "Potje Partner", "Partnerbakker",
 		"partner-geheim.csv", "Partnergeheim", "Partnerwinkel", "0082", "Partnerloon", "Partnercat", "Partnerzaak",
 		"partner@jouw-domein.be", "Safari op iPhone", "Overschrijving Bert", "PARTNERFOUT_Y",
@@ -131,6 +133,15 @@ func newWorld(t *testing.T) *world {
 	w.ok(w.partner, "PATCH", txPath(w.partnerTx, ""), `{"categoryId":7,"note":"Partnergeheim"}`, 200)
 	w.ok(w.bert, "PATCH", txPath(w.sharedTx, ""), `{"categoryId":2,"note":"Gedeelde notitie"}`, 200)
 	w.ok(w.bert, "PUT", txPath(w.bertSplit, "/split"), `{"parts":[{"categoryId":2,"amount":-615},{"categoryId":3,"amount":-615}]}`, 200)
+	// A till receipt (1.2) on that expense: merchant, file name and line are Bert's sentinels.
+	if r := w.e.upload(w.bert, txPath(w.bertSplit, "/receipt"), formPart{"file", "Geheimkassabon.pdf",
+		fakePDF("Geheimkassabon\nBenaming Bedrag\nA 10001 Geheimbrood 1 12,30\nTotaal betaald \u20ac 12,30\n")}); r.status != 201 {
+		t.Fatalf("receipt: %d %s", r.status, r.body)
+	}
+	w.bertReceiptItem = w.int(`SELECT i.id FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id WHERE r.transaction_id = ?`, w.bertSplit)
+	// The one row of Bert's a till receipt could still be matched to (POST /api/receipts/match); the split above has a receipt.
+	w.bertMatchTx = w.int(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_name, status, dedupe_key)
+		VALUES (?, -8765, '2026-11-05', 'Geheimkassa-uitgave', 'booked', 'receipt-match-1') RETURNING id`, w.bertAcc)
 	w.exec(`INSERT INTO transfer_overrides (user_id, transaction_id, is_transfer) VALUES (?, ?, 1)`, w.bert, w.sharedTx)
 
 	// Planning (0.8-1): Partner's own account carries an item, a budget and a planned item with the
@@ -977,6 +988,57 @@ func privacyRows() []privacyRow {
 		{"DELETE /api/transactions/{id}/split", "byid", "editable()", func(w *world) []probe {
 			return []probe{hidden("partner", "DELETE", txPath(w.bertSplit, "/split"), "", txPath(999999, "/split"), "", "bert")}
 		}, []string{"TestWritePermissions"}},
+		{"GET /api/transactions/{id}/receipt", "byid", "receiptTx(): the transaction's visibility; a hidden transaction answers the 404 of a missing receipt", func(w *world) []probe {
+			return []probe{
+				{as: "bert", method: "GET", path: txPath(w.bertSplit, "/receipt"), status: 200},
+				hidden("partner", "GET", txPath(w.bertSplit, "/receipt"), "", txPath(999999, "/receipt"), "", "bert"),
+			}
+		}, []string{"TestReceiptFlow"}},
+		{"GET /api/transactions/{id}/receipt/file", "byid", "ReceiptFile(): the transaction's visibility; the file name on disk is random, never the upload's", func(w *world) []probe {
+			return []probe{hidden("partner", "GET", txPath(w.bertSplit, "/receipt/file"), "", txPath(999999, "/receipt/file"), "", "bert")}
+		}, []string{"TestReceiptFlow"}},
+		{"POST /api/transactions/{id}/receipt", "byid", "CheckReceiptUpload() before the body is read: an editor of a booked expense without a receipt", func(w *world) []probe {
+			form := []formPart{{"file", "kassabon.pdf", fakePDF("X\n")}}
+			return []probe{{as: "partner", method: "POST", path: txPath(w.bertSplit, "/receipt"), form: form, status: 404, owner: "bert",
+				missing: &probe{as: "partner", method: "POST", path: txPath(999999, "/receipt"), form: form, status: 404}}}
+		}, []string{"TestReceiptFlow"}},
+		{"POST /api/receipts/match", "own", "ReceiptCandidates(): rows of accounts the viewer may edit only (permission = 'edit', in the SQL); the PDF is read and removed again", func(w *world) []probe {
+			form := []formPart{{"file", "kassabon.pdf", fakePDF("WINKEL\nBenaming Bedrag\nA 10001 Brood 1 87,65\nTotaal betaald € 87,65\n")}}
+			p := probe{as: "partner", method: "POST", path: "/api/receipts/match", form: form, status: 200, owner: "bert"}
+			// Bert's row has exactly this total: Partner is shown none of it, Bert is shown it.
+			p.verify = func(t *testing.T, w *world) {
+				for _, as := range []string{"partner", "bert"} {
+					r, _ := w.send(p, as)
+					got := decode[struct {
+						Candidates []ledger.ReceiptCandidate `json:"candidates"`
+					}](t, r.body)
+					if want := map[string][]int64{"partner": nil, "bert": {w.bertMatchTx}}[as]; len(got.Candidates) != len(want) || len(want) == 1 && got.Candidates[0].TransactionID != want[0] {
+						t.Errorf("%s is offered %+v, want rows %v: %s", as, got.Candidates, want, r.body)
+					}
+					if as == "partner" && !strings.Contains(r.body, `"candidates":[]`) {
+						t.Errorf("Partner's candidates are not []: %s", r.body)
+					}
+				}
+			}
+			return []probe{p}
+		}, []string{"TestReceiptMatch"}},
+		{"DELETE /api/transactions/{id}/receipt", "byid", "editable()", func(w *world) []probe {
+			return []probe{hidden("partner", "DELETE", txPath(w.bertSplit, "/receipt"), "", txPath(999999, "/receipt"), "", "bert")}
+		}, []string{"TestReceiptFlow"}},
+		{"PATCH /api/transactions/{id}/receipt/items/{itemId}", "byid", "editable(); the line must belong to the transaction's receipt", func(w *world) []probe {
+			return []probe{hidden("partner", "PATCH", txPath(w.bertSplit, "/receipt/items/"+id(w.bertReceiptItem)), `{"categoryId":2}`,
+				txPath(999999, "/receipt/items/"+none), `{"categoryId":2}`, "bert")}
+		}, []string{"TestReceiptFlow"}},
+		{"DELETE /api/transactions/{id}/receipt/items/{itemId}", "byid", "editable(); the line must belong to the transaction's receipt", func(w *world) []probe {
+			return []probe{hidden("partner", "DELETE", txPath(w.bertSplit, "/receipt/items/"+id(w.bertReceiptItem)), "",
+				txPath(999999, "/receipt/items/"+none), "", "bert")}
+		}, []string{"TestReceiptFlow"}},
+		{"PUT /api/transactions/{id}/receipt/rest", "byid", "editable()", func(w *world) []probe {
+			return []probe{hidden("partner", "PUT", txPath(w.bertSplit, "/receipt/rest"), `{"categoryId":2}`, txPath(999999, "/receipt/rest"), `{"categoryId":2}`, "bert")}
+		}, []string{"TestReceiptFlow"}},
+		{"POST /api/transactions/{id}/receipt/apply", "byid", "editable(); writes the split through writeSplit", func(w *world) []probe {
+			return []probe{hidden("partner", "POST", txPath(w.bertSplit, "/receipt/apply"), "", txPath(999999, "/receipt/apply"), "", "bert")}
+		}, []string{"TestReceiptFlow"}},
 		{"GET /api/accounts/{id}/receivable-people", "byid", "accessOf (any member reads): the people of this account only; sender IBANs masked, never in full", func(w *world) []probe {
 			return []probe{
 				read(recvPeoplePath(id(w.shared), ""), 200),

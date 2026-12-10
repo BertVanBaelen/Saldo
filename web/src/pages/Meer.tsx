@@ -100,6 +100,7 @@ export function Meer() {
     { to: '/bankkoppelingen', icon: 'link', tile: 'var(--c1)', name: 'Bankkoppelingen', sub: bank.sub, tone: bank.tone },
     { to: '/categorieen', icon: 'tag', tile: 'var(--c3)', name: 'Categorieën en regels', sub: nSugg ? nSugg + (nSugg === 1 ? ' suggestie' : ' suggesties') + ' om te bevestigen' : 'Categorieën, regels en suggesties' },
     { to: '/importeren', icon: 'upload', tile: 'var(--c4)', name: 'Importeren', sub: 'CSV-bestand, bv. de export uit Argenta' },
+    { to: '/kassabon', icon: 'receipt', tile: 'var(--c2)', name: 'Kassabon koppelen', sub: 'PDF van een kassabon bij een betaling zoeken' },
   ];
   const app: Item[] = [
     { to: '/instellingen', icon: 'sliders', tile: 'var(--c6)', ink: 'var(--text)', name: 'Instellingen', sub: 'Profiel, toestellen, Enable Banking, gebruikers' },

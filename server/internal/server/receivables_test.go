@@ -575,7 +575,7 @@ func TestReceivableExport(t *testing.T) {
 	if _, ok := all["receivableLinks.csv"]; !ok || len(all) != 12 {
 		t.Errorf("the default export has %d files", len(all))
 	}
-	if head := strings.SplitN(all["transactions.csv"], "\r\n", 2)[0]; !strings.HasSuffix(head, ";contribution;receivable;repayment") {
+	if head := strings.SplitN(all["transactions.csv"], "\r\n", 2)[0]; !strings.HasSuffix(head, ";contribution;receivable;repayment;hasReceipt") {
 		t.Errorf("transactions.csv header: %s", head)
 	}
 	if f := all["transactions.csv"]; !strings.Contains(f, `"{""owed"":1000,""ownExpense"":4000,""outstanding"":600}"`) || !strings.Contains(f, `"{""linked"":400,""people"":[""Anna""]}"`) {

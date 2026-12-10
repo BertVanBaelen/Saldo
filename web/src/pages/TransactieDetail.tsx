@@ -12,12 +12,13 @@ import { CategoryDrawer } from '../components/CategoryDrawer';
 import { CategoryField } from '../components/CategoryField';
 import { Icon } from '../components/Icon';
 import { LinkToReceivable, type LinkToReceivableProps } from '../components/LinkToReceivable';
-import { OfflineHint, SheetHeader } from '../components/ui';
+import { ReceiptSheet } from '../components/ReceiptSheet';
+import { FormError, OfflineHint, SheetHeader } from '../components/ui';
 import { accColour, contributionLabel, isShared, manager } from '../lib/accounts';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { catColours, CATEGORY_ARCHIVED, categoryLabel, plural, ruleLabel, skippedText, splitState, suggestionFor, toParts, type SplitDraft } from '../lib/categories';
 import { dateFull, eur } from '../lib/format';
-import type { Account, Receivable, Rule, SimilarPreview, Split, Suggestion, Transaction, TransferKind, TreeCategory } from '../lib/types';
+import type { Account, Receivable, ReceiptView, Rule, SimilarPreview, Split, Suggestion, Transaction, TransferKind, TreeCategory } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 import { useAsync } from '../lib/useAsync';
 import { useMutationGuard } from '../lib/useMutationGuard';
@@ -214,6 +215,10 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   const [advance, setAdvance] = useState(false);
   /** The "Koppel aan vordering" sheet is open. */
   const [linking, setLinking] = useState(false);
+  /** The till receipt sheet is open; `initial` is the view an upload just answered (else the sheet loads it). */
+  const [receipt, setReceipt] = useState<{ initial?: ReceiptView } | null>(null);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+  const receiptFile = useRef<HTMLInputElement>(null);
   const nextKey = useRef(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const focusKey = useRef<string | null>(null);
@@ -346,6 +351,31 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
     onChange({ ...t, repayment: { linked: linkedCents + amount, people: [...new Set([...(t.repayment?.people ?? []), share.person.name])] } });
     onReload?.(t.id);
     toast('Gekoppeld');
+  };
+
+  // ---------- Kassabon (1.2) ----------
+
+  // A booked outgoing row the viewer edits can get a till receipt (an advance already splits the amount its own way: the server refuses it).
+  // Whoever can see the row can read its receipt, so "Kassabon bekijken" is no editor's button.
+  const canReceipt = !ro && !pending && t.amount < 0 && !t.receivable && !t.hasReceipt;
+  const pickReceipt = () => {
+    if (!online) return toast(OFFLINE_TOAST);
+    if (busy) return;
+    setReceiptError(null);
+    receiptFile.current?.click();
+  };
+  const sendReceipt = async (file: File) => {
+    setReceiptError(null);
+    setBusy('receipt');
+    try {
+      const initial = await api.uploadReceipt(t.id, file);
+      onChange({ ...t, hasReceipt: true });
+      setReceipt({ initial });
+    } catch (e) {
+      setReceiptError(errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
   };
 
   if (parts && !ro) {
@@ -592,6 +622,8 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   );
 
   let edit: ReactNode = null;
+  /** "Splitsen" (or "Splitsing aanpassen"): it sits in the list of actions under the category, not in its block. */
+  let splitBtn: ReactNode = null;
   if (t.splits) {
     edit = (
       <div className="tx-partsview">
@@ -610,14 +642,16 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
             </li>
           ))}
         </ul>
-        {!ro && (
-          <button type="button" className="tx-action tx-action--wide" data-key="split" aria-disabled={off || undefined} onClick={startSplit}>
-            <Icon name="split" size={16} stroke={2.2} />
-            Splitsing aanpassen
-          </button>
-        )}
       </div>
     );
+    if (!ro) {
+      splitBtn = (
+        <button type="button" className="tx-action tx-action--wide" data-key="split" aria-disabled={off || undefined} onClick={startSplit}>
+          <Icon name="split" size={18} stroke={2.2} />
+          Splitsing aanpassen
+        </button>
+      );
+    }
   } else if (!ro && !(t.transfer && !t.category)) {
     // A categorised row whose category is a suggestion: that category (the drawer marks it). An uncategorised one: what GET /api/suggestions offers for its counterparty.
     const offer = t.category ? (t.categoryOrigin === 'suggestion' ? t.category.id : null) : suggestionFor(suggestions, t.counterparty);
@@ -679,28 +713,31 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
             </span>
           </label>
         )}
-        {/* An advance or a repayment cannot be split (the server refuses it): no button there. */}
-        {!t.receivable && !t.repayment && (
-          <>
-            <button
-              type="button"
-              className="tx-action tx-action--wide"
-              data-key="split"
-              aria-disabled={pending || off || !tree || undefined}
-              aria-describedby={pending ? splitHint : undefined}
-              onClick={startSplit}
-            >
-              Splitsen
-            </button>
-            {pending && (
-              <p className="tx-help" id={splitHint}>
-                {PENDING_SPLIT}
-              </p>
-            )}
-          </>
-        )}
       </div>
     );
+    // An advance or a repayment cannot be split (the server refuses it): no button there.
+    if (!t.receivable && !t.repayment) {
+      splitBtn = (
+        <div className="tx-advance">
+          <button
+            type="button"
+            className="tx-action tx-action--wide"
+            data-key="split"
+            aria-disabled={pending || off || !tree || undefined}
+            aria-describedby={pending ? splitHint : undefined}
+            onClick={startSplit}
+          >
+            <Icon name="split" size={18} stroke={2.2} />
+            Splitsen
+          </button>
+          {pending && (
+            <p className="tx-help" id={splitHint}>
+              {PENDING_SPLIT}
+            </p>
+          )}
+        </div>
+      );
+    }
   }
 
   const mgr = acc ? manager(acc) : undefined;
@@ -796,49 +833,81 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
         />
       )}
       {edit}
-      {canAdvance && (
-        <div className="tx-advance">
-          <button
-            type="button"
-            className="tx-action tx-action--wide"
-            data-key="advance"
-            aria-haspopup="dialog"
-            aria-disabled={!!advanceHint || off || undefined}
-            aria-describedby={advanceHint ? 'tx-advance-hint-' + mode : undefined}
-            onClick={startAdvance}
-          >
-            <Icon name="people" size={16} stroke={2.2} />
-            Geld voorgeschoten
-          </button>
-          {advanceHint && (
-            <p className="tx-help" id={'tx-advance-hint-' + mode}>
-              {advanceHint}
-            </p>
-          )}
-        </div>
-      )}
+      <div className="tx-actions">
+        {splitBtn}
+        {canAdvance && (
+          <div className="tx-advance">
+            <button
+              type="button"
+              className="tx-action tx-action--wide"
+              data-key="advance"
+              aria-haspopup="dialog"
+              aria-disabled={!!advanceHint || off || undefined}
+              aria-describedby={advanceHint ? 'tx-advance-hint-' + mode : undefined}
+              onClick={startAdvance}
+            >
+              <Icon name="people" size={18} stroke={2.2} />
+              Geld voorgeschoten
+            </button>
+            {advanceHint && (
+              <p className="tx-help" id={'tx-advance-hint-' + mode}>
+                {advanceHint}
+              </p>
+            )}
+          </div>
+        )}
+        {canLink && (
+          <div className="tx-advance">
+            <button
+              type="button"
+              className="tx-action tx-action--wide"
+              data-key="link-receivable"
+              aria-haspopup="dialog"
+              aria-disabled={!!linkHint || off || undefined}
+              aria-describedby={linkHint ? 'tx-link-hint-' + mode : undefined}
+              onClick={startLink}
+            >
+              <Icon name="link" size={18} stroke={2.2} />
+              Koppel aan vordering
+            </button>
+            {linkHint && (
+              <p className="tx-help" id={'tx-link-hint-' + mode}>
+                {linkHint}
+              </p>
+            )}
+          </div>
+        )}
+        {(canReceipt || t.hasReceipt) && (
+          <div className="tx-advance">
+            <button
+              type="button"
+              className="tx-action tx-action--wide"
+              data-key="receipt"
+              aria-haspopup={t.hasReceipt ? 'dialog' : undefined}
+              aria-disabled={off || undefined}
+              aria-busy={busy === 'receipt' || undefined}
+              onClick={t.hasReceipt ? () => !busy && setReceipt({}) : pickReceipt}
+            >
+              <Icon name="receipt" size={18} stroke={2.2} />
+              {t.hasReceipt ? 'Kassabon bekijken' : busy === 'receipt' ? 'Kassabon uploaden…' : 'Kassabon toevoegen'}
+            </button>
+          </div>
+        )}
+      </div>
+      {receiptError && <FormError>{receiptError}</FormError>}
+      <input
+        ref={receiptFile}
+        type="file"
+        accept="application/pdf"
+        aria-label="Kassabon (PDF) kiezen"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void sendReceipt(f);
+        }}
+      />
       {advance && acc && <AdvanceEditor transactionId={t.id} accountId={t.accountId} amount={t.amount} counterparty={t.counterparty} onClose={() => setAdvance(false)} onSaved={advanced} />}
-      {canLink && (
-        <div className="tx-advance">
-          <button
-            type="button"
-            className="tx-action tx-action--wide"
-            data-key="link-receivable"
-            aria-haspopup="dialog"
-            aria-disabled={!!linkHint || off || undefined}
-            aria-describedby={linkHint ? 'tx-link-hint-' + mode : undefined}
-            onClick={startLink}
-          >
-            <Icon name="link" size={16} stroke={2.2} />
-            Koppel aan vordering
-          </button>
-          {linkHint && (
-            <p className="tx-help" id={'tx-link-hint-' + mode}>
-              {linkHint}
-            </p>
-          )}
-        </div>
-      )}
       {linking && canLink && (
         <LinkToReceivable
           transactionId={t.id}
@@ -849,6 +918,21 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
           remaining={toLink}
           onClose={() => setLinking(false)}
           onLinked={linked}
+        />
+      )}
+      {receipt && (
+        <ReceiptSheet
+          transactionId={t.id}
+          bookingDate={t.bookingDate}
+          categoryId={t.category?.id ?? null}
+          cats={cats}
+          initial={receipt.initial}
+          onClose={() => setReceipt(null)}
+          onApplied={(n) => onChange(n, null)}
+          onRemoved={() => {
+            setReceipt(null);
+            onChange({ ...t, hasReceipt: false });
+          }}
         />
       )}
       {transferMark}

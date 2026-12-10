@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | [1.2 Local receipts](README.md) |
-| Status | planned |
+| Status | PDF samples done (10 Dec 2026); the model/hardware benchmark is deferred with RECEIPT-5 |
 | Size | M |
 | Features | RECEIPT-2, RECEIPT-5 |
 | Concepts | import, categorisation-rule, category, transaction, money-and-format, user-and-visibility |

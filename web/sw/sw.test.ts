@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { File } from 'node:buffer';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { serviceWorker } from '../sw-plugin';
@@ -51,7 +52,20 @@ function load(opts: { clients?: FakeClient[]; openedClient?: FakeClient; fetch?:
     skipWaiting: vi.fn(async () => undefined),
   };
   const fetchFn = opts.fetch ?? vi.fn(async () => new Response(null, { status: 204 }));
-  const caches = { open: vi.fn(), keys: vi.fn(), match: vi.fn() };
+  // In-memory Cache API: cache name -> (key -> Response).
+  const store = new Map<string, Map<string, Response>>();
+  const caches = {
+    open: async (name: string) => {
+      const entries = store.get(name) ?? store.set(name, new Map()).get(name)!;
+      return {
+        put: async (key: string, res: Response) => void entries.set(key, res),
+        delete: async (key: string) => entries.delete(key),
+        match: async (key: string) => entries.get(key),
+      };
+    },
+    keys: async () => [...store.keys()],
+    delete: async (name: string) => store.delete(name),
+  };
   new Function('self', 'caches', 'fetch', SOURCE)(self, caches, fetchFn);
 
   async function fire(type: string, event: Record<string, unknown> = {}) {
@@ -61,7 +75,7 @@ function load(opts: { clients?: FakeClient[]; openedClient?: FakeClient; fetch?:
     await Promise.all(waits);
     return waits.length;
   }
-  return { handlers, fire, showNotification, subscribe, openWindow, matchAll, fetch: fetchFn, self };
+  return { handlers, fire, showNotification, subscribe, openWindow, matchAll, fetch: fetchFn, self, store };
 }
 
 function fakeSubscription(endpoint: string, options: unknown = {}) {
@@ -328,5 +342,76 @@ describe('service worker · cache logic', () => {
     const respondWith = vi.fn();
     sw.handlers.fetch({ request: { method: 'GET', url: ORIGIN + '/api/push/key', mode: 'cors' }, respondWith });
     expect(respondWith).not.toHaveBeenCalled();
+  });
+});
+
+describe('service worker · share target', () => {
+  // The request is a stand-in with the form as a Map: under jsdom, Node's Request.formData() cannot parse a file
+  // (the global File is jsdom's), and the files are Node's own File, which Node's Response accepts.
+  const file = (name: string, type: string, body: BlobPart = 'x') => new File([body], name, { type });
+  const PDF = file('ticket 1.pdf', 'application/pdf', '%PDF-1.4 receipt');
+  const KEY = '/__share/file';
+
+  /** Fires a POST fetch event; `answer` is what the worker passed to respondWith (undefined when it left the request alone). */
+  async function post(sw: ReturnType<typeof load>, path: string, field?: File | string) {
+    const form = new Map<string, unknown>(field === undefined ? [] : [['file', field]]);
+    const request = { method: 'POST', url: ORIGIN + path, formData: async () => form };
+    const respondWith = vi.fn();
+    sw.handlers.fetch({ request, respondWith });
+    const answer = respondWith.mock.calls.length ? ((await respondWith.mock.calls[0][0]) as Response) : undefined;
+    return { respondWith, answer };
+  }
+
+  it('stores a shared PDF under the share key with its name and answers a 303 to /kassabon?delen=1', async () => {
+    const sw = load();
+    const { answer } = await post(sw, '/kassabon', PDF);
+    expect(answer!.status).toBe(303);
+    expect(answer!.headers.get('Location')).toBe(ORIGIN + '/kassabon?delen=1');
+    const hit = sw.store.get('saldo-share')!.get(KEY)!;
+    expect(hit.headers.get('Content-Type')).toBe('application/pdf');
+    expect(decodeURIComponent(hit.headers.get('X-File-Name')!)).toBe('ticket 1.pdf');
+    expect(await hit.text()).toBe('%PDF-1.4 receipt');
+    expect(sw.fetch).not.toHaveBeenCalled();
+  });
+
+  it('replaces the previous shared file', async () => {
+    const sw = load();
+    await post(sw, '/kassabon', PDF);
+    await post(sw, '/kassabon', file('b.pdf', 'application/pdf', 'second'));
+    expect(await sw.store.get('saldo-share')!.get(KEY)!.text()).toBe('second');
+  });
+
+  it('accepts a .pdf name when the type is generic', async () => {
+    const sw = load();
+    const { answer } = await post(sw, '/kassabon', file('SCAN.PDF', 'application/octet-stream'));
+    expect(answer!.headers.get('Location')).toBe(ORIGIN + '/kassabon?delen=1');
+  });
+
+  it.each<[string, File | string | undefined]>([
+    ['a non-PDF', file('photo.png', 'image/png')],
+    ['an empty file', file('empty.pdf', 'application/pdf', '')],
+    ['a file over 10 MB', file('big.pdf', 'application/pdf', new Uint8Array(10 * 1024 * 1024 + 1))],
+    ['a text field instead of a file', 'not a file'],
+    ['no file at all', undefined],
+  ])('answers a 303 to /kassabon?delen=fout and stores nothing for %s', async (_name, field) => {
+    const sw = load();
+    const { answer } = await post(sw, '/kassabon', field);
+    expect(answer!.status).toBe(303);
+    expect(answer!.headers.get('Location')).toBe(ORIGIN + '/kassabon?delen=fout');
+    expect(sw.store.get('saldo-share')?.size ?? 0).toBe(0);
+  });
+
+  it('leaves every other POST alone', async () => {
+    const sw = load();
+    const { respondWith } = await post(sw, '/api/transactions', PDF);
+    expect(respondWith).not.toHaveBeenCalled();
+  });
+
+  it('keeps the share cache when activation removes old shell caches', async () => {
+    const sw = load();
+    await post(sw, '/kassabon', PDF);
+    sw.store.set('saldo-shell-old', new Map());
+    await sw.fire('activate');
+    expect([...sw.store.keys()]).toEqual(['saldo-share']);
   });
 });

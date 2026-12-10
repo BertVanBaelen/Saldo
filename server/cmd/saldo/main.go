@@ -109,7 +109,7 @@ func serve() error {
 	links := banklink.New(database, box, open, nil, log)
 
 	opts := server.Options{DB: database, Version: version, Demo: cfg.Demo, Clock: clk, WebDir: cfg.WebDir, Logger: log,
-		PublicURL: cfg.PublicURL, Bank: links, Syncer: links}
+		PublicURL: cfg.PublicURL, Bank: links, Syncer: links, ReceiptDir: filepath.Join(cfg.StateDir, "receipts")}
 	switch {
 	case cfg.MailLog:
 		opts.Mailer = mail.Log{Logger: log}
@@ -152,6 +152,9 @@ func serve() error {
 			return err
 		}
 		if _, err := demo.SeedReceivables(ctx, database, log); err != nil {
+			return err
+		}
+		if _, err := demo.SeedTickets(ctx, database, log); err != nil {
 			return err
 		}
 		// The seeded demo connections hold no session to fetch with, and the

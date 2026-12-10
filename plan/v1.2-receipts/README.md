@@ -2,7 +2,20 @@
 
 **After this version you can** upload a PDF receipt on a transaction, extract its selectable text on the Home Assistant server, read and categorise its line items, match them to a bank transaction, and apply the confirmed category totals as a normal Saldo split. Saldo first uses exact/user-learned product rules; only unknown lines go to a small local language model. A low-confidence line is resolved by the user and teaches the local list for next time.
 
-Status: **planned**. Written 30 November 2026 after review against `main` at `740bcb2`; moved from 1.1 to **1.2** at the user's request on 8 December 2026. The receipt scope and feature IDs are unchanged. Version [1.1](../v1.1-receivables-and-planning/README.md) now covers receivables, Throw Deck and one-month budget increases. Roadmap: [../README.md](../README.md).
+## Revised scope (10 December 2026): learned list first, model later
+
+After the brainstorm of 10 December the user chose **approach A**: this version ships **without any model**. Every line is matched against a per-user learned list (exact, then similar, then "ask the user once"; every explicit choice is remembered), and the user reviews the result before it becomes a split. The model of RECEIPT-5 is **deferred** to a later version, to be decided after a month of real use (the home server has no GPU, and "most things bought are the same as usual"). The seam for it is small and written down: a `source` value `model` and a probability column, added by a later migration, and one nil-able function in the matching step.
+
+What this changes in the phases below (the text of each phase keeps its original wording where it is not revised):
+- **1.2-1** is now "real PDF samples": seven real Okay/Colruyt tickets showed that `pdftotext -raw` is the right mode and that discounts sit on their own lines under the article. No model benchmark.
+- **1.2-2 and 1.2-3** (storage, API, extraction, parser) are built as one piece, in a pure `server/internal/till` package (parser, PDF reader) and `ledger/receipts.go`; routes are `/api/transactions/{id}/receipt…` (one receipt per transaction, so no `receipt_jobs` and no `/api/receipts` list), see [docs/api.md](../../docs/api.md) "Receipts (1.2)".
+- **1.2-4** is split: the learned list is built (RECEIPT-4); the **screen to browse or forget mappings is deferred**; the **match from the PDF side** is built (10 December evening: `POST /api/receipts/match` lists the payments with the ticket's amount, shown on Meer → Kassabon koppelen and as an Android share target), while a **suggestion from the transaction side (RECEIPT-3)** is deferred.
+- **1.2-5** is split: review and apply (RECEIPT-6) are built; the **local model fallback (RECEIPT-5) is deferred**.
+- **Discounts** are part of the calculation: a promotion line is attached to its article, the line's category covers it, and groups, rest and split use net amounts. A "rest line" takes the difference between the lines and the bank amount.
+- Added the same evening at the user's request (Android phone): a fit warning before the review, the line-by-line review with a main category and a progress bar, `POST /api/receipts/match`, the share target and the Kassabon koppelen screen. Section "Additions" of the design has the rules.
+- The design is in [docs/superpowers/specs/2026-12-10-receipts-learned-list-design.md](../../docs/superpowers/specs/2026-12-10-receipts-learned-list-design.md).
+
+Status: **built in the working tree, not released** (10 December 2026). Original status: **planned**. Written 30 November 2026 after review against `main` at `740bcb2`; moved from 1.1 to **1.2** at the user's request on 8 December 2026. The receipt scope and feature IDs are unchanged. Version [1.1](../v1.1-receivables-and-planning/README.md) now covers receivables, Throw Deck and one-month budget increases. Roadmap: [../README.md](../README.md).
 
 Everything in this version runs on the user's Home Assistant installation. Receipt PDFs, extracted line items, learned mappings and local-model input never go to a cloud OCR, embedding or AI service.
 

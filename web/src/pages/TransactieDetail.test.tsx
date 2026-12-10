@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api as client, ApiError } from '../lib/api';
 import type { Suggestion, Transaction } from '../lib/types';
-import { ACCOUNTS, CATEGORIES, GEDEELD, renderAt, RULES, stubApi, TRANSACTIONS } from '../test/helpers';
+import { ACCOUNTS, CATEGORIES, GEDEELD, RECEIPT_VIEW, renderAt, RULES, stubApi, TRANSACTIONS } from '../test/helpers';
 
 const toast = () => document.querySelector('.toast')?.textContent;
 const row = (name: string) => screen.getByText(name, { selector: '.tx-name' }).closest('.tx-row') as HTMLElement;
@@ -1167,5 +1167,33 @@ describe('Transactie detail · koppel aan vordering', () => {
     await waitFor(() => expect(api.transactions.mock.calls.length).toBeGreaterThan(loads));
     // € 8,50 is still free: it can be linked again.
     expect(button(dialog)).toBeTruthy();
+  });
+});
+
+// Phase 1.2: "Kassabon toevoegen" (a PDF on a booked outgoing row), the server's refusal, and "Kassabon bekijken" once there is one.
+describe('Transactie detail · kassabon', () => {
+  const add = (dialog: HTMLElement) => within(dialog).queryByRole('button', { name: 'Kassabon toevoegen' });
+
+  it('is offered on a booked outgoing row only, shows the server’s refusal, and opens the review after an upload', async () => {
+    stubApi();
+    const message = 'Dit PDF-bestand bevat geen tekst. Een scan wordt nog niet gelezen.';
+    const upload = vi.spyOn(client, 'uploadReceipt').mockRejectedValueOnce(new ApiError(400, 'bad_request', message)).mockResolvedValueOnce(RECEIPT_VIEW);
+    renderAt('/transacties');
+    expect(add(await open('Bol.com'))).toBeNull(); // pending
+    expect(add(await open('CM Ziekenfonds'))).toBeNull(); // incoming
+    const dialog = await open('Bakkerij De Graankorrel');
+    const pick = () => fireEvent.change(within(dialog).getByLabelText('Kassabon (PDF) kiezen'), { target: { files: [new File(['%PDF-1.4'], 'appel.pdf', { type: 'application/pdf' })] } });
+
+    pick();
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(message);
+    expect(add(dialog)).toBeTruthy();
+    pick();
+    // The ticket's total (€ 6,53) is not the row's amount: the fit warning comes before the review.
+    const fit = await screen.findByRole('dialog', { name: 'Past deze kassabon bij deze transactie?' });
+    fireEvent.click(within(fit).getByRole('button', { name: 'Toch gebruiken' }));
+    expect(await screen.findByRole('dialog', { name: 'Winkel De Appel' })).toBeTruthy();
+    expect(upload).toHaveBeenCalledTimes(2);
+    // The row knows it has one now.
+    expect(within(dialog).getByRole('button', { name: 'Kassabon bekijken' })).toBeTruthy();
   });
 });

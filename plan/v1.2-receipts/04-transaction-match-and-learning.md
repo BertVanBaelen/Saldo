@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | [1.2 Local receipts](README.md) |
-| Status | planned |
+| Status | learned list built (RECEIPT-4, 10 Dec 2026); the PDF-to-payment match built the same evening (`POST /api/receipts/match`, Kassabon koppelen, Android share target); a suggestion from the transaction side (RECEIPT-3) and the mapping screen deferred |
 | Size | M |
 | Features | RECEIPT-3, RECEIPT-4 |
 | Concepts | account, categorisation-rule, category, shared-account, transaction, user-and-visibility |

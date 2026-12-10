@@ -1,0 +1,21 @@
+/* Kassabon koppelen (Kassabon.tsx): a column of cards and a list of rows to tap. Tokens only; targets are 44 px or more. */
+.kb-page { display: flex; flex-direction: column; gap: 16px; max-width: 640px; }
+.kb-head { display: flex; flex-direction: column; gap: 4px; }
+.kb-head h1 { margin: 0; }
+.kb-help { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.kb-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
+.kb-card p { margin: 0; }
+.kb-h { margin: 0; font-size: 16px; font-weight: 600; }
+
+/* The rows a PDF could belong to: one card, thin dividers (as the actions of the transaction detail) */
+.kb-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.kb-list > li + li { border-top: 1px solid var(--line); }
+.kb-row { width: 100%; min-height: 60px; padding: 8px 14px; display: flex; align-items: center; gap: 12px; border: none; background: transparent; color: var(--text); text-align: left; }
+.kb-row:disabled { opacity: 0.6; }
+.kb-row:focus-visible { outline-offset: -3px; }
+.kb-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.kb-row-name { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.kb-row-sub { font-size: 13px; color: var(--muted); }
+.kb-row-sub--warn { color: var(--warn); font-weight: 500; }
+.kb-row-amt { flex: none; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.kb-row > svg { flex: none; color: var(--muted); }

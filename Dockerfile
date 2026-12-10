@@ -22,7 +22,8 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 
 FROM alpine:3@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 ARG VERSION=dev
-RUN apk add --no-cache ca-certificates tzdata
+# poppler-utils: pdftotext reads the till receipts (1.2); the server starts it with a timeout and never through a shell.
+RUN apk add --no-cache ca-certificates tzdata poppler-utils
 COPY --from=server /out/saldo /usr/local/bin/saldo
 COPY --from=web /src/web/dist /app/web
 

@@ -462,7 +462,18 @@
 .tx-note--contrib svg { flex: none; }
 .tx-av--tr { background: var(--bg); color: var(--text); border: 1px solid var(--lineStrong); }
 
-.tx-action--wide { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+/* The actions under the category (Splitsen, Geld voorgeschoten, Koppel aan vordering, Kassabon): one list card, a row each with its icon,
+   the label on the left and a chevron, the way the category field above reads. An empty list draws nothing. */
+.tx-actions { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.tx-actions:empty { display: none; }
+.tx-actions > * + * { border-top: 1px solid var(--line); }
+.tx-actions .tx-advance { gap: 0; }
+.tx-action--wide { width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding: 0 14px; height: 48px; text-align: left; }
+.tx-actions .tx-action--wide { border: 0; border-radius: 0; background: transparent; }
+.tx-actions .tx-action--wide:focus-visible { outline-offset: -3px; } /* the card clips an outline drawn outside the row */
+.tx-action--wide svg { flex: none; color: var(--greenText); }
+.tx-action--wide::after { content: ""; flex: none; margin-left: auto; width: 7px; height: 7px; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.tx-actions .tx-help { margin: 0; padding: 0 14px 12px 44px; }
 
 /* Saved split: bar and parts */
 .tx-partsview { display: flex; flex-direction: column; gap: 10px; }

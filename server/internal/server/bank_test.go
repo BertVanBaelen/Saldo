@@ -222,6 +222,7 @@ func newBankEnv(t *testing.T) *bankEnv {
 		o.Bank = banklink.New(o.DB, box, b.open, func() time.Time { return e.now }, log)
 		o.Syncer = o.Bank
 		o.Push, o.PushKey = fake, pushKey
+		o.ReceiptDir, o.ReadPDF = t.TempDir(), fakeReadPDF // receipts (1.2): no PDF reader needed
 	})
 	be := &bankEnv{env: e, bank: b, box: box, logs: logs, push: fake}
 	be.bert = e.addUser("bert@jouw-domein.be", "Bert", "admin", bertPass)

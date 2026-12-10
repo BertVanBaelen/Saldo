@@ -458,6 +458,14 @@ Saldo/
 2. Spike S1 can start right away. Spike S2 is done (10 Nov 2026).
 3. Version 0.2 (foundation and the first real bank link), then 0.3 to 1.0 as in section 10 and [`plan/`](plan/README.md). Each screen phase ends with a short review with your partner on the real app.
 
+### 13.7 Release checklist (the version bump is the step that gets forgotten)
+Home Assistant installs the version written in `saldo/config.yaml`, and `release.yml` publishes the image and the tag from that same number once CI passes on `main`. So a version that is built but not bumped is simply not released, and nobody is told. The bump is the last commit of the version's branch (or the first, with a `-dev` suffix that is removed at the end: `release.yml` skips `-dev`), never something for after the merge.
+1. **The version, in four files:** `saldo/config.yaml` (`version`, the one Home Assistant and `release.yml` read), `server/cmd/saldo/main.go` (`var version` and the `-ldflags` comment above it), `web/package.json` and `web/package-lock.json` (the two lines of `saldo-web` at the top and in `packages[""]`, not the versions of other packages). Afterwards `grep -rn "<old version>"` over those four files shows nothing but other packages' versions.
+2. **`saldo/CHANGELOG.md`** has a `## <version>` section: `release.yml` stops without it. When a migration was added since the previous tag, those notes must say to take a Home Assistant backup first, or the release fails before anything is pushed.
+3. **The docs say the same:** the status of the version in `plan/README.md` (table row and the "Order" note) and in its `plan/v…/README.md`, plus `docs/api.md` and `docs/local-testing.md` for what changed.
+4. **Release:** CI is green on the branch, the branch is merged to `main`, `release.yml` pushes `ghcr.io/<owner>/saldo:<version>` and tags `v<version>`. A version that is already tagged is skipped.
+The last phase of a version ("docs and release") lists this checklist; run it before saying a version is done.
+
 ## 14. Glossary (Dutch UI terms)
 
 | English | Dutch label |

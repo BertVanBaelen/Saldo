@@ -23,7 +23,7 @@ saldo (one Go binary, Home Assistant add-on)
 | `web/` | React 19 + Vite + TypeScript. `src/lib` (api client, types, formatting), `src/components` (shell, icons, shared UI), `src/pages` (one file per screen), global styles ported from the mockup |
 | `saldo/` | The Home Assistant add-on: `config.yaml`, `DOCS.md`, `CHANGELOG.md`, translations |
 | `Dockerfile`, `repository.yaml` | Multi-arch image (amd64, aarch64) and the add-on store entry |
-| `.github/workflows/` | `ci.yml` (Go, web, secret scan, image build) and `release.yml` (publishes the version in `saldo/config.yaml` to `ghcr.io` and tags it) |
+| `.github/workflows/` | `ci.yml` (Go, web, secret scan, image build) and `release.yml` (publishes the version in `saldo/config.yaml` to `ghcr.io` and tags it; bump that version, `main.go` and `web/package*.json` before the merge: `analysis.md` 13.7) |
 | `finance-mockup/` | The frozen HTML mockup: the design reference, not part of the app |
 | `analysis.md`, `analysis/`, `plan/`, `design/` | Requirements, knowledge base, roadmap, design canvas copy |
 

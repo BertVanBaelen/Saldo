@@ -20,14 +20,20 @@ The web app talks to the Go server over JSON under `/api`. This file is the cont
 ```json
 {
   "user": { "id": 1, "name": "Bert", "email": "bert@jouw-domein.be", "role": "admin", "initial": "B" },
-  "preferences": { "scope": "alles", "theme": "system" },
+  "preferences": {
+    "scope": "alles",
+    "theme": "system",
+    "tabs": { "order": ["start", "transacties", "overzicht", "planning", "vorderingen"], "disabled": [] }
+  },
   "today": "2026-11-18"
 }
 ```
-`role` is `admin` or `user`. `today` is the server's date (in demo mode the demo date, 18 November 2026).
+`role` is `admin` or `user`. `today` is the server's date (in demo mode the demo date, 18 November 2026). `preferences.tabs` is the user's tab list (since 1.3-1), or `null` until they have chosen (also when the stored text is unreadable); the demo users start with the default list above.
 
 ### `PUT /api/me/preferences`
-Body `{"scope": "alles" | "persoonlijk" | "gedeeld"}` and/or `{"theme": "system" | "light" | "dark"}`. Answers the new preferences.
+Body `{"scope": "alles" | "persoonlijk" | "gedeeld"}`, `{"theme": "system" | "light" | "dark"}` and/or `{"tabs": {"order": [...], "disabled": [...]}}`. Answers the new preferences, `tabs` included. A field that is absent leaves the stored value as it is; `tabs: null` counts as absent (the web app never sends it: "Standaard herstellen" writes the default list).
+
+`tabs.order` must hold each of `start`, `transacties`, `overzicht`, `planning`, `vorderingen` exactly once ("Kies elk onderdeel precies één keer."); `tabs.disabled` is a list without duplicates of `overzicht`, `planning` and `vorderingen` only ("Alleen Overzicht, Planning en Vorderingen kunnen uit."); an absent `disabled` means none. Both answer `400` `invalid`, as does an unknown field inside `tabs`. Meer is not in the list: it is always last. An off feature is a display and notification choice: no data is deleted and the API stays reachable.
 
 ### `GET /api/accounts`
 Every account the viewer can see.
@@ -245,7 +251,7 @@ Query: `scope` (`alles` | `persoonlijk` | `gedeeld`, optional, default `alles`, 
 
 `accountId` (optional) is on the alerts about one account (`sync`: an account that is no longer synced, or not updated for 36 hours; `member`, `rules`, `left`, `manager`; `planning`) and left out of the others (also of `deleted`: the account is gone), so a client can hide an alert about an account outside the scope. `noticeId` (optional, 0.6-1a) is on the alerts that come from a stored notice (`member`, `rules`, `left`, `manager`, `deleted`); `POST /api/notices/{id}/read` dismisses them. Order: red (`neg`) first, then the stale-account warnings, then the `planning` alerts (the red ones, then the buffer ones, each in account order), then the consent-expiring warnings, then the `rules` notices, then the `invite` alerts, then the `member` notices, then "te categoriseren".
 
-Planning alerts (0.8-4), from the account-level forecast (see "Forecast"): per current account of the viewer's scope (`scope`, default `alles`), looking from the running month to the running month plus the viewer's look-ahead (`users.lookahead_months`: 1, 3 or 6, default 3; no screen sets it before 0.9-4), at most one of each kind per account, month **ends** only. `neg`: the first of those months that ends below 0, "Zichtrekening staat rood in februari" / "Verwacht eindsaldo −€ 1.134 · bekijk de planning"; `warn`: the first month before that one (or in the window when there is no red month) that ends at 0 or more and below the buffer, "Zichtrekening zakt in de buffer in januari" / "Verwacht € 635, € 265 onder de buffer van € 900". Month names are Dutch lower case, with the year when the month is more than 11 months ahead ("in januari 2028"); amounts are whole euros, rounded half up. `accountId` is the account's, `href` is `/planning?maand=<YYYY-MM>#maanden` (that month). An account without a balance has none; another user's accounts never give one:
+Planning alerts (0.8-4), from the account-level forecast (see "Forecast"): per current account of the viewer's scope (`scope`, default `alles`), looking from the running month to the running month plus the viewer's look-ahead (`users.lookahead_months`: 1, 3 or 6, default 3; no screen sets it before 0.9-4), at most one of each kind per account, month **ends** only. `neg`: the first of those months that ends below 0, "Zichtrekening staat rood in februari" / "Verwacht eindsaldo −€ 1.134 · bekijk de planning"; `warn`: the first month before that one (or in the window when there is no red month) that ends at 0 or more and below the buffer, "Zichtrekening zakt in de buffer in januari" / "Verwacht € 635, € 265 onder de buffer van € 900". Month names are Dutch lower case, with the year when the month is more than 11 months ahead ("in januari 2028"); amounts are whole euros, rounded half up. `accountId` is the account's, `href` is `/planning?maand=<YYYY-MM>#maanden` (that month). An account without a balance has none; another user's accounts never give one; a viewer who switched Planning off (`preferences.tabs.disabled`, 1.3-3) gets none and the forecast is not computed (the other alerts stay):
 ```json
 { "kind": "neg", "type": "planning", "title": "Zichtrekening staat rood in februari", "note": "Verwacht eindsaldo −€ 1.134 · bekijk de planning", "href": "/planning?maand=2027-02#maanden", "accountId": 1 }
 ```

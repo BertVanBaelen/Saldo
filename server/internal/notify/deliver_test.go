@@ -245,3 +245,56 @@ func TestConnectionsBaseline(t *testing.T) {
 	at(time.Date(2026, 11, 27, 7, 0, 0, 0, brussels), "Bert push: Bankkoppeling verloopt binnenkort /bankkoppelingen")
 	at(time.Date(2026, 11, 27, 7, 15, 0, 0, brussels))
 }
+
+// TestDeliverMutesOffFeatures: a type of a feature the recipient turned off is
+// suppressed on both channels, per recipient, never replayed when the feature
+// comes back on, and the chips stay as they were.
+func TestDeliverMutesOffFeatures(t *testing.T) {
+	h := planningHarness(t)
+	ctx := context.Background()
+	now := day(0, 12, 0)
+	h.exec(`INSERT INTO notification_prefs (user_id, type, push, email) VALUES (1, 'rood', 1, 1)`)
+	prefs := func() string {
+		var s string
+		if err := h.d.QueryRow(`SELECT group_concat(type || push || email) FROM notification_prefs WHERE user_id = 1`).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before := prefs()
+	setTabs := func(disabled string) {
+		h.exec(`UPDATE users SET nav_tabs = ? WHERE id = 1`, `{"order":["start","transacties","overzicht","planning","vorderingen"],"disabled":[`+disabled+`]}`)
+	}
+	deliver := func(user int64, typ, key string) []string {
+		res, err := h.s.Deliver(ctx, now, testMessage(user, typ, key))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Sent
+	}
+
+	setTabs(`"planning"`)
+	if sent := deliver(bert, TypeRood, "k1"); len(sent) != 0 {
+		t.Errorf("rood with Planning off went by %v", sent)
+	}
+	if n := h.count(`user_id = 1 AND dedupe = 'k1' AND status = 'suppressed'`); n != 2 {
+		t.Errorf("%d suppressed rows, want 2", n)
+	}
+	if sent := deliver(partner, TypeRood, "k1"); len(sent) == 0 {
+		t.Error("the other recipient, with Planning on, got nothing")
+	}
+	if sent := deliver(bert, TypeConsent, "c1"); len(sent) == 0 {
+		t.Error("a bank message was muted by Planning off")
+	}
+
+	setTabs(``)
+	if sent := deliver(bert, TypeRood, "k1"); len(sent) != 0 {
+		t.Errorf("turning Planning on replayed k1 by %v", sent)
+	}
+	if sent := deliver(bert, TypeRood, "k2"); len(sent) == 0 {
+		t.Error("k2 with Planning on was not sent")
+	}
+	if after := prefs(); after != before {
+		t.Errorf("notification_prefs changed: %q, was %q", after, before)
+	}
+}

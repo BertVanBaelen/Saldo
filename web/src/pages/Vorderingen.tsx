@@ -16,7 +16,7 @@ import { api, errorMessage, isAbort } from '../lib/api';
 import { inScope } from '../lib/accounts';
 import { eur, names } from '../lib/format';
 import { reminderItemOf, type ReminderItem } from '../lib/receivableMessage';
-import { byPerson, progress, type PersonGroup } from '../lib/receivables';
+import { byPerson, progress, proposalLinks, rejectAll, type PersonGroup } from '../lib/receivables';
 import type { Receivable, ReceivableLinkInput, ReceivablePersonRef, ReceivableShare, RepaymentProposal } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import { useMutationGuard } from '../lib/useMutationGuard';
@@ -130,13 +130,9 @@ export function Vorderingen() {
     });
 
   const accept = (p: RepaymentProposal) =>
-    link(
-      p.transactionId,
-      p.links.map((l) => ({ shareId: l.shareId, amount: l.amount })),
-      names(p.links.map((l) => l.person.name)),
-    );
+    link(p.transactionId, proposalLinks(p), names(p.links.map((l) => l.person.name)));
   const other = (p: RepaymentProposal, s: ReceivableShare) => link(p.transactionId, [{ shareId: s.id, amount: Math.min(p.remaining, s.outstanding) }], s.person.name);
-  /** "Nee": every share of the proposal is rejected, or a shared payment would come back with the shares that are left. */
+  /** "Nee": every share of the proposal is rejected (`rejectAll`). */
   const reject = (p: RepaymentProposal) =>
     run(async () => {
       if (!online) {
@@ -144,7 +140,7 @@ export function Vorderingen() {
         return;
       }
       try {
-        for (const l of p.links) await api.rejectProposal(p.transactionId, l.shareId);
+        await rejectAll(p);
         toast('Niet gekoppeld · Saldo stelt dit niet opnieuw voor');
       } catch (e) {
         toast(errorMessage(e));

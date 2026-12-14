@@ -1,0 +1,51 @@
+/* Onderdelen (1.3-1). Spec: analysis/screens/onderdelen.md. The card and the icon tile are Meer's (.mr-list, .mr-tile in Meer.css).
+   Two sections: In gebruik (a GridList; each row the drag handle, the icon tile, the FeatureSwitch) and, only when something is
+   off, Uitgeschakeld (a plain list, no handle). Desktop: a centred column like Meer. */
+.page.od-page { gap: 16px; }
+@media (min-width: 1024px) { .page.od-page { max-width: 640px; gap: 18px; } }
+
+.od-head { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.od-head h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+@media (min-width: 1024px) { .od-head h1 { font-size: 28px; } }
+.od-intro { margin: -6px 4px 0; font-size: 14px; color: var(--muted); }
+
+.od-list { padding: 0 16px 0 4px; }
+.od-row {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 64px; padding: 8px 0;
+  outline: none;
+  transition: opacity 160ms ease;
+}
+.od-row[data-focus-visible] { box-shadow: inset 0 0 0 2px var(--green); border-radius: 10px; }
+.od-row[data-dragging] { opacity: 0.4; }
+.od-row .feature-switch { flex: 1; min-width: 0; margin-left: 4px; }
+.od-tile { background: var(--soft); color: var(--greenText); }
+.od-list:is(ul) { list-style: none; margin: 0; }
+/* Off: no handle (a spacer keeps the text in line with the rows above), dimmed except the switch. */
+.od-spacer { width: 44px; flex: none; }
+/* Text stays at full opacity: the rows are still interactive and 0.55 opacity took the description below 3:1. */
+.od-row--off .od-tile { opacity: 0.55; }
+.od-row--off .feature-switch-label { color: var(--muted); }
+.od-section-head { display: flex; flex-direction: column; gap: 2px; margin: 0 4px; }
+.od-section-head .mr-section-title { margin: 0; }
+.od-section-sub { margin: 0; font-size: 13px; color: var(--muted); }
+
+.od-handle {
+  width: 44px; height: 44px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  border: none; border-radius: 10px; background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+.od-handle[data-focus-visible] { outline: 2px solid var(--green); outline-offset: -2px; }
+.od-handle[data-pressed] { cursor: grabbing; }
+.od-handle[data-disabled] { opacity: 0.4; cursor: default; }
+@media (hover: hover) { .od-handle:not([data-disabled]):hover { color: var(--text); background: var(--bg); } }
+
+/* Where the dragged row lands: a green line between two rows. */
+.od-list .react-aria-DropIndicator[data-drop-target] { outline: 1px solid var(--green); }
+
+.od-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0 4px; }
+.od-note { margin: 0; font-size: 13px; color: var(--muted); }
+.od-foot .btn:disabled { opacity: 0.4; }

@@ -1,8 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
-import { asMember, CATEGORISE_ALERT, CATEGORY_ALERT, CONSENT_ALERT, EB_OFF, EB_ON, GEDEELD, ME, MEMBER_ALERT, PENDING, renderAt, RULES_ALERT, SPAAR, stubApi, ZICHT } from '../test/helpers';
-import type { Account, Alert, ReportMonths, ReportQuery, Scope, SyncStatus } from '../lib/types';
+import { asMember, CATEGORISE_ALERT, CATEGORY_ALERT, CONSENT_ALERT, EB_OFF, EB_ON, GEDEELD, ME, MEMBER_ALERT, PENDING, receivable, receivableList, renderAt, repaymentProposal, RULES_ALERT, SPAAR, stubApi, ZICHT } from '../test/helpers';
+import type { Account, Alert, FeatureId, ReceivableList, ReceivableQuery, ReportMonths, ReportQuery, Scope, SyncStatus } from '../lib/types';
+import { DEFAULT_TABS } from '../app/nav';
 
 const hero = () => document.querySelector('.hero') as HTMLElement;
 /** The text of every account subline, in page order. */
@@ -495,7 +496,7 @@ describe('Start · Uitgaven november', () => {
     );
   const byScope = (q: ReportQuery) => (q.scope === 'persoonlijk' ? report([1], ZICHT_NOV) : q.scope === 'gedeeld' ? report([4], GEDEELD_NOV) : alles());
   const inScope = (scope: Scope) => ({ ...ME, preferences: { ...ME.preferences, scope } });
-  const FOOTNOTE = 'Overschrijvingen tussen je eigen rekeningen (€ 450,00) tellen per rekening mee, maar niet in het totaal samen.';
+  const FOOTNOTE = 'Geld tussen je eigen rekeningen (€ 450,00) telt per rekening mee, maar niet in het totaal samen.';
   const ZICHT_ROWS = [
     ['Wonen 58%', '€ 1.005,00'],
     ['Naar gedeelde rekening 26%', '€ 450,00'],
@@ -561,7 +562,7 @@ describe('Start · Uitgaven november', () => {
     const total = card().querySelector('.section-meta') as HTMLElement;
     expect(total.textContent).toBe('€ 1.723,23');
     expect(total.getAttribute('aria-label')).toBeNull();
-    expect(screen.queryByText(/Overschrijvingen tussen je eigen rekeningen/)).toBeNull();
+    expect(screen.queryByText(/Geld tussen je eigen rekeningen/)).toBeNull();
   });
 
   it('shows one block in Gedeeld', async () => {
@@ -571,7 +572,7 @@ describe('Start · Uitgaven november', () => {
     expect(groups()).toHaveLength(0);
     expect(rowsOf(card())).toEqual(GEDEELD_ROWS);
     expect(card().querySelector('.section-meta')!.textContent).toBe('€ 483,19');
-    expect(screen.queryByText(/Overschrijvingen tussen je eigen rekeningen/)).toBeNull();
+    expect(screen.queryByText(/Geld tussen je eigen rekeningen/)).toBeNull();
   });
 
   it('links the head and the card to Overzicht', async () => {
@@ -685,5 +686,175 @@ describe('Start · Uitgaven november', () => {
       ),
     );
     await waitFor(() => expect(groupHead(groups()[1])).toEqual(['Gedeelde rekening', '€ 10,00']));
+  });
+});
+
+describe('Start · follows the app features (1.3-1)', () => {
+  const PLANNING_ALERT: Alert = { kind: 'warn', type: 'planning', title: 'Zichtrekening zakt in de buffer in januari', note: 'Verwacht € 722', href: '/planning' };
+  const off = (...disabled: FeatureId[]) => ({ ...ME, preferences: { ...ME.preferences, tabs: { order: DEFAULT_TABS.order, disabled } } });
+  const top = () => document.querySelector('.start-top') as HTMLElement;
+  const bottom = () => document.querySelector('.start-bottom') as HTMLElement;
+
+  it('asks for the forecast, shows the hero link and two columns while Planning is on', async () => {
+    const api = stubApi({ alerts: [PLANNING_ALERT, CONSENT_ALERT] });
+    renderAt('/');
+    await screen.findByText(PLANNING_ALERT.title);
+    expect(api.planning).toHaveBeenCalled();
+    expect(within(hero()).getByRole('link').getAttribute('href')).toBe('/planning');
+    expect(top().classList.contains('start-top--one')).toBe(false);
+  });
+
+  it('with Planning off: no forecast or its request, no planning alert, a plain hero label and one column', async () => {
+    const api = stubApi({ alerts: [PLANNING_ALERT, CONSENT_ALERT] });
+    renderAt('/', off('planning'));
+    await screen.findByText(CONSENT_ALERT.title);
+    expect(screen.queryByText(PLANNING_ALERT.title)).toBeNull();
+    expect(screen.queryByText('Komende maanden')).toBeNull();
+    expect(screen.queryByText('Verwacht eindsaldo per rekening')).toBeNull();
+    expect(api.planning).not.toHaveBeenCalled();
+    expect(within(hero()).queryByRole('link')).toBeNull();
+    expect(within(hero()).getByText('Saldo nu · alle rekeningen').tagName).toBe('SPAN');
+    expect(top().classList.contains('start-top--one')).toBe(true);
+  });
+
+  it('with Planning off the single-account hero label is plain text too', async () => {
+    stubApi({ accounts: [ZICHT], alerts: [] });
+    renderAt('/', off('planning'));
+    expect(await screen.findByText('Saldo nu · Zichtrekening')).toBeTruthy();
+    expect(within(hero()).queryByRole('link')).toBeNull();
+  });
+
+  it('with Overzicht off: no spending card and no report request', async () => {
+    const api = stubApi();
+    renderAt('/', off('overzicht'));
+    await screen.findByText('Saldo nu · alle rekeningen');
+    expect(screen.getByText('Alleen jij ziet deze rekeningen')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /^Uitgaven / })).toBeNull();
+    expect(screen.queryByRole('status', { name: 'Uitgaven laden' })).toBeNull();
+    expect(api.reportMonths).not.toHaveBeenCalled();
+    expect(bottom().classList.contains('start-bottom--one')).toBe(false);
+  });
+
+  it('with all three off still shows the hero and the accounts, and the bottom grid lays out (Review Focus 3)', async () => {
+    const api = stubApi({ accounts: [ZICHT, SPAAR] });
+    renderAt('/', off('overzicht', 'planning', 'vorderingen'));
+    await screen.findByText('Saldo nu · Zichtrekening');
+    expect(within(hero()).getByText('€ 1.968,82')).toBeTruthy();
+    expect(screen.getByText('Spaarrekening')).toBeTruthy();
+    expect(api.planning).not.toHaveBeenCalled();
+    expect(api.reportMonths).not.toHaveBeenCalled();
+    expect(top().classList.contains('start-top--one')).toBe(true);
+    expect(bottom().classList.contains('start-bottom--one')).toBe(true);
+  });
+});
+
+describe('Start · Vorderingen (1.3-5)', () => {
+  const off = (...disabled: FeatureId[]) => ({ ...ME, preferences: { ...ME.preferences, tabs: { order: DEFAULT_TABS.order, disabled } } });
+  const inScope = (scope: Scope) => ({ ...ME, preferences: { ...ME.preferences, scope } });
+  // The proposal repays Anna's share of receivable 1 (a proposal for a receivable outside the list is not shown).
+  const ALLES = receivableList([receivable(1, [['Anna', 5000], ['Bram', 1500]])], [{ ...repaymentProposal(90), links: [{ ...repaymentProposal(90).links[0], receivableId: 1, shareId: 10 }] }]);
+  const PERSOONLIJK = receivableList([receivable(2, [['Carla', 2500]])]);
+  const byScope = (q: ReceivableQuery): ReceivableList => (q.scope === 'persoonlijk' ? PERSOONLIJK : ALLES);
+  const card = () => screen.getByRole('heading', { name: 'Vorderingen' }).closest('section') as HTMLElement;
+  const names = () => Array.from(card().querySelectorAll('.vw-person-name')).map((e) => e.textContent);
+  const bottom = () => document.querySelector('.start-bottom') as HTMLElement;
+
+  it('asks for the open receivables of the scope and shows the card with a link to Vorderingen', async () => {
+    const api = stubApi({ receivables: byScope });
+    renderAt('/');
+    await screen.findByRole('heading', { name: 'Vorderingen' });
+    expect(api.receivables).toHaveBeenCalledTimes(1);
+    expect(api.receivables.mock.calls[0][0]).toEqual({ scope: 'alles', state: 'open' });
+    expect(card().querySelector('.section-meta')!.textContent).toBe('€ 65,00 open');
+    expect(names()).toEqual(['Anna', 'Bram']);
+    expect(within(card()).getByRole('link', { name: 'Alle vorderingen' }).getAttribute('href')).toBe('/vorderingen');
+    expect(within(card()).getByRole('group', { name: 'Mogelijke terugbetaling van Anna' })).toBeTruthy();
+    // Before the account sections (the stub has no spending, so the card leads the bottom grid).
+    expect(Array.from(bottom().children).slice(0, 2)).toEqual([card(), document.querySelector('[aria-labelledby="start-pers"]')]);
+  });
+
+  it('asks again for another scope and never shows the answer of the old one', async () => {
+    const api = stubApi({ receivables: byScope });
+    renderAt('/');
+    await screen.findByRole('heading', { name: 'Vorderingen' });
+
+    // The next scope's answer is slow: the Alles card does not stand in for it, and there is no skeleton.
+    api.receivables.mockImplementation(() => new Promise<ReceivableList>(() => {}));
+    fireEvent.click(screen.getByRole('button', { name: 'Persoonlijk' }));
+    await waitFor(() => expect(api.receivables).toHaveBeenCalledTimes(2));
+    expect(api.receivables.mock.calls.at(-1)![0]).toEqual({ scope: 'persoonlijk', state: 'open' });
+    expect(screen.queryByRole('heading', { name: 'Vorderingen' })).toBeNull();
+    expect(screen.queryByRole('status', { name: /Vorderingen/ })).toBeNull();
+  });
+
+  it('shows the amounts of the new scope once they are in', async () => {
+    stubApi({ receivables: byScope });
+    renderAt('/', inScope('persoonlijk'));
+    await screen.findByRole('heading', { name: 'Vorderingen' });
+    expect(card().querySelector('.section-meta')!.textContent).toBe('€ 25,00 open');
+    expect(names()).toEqual(['Carla']);
+    expect(screen.queryByRole('group', { name: /Mogelijke terugbetaling/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Alles' }));
+    await waitFor(() => expect(names()).toEqual(['Anna', 'Bram']));
+    expect(card().querySelector('.section-meta')!.textContent).toBe('€ 65,00 open');
+  });
+
+  it('shows no card, and no error, when nothing is outstanding and no repayment waits', async () => {
+    const api = stubApi();
+    renderAt('/');
+    await screen.findByText('Saldo nu · alle rekeningen');
+    await waitFor(() => expect(api.receivables).toHaveBeenCalled());
+    expect(screen.queryByRole('heading', { name: 'Vorderingen' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('leaves the card out when the request fails, and the rest of Start stays', async () => {
+    const api = stubApi({ receivables: byScope });
+    api.receivables.mockRejectedValue(new Error('x'));
+    renderAt('/');
+    await screen.findByText('Saldo nu · alle rekeningen');
+    await waitFor(() => expect(api.receivables).toHaveBeenCalled());
+    expect(screen.queryByRole('heading', { name: 'Vorderingen' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Alleen jij ziet deze rekeningen')).toBeTruthy();
+  });
+
+  it('with Vorderingen off: no card and no request', async () => {
+    const api = stubApi({ receivables: byScope });
+    renderAt('/', off('vorderingen'));
+    await screen.findByText('Saldo nu · alle rekeningen');
+    expect(screen.getByText('Alleen jij ziet deze rekeningen')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Vorderingen' })).toBeNull();
+    expect(api.receivables).not.toHaveBeenCalled();
+  });
+
+  it('asks for nothing without a current account in the scope', async () => {
+    const api = stubApi({ accounts: [ZICHT, SPAAR], receivables: byScope });
+    renderAt('/', inScope('gedeeld'));
+    expect(await screen.findByText('Nog geen gedeelde rekening')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Vorderingen' })).toBeNull();
+    expect(api.receivables).not.toHaveBeenCalled();
+  });
+
+  it('shows the amounts and no proposal block to a member who only reads (the server sends no proposals)', async () => {
+    stubApi({ accounts: [asMember('read')], receivables: receivableList([receivable(1, [['Anna', 5000]])]) });
+    renderAt('/');
+    await screen.findByRole('heading', { name: 'Vorderingen' });
+    expect(names()).toEqual(['Anna']);
+    expect(screen.queryByRole('group', { name: /Mogelijke terugbetaling/ })).toBeNull();
+    expect(within(card()).queryByRole('button')).toBeNull();
+  });
+
+  it('counts the card as a slot: one account section plus the card is no longer a lone block', async () => {
+    stubApi({ accounts: [ZICHT], receivables: byScope });
+    const lone = renderAt('/', off('overzicht'));
+    await screen.findByRole('heading', { name: 'Vorderingen' });
+    expect(bottom().classList.contains('start-bottom--one')).toBe(false);
+    lone.unmount();
+
+    stubApi({ accounts: [ZICHT] });
+    renderAt('/', off('overzicht'));
+    await screen.findByText('Saldo nu · Zichtrekening');
+    expect(bottom().classList.contains('start-bottom--one')).toBe(true);
   });
 });

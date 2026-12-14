@@ -463,7 +463,7 @@ export type Total = 'inkomen' | 'uitgaven' | 'gespaard';
 /**
  * The rows of a breakdown sheet (0.8.1-4), largest first, adding up to the tile. Uitgaven: the rows of "Per categorie" (without the
  * categories that only have a reference). Inkomen and Gespaard: the column's `detail` rolled up to the top categories (a top holds
- * its subcategories and "<top> zelf" for the part booked on it), plus the pseudo rows: income from "Overschrijvingen" and "Niet
+ * its subcategories and "<top> zelf" for the part booked on it), plus the pseudo rows: income from "Van eigen rekeningen" and "Niet
  * gecategoriseerd", saved "Naar <account>". A row with nothing in it is left out. `accountName` names a savings account by id.
  */
 export function breakdown(which: Total, sum: Sum, detail: DetailSum, categories: TreeCategory[], accountName: (id: number) => string | undefined): BdRow[] {
@@ -477,7 +477,7 @@ export function breakdown(which: Total, sum: Sum, detail: DetailSum, categories:
   for (const [k, v] of Object.entries(income ? detail.income : detail.saved)) {
     if (v === 0) continue;
     const account = income ? null : /^account-(\d+)$/.exec(k);
-    if (income && k === 'transfer') rows.push({ key: k, name: 'Overschrijvingen', colour: 'var(--muted)', icon: null, dot: true, amount: v, param: 'inkomen-overschrijving', subs: [] });
+    if (income && k === 'transfer') rows.push({ key: k, name: 'Van eigen rekeningen', colour: 'var(--muted)', icon: null, dot: true, amount: v, param: 'inkomen-overschrijving', subs: [] });
     else if (income && k === 'none') rows.push({ key: k, name: PSEUDO.none.name, colour: '', icon: null, dot: true, amount: v, param: 'inkomen-geen', subs: [] });
     else if (account) rows.push({ key: k, name: 'Naar ' + (accountName(Number(account[1])) ?? 'spaarrekening'), colour: SAVED_COLOUR, icon: null, dot: true, amount: v, param: 'gespaard-rekening-' + account[1], subs: [] });
     else {

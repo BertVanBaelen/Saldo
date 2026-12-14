@@ -57,6 +57,9 @@
 .ml-type-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ml-type-name { font-size: 15px; font-weight: 500; }
 .ml-type-sub { font-size: 12px; line-height: 1.35; color: var(--muted); }
+/* A feature that is off: the text goes quiet; the chips stay at full strength, they keep the choice for when it comes back. */
+.ml-type--off .ml-dot { opacity: 0.4; }
+.ml-type--off .ml-type-name { color: var(--muted); }
 
 /* Push / e-mail chip: a React Aria ToggleButton (`aria-pressed`, `disabled`) in the mockup's look. */
 .ml-chip {

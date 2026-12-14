@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { vi } from 'vitest';
 import { AppRoutes, Root } from '../App';
 import { AppProvider } from '../app/AppContext';
+import { DEFAULT_TABS } from '../app/nav';
 import { api } from '../lib/api';
 import type { ImportBatch, ImportCounts, ImportPreview, ImportResult, RowError } from '../lib/imports';
 import type { Planning, PlannedItem } from '../lib/planning';
@@ -23,6 +24,10 @@ import type {
   PendingJoinOffer,
   Permission,
   ReceiptView,
+  Receivable,
+  ReceivableList,
+  ReceivableQuery,
+  RepaymentProposal,
   ReportBalances,
   ReportBudgets,
   ReportMonths,
@@ -43,7 +48,7 @@ import type {
 
 export const ME: Me = {
   user: { id: 1, name: 'Bert', email: 'bert@jouw-domein.be', role: 'admin', initial: 'B' },
-  preferences: { scope: 'alles', theme: 'system' },
+  preferences: { scope: 'alles', theme: 'system', tabs: DEFAULT_TABS },
   today: '2026-11-18',
 };
 
@@ -386,6 +391,58 @@ export const importResult = (fileName: string, accountId: number): ImportResult 
   errors: IMPORT_ERRORS,
 });
 
+/** An invented advance of `-(Σ owes)` cents where each person owes the cents given (their open share, nothing repaid yet); a person keeps one id over several advances. */
+export const receivable = (id: number, owes: [name: string, cents: number][]): Receivable => {
+  const total = owes.reduce((n, [, c]) => n + c, 0);
+  return {
+    id,
+    transactionId: 100 + id,
+    accountId: 1,
+    bookingDate: '2026-11-10',
+    counterparty: 'Restaurant De Gans',
+    amount: -total,
+    mode: 'equal',
+    payerIncluded: false,
+    owed: total,
+    ownShare: 0,
+    ownExpense: 0,
+    linked: 0,
+    paid: 0,
+    forgiven: 0,
+    outstanding: total,
+    canEdit: true,
+    shares: owes.map(([name, cents], i) => ({
+      id: id * 10 + i,
+      person: { id: [...name].reduce((n, ch) => n + ch.charCodeAt(0), 0), name },
+      amount: cents,
+      linked: 0,
+      paid: 0,
+      forgiven: 0,
+      outstanding: cents,
+      state: 'open' as const,
+      settlement: null,
+      links: [],
+    })),
+  };
+};
+/** An invented repayment proposal of € 10,00 for Anna's share. */
+export const repaymentProposal = (transactionId: number): RepaymentProposal => ({
+  transactionId,
+  accountId: 1,
+  bookingDate: '2026-11-20',
+  counterparty: 'Anna Peeters',
+  amount: 1000,
+  remaining: 1000,
+  evidence: 'sender',
+  links: [{ shareId: 11, receivableId: 7, person: { id: 1, name: 'Anna' }, amount: 1000 }],
+  rest: 0,
+});
+/** GET /api/receivables as the server answers it: the totals are the sums of the receivables given. */
+export const receivableList = (receivables: Receivable[], proposals: RepaymentProposal[] = []): ReceivableList => {
+  const outstanding = receivables.reduce((n, r) => n + r.outstanding, 0);
+  return { receivables, proposals, totals: { owed: outstanding, linked: 0, paid: 0, forgiven: 0, outstanding } };
+};
+
 interface Stub {
   accounts?: Account[];
   /** A list, or a page per query (`total` defaults to the page's rows). */
@@ -426,6 +483,8 @@ interface Stub {
   balanceLines?: ReportBalances | ((q: Omit<ReportQuery, 'detail'>) => ReportBalances);
   /** GET /api/planning (0.8-4); default an empty answer, so no forecast shows. */
   planning?: Planning | ((scope: Scope, horizon: number, month?: string) => Planning);
+  /** GET /api/receivables (1.3-5, the Start widget); default nothing outstanding and no proposal, so no card shows. */
+  receivables?: ReceivableList | ((q: ReceivableQuery) => ReceivableList);
   /** GET /api/planning/planned, /items and /suggestions (0.8-7); default none. */
   planned?: PlannedItem[];
   items?: RecurringItem[];
@@ -475,6 +534,10 @@ export function stubApi(s: Stub = {}) {
     planning: vi.spyOn(api, 'planning').mockImplementation(async (scope, horizon = 3, month) => {
       const p = s.planning ?? { today: ME.today, accounts: [], missing: [] };
       return structuredClone(typeof p === 'function' ? p(scope, horizon, month) : p);
+    }),
+    receivables: vi.spyOn(api, 'receivables').mockImplementation(async (q = {}) => {
+      const r = s.receivables ?? receivableList([]);
+      return structuredClone(typeof r === 'function' ? r(q) : r);
     }),
     // Planning a one-off item (0.8-5): answers the stored item; removing answers nothing.
     createPlanned: vi.spyOn(api, 'createPlanned').mockImplementation(async (b) => ({ id: 9, accountId: b.accountId, amount: b.amount, description: b.description, ...plannedPlace(b.date, b.month) })),

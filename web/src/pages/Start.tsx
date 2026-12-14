@@ -3,6 +3,7 @@
 // Every current account is judged on its own buffer; a sum is information only (decisions 3 Nov 2026).
 // "Komende maanden" (StartForecast.tsx, 0.8-4) holds each account's expected end balance for the next months; the hero and that card lead to Planning.
 // The spending card (0.7-5, StartSpending.tsx) holds the running month's expenses per account, counted as Overzicht counts them.
+// The Vorderingen card (1.3-5, StartReceivables.tsx) holds what is still owed to you and confirms the first repayment in place; it shows when something is open or a repayment waits.
 import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
@@ -26,10 +27,11 @@ import {
 } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { dateLong, eur, eur0, names } from '../lib/format';
-import type { Account, Alert, Connection, Contributions, EnableBanking, Scope } from '../lib/types';
+import type { Account, Alert, Connection, Contributions, EnableBanking, ReceivableList, Scope } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import { ContributionRow } from './Bijdragen';
 import { StartForecast } from './StartForecast';
+import { hasReceivables, ReceivablesCard } from './StartReceivables';
 import { SpendingCard, SpendingSkeleton, type Spending } from './StartSpending';
 import './Start.css';
 
@@ -147,6 +149,18 @@ function Alerts({ alerts, inView }: { alerts: Alert[]; inView: Account[] }) {
 /** Where "Jij · nog niet ingesteld" leads: the account page, where the claim is made; a read-only member cannot claim, so no link. */
 const claimPage = (a: Account) => (a.permission === 'edit' ? '/rekeningen/' + a.id : undefined);
 
+/** "Saldo nu · …" leads to Planning; with Planning off it is plain text. */
+function HeroLabel({ children }: { children: string }) {
+  const { featureOn } = useApp();
+  if (!featureOn('planning')) return <span className="hero-label">{children}</span>;
+  return (
+    <Link className="hero-label hero-link" to="/planning">
+      {children}
+      <span className="visually-hidden"> · naar Planning</span>
+    </Link>
+  );
+}
+
 /** One account in view: its balance against its own buffer, with its state chip (a shared account adds its contributions). */
 export function SingleHero({ a, today, contributions }: { a: Account; today: string; contributions?: Contributions | null }) {
   const st = accountState(a);
@@ -158,10 +172,7 @@ export function SingleHero({ a, today, contributions }: { a: Account; today: str
   return (
     <section className={'hero' + (isShared(a) ? ' hero--shared' : '') + ' anim-in'} style={delay(40)} aria-label={'Saldo nu · ' + a.name}>
       <span className="hero-top">
-        <Link className="hero-label hero-link" to="/planning">
-          Saldo nu · {a.name}
-          <span className="visually-hidden"> · naar Planning</span>
-        </Link>
+        <HeroLabel>{'Saldo nu · ' + a.name}</HeroLabel>
         <span className="chip chip--hero">{STATE_CHIP[st]}</span>
       </span>
       <span className="hero-amount mono">{eur(a.balance)}</span>
@@ -193,10 +204,7 @@ export function MultiHero({ scope, list, withSavings }: { scope: Scope; list: Ac
   return (
     <section className="hero anim-in" style={delay(40)} aria-label={'Saldo nu · ' + SCOPE_LABEL[scope]}>
       <span className="hero-top">
-        <Link className="hero-label hero-link" to="/planning">
-          Saldo nu · {SCOPE_LABEL[scope]}
-          <span className="visually-hidden"> · naar Planning</span>
-        </Link>
+        <HeroLabel>{'Saldo nu · ' + SCOPE_LABEL[scope]}</HeroLabel>
       </span>
       <span className="hero-amount mono">{eur(total)}</span>
       <span className="hero-info">Samen, ter info{withSavings ? ' · zonder spaarrekeningen' : ''}</span>
@@ -499,7 +507,8 @@ function StartSkeleton() {
 
 export function Start() {
   useTitle('Start');
-  const { today, scope, alerts, dataVersion } = useApp();
+  const { today, scope, alerts, dataVersion, featureOn, refreshShell } = useApp();
+  const planning = featureOn('planning');
   const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
   const all = accounts.data;
   const empty = !!all && all.length === 0;
@@ -517,9 +526,10 @@ export function Start() {
     return found;
   }, [sharedIds, dataVersion]);
   // The running month's spending (with the category names) for the card, once per scope, month and dataVersion. Without a
-  // current account nothing is asked. A failure leaves the card out (`spending: null`): Start works without it.
+  // current account, or with Overzicht off, nothing is asked. A failure leaves the card out (`spending: null`): Start works without it.
   const month = today.slice(0, 7);
-  const hasCurrent = (all ?? []).some((a) => inScope(a, scope) && isCurrent(a));
+  const hasCurrentAccount = (all ?? []).some((a) => inScope(a, scope) && isCurrent(a));
+  const hasCurrent = featureOn('overzicht') && hasCurrentAccount;
   const spend = useAsync<{ scope: Scope; month: string; spending: Spending | null } | undefined>(
     (signal) =>
       hasCurrent
@@ -534,6 +544,18 @@ export function Start() {
   // useAsync keeps the last answer while it reloads: an answer for another scope or month is not shown, the card waits.
   const spent = spend.data && spend.data.scope === scope && spend.data.month === month ? spend.data : undefined;
   const showSpending = hasCurrent && (!spent || !!spent.spending);
+  // The open receivables of the scope for the Vorderingen card, once per scope and dataVersion. With Vorderingen off, or without a
+  // current account, nothing is asked. No skeleton (it would flash for everyone with nothing owed); a failure leaves the card out.
+  const recvOn = featureOn('vorderingen') && hasCurrentAccount;
+  const recv = useAsync<{ scope: Scope; list: ReceivableList | null } | undefined>(
+    (signal) =>
+      recvOn ? api.receivables({ scope, state: 'open' }, signal).then((list) => ({ scope, list }), () => ({ scope, list: null })) : Promise.resolve(undefined),
+    [recvOn, scope, dataVersion],
+    'start:recv:' + scope,
+  );
+  // As with the spending: an answer for another scope is not shown. An empty answer shows no card, so it takes no slot.
+  const answer = recvOn && recv.data?.scope === scope ? recv.data.list : null;
+  const owed = hasReceivables(answer) ? answer : null;
   const first = useAsync<[EnableBanking | null, Connection[]] | null>(
     (signal) => (empty ? Promise.all([api.enableBanking(signal).catch(() => null), api.connections(signal).catch(() => [])]) : Promise.resolve(null)),
     [empty, dataVersion],
@@ -552,21 +574,30 @@ export function Start() {
     const shared = inView.filter(isShared);
     const showPersonal = scope !== 'gedeeld' && personal.length > 0;
     const showShared = scope !== 'persoonlijk' && shared.length > 0;
-    const slots = Number(showSpending) + Number(showPersonal) + Number(showShared);
+    const slots = Number(showSpending) + Number(!!owed) + Number(showPersonal) + Number(showShared);
     // Keyed by scope, so switching re-runs the entry animation as in the mockup.
     body = (
       <Fragment key={scope}>
-        <Alerts alerts={alerts || []} inView={inView} />
+        <Alerts alerts={(alerts || []).filter((a) => planning || a.type !== 'planning')} inView={inView} />
         {current.length === 0 ? (
           <NoAccounts scope={scope} savingsOnly={inView.length > 0} />
         ) : (
-          <div className="start-top">
+          <div className={'start-top' + (planning ? '' : ' start-top--one')}>
             {current.length === 1 ? <SingleHero a={current[0]} today={today} contributions={contribs.data?.get(current[0].id)} /> : <MultiHero scope={scope} list={current} withSavings={savings > 0} />}
-            <StartForecast accounts={current} />
+            {planning && <StartForecast accounts={current} />}
           </div>
         )}
         <div className={'start-bottom' + (slots < 2 ? ' start-bottom--one' : '')}>
           {showSpending && (spent?.spending ? <SpendingCard spending={spent.spending} accounts={all} month={month} /> : <SpendingSkeleton />)}
+          {owed && (
+            <ReceivablesCard
+              list={owed}
+              onChanged={() => {
+                recv.reload();
+                refreshShell();
+              }}
+            />
+          )}
           {showPersonal && <Personal list={personal} today={today} />}
           {showShared && <Shared list={shared} today={today} contributions={contribs.data} />}
         </div>

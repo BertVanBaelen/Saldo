@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AppProvider } from './app/AppContext';
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { AppProvider, useApp } from './app/AppContext';
+import { featureOfScreen, screenOf } from './app/nav';
 import { Shell } from './components/Shell';
 import { Icon, Logo } from './components/Icon';
 import { Bare, Skel } from './components/ui';
@@ -14,6 +15,8 @@ import { Meer } from './pages/Meer';
 import { Instellingen } from './pages/Instellingen';
 import { BankKoppelen, Bankkoppelingen, BankTerug } from './pages/Bankkoppelingen';
 import { NotBuilt } from './pages/NotBuilt';
+import { FeatureOff } from './pages/FeatureOff';
+import { FirstRun } from './pages/FirstRun';
 import { Overzicht } from './pages/Overzicht';
 import { Importeren } from './pages/Importeren';
 import { Vorderingen } from './pages/Vorderingen';
@@ -26,26 +29,44 @@ import { LinkPage, SignIn } from './pages/Inloggen';
 const loadPlanning = () => import('./pages/Planning');
 const loadPlanningInstellen = () => import('./pages/PlanningInstellen');
 const loadMeldingen = () => import('./pages/Meldingen');
+const loadOnderdelen = () => import('./pages/Onderdelen');
 const loadOverzichtBon = () => import('./pages/OverzichtBon');
 const Planning = lazy(() => loadPlanning().then((m) => ({ default: m.Planning })));
 const PlanningInstellen = lazy(() => loadPlanningInstellen().then((m) => ({ default: m.PlanningInstellen })));
 // Meldingen uses the same UI library (the Switch), so it is its own chunk too.
 const Meldingen = lazy(() => loadMeldingen().then((m) => ({ default: m.Meldingen })));
+// Onderdelen brings React Aria's GridList with drag and drop (1.3-1): its own chunk as well.
+const Onderdelen = lazy(() => loadOnderdelen().then((m) => ({ default: m.Onderdelen })));
 // The overview receipt brings the printer and the same UI library: its own chunk as well (phase 0.9-3d).
 const OverzichtBon = lazy(() => loadOverzichtBon().then((m) => ({ default: m.OverzichtBon })));
 
+/** The pages of an optional feature: its "staat uit" screen while the user has it off (1.3-1, decision 7); the address stays as asked. */
+function FeatureGuard() {
+  const { pathname } = useLocation();
+  const { featureOn } = useApp();
+  const feature = featureOfScreen(screenOf(pathname));
+  return feature && !featureOn(feature) ? <FeatureOff id={feature} /> : <Outlet />;
+}
+
 /** The pages of a signed-in viewer, inside the shell. */
 export function AppRoutes() {
-  // Once the first screen is up and the app is idle, the lazy chunks load, so they open at once; a failure only means a later load.
+  const { featureOn, tabs } = useApp();
+  const planningOn = featureOn('planning');
+  const overzichtOn = featureOn('overzicht');
+  // Once the first screen is up and the app is idle, the lazy chunks of the features that are on load, so they open at once; a failure only means a later load.
   useEffect(() => {
-    const load = () => [loadPlanning, loadPlanningInstellen, loadMeldingen, loadOverzichtBon].forEach((l) => void l().catch(() => undefined));
+    const chunks = [loadMeldingen, loadOnderdelen, ...(planningOn ? [loadPlanning, loadPlanningInstellen] : []), ...(overzichtOn ? [loadOverzichtBon] : [])];
+    const load = () => chunks.forEach((l) => void l().catch(() => undefined));
     if (window.requestIdleCallback) {
       const id = window.requestIdleCallback(load, { timeout: 4000 });
       return () => window.cancelIdleCallback(id);
     }
     const id = window.setTimeout(load, 2000);
     return () => window.clearTimeout(id);
-  }, []);
+  }, [planningOn, overzichtOn]);
+
+  // Never chosen (1.3-4): the picker instead of the routes; the address stays, so a deep link opens after "Doorgaan".
+  if (tabs === null) return <FirstRun />;
 
   return (
     <Routes>
@@ -55,58 +76,60 @@ export function AppRoutes() {
         <Route path="rekeningen" element={<Rekeningen />} />
         <Route path="rekeningen/:id" element={<Rekening />} />
         <Route path="meer" element={<Meer />} />
-        <Route path="overzicht" element={<Overzicht />} />
-        <Route
-          path="overzicht/bon/:periode/:van"
-          element={
-            <Suspense
-              fallback={
-                <div className="page" role="status" aria-label="Overzichtsbon laden">
-                  <Skel w={200} h={32} />
-                  <Skel w="100%" h={280} />
-                </div>
-              }
-            >
-              <OverzichtBon />
-            </Suspense>
-          }
-        />
-        <Route
-          path="planning"
-          element={
-            <Suspense
-              fallback={
-                <div className="page" role="status" aria-label="Planning laden">
-                  <Skel w={160} h={32} />
-                  <Skel w="100%" h={280} />
-                </div>
-              }
-            >
-              <Planning />
-            </Suspense>
-          }
-        />
-        <Route
-          path="planning/instellen"
-          element={
-            <Suspense
-              fallback={
-                <div className="page" role="status" aria-label="Planning instellen laden">
-                  <Skel w={220} h={32} />
-                  <Skel w="100%" h={280} />
-                </div>
-              }
-            >
-              <PlanningInstellen />
-            </Suspense>
-          }
-        />
+        <Route element={<FeatureGuard />}>
+          <Route path="overzicht" element={<Overzicht />} />
+          <Route
+            path="overzicht/bon/:periode/:van"
+            element={
+              <Suspense
+                fallback={
+                  <div className="page" role="status" aria-label="Overzichtsbon laden">
+                    <Skel w={200} h={32} />
+                    <Skel w="100%" h={280} />
+                  </div>
+                }
+              >
+                <OverzichtBon />
+              </Suspense>
+            }
+          />
+          <Route
+            path="planning"
+            element={
+              <Suspense
+                fallback={
+                  <div className="page" role="status" aria-label="Planning laden">
+                    <Skel w={160} h={32} />
+                    <Skel w="100%" h={280} />
+                  </div>
+                }
+              >
+                <Planning />
+              </Suspense>
+            }
+          />
+          <Route
+            path="planning/instellen"
+            element={
+              <Suspense
+                fallback={
+                  <div className="page" role="status" aria-label="Planning instellen laden">
+                    <Skel w={220} h={32} />
+                    <Skel w="100%" h={280} />
+                  </div>
+                }
+              >
+                <PlanningInstellen />
+              </Suspense>
+            }
+          />
+          <Route path="vorderingen" element={<Vorderingen />} />
+        </Route>
         <Route path="bankkoppelingen" element={<Bankkoppelingen />} />
         <Route path="bankkoppelingen/koppelen" element={<BankKoppelen />} />
         <Route path="bankkoppelingen/terug" element={<BankTerug />} />
         <Route path="categorieen" element={<Categorieen />} />
         <Route path="importeren" element={<Importeren />} />
-        <Route path="vorderingen" element={<Vorderingen />} />
         <Route path="kassabon" element={<Kassabon />} />
         <Route
           path="meldingen"
@@ -120,6 +143,21 @@ export function AppRoutes() {
               }
             >
               <Meldingen />
+            </Suspense>
+          }
+        />
+        <Route
+          path="onderdelen"
+          element={
+            <Suspense
+              fallback={
+                <div className="page" role="status" aria-label="Onderdelen laden">
+                  <Skel w={160} h={32} />
+                  <Skel w="100%" h={320} />
+                </div>
+              }
+            >
+              <Onderdelen />
             </Suspense>
           }
         />

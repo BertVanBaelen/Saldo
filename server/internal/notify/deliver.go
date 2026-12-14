@@ -14,6 +14,7 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/clock"
 	"github.com/BertVanBaelen/Saldo/server/internal/mail"
 	"github.com/BertVanBaelen/Saldo/server/internal/push"
+	"github.com/BertVanBaelen/Saldo/server/internal/users"
 )
 
 // Channels, as in notification_log.channel.
@@ -121,6 +122,17 @@ func (s *Service) Deliver(ctx context.Context, now time.Time, m Message) (Result
 		return res, err
 	}
 	pref := prefs[typ.Key]
+	if typ.Feature != "" {
+		off, err := users.DisabledFeatures(ctx, s.db, m.User)
+		if err != nil {
+			return res, fmt.Errorf("notify: %w", err)
+		}
+		if off[typ.Feature] {
+			// The feature is off for this recipient: both channels off, so the
+			// chips stay as they were and nothing replays when it comes back on.
+			pref = Pref{}
+		}
+	}
 	if _, err := netmail.ParseAddress(address); err != nil {
 		address = ""
 	}

@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { ResponsivePicker } from '../components/ResponsivePicker';
 import { OfflineHint, SheetHeader, useIsDesktop } from '../components/ui';
 import { eur } from '../lib/format';
+import { actionable } from '../lib/receivables';
 import type { Receivable, ReceivableShare, RepaymentProposal } from '../lib/types';
 import { dayMonth, EVIDENCE } from './VorderingenParts';
 
@@ -26,7 +27,7 @@ export function Proposals({ proposals, receivables, busy, onAccept, onReject, on
   const { online } = useApp();
   const [other, setOther] = useState<{ p: RepaymentProposal; el: HTMLElement } | null>(null);
   const byId = new Map(receivables.map((r) => [r.id, r]));
-  const cards = proposals.filter((p) => p.links.length > 0 && p.links.every((l) => byId.get(l.receivableId)?.canEdit));
+  const cards = actionable({ receivables, proposals });
   if (!cards.length) return null;
 
   // The other open shares the row could repay: the same account, the share's expense not after the payment, money still open.

@@ -1,0 +1,22 @@
+/* First sign-in picker (FirstRun.tsx): a centred column of at most 440 px on the bare page. The switches are the shared FeatureSwitch. */
+
+.fr { display: flex; flex-direction: column; gap: 20px; max-width: 440px; margin: 0 auto; color: var(--text); }
+.fr-head { display: flex; flex-direction: column; gap: 6px; }
+.fr-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
+.fr-head h1:focus { outline: none; }
+.fr-head p { font-size: 15px; line-height: 1.5; color: var(--muted); }
+.fr-head .fr-always { font-size: 13px; }
+
+.fr-list {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 4px 16px;
+}
+.fr-list .feature-switch { padding: 12px 0; }
+.fr-list .feature-switch + .feature-switch { border-top: 1px solid var(--line); }
+
+.fr-offline { font-size: 14px; line-height: 1.45; color: var(--warn); }
+
+.fr-go { height: 48px; border-radius: 14px; }
+.fr-go:disabled { opacity: 0.5; }

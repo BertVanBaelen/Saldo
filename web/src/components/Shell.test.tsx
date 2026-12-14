@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { renderAt, stubApi } from '../test/helpers';
+import { DEFAULT_TABS } from '../app/nav';
+import type { Tabs } from '../lib/types';
+import { ME, renderAt, stubApi } from '../test/helpers';
 
 const sidebar = () => document.querySelector('.sidebar') as HTMLElement;
 const tabbar = () => document.querySelector('.tabbar') as HTMLElement;
@@ -13,7 +15,7 @@ describe('app shell', () => {
     await screen.findByText('Saldo nu · alle rekeningen');
 
     const side = within(sidebar());
-    for (const label of ['Start', 'Transacties', 'Overzicht', 'Planning', 'Vorderingen', 'Rekeningen', 'Bankkoppelingen', 'Categorieën', 'Importeren', 'Meldingen', 'Instellingen']) {
+    for (const label of ['Start', 'Transacties', 'Overzicht', 'Planning', 'Vorderingen', 'Rekeningen', 'Bankkoppelingen', 'Categorieën', 'Importeren', 'Meldingen', 'Onderdelen', 'Instellingen']) {
       expect(side.getByRole('link', { name: new RegExp('^' + label) })).toBeTruthy();
     }
     expect(side.getByText('Beheer')).toBeTruthy();
@@ -25,6 +27,36 @@ describe('app shell', () => {
     expect(within(tabbar()).getByRole('link', { name: 'Vorderingen' }).getAttribute('href')).toBe('/vorderingen');
     expect(current(sidebar())).toEqual(['Start']);
     expect(current(tabbar())).toEqual(['Start']);
+  });
+
+  describe('follows the user’s tab list', () => {
+    const renderWith = async (tabs: Tabs) => {
+      stubApi();
+      renderAt('/', { ...ME, preferences: { ...ME.preferences, tabs } });
+      await screen.findByText(/^Saldo nu/);
+    };
+    const mainLinks = () => within(within(sidebar()).getByRole('navigation', { name: 'Hoofdmenu' })).getAllByRole('link').map((a) => a.textContent?.replace(/\d+$/, '')); // Transacties carries the uncategorised badge
+    const tabTexts = () => within(tabbar()).getAllByRole('link').map((a) => a.textContent);
+
+    it('shows the tabs in the saved order, Meer last', async () => {
+      await renderWith({ order: ['vorderingen', 'planning', 'overzicht', 'transacties', 'start'], disabled: [] });
+      expect(tabTexts()).toEqual(['Vorderingen', 'Planning', 'Overzicht', 'Transacties', 'Start', 'Meer']);
+      expect(mainLinks()).toEqual(['Vorderingen', 'Planning', 'Overzicht', 'Transacties', 'Start']);
+    });
+
+    it('leaves a disabled feature out of the tab bar and the sidebar', async () => {
+      await renderWith({ order: DEFAULT_TABS.order, disabled: ['planning', 'vorderingen'] });
+      expect(tabTexts()).toEqual(['Start', 'Transacties', 'Overzicht', 'Meer']);
+      expect(within(sidebar()).queryByRole('link', { name: /^Planning/ })).toBeNull();
+      expect(within(sidebar()).queryByRole('link', { name: /^Vorderingen/ })).toBeNull();
+      expect(within(sidebar()).getByRole('link', { name: /^Overzicht/ })).toBeTruthy();
+    });
+
+    it('keeps Start, Transacties and Meer when every feature is off', async () => {
+      await renderWith({ order: DEFAULT_TABS.order, disabled: ['overzicht', 'planning', 'vorderingen'] });
+      expect(tabTexts()).toEqual(['Start', 'Transacties', 'Meer']);
+      expect(mainLinks()).toEqual(['Start', 'Transacties']);
+    });
   });
 
   it('has a skip link as the first stop of the keyboard, that moves the focus to the page without changing the address', async () => {
@@ -48,6 +80,16 @@ describe('app shell', () => {
     expect(bank.querySelector('.side-dot')).toBeTruthy();
     expect(bank.querySelector('.side-dot--neg')).toBeNull();
   });
+
+  it('lists Onderdelen in Beheer and marks Meer for it on the phone', async () => {
+    stubApi();
+    renderAt('/onderdelen');
+    await screen.findByRole('heading', { level: 1, name: 'Onderdelen' }, { timeout: 5000 });
+    expect(within(sidebar()).getByRole('link', { name: /^Onderdelen/ }).getAttribute('href')).toBe('/onderdelen');
+    expect(current(sidebar())).toEqual(['Onderdelen']);
+    expect(current(tabbar())).toEqual(['Meer']);
+    // The page is a lazy chunk: its first import is slow when the whole suite runs in parallel, so the test gets more than the default 5 s.
+  }, 20000);
 
   it('navigates with the tab bar and marks Meer for a Beheer page', async () => {
     stubApi();

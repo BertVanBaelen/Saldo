@@ -5,6 +5,7 @@
 // Design: finance-mockup/js/screens/meldingen.js; spec: analysis/screens/meldingen.md.
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { FEATURES, featureOfType } from '../app/features';
 import { Icon } from '../components/Icon';
 import { delay, ErrorState, InlineNotice, Skel, useTitle } from '../components/ui';
 import type { Lookahead, NotificationType } from '../lib/types';
@@ -50,7 +51,7 @@ function Loading() {
 
 export function Meldingen() {
   useTitle('Meldingen');
-  const { me, toast } = useApp();
+  const { me, toast, featureOn } = useApp();
   const push = usePushDevice();
   const { settings, change, ...notifications } = useNotificationSettings();
 
@@ -93,12 +94,18 @@ export function Meldingen() {
   // The look-ahead belongs to the planning warnings: it sits in the group of the first planning type.
   const lookGroup = settings.types.find((t) => t.key === 'rood' || t.key === 'buffer')?.group ?? settings.groups[0]?.id;
 
+  // A type of a feature that is off is muted on the server: only the subline says so, the chips keep their state and still save.
+  const muted = (t: NotificationType) => {
+    const id = featureOfType[t.key];
+    return id && !featureOn(id) ? FEATURES.find((f) => f.id === id)!.name : null;
+  };
+
   const row = (t: NotificationType) => (
-    <div className="ml-type" key={t.key}>
+    <div className={'ml-type' + (muted(t) ? ' ml-type--off' : '')} key={t.key}>
       <span className="ml-dot" aria-hidden="true" style={{ background: dotColour(t.dot) }} />
       <span className="ml-type-text">
         <span className="ml-type-name">{t.name}</span>
-        <span className="ml-type-sub">{t.subline}</span>
+        <span className="ml-type-sub">{muted(t) ? muted(t) + ' staat uit · geen meldingen' : t.subline}</span>
       </span>
       <Chip kind="push" label={t.name + ' als pushmelding'} on={t.push} disabled={!pushOn} onChange={(on) => change({ types: { [t.key]: { push: on } } })} />
       {t.emailLocked ? (

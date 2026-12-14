@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
-import { NAV, navItem, screenOf, type NavItem, type ScreenId } from '../app/nav';
+import { NAV, navItem, orderedTabs, screenOf, type NavItem, type ScreenId } from '../app/nav';
 import { momentLabel, isoDate } from '../lib/format';
 import { Icon, Logo } from './Icon';
 import { useIsDesktop } from './ui';
@@ -18,7 +18,7 @@ function connectionDot(alerts: ReturnType<typeof useApp>['alerts']): '' | 'warn'
 }
 
 function Sidebar({ active }: { active: ScreenId | null }) {
-  const { me, alerts, uncategorised } = useApp();
+  const { me, alerts, uncategorised, tabs } = useApp();
   const dot = connectionDot(alerts);
   const badge = uncategorised ? String(uncategorised) : '';
 
@@ -47,7 +47,7 @@ function Sidebar({ active }: { active: ScreenId | null }) {
         Saldo
       </Link>
       <nav className="side-nav" aria-label="Hoofdmenu">
-        {NAV.filter((n) => n.side === 'main').map(link)}
+        {orderedTabs(tabs).map(link)}
       </nav>
       <div className="side-group" role="group" aria-labelledby="side-beheer">
         <span className="side-group-label" id="side-beheer">
@@ -72,11 +72,12 @@ function Sidebar({ active }: { active: ScreenId | null }) {
 const TABS = new Set(NAV.filter((n) => n.tab).map((n) => n.to));
 
 function TabBar({ active, last }: { active: ScreenId | null; last: Map<string, string> }) {
+  const { tabs } = useApp();
   const n0 = active ? navItem(active) : undefined;
   const activeTab = n0 ? (n0.tab ? n0.id : n0.tabParent) : undefined;
   return (
     <nav className="tabbar" aria-label="Hoofdmenu">
-      {NAV.filter((n) => n.tab).map((n) => (
+      {[...orderedTabs(tabs), navItem('meer')!].map((n) => (
         <Link key={n.id} className="tab" to={last.get(n.to) ?? n.to} aria-current={n.id === activeTab ? 'page' : undefined}>
           <span className="tab-pill">
             <Icon name={n.icon} size={22} stroke={n.stroke} />

@@ -87,3 +87,14 @@ func TestTypeTexts(t *testing.T) {
 		t.Errorf("groups %+v, want %+v", Groups, wantGroups)
 	}
 }
+
+// TestTypeFeatures: only the types of a switchable feature carry it; the
+// others (bank, gedeeld, categorise, device) are never muted.
+func TestTypeFeatures(t *testing.T) {
+	want := map[string]string{TypeRood: "planning", TypeBuffer: "planning", TypeWeek: "overzicht", TypeMonth: "overzicht", TypeReceivables: "vorderingen"}
+	for _, typ := range Types {
+		if typ.Feature != want[typ.Key] {
+			t.Errorf("%s: feature %q, want %q", typ.Key, typ.Feature, want[typ.Key])
+		}
+	}
+}

@@ -11,14 +11,16 @@ Set on 3 Nov 2026 (analysis 10 and 11), extended on 30 Nov 2026 with local recei
 5. **Shared accounts** (0.6), **overview** (0.7), **planning** (0.8), **notifications** (0.9), each followed where needed by an improvements version with what using it showed (0.5.1, 0.8.1, 0.9.1 and 0.9.2: budgets as totals, averages without spikes, one category picker, category management), before the release gate.
 6. **Release gate** (1.0): export, full security review, backup and restore, documentation.
 7. **Receivables, Throw Deck and monthly budget extras** (1.1): track money advanced to others and its repayment, categorise quickly, and plan an extra amount for one selected month. BUDGET-1 is implemented locally, not released; receivables and Throw Deck remain in analysis.
-8. **Local receipt intelligence** (1.2, moved from 1.1): private PDF storage, line-item extraction, learned mappings and local-model fallback. The existing receipt scope is unchanged. Then investments (2.0).
+8. **Local receipt intelligence** (1.2, moved from 1.1): private PDF storage, line-item extraction, learned mappings and local-model fallback. The existing receipt scope is unchanged.
+9. **App features and clearer transfers** (1.3, built 10 Dec 2026, version 1.3.0 set): switch Overzicht, Planning and Vorderingen on or off per user (off means off: tab, Start widgets, notifications, page), choose them at the first sign-in, a Vorderingen widget on Start, and plain wording for what a transfer between your own accounts does. Small, and independent of the receipts.
+10. Then investments (2.0).
 
 ```mermaid
 flowchart LR
   v01[0.1 Mockup] --> v02[0.2 Foundation and first bank link]
   v02 --> v03[0.3 Bank sync] --> v04[0.4 Categorisation] --> v05[0.5 Bilance import]
   v05 --> v06[0.6 Shared accounts] --> v07[0.7 Overview] --> v08[0.8 Planning] --> v09[0.9 Notifications] --> v10[1.0 Release]
-  v10 --> v11[1.1 Receivables, Throw Deck and budget extras] --> v12[1.2 Local receipts] --> v20[2.0 Investments]
+  v10 --> v11[1.1 Receivables, Throw Deck and budget extras] --> v12[1.2 Local receipts] --> v13[1.3 App features and clearer transfers] --> v20[2.0 Investments]
 ```
 
 ## Versions at a glance
@@ -41,6 +43,7 @@ flowchart LR
 | [1.0](v1.0-release/README.md) | Release | run Saldo with a full security review, tested backups and an export | 13.4 | 3 S · 1 M | ready as 1.0.0, releases when merged to main |
 | [1.1](v1.1-receivables-and-planning/README.md) | Receivables, Throw Deck and monthly budget extras | record who owes part of a transaction, track repayments and weekly reminders, categorise quickly, and increase a budget for one selected month | user decisions, 8 Dec 2026 | remaining work to size | BUDGET-1 implemented locally; remaining features in analysis |
 | [1.2](v1.2-receipts/README.md) | Local receipts and line categorisation | attach a PDF receipt, extract and categorise its lines locally, learn corrections and apply a reviewed split to the transaction | – | 1 S · 4 M · 1 L | built, version 1.2.0 set on branch `v1.2-receipts` (10 Dec 2026), released on merge to `main` |
+| [1.3](v1.3-app-features-and-transfers/README.md) | App features and clearer transfers | switch Overzicht, Planning and Vorderingen on or off (off means off everywhere), choose them at your first sign-in, see a Vorderingen widget on Start, and read plainly what a transfer between your own accounts does | user request, 10 Dec 2026 | 4 S · 1 M | built, version 1.3.0 set |
 | [2.0](v2.0-investments/README.md) | Investments | see net worth per platform | v2 | 1 S · 2 M | later |
 
 **Sizes** are relative effort, not dates: **S** = a few days of focused work, **M** = about a week, **L** = about two weeks or more. They help to pick the next phase and to see which versions are heavy (0.2 and 0.8).
@@ -52,6 +55,7 @@ flowchart LR
 - **1.0:** the [Android notification fix](v1.0-release/bugs/BUG-week-history-notification.md) is implemented locally and awaits a physical-phone retest after deployment. The reported icon cause is not yet confirmed on the device.
 - **1.1:** BUDGET-1 is implemented locally; finish its visual/device release checks. Continue the [receivables and Throw Deck analysis](v1.1-receivables-and-planning/README.md): net-own-expense accounting and certainty-based automatic repayment matching are confirmed, but lifecycle edge cases and the deck interaction still need decisions before their implementation plans.
 - **1.2 (10 Dec 2026):** 1.1.0 is released. Receipts are built on branch `v1.2-receipts` (version 1.2.0 set) as the **learned-list version, without a model** (PDF text with `pdftotext`, discounts, rest line, review, split, learned list); the local model (RECEIPT-5), the transaction suggestion (RECEIPT-3) and a screen for the learned list are deferred. Still to check on the real add-on: Poppler's `-raw` output on the user's tickets, opening the PDF on a phone, and a sample from other shops. See [v1.2-receipts](v1.2-receipts/README.md). Investments remain in 2.0.
+- **1.3 (10 Dec 2026):** built on branch `v1.3-app-features` (version 1.3.0 set; reviewed once at the end; nothing committed yet when this was written); 1.2 is merged and released (v1.2.0). Five phases: Onderdelen, the setting for features on or off and the tab order (1.3-1, migration 0029); clearer transfer wording (1.3-2, strings only); off means off, i.e. notifications and in-page controls (1.3-3); the first-sign-in choice (1.3-4); a Vorderingen widget on Start (1.3-5). Decided by the user: features on or off, "fully off", the first-sign-in step, the widget, relabel-only for transfers. The user approved the whole analysis on 10 Dec 2026, including the proposals (D6 to D13, O2 and O3 of the version README: which features are switchable, one list on the server, the name "Onderdelen", existing users seeing the step once, the Dutch wording). Only O1 stays open: whether the planning type "Overschrijving" should go. See [v1.3-app-features-and-transfers](v1.3-app-features-and-transfers/README.md).
 
 ## Historical next steps (10 Nov 2026)
 Written 10 Nov 2026, after 0.3.0 was released. The order is the one set on 3 Nov; this section says what to do now, which phases come next and what each needs, and what 0.3 left behind. No dates, as before.
@@ -253,6 +257,15 @@ Scope confirmed on 8 Dec 2026; the [analysis](v1.1-receivables-and-planning/READ
 | RECEIPT-5 | Small local model fallback with constrained category IDs and calibrated confidence (deferred, after a month of use) | 1.2-5 |
 | RECEIPT-6 | Reconciled category grouping, discounts and a rest line, applied as a normal transaction split (built) | 1.2-5 |
 
+### 1.3 · App features and clearer transfers
+| Id | Feature | Phase |
+|---|---|---|
+| FEAT-1 | Switch Overzicht, Planning and Vorderingen on or off per user and order the tabs; an off feature leaves the tab bar, the sidebar and Start and its page says it is off | 1.3-1 |
+| FEAT-2 | Off means off: the notifications of an off feature stop and its controls inside other pages are hidden; nothing is deleted and no number changes | 1.3-3 |
+| FEAT-3 | The first sign-in asks which features to start with, each with a short explanation | 1.3-4 |
+| START-1 | A Vorderingen widget on Start: what is still owed, by whom, and repayments to confirm | 1.3-5 |
+| XFER-1 | Plain wording for a transfer between your own accounts on a transaction, in Overzicht and in Categorieën, with no change to the numbers | 1.3-2 |
+
 ### 2.0 · Investments
 | Id | Feature | Phase |
 |---|---|---|
@@ -261,7 +274,7 @@ Scope confirmed on 8 Dec 2026; the [analysis](v1.1-receivables-and-planning/READ
 | INV-3 | Price lookups by ISIN [C] | 2.0-3 |
 
 ## Concepts per version
-Generated from the "Concepts" row of every phase file. Version 1.1 is being analysed and is not listed here until its phase files are approved; the former receipt column is now 1.2.
+Generated from the "Concepts" row of every phase file. Version 1.1 is being analysed and is not listed here until its phase files are approved; the former receipt column is now 1.2. Version 1.3 is analysed only and is not listed either.
 
 <!-- concept-matrix -->
 | Concept | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 | 1.2 | 2.0 |

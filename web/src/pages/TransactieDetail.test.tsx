@@ -3,9 +3,10 @@
 // the detail and closes after its 300 ms exit, so a test waits for it with `gone()`.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_TABS } from '../app/nav';
 import { api as client, ApiError } from '../lib/api';
-import type { Suggestion, Transaction } from '../lib/types';
-import { ACCOUNTS, CATEGORIES, GEDEELD, RECEIPT_VIEW, renderAt, RULES, stubApi, TRANSACTIONS } from '../test/helpers';
+import type { Me, Suggestion, Transaction } from '../lib/types';
+import { ACCOUNTS, CATEGORIES, GEDEELD, ME, RECEIPT_VIEW, renderAt, RULES, stubApi, TRANSACTIONS } from '../test/helpers';
 
 const toast = () => document.querySelector('.toast')?.textContent;
 const row = (name: string) => screen.getByText(name, { selector: '.tx-name' }).closest('.tx-row') as HTMLElement;
@@ -200,7 +201,7 @@ describe('Transactie detail · category', () => {
     const dialog = await open('Naar spaarrekening');
     expect(within(dialog).getByText('Overschrijving naar je spaarrekening. Telt als gespaard, niet als uitgave.')).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: /^Categorie: / })).toBeNull();
-    expect(within(dialog).queryByRole('button', { name: 'Is een overschrijving' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Niet meetellen in Overzicht' })).toBeNull();
   });
 
   it('shows the category list loading, then an error with retry', async () => {
@@ -432,7 +433,7 @@ describe('Transactie detail · read-only member', () => {
     expect(within(dialog).queryByRole('link')).toBeNull();
     expect(within(dialog).queryByRole('textbox')).toBeNull();
     // The transfer mark is the viewer's own setting, so it stays.
-    expect(within(dialog).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Sluiten', 'Is een overschrijving']);
+    expect(within(dialog).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Sluiten', 'Niet meetellen in Overzicht']);
     expect(api.similarPreview).not.toHaveBeenCalled();
   });
 
@@ -744,9 +745,9 @@ describe('Transactie detail · transfer', () => {
   it.each([
     ['saved', 'Gespaard', 'Overschrijving naar je spaarrekening. Telt als gespaard, niet als uitgave.'],
     ['shared', 'Naar gedeelde rekening', 'Overschrijving naar de gedeelde rekening. Telt niet als uitgave van je persoonlijke rekening in Alles.'],
-    ['internal', 'Overschrijving tussen eigen rekeningen', 'Overschrijving tussen je eigen rekeningen. Telt niet als inkomen of uitgave.'],
+    ['internal', 'Tussen je eigen rekeningen', 'Je verplaatst eigen geld tussen twee van je rekeningen. Het telt niet mee in het totaal van Overzicht; per rekening zie je het wel.'],
     // An answer without a kind counts as between own accounts.
-    [null, 'Overschrijving tussen eigen rekeningen', 'Overschrijving tussen je eigen rekeningen. Telt niet als inkomen of uitgave.'],
+    [null, 'Tussen je eigen rekeningen', 'Je verplaatst eigen geld tussen twee van je rekeningen. Het telt niet mee in het totaal van Overzicht; per rekening zie je het wel.'],
   ] as const)('names a transfer of kind %s in the row and explains it in the detail', async (kind, label, note) => {
     stubApi({ transactions: transferRow(kind) });
     renderAt('/transacties');
@@ -766,14 +767,14 @@ describe('Transactie detail · transfer', () => {
     const counts = api.transactions.mock.calls.length;
     const alerts = api.alerts.mock.calls.length;
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Is geen overschrijving' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Wel meetellen' }));
     await waitFor(() => expect(api.setTransfer).toHaveBeenCalledWith(111, false));
-    await waitFor(() => expect(toast()).toBe('Gemarkeerd als geen overschrijving'));
+    await waitFor(() => expect(toast()).toBe('Telt weer mee'));
     // An uncategorised expense now: the picker, the label and the red amount.
     expect(await within(dialog).findByText('Kies een categorie')).toBeTruthy();
     expect(within(row('Naar spaarrekening')).getAllByText('Niet gecategoriseerd').length).toBeGreaterThan(0);
     expect(row('Naar spaarrekening').querySelector('.tx-amount')!.classList.contains('neg')).toBe(true);
-    expect(within(dialog).getByRole('button', { name: 'Is een overschrijving' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Niet meetellen in Overzicht' })).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Terug naar automatisch' })).toBeTruthy();
     // The count chip and the shell (badge, alerts) are asked again.
     await waitFor(() => expect(api.transactions.mock.calls.slice(counts).filter(([q]) => q?.uncategorised && q.limit === 1).length).toBeGreaterThanOrEqual(2));
@@ -786,10 +787,10 @@ describe('Transactie detail · transfer', () => {
     const dialog = await open('Bakkerij De Graankorrel');
     expect(within(dialog).queryByRole('button', { name: 'Terug naar automatisch' })).toBeNull();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Is een overschrijving' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Niet meetellen in Overzicht' }));
     await waitFor(() => expect(api.setTransfer).toHaveBeenCalledWith(112, true));
-    expect(await within(dialog).findByText('Overschrijving tussen je eigen rekeningen. Telt niet als inkomen of uitgave.')).toBeTruthy();
-    await waitFor(() => expect(toast()).toBe('Gemarkeerd als overschrijving'));
+    expect(await within(dialog).findByText('Je verplaatst eigen geld tussen twee van je rekeningen. Het telt niet mee in het totaal van Overzicht; per rekening zie je het wel.')).toBeTruthy();
+    await waitFor(() => expect(toast()).toBe('Telt niet meer mee in Overzicht'));
     expect(within(dialog).queryByText('Kies een categorie')).toBeNull();
     expect(row('Bakkerij De Graankorrel').querySelector('.tx-amount')!.classList.contains('neg')).toBe(false);
 
@@ -798,14 +799,14 @@ describe('Transactie detail · transfer', () => {
     await waitFor(() => expect(toast()).toBe('Weer automatisch'));
     expect(await within(dialog).findByText('Kies een categorie')).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: 'Terug naar automatisch' })).toBeNull();
-    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Is een overschrijving' }));
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Niet meetellen in Overzicht' }));
   });
 
   it('offers the way back for a row the viewer marked as no transfer', async () => {
     const api = stubApi({ transactions: withRow(111, { category: null, categoryOrigin: null, transfer: false, transferKind: null, transferOverride: false }) });
     renderAt('/transacties');
     const dialog = await open('Naar spaarrekening');
-    expect(within(dialog).getByRole('button', { name: 'Is een overschrijving' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Niet meetellen in Overzicht' })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Terug naar automatisch' }));
     await waitFor(() => expect(api.setTransfer).toHaveBeenCalledWith(111, null));
   });
@@ -815,9 +816,9 @@ describe('Transactie detail · transfer', () => {
     renderAt('/transacties');
     const dialog = await open('Colruyt Laagste Prijzen');
     expect(within(dialog).getByText('Alleen lezen')).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Is een overschrijving' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Niet meetellen in Overzicht' }));
     await waitFor(() => expect(api.setTransfer).toHaveBeenCalledWith(115, true));
-    expect(await within(dialog).findByRole('button', { name: 'Is geen overschrijving' })).toBeTruthy();
+    expect(await within(dialog).findByRole('button', { name: 'Wel meetellen' })).toBeTruthy();
     expect(api.updateTransaction).not.toHaveBeenCalled();
   });
 
@@ -826,12 +827,12 @@ describe('Transactie detail · transfer', () => {
     api.setTransfer.mockRejectedValueOnce(new ApiError(404, 'not_found', 'Deze transactie bestaat niet meer.'));
     renderAt('/transacties');
     const dialog = await open('Bakkerij De Graankorrel');
-    const mark = within(dialog).getByRole('button', { name: 'Is een overschrijving' });
+    const mark = within(dialog).getByRole('button', { name: 'Niet meetellen in Overzicht' });
     fireEvent.click(mark);
     await waitFor(() => expect(toast()).toBe('Deze transactie bestaat niet meer.'));
     expect(mark.getAttribute('aria-disabled')).toBeNull();
     expect(mark.getAttribute('aria-busy')).toBeNull();
-    expect(mark.textContent).toBe('Is een overschrijving');
+    expect(mark.textContent).toBe('Niet meetellen in Overzicht');
   });
 
   it('sends one request for a double press and shows it is busy', async () => {
@@ -840,7 +841,7 @@ describe('Transactie detail · transfer', () => {
     api.setTransfer.mockImplementation(() => new Promise((r) => (done = r)));
     renderAt('/transacties');
     const dialog = await open('Bakkerij De Graankorrel');
-    const mark = within(dialog).getByRole('button', { name: 'Is een overschrijving' });
+    const mark = within(dialog).getByRole('button', { name: 'Niet meetellen in Overzicht' });
     fireEvent.click(mark);
     fireEvent.click(mark);
     expect(api.setTransfer).toHaveBeenCalledTimes(1);
@@ -855,7 +856,7 @@ describe('Transactie detail · transfer', () => {
     const api = stubApi();
     renderAt('/transacties');
     const dialog = await open('Bakkerij De Graankorrel');
-    const mark = within(dialog).getByRole('button', { name: 'Is een overschrijving' });
+    const mark = within(dialog).getByRole('button', { name: 'Niet meetellen in Overzicht' });
     expect(mark.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(mark);
     expect(toast()).toBe('Je bent offline · wijzigen kan weer zodra je verbinding hebt');
@@ -1167,6 +1168,40 @@ describe('Transactie detail · koppel aan vordering', () => {
     await waitFor(() => expect(api.transactions.mock.calls.length).toBeGreaterThan(loads));
     // € 8,50 is still free: it can be linked again.
     expect(button(dialog)).toBeTruthy();
+  });
+});
+
+// 1.3-3: with Vorderingen off, the controls that create receivables are gone; what explains an existing number stays.
+describe('Transactie detail · Vorderingen uit (1.3-3)', () => {
+  const OFF: Me = { ...ME, preferences: { ...ME.preferences, tabs: { order: DEFAULT_TABS.order, disabled: ['vorderingen'] } } };
+
+  it('has no "Geld voorgeschoten" on an outgoing row and no "Koppel aan vordering" on an incoming one, and keeps the rest', async () => {
+    stubApi();
+    renderAt('/transacties', OFF);
+    const outgoing = await open('Bakkerij De Graankorrel');
+    expect(within(outgoing).queryByRole('button', { name: 'Geld voorgeschoten' })).toBeNull();
+    expect(within(outgoing).getByRole('button', { name: 'Splitsen' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Sluiten' }));
+    const incoming = await open('CM Ziekenfonds');
+    expect(within(incoming).queryByRole('button', { name: 'Koppel aan vordering' })).toBeNull();
+  });
+
+  it('keeps the figures of an advance and the note of a repayment, without the link to Vorderingen', async () => {
+    stubApi({
+      transactions: TRANSACTIONS.map((t) =>
+        t.id === 114 ? { ...t, receivable: { owed: 4000, ownExpense: 2210, outstanding: 2500 } } : t.id === 110 ? { ...t, repayment: { linked: 1000, people: ['Anna', 'Bram'] } } : t,
+      ),
+    });
+    renderAt('/transacties', OFF);
+    const anchor = await open('TotalEnergies');
+    expect(within(anchor).getByText('€ 40,00 voorgeschoten')).toBeTruthy();
+    expect(within(anchor).getByText('€ 25,00 open · jouw deel € 22,10')).toBeTruthy();
+    expect(within(anchor).queryByRole('link', { name: 'Bekijk in Vorderingen' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sluiten' }));
+    const repaid = await open('CM Ziekenfonds');
+    expect(within(repaid).getByText('Terugbetaling van Anna en Bram · € 10,00 · telt niet als inkomen · € 8,50 blijft inkomen')).toBeTruthy();
+    // € 8,50 is still free, but linking creates a receivable's repayment: no button.
+    expect(within(repaid).queryByRole('button', { name: 'Koppel aan vordering' })).toBeNull();
   });
 });
 

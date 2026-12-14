@@ -1,4 +1,4 @@
-// Meer: profile, the Geld and App menus, Weergave (Systeem · Licht · Donker) and Afmelden (this device).
+// Meer: profile, the Geld and App menus (with Onderdelen: features and tab order), Weergave (Systeem · Licht · Donker) and Afmelden (this device).
 // Design: finance-mockup/js/screens/meer.js; spec: analysis/screens/meer.md. Desktop: a centred column.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -105,6 +105,7 @@ export function Meer() {
   const app: Item[] = [
     { to: '/instellingen', icon: 'sliders', tile: 'var(--c6)', ink: 'var(--text)', name: 'Instellingen', sub: 'Profiel, toestellen, Enable Banking, gebruikers' },
     { to: '/meldingen', icon: 'bell', tile: 'var(--c5)', name: 'Meldingen', sub: 'Push en e-mail, per soort' },
+    { to: '/onderdelen', icon: 'grid', tile: 'var(--c3)', name: 'Onderdelen', sub: 'Wat je gebruikt en in welke volgorde' },
   ];
 
   return (

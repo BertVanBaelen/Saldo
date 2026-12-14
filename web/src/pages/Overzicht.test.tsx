@@ -123,7 +123,7 @@ describe('Overzicht', () => {
     pickOctober();
     expect(screen.getByText('Alle rekeningen samen')).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Zichtrekening: in € 2\.900,00.*Bekijk de details\.$/ }).getAttribute('aria-haspopup')).toBe('dialog');
-    expect(screen.getByText('Overschrijvingen tussen je eigen rekeningen (€ 450,00) tellen per rekening mee, maar niet in het totaal samen.')).toBeTruthy();
+    expect(screen.getByText('Geld tussen je eigen rekeningen (€ 450,00) telt per rekening mee, maar niet in het totaal samen.')).toBeTruthy();
     // A tap opens the account's sheet (the filter is its button).
     fireEvent.click(screen.getByRole('button', { name: /^Gedeelde rekening: in/ }));
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/overzicht?blad=rekening-4'));
@@ -782,7 +782,7 @@ describe('Overzicht · sheets', () => {
     expect([figure('In'), figure('Uitgaven'), figure('Gespaard')]).toEqual(['€ 2.900,00', '€ 1.482,95', '€ 200,00']);
     expect(d.getByText('Wonen')).toBeTruthy();
     expect(d.getByText('Naar gedeelde rekening')).toBeTruthy();
-    expect(d.getByText('Overschrijvingen tussen je eigen rekeningen (€ 450,00) tellen per rekening mee, maar niet in het totaal samen.')).toBeTruthy();
+    expect(d.getByText('Geld tussen je eigen rekeningen (€ 450,00) telt per rekening mee, maar niet in het totaal samen.')).toBeTruthy();
     expect(d.getByRole('link', { name: 'Naar de rekening' }).getAttribute('href')).toBe('/rekeningen/1');
     expect(api.transactions.mock.calls).toHaveLength(callsBefore);
 
@@ -1217,12 +1217,12 @@ describe('Overzicht · breakdown sheets', () => {
     const d = within(el);
     expect(el.querySelector('.ov-blad-total')!.textContent).toBe('€ 3.350,00');
     const rows = bdRows(el);
-    expect(rows.map(([name]) => name)).toEqual(['Loon', 'Overschrijvingen', 'Niet gecategoriseerd']);
+    expect(rows.map(([name]) => name)).toEqual(['Loon', 'Van eigen rekeningen', 'Niet gecategoriseerd']);
     expect(rows.reduce((n, [, amount]) => n + cents(amount!), 0)).toBe(335000);
     expect(rows[0]).toEqual(['Loon', '€ 3.050,00']);
     // Every row, top or pseudo, is a button that opens its sheet (0.9.1-1; see "subcategory sheets"), no longer a link to Transacties.
     expect(btn(d.getByText('Loon', { selector: '.ov-bd-name' })).getAttribute('aria-label')).toBe('Loon: € 3.050,00. Bekijk de transacties.');
-    expect(btn(d.getByText('Overschrijvingen', { selector: '.ov-bd-name' })).getAttribute('aria-label')).toBe('Overschrijvingen: € 250,00. Bekijk de transacties.');
+    expect(btn(d.getByText('Van eigen rekeningen', { selector: '.ov-bd-name' })).getAttribute('aria-label')).toBe('Van eigen rekeningen: € 250,00. Bekijk de transacties.');
     expect(btn(d.getByText('Niet gecategoriseerd', { selector: '.ov-bd-name' })).getAttribute('aria-haspopup')).toBe('dialog');
     expect(d.getByText('Loon', { selector: '.ov-bd-name' }).closest('a')).toBeNull();
 
@@ -1668,7 +1668,7 @@ describe('Overzicht · subcategory sheets (0.9.1-1)', () => {
   // [sheet, tile, the row's text, the row's parent when it sits in a dropdown, `blad`, the sheet's heading, the `category` of its request, the amount, the lead is a dot]
   const ROWS: [string, string, string | null, string, string, string, string, boolean][] = [
     ['Inkomen', 'Loon', null, 'inkomen-7', 'Loon', 'income-7', '€ 3.050,00', false],
-    ['Inkomen', 'Overschrijvingen', null, 'inkomen-overschrijving', 'Overschrijvingen', 'income-transfer', '€ 250,00', true],
+    ['Inkomen', 'Van eigen rekeningen', null, 'inkomen-overschrijving', 'Van eigen rekeningen', 'income-transfer', '€ 250,00', true],
     ['Inkomen', 'Niet gecategoriseerd', null, 'inkomen-geen', 'Niet gecategoriseerd', 'income-none', '€ 50,00', true],
     ['Inkomen', 'Bonus', 'Loon', 'inkomen-12', 'Loon › Bonus', 'income-12', '€ 200,00', false],
     ['Inkomen', 'Loon zelf', 'Loon', 'inkomen-7-zelf', 'Loon › zelf', 'income-7-zelf', '€ 2.850,00', false],

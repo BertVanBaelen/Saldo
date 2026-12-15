@@ -17,3 +17,6 @@ configuration:
   daily_limit:
     name: Daily limit
     description: The most questions to the provider per day, from 1 to 5000 (default 300). A cost stop - when it is used up, the remaining rows wait until tomorrow.
+  show_requests:
+    name: Show text on the request page
+    description: Off by default. On - the "Saldo AI" page in the sidebar also shows the counterparty, the communication (already masked by Saldo) and the chosen answer of each question. That text stays in memory only and is gone after a restart. Names of people in free text can appear in it. Restart the add-on after a change.

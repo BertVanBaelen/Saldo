@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -62,7 +63,7 @@ func TestClassifySendsConstrainedRequest(t *testing.T) {
 		io.WriteString(w, completion(`{"categoryId":"1"}`))
 	})
 
-	id, err := p.Classify(context.Background(), testRequest())
+	id, _, _, err := p.Classify(context.Background(), testRequest())
 	if err != nil || id != 1 {
 		t.Fatalf("Classify = %d, %v; want 1, nil", id, err)
 	}
@@ -110,35 +111,102 @@ func TestClassifySendsConstrainedRequest(t *testing.T) {
 }
 
 func TestClassifyAnswers(t *testing.T) {
+	// rejected is true for anything that is neither a candidate ID nor "none".
 	cases := []struct {
-		name string
-		body string
-		want int64
+		name     string
+		body     string
+		want     int64
+		rejected bool
 	}{
-		{"candidate", completion(`{"categoryId":"2"}`), 2},
-		{"none", completion(`{"categoryId":"none"}`), 0},
-		{"not a candidate", completion(`{"categoryId":"99"}`), 0},
-		{"padded id", completion(`{"categoryId":" 2"}`), 0},
-		{"leading zero", completion(`{"categoryId":"02"}`), 0},
-		{"numeric id", completion(`{"categoryId":2}`), 0},
-		{"prose", completion(`I think this is groceries.`), 0},
-		{"empty content", completion(``), 0},
-		{"null content", `{"choices":[{"message":{"content":null,"refusal":"no"}}]}`, 0},
-		{"no choices", `{"choices":[]}`, 0},
-		{"no choices field", `{}`, 0},
+		{"candidate", completion(`{"categoryId":"2"}`), 2, false},
+		{"none", completion(`{"categoryId":"none"}`), 0, false},
+		{"not a candidate", completion(`{"categoryId":"99"}`), 0, true},
+		{"padded id", completion(`{"categoryId":" 2"}`), 0, true},
+		{"leading zero", completion(`{"categoryId":"02"}`), 0, true},
+		{"numeric id", completion(`{"categoryId":2}`), 0, true},
+		{"prose", completion(`I think this is groceries.`), 0, true},
+		{"empty content", completion(``), 0, true},
+		{"null content", `{"choices":[{"message":{"content":null,"refusal":"no"}}]}`, 0, true},
+		{"no choices", `{"choices":[]}`, 0, true},
+		{"no choices field", `{}`, 0, true},
 		{"extra fields", `{"id":"x","usage":{"total_tokens":9},"choices":[{"index":0,"finish_reason":"stop",` +
 			`"message":{"role":"assistant","content":"{\"categoryId\":\"3\",\"why\":\"fuel\"}",` +
-			`"extra_content":{"google":{"thought_signature":"abc"}}}}]}`, 3},
+			`"extra_content":{"google":{"thought_signature":"abc"}}}}]}`, 3, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			p := testProvider(t, reply(c.body))
-			id, err := p.Classify(context.Background(), testRequest())
-			if err != nil || id != c.want {
-				t.Fatalf("Classify = %d, %v; want %d, nil", id, err, c.want)
+			id, rejected, _, err := p.Classify(context.Background(), testRequest())
+			if err != nil || id != c.want || rejected != c.rejected {
+				t.Fatalf("Classify = %d, rejected %v, %v; want %d, %v, nil", id, rejected, err, c.want, c.rejected)
 			}
 		})
 	}
+}
+
+// withUsage wraps content in a chat completion that also carries a usage object.
+func withUsage(content, usage string) string {
+	return `{"usage":` + usage + `,` + strings.TrimPrefix(completion(content), "{")
+}
+
+func TestClassifyUsage(t *testing.T) {
+	num := func(n int) *int { return &n }
+	table := []struct {
+		name    string
+		body    string
+		in, out *int
+	}{
+		{"both counts", withUsage(`{"categoryId":"1"}`, `{"prompt_tokens":70,"completion_tokens":6,"total_tokens":76}`), num(70), num(6)},
+		{"zero is a count", withUsage(`{"categoryId":"1"}`, `{"prompt_tokens":0,"completion_tokens":0}`), num(0), num(0)},
+		{"no usage object", completion(`{"categoryId":"1"}`), nil, nil},
+		{"usage null", withUsage(`{"categoryId":"1"}`, `null`), nil, nil},
+		{"empty usage", withUsage(`{"categoryId":"1"}`, `{}`), nil, nil},
+		{"only the prompt count", withUsage(`{"categoryId":"1"}`, `{"prompt_tokens":70}`), num(70), nil},
+		{"only the answer count", withUsage(`{"categoryId":"1"}`, `{"completion_tokens":6}`), nil, num(6)},
+		{"unknown usage fields", withUsage(`{"categoryId":"1"}`, `{"prompt_tokens":5,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":1}}`), num(5), num(2)},
+		// Token figures are statistics: a provider that sends them in another shape costs the figure, not the answer.
+		{"counts as text", withUsage(`{"categoryId":"1"}`, `{"prompt_tokens":"70","completion_tokens":6}`), nil, num(6)},
+		{"count null", withUsage(`{"categoryId":"1"}`, `{"prompt_tokens":null,"completion_tokens":6}`), nil, num(6)},
+		{"fractional count", withUsage(`{"categoryId":"1"}`, `{"prompt_tokens":1.5,"completion_tokens":6}`), nil, num(6)},
+		{"usage is not an object", withUsage(`{"categoryId":"1"}`, `"many"`), nil, nil},
+	}
+	for _, c := range table {
+		t.Run(c.name, func(t *testing.T) {
+			p := testProvider(t, reply(c.body))
+			id, rejected, u, err := p.Classify(context.Background(), testRequest())
+			if err != nil || id != 1 || rejected {
+				t.Fatalf("Classify = %d, rejected %v, %v; want 1, false, nil", id, rejected, err)
+			}
+			same := func(got, want *int) bool { return (got == nil) == (want == nil) && (got == nil || *got == *want) }
+			if !same(u.In, c.in) || !same(u.Out, c.out) {
+				t.Errorf("usage = %v / %v, want %v / %v", deref(u.In), deref(u.Out), deref(c.in), deref(c.out))
+			}
+		})
+	}
+
+	t.Run("usage also comes with a none and a rejected answer", func(t *testing.T) {
+		for _, content := range []string{`{"categoryId":"none"}`, `{"categoryId":"99"}`, `prose`} {
+			p := testProvider(t, reply(withUsage(content, `{"prompt_tokens":11,"completion_tokens":3}`)))
+			_, _, u, err := p.Classify(context.Background(), testRequest())
+			if err != nil || u.In == nil || *u.In != 11 || u.Out == nil || *u.Out != 3 {
+				t.Errorf("%s: usage = %v / %v, %v", content, deref(u.In), deref(u.Out), err)
+			}
+		}
+	})
+
+	t.Run("a failed call has no usage", func(t *testing.T) {
+		p := testProvider(t, func(w http.ResponseWriter, r *http.Request) { http.Error(w, "boom", http.StatusInternalServerError) })
+		if _, _, u, err := p.Classify(context.Background(), testRequest()); err == nil || u.In != nil || u.Out != nil {
+			t.Errorf("usage = %v / %v, %v", deref(u.In), deref(u.Out), err)
+		}
+	})
+}
+
+func deref(n *int) string {
+	if n == nil {
+		return "absent"
+	}
+	return strconv.Itoa(*n)
 }
 
 func TestClassifyWithoutCandidatesDoesNotCall(t *testing.T) {
@@ -146,7 +214,7 @@ func TestClassifyWithoutCandidatesDoesNotCall(t *testing.T) {
 	p := testProvider(t, func(w http.ResponseWriter, r *http.Request) { calls.Add(1) })
 	r := testRequest()
 	r.Candidates = nil
-	if id, err := p.Classify(context.Background(), r); err != nil || id != 0 {
+	if id, _, _, err := p.Classify(context.Background(), r); err != nil || id != 0 {
 		t.Fatalf("Classify = %d, %v; want 0, nil", id, err)
 	}
 	if calls.Load() != 0 {
@@ -201,7 +269,7 @@ func TestClassifyFailures(t *testing.T) {
 			}
 			r := testRequest()
 			r.Communication = secret
-			id, err := p.Classify(context.Background(), r)
+			id, _, _, err := p.Classify(context.Background(), r)
 			if err == nil {
 				t.Fatalf("Classify = %d, nil; want an error", id)
 			}
@@ -222,7 +290,7 @@ func TestClassifyCancelledContext(t *testing.T) {
 	p := testProvider(t, reply(completion(`{"categoryId":"1"}`)))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := p.Classify(ctx, testRequest()); err == nil || strings.Contains(err.Error(), testKey) {
+	if _, _, _, err := p.Classify(ctx, testRequest()); err == nil || strings.Contains(err.Error(), testKey) {
 		t.Fatalf("err = %v; want a key-free error", err)
 	}
 }
@@ -238,7 +306,7 @@ func TestClassifyHostileText(t *testing.T) {
 	r := testRequest()
 	r.Counterparty = hostile
 	r.Communication = strings.Repeat("\"\\\n9", 2500) // 10,000 characters
-	if id, err := p.Classify(context.Background(), r); err != nil || id != 0 {
+	if id, _, _, err := p.Classify(context.Background(), r); err != nil || id != 0 {
 		t.Fatalf("Classify = %d, %v", id, err)
 	}
 

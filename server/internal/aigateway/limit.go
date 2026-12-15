@@ -61,6 +61,17 @@ func (l *Limiter) Take() error {
 	return nil
 }
 
+// Today reads the calls used today and the cap, for the statistics page. It
+// counts nothing: Take stays the only way to use a call.
+func (l *Limiter) Today() (used, max int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.state.Date != l.now().Format("2006-01-02") {
+		return 0, l.max
+	}
+	return l.state.Count, l.max
+}
+
 // save writes through a temp file and a rename so a crash leaves the old count
 // or the new one, never half a file. CreateTemp makes the file 0600.
 func (l *Limiter) save(s limitState) error {

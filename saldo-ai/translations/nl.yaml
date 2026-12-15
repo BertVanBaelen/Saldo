@@ -17,3 +17,6 @@ configuration:
   daily_limit:
     name: Dagelijkse limiet
     description: Het hoogste aantal vragen per dag aan de aanbieder, van 1 tot 5000 (standaard 300). Een kostenrem - is hij bereikt, dan wachten de overige rijen tot morgen.
+  show_requests:
+    name: Tekst tonen op de logpagina
+    description: Standaard uit. Aan - de pagina "Saldo AI" in de zijbalk toont ook de tegenpartij, de mededeling (al afgeschermd door Saldo) en het gekozen antwoord van elke vraag. Die tekst blijft alleen in het geheugen en verdwijnt bij een herstart. Namen van personen in vrije tekst kunnen erin staan. Herstart de add-on na een wijziging.

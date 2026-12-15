@@ -3,7 +3,7 @@
 //
 // Usage:
 //
-//	saldo-ai [serve]     run the gateway (default)
+//	saldo-ai [serve]     run the gateway (default) and its request page for Home Assistant Ingress
 //	saldo-ai healthcheck exit 0 when the local gateway answers /healthz
 //	saldo-ai version     print the version
 package main
@@ -27,7 +27,8 @@ import (
 var version = "0.1.0-dev"
 
 const (
-	listenAddr  = ":8099"
+	listenAddr  = ":8099"              // the API Saldo calls, behind the shared secret
+	ingressAddr = ":8100"              // the request page, for Home Assistant Ingress only (ingress_port in config.yaml)
 	optionsFile = "/data/options.json" // written by Home Assistant
 	limitFile   = "/data/limit.json"   // the daily counter
 )
@@ -60,18 +61,25 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	ingressLn, err := net.Listen("tcp", ingressAddr)
+	if err != nil {
+		ln.Close()
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(log)
-	return run(ctx, ln, optionsFile, limitFile, log)
+	return run(ctx, ln, ingressLn, optionsFile, limitFile, log)
 }
 
-// run serves on ln until ctx ends. Options that are set but wrong (a missing
-// key, a plain-http URL off the local network) stop it with an error in the
-// log; no provider at all is a valid state: it runs and answers "off".
-func run(ctx context.Context, ln net.Listener, optionsPath, limitPath string, log *slog.Logger) error {
+// run serves the API on ln and the request page on ingressLn until ctx ends or
+// either server fails; then it stops both. Options that are set but wrong (a
+// missing key, a plain-http URL off the local network) stop it with an error in
+// the log; no provider at all is a valid state: it runs and answers "off".
+func run(ctx context.Context, ln, ingressLn net.Listener, optionsPath, limitPath string, log *slog.Logger) error {
 	defer ln.Close()
+	defer ingressLn.Close()
 	cfg, err := aigateway.LoadConfig(optionsPath)
 	if err != nil {
 		return err
@@ -86,32 +94,57 @@ func run(ctx context.Context, ln net.Listener, optionsPath, limitPath string, lo
 		log.Info("saldo-ai starting", "version", version, "addr", ln.Addr().String(), "provider", p.Name, "model", p.Model,
 			"leaves_network", p.LeavesNetwork, "daily_limit", cfg.DailyLimit)
 	}
+	log.Info("request page", "addr", ingressLn.Addr().String(), "show_requests", cfg.ShowRequests)
 
-	srv := &http.Server{
-		Handler:           aigateway.NewHandler(cfg.SharedSecret, p, aigateway.NewLimiter(limitPath, cfg.DailyLimit, time.Now), log),
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      90 * time.Second, // a classify waits up to 60 s for the provider
-		IdleTimeout:       120 * time.Second,
-		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	limiter := aigateway.NewLimiter(limitPath, cfg.DailyLimit, time.Now)
+	requests := aigateway.NewLog(aigateway.LogSize, cfg.ShowRequests) // shared: the API writes it, the page reads it
+	servers := []struct {
+		srv *http.Server
+		ln  net.Listener
+	}{
+		// A classify waits up to 60 s for the provider.
+		{newServer(aigateway.NewHandler(cfg.SharedSecret, p, limiter, log, requests), 90*time.Second, log), ln},
+		{newServer(aigateway.NewUIHandler(requests, limiter), 10*time.Second, log), ingressLn},
 	}
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ln) }()
+	errc := make(chan error, len(servers))
+	for _, s := range servers {
+		go func() { errc <- s.srv.Serve(s.ln) }()
+	}
+
+	var first error
+	pending := len(servers)
 	select {
-	case err := <-errc:
-		return err
+	case first = <-errc: // one server failed: the add-on does not run half
+		pending--
 	case <-ctx.Done():
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return err
+	for _, s := range servers {
+		if err := s.srv.Shutdown(shutdownCtx); err != nil && first == nil {
+			first = err
+		}
 	}
-	if err := <-errc; err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
+	for ; pending > 0; pending-- {
+		if err := <-errc; err != nil && !errors.Is(err, http.ErrServerClosed) && first == nil {
+			first = err
+		}
 	}
-	log.Info("stopped")
-	return nil
+	if first == nil {
+		log.Info("stopped")
+	}
+	return first
+}
+
+func newServer(h http.Handler, writeTimeout time.Duration, log *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       120 * time.Second,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
 }
 
 // healthcheck is for the Docker HEALTHCHECK: it calls /healthz on addr.

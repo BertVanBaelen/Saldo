@@ -41,6 +41,25 @@ func TestLoadConfig(t *testing.T) {
 			t.Fatalf("got %+v, %v", c, err)
 		}
 	})
+	t.Run("show_requests is off unless it is true", func(t *testing.T) {
+		for body, want := range map[string]bool{
+			`{}`:                                   false,
+			`{"show_requests":false}`:              false,
+			`{"show_requests":null}`:               false, // an optional bool that was never set
+			`{"show_requests":true}`:               true,
+			`{"provider":"","show_requests":true}`: true, // the page also works while the add-on is off
+		} {
+			c, err := LoadConfig(writeOptions(t, body))
+			if err != nil || c.ShowRequests != want {
+				t.Errorf("%s: ShowRequests = %v, %v; want %v", body, c.ShowRequests, err, want)
+			}
+		}
+		// Anything but a bool is a broken file, and the error does not repeat the value.
+		_, err := LoadConfig(writeOptions(t, `{"show_requests":"Bakkerij Jan"}`))
+		if err == nil || strings.Contains(err.Error(), "Bakkerij") {
+			t.Errorf("a text for show_requests: err = %v", err)
+		}
+	})
 	t.Run("limit defaults to 300", func(t *testing.T) {
 		c, err := LoadConfig(writeOptions(t, `{"provider":"gemini","shared_secret":"`+testSecret+`"}`))
 		if err != nil || c.DailyLimit != 300 {
@@ -106,8 +125,8 @@ func TestConfigStringHidesSecrets(t *testing.T) {
 			}
 		}
 	}
-	if s := c.String(); !strings.Contains(s, "custom") || !strings.Contains(s, "qwen") || !strings.Contains(s, "300") {
-		t.Errorf("String() = %q, want provider, model and limit", s)
+	if s := c.String(); !strings.Contains(s, "custom") || !strings.Contains(s, "qwen") || !strings.Contains(s, "300") || !strings.Contains(s, "show_requests=false") {
+		t.Errorf("String() = %q, want provider, model, limit and show_requests", s)
 	}
 }
 

@@ -51,6 +51,10 @@ type Request struct {
 	Candidates    []Candidate `json:"candidates"`
 }
 
+// Usage is the token count the provider reports for one call. A count is nil
+// when the response has none: the figures are statistics, never a requirement.
+type Usage struct{ In, Out *int }
+
 // Provider is one OpenAI-compatible chat completions endpoint.
 type Provider struct {
 	Name, BaseURL, Model, APIKey string
@@ -79,13 +83,25 @@ func failure(err error) error {
 	return errUnreachable
 }
 
+// count reads one token figure: nil unless raw is a whole number. A decode that
+// fails halfway leaves a pointer to 0 behind, which would show as "0 tokens".
+func count(raw json.RawMessage) *int {
+	var n *int
+	if json.Unmarshal(raw, &n) != nil {
+		return nil
+	}
+	return n
+}
+
 // Classify returns the ID of the candidate the provider picked, or 0 for no
 // answer. Whatever the provider says that is not exactly one of the candidate
 // IDs counts as no answer: the constrained output only helps accuracy, this
-// check is the safety net.
-func (p Provider) Classify(ctx context.Context, r Request) (int64, error) {
+// check is the safety net. rejected tells such a refused answer (prose, a
+// foreign ID, an empty body) from the provider's own "none". The usage comes
+// with every answer the provider gave, and is empty on an error.
+func (p Provider) Classify(ctx context.Context, r Request) (id int64, rejected bool, u Usage, err error) {
 	if len(r.Candidates) == 0 {
-		return 0, nil
+		return 0, false, Usage{}, nil
 	}
 	ids := make([]string, 0, len(r.Candidates)+1)
 	for _, c := range r.Candidates {
@@ -100,7 +116,7 @@ func (p Provider) Classify(ctx context.Context, r Request) (int64, error) {
 	enc := json.NewEncoder(&user)
 	enc.SetEscapeHTML(false) // keep "Wonen > Energie" readable for the model
 	if enc.Encode(r) != nil {
-		return 0, errUnreadable
+		return 0, false, Usage{}, errUnreadable
 	}
 	body, err := json.Marshal(map[string]any{
 		"model": p.Model,
@@ -123,12 +139,12 @@ func (p Provider) Classify(ctx context.Context, r Request) (int64, error) {
 		},
 	})
 	if err != nil {
-		return 0, errUnreadable
+		return 0, false, Usage{}, errUnreadable
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.BaseURL+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
-		return 0, errUnreachable
+		return 0, false, Usage{}, errUnreachable
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if p.APIKey != "" {
@@ -140,18 +156,18 @@ func (p Provider) Classify(ctx context.Context, r Request) (int64, error) {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, failure(err)
+		return 0, false, Usage{}, failure(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("provider returned status %d", resp.StatusCode)
+		return 0, false, Usage{}, fmt.Errorf("provider returned status %d", resp.StatusCode)
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes+1))
 	if err != nil {
-		return 0, failure(err)
+		return 0, false, Usage{}, failure(err)
 	}
 	if len(raw) > maxAnswerBytes {
-		return 0, errTooLarge
+		return 0, false, Usage{}, errTooLarge
 	}
 
 	// Unknown fields are ignored on purpose: providers add their own.
@@ -161,25 +177,31 @@ func (p Provider) Classify(ctx context.Context, r Request) (int64, error) {
 				Content string `json:"content"`
 			} `json:"message"`
 		} `json:"choices"`
+		Usage json.RawMessage `json:"usage"`
 	}
 	// A body that is not a chat completion at all (a login page, a wrong URL)
 	// is an error, so it is retried later instead of stored as "no answer".
 	if json.Unmarshal(raw, &out) != nil {
-		return 0, errUnreadable
+		return 0, false, Usage{}, errUnreadable
 	}
-	if len(out.Choices) == 0 {
-		return 0, nil
-	}
+	// Best effort: a usage object in another shape costs the figure, not the answer.
+	var tokens map[string]json.RawMessage
+	json.Unmarshal(out.Usage, &tokens)
+	u = Usage{In: count(tokens["prompt_tokens"]), Out: count(tokens["completion_tokens"])}
+
 	var ans struct {
 		CategoryID string `json:"categoryId"`
 	}
-	if json.Unmarshal([]byte(out.Choices[0].Message.Content), &ans) != nil {
-		return 0, nil
+	if len(out.Choices) == 0 || json.Unmarshal([]byte(out.Choices[0].Message.Content), &ans) != nil {
+		return 0, true, u, nil
 	}
-	for i, id := range ids[:len(ids)-1] {
-		if ans.CategoryID == id {
-			return r.Candidates[i].ID, nil
+	if ans.CategoryID == "none" {
+		return 0, false, u, nil
+	}
+	for i, want := range ids[:len(ids)-1] {
+		if ans.CategoryID == want {
+			return r.Candidates[i].ID, false, u, nil
 		}
 	}
-	return 0, nil
+	return 0, true, u, nil
 }

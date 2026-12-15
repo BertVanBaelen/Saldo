@@ -9,7 +9,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -25,15 +27,18 @@ type handler struct {
 	p    *Provider         // nil means the add-on is off
 	l    *Limiter
 	log  *slog.Logger
+	rl   *Log // the request log for the page; nil keeps none
 }
 
 // NewHandler serves GET /healthz (no token, no data), GET /v1/status and POST
 // /v1/classify. The two /v1 routes need the shared secret as a bearer token.
 // A nil p means the add-on is switched off; l must be set whenever p is.
 // Responses and log lines never hold the key, the secret or any row text:
-// the log gets the path, the status code and a candidate count.
-func NewHandler(secret string, p *Provider, l *Limiter, log *slog.Logger) http.Handler {
-	h := &handler{want: sha256.Sum256([]byte(secret)), open: secret != "", p: p, l: l, log: log}
+// the log gets the path, the status code and a candidate count. rl is the
+// request log behind the Ingress page (nil: none): every call that reaches the
+// provider step or is refused with 429 goes into it, a 401 and a 400 are only counted.
+func NewHandler(secret string, p *Provider, l *Limiter, log *slog.Logger, rl *Log) http.Handler {
+	h := &handler{want: sha256.Sum256([]byte(secret)), open: secret != "", p: p, l: l, log: log, rl: rl}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -51,6 +56,7 @@ func (h *handler) authed(next http.HandlerFunc) http.HandlerFunc {
 		got := sha256.Sum256([]byte(tok))
 		if !ok || !h.open || subtle.ConstantTimeCompare(got[:], h.want[:]) != 1 {
 			w.Header().Set("WWW-Authenticate", "Bearer")
+			h.rl.Count(kindAuthFailed)
 			h.send(w, r, http.StatusUnauthorized, "unauthorized")
 			return
 		}
@@ -83,33 +89,59 @@ func (h *handler) classify(w http.ResponseWriter, r *http.Request) {
 	// The second Decode must hit EOF: it refuses a second object and any
 	// padding that pushes the body over the cap.
 	if dec.Decode(&req) != nil || dec.Decode(&struct{}{}) != io.EOF || !valid(req) {
+		h.rl.Count(kindBadRequest)
 		h.send(w, r, http.StatusBadRequest, "bad_request", "candidates", len(req.Candidates))
 		return
 	}
+	// The log entry for this call; Log.Record decides which of the text it keeps.
+	e := Entry{
+		Direction: req.Direction, Model: h.p.Name + "/" + h.p.Model, Candidates: len(req.Candidates),
+		Counterparty: req.Counterparty, Communication: req.Communication,
+	}
 	if err := h.l.Take(); err != nil {
 		if errors.Is(err, ErrDailyLimit) {
+			e.At, e.Outcome = time.Now(), outDailyLimit
+			h.rl.Record(e)
 			h.send(w, r, http.StatusTooManyRequests, "daily_limit")
 		} else {
 			h.send(w, r, http.StatusInternalServerError, "internal")
 		}
 		return
 	}
-	id, err := h.p.Classify(r.Context(), req)
+	e.At = time.Now()
+	id, rejected, usage, err := h.p.Classify(r.Context(), req)
+	e.Millis, e.TokensIn, e.TokensOut = time.Since(e.At).Milliseconds(), usage.In, usage.Out
 	if err != nil {
 		// The adapter folds a cancelled context into "unreachable", so look at
 		// the request itself: a client that went away is not a provider outage.
 		if errors.Is(r.Context().Err(), context.Canceled) {
 			return
 		}
+		e.Outcome = outProviderError
+		if errors.Is(err, errTimeout) {
+			e.Outcome = outTimeout
+		}
+		h.rl.Record(e)
 		h.send(w, r, http.StatusBadGateway, "provider", "candidates", len(req.Candidates))
 		return
 	}
 	var ans struct {
 		CategoryID *int64 `json:"categoryId"`
 	}
-	if id != 0 {
-		ans.CategoryID = &id
+	switch {
+	case rejected:
+		e.Outcome = outRejected
+	case id == 0:
+		e.Outcome = outNone
+	default:
+		ans.CategoryID, e.Outcome, e.AnswerID = &id, outAnswered, strconv.FormatInt(id, 10)
+		for _, c := range req.Candidates {
+			if c.ID == id {
+				e.AnswerPath = c.Path
+			}
+		}
 	}
+	h.rl.Record(e)
 	h.send(w, r, http.StatusOK, ans, "candidates", len(req.Candidates))
 }
 

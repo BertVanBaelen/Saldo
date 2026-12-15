@@ -20,9 +20,9 @@ const (
 	secret = "shared-secret-abc"
 )
 
-// start runs the add-on on a free port with the given options file content.
-// stop ends it and returns the log and what run returned.
-func start(t *testing.T, options string) (addr, limitPath string, stop func() (string, error)) {
+// start runs the add-on on two free ports (the API and the Ingress page) with the
+// given options file content. stop ends it and returns the log and what run returned.
+func start(t *testing.T, options string) (addr, ingressAddr, limitPath string, stop func() (string, error)) {
 	t.Helper()
 	dir := t.TempDir()
 	optionsPath := filepath.Join(dir, "options.json")
@@ -36,12 +36,18 @@ func start(t *testing.T, options string) (addr, limitPath string, stop func() (s
 	if err != nil {
 		t.Fatal(err)
 	}
+	ingressLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
 	logs := &bytes.Buffer{}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- run(ctx, ln, optionsPath, limitPath, slog.New(slog.NewTextHandler(logs, nil))) }()
+	go func() {
+		done <- run(ctx, ln, ingressLn, optionsPath, limitPath, slog.New(slog.NewTextHandler(logs, nil)))
+	}()
 	t.Cleanup(cancel)
-	return ln.Addr().String(), limitPath, func() (string, error) {
+	return ln.Addr().String(), ingressLn.Addr().String(), limitPath, func() (string, error) {
 		cancel()
 		select {
 		case err := <-done:
@@ -77,7 +83,7 @@ func TestRunServesThroughTheProvider(t *testing.T) {
 		io.WriteString(w, `{"choices":[{"message":{"content":"{\"categoryId\":\"7\"}"}}]}`)
 	}))
 	defer provider.Close()
-	addr, limitPath, stop := start(t, `{"provider":"custom","model":"qwen","api_key":"`+key+`","shared_secret":"`+secret+`",`+
+	addr, _, limitPath, stop := start(t, `{"provider":"custom","model":"qwen","api_key":"`+key+`","shared_secret":"`+secret+`",`+
 		`"base_url":"`+provider.URL+`/v1","daily_limit":1}`)
 	base := "http://" + addr
 
@@ -112,7 +118,7 @@ func TestRunServesThroughTheProvider(t *testing.T) {
 }
 
 func TestRunWithoutProviderIsOff(t *testing.T) {
-	addr, _, stop := start(t, "") // no options file at all
+	addr, _, _, stop := start(t, "") // no options file at all
 	if err := healthcheck(addr); err != nil {
 		t.Errorf("healthcheck: %v", err)
 	}
@@ -125,9 +131,76 @@ func TestRunWithoutProviderIsOff(t *testing.T) {
 }
 
 func TestRunRefusesBadOptions(t *testing.T) {
-	_, _, stop := start(t, `{"provider":"gemini","model":"m","shared_secret":"`+secret+`"}`) // no api_key
+	_, _, _, stop := start(t, `{"provider":"gemini","model":"m","shared_secret":"`+secret+`"}`) // no api_key
 	logs, err := stop()
 	if err == nil || !strings.Contains(err.Error(), "api_key") || strings.Contains(err.Error()+logs, secret) {
 		t.Errorf("run = %v, logs %q", err, logs)
+	}
+}
+
+// The Ingress page listens next to the API. A connection from the test is not the
+// Supervisor, so the page refuses it: what is checked here is the wiring, the
+// guards themselves are tested in the aigateway package.
+func TestRunServesTheIngressPageOnItsOwnPort(t *testing.T) {
+	addr, ingress, _, stop := start(t, `{"provider":"custom","model":"qwen","shared_secret":"`+secret+`","base_url":"http://127.0.0.1:9/v1","show_requests":true}`)
+
+	for _, path := range []string{"/", "/app.js", "/api/log", "/nothing"} {
+		if code, body := call(t, "GET", "http://"+ingress+path, "", ""); code != http.StatusForbidden || strings.Contains(body, "Saldo") {
+			t.Errorf("ingress %s from a stranger = %d %s, want 403", path, code, body)
+		}
+	}
+	// The secret opens nothing on the page's port, and the page is not on the API's port.
+	if code, _ := call(t, "POST", "http://"+ingress+"/v1/classify", secret, `{}`); code != http.StatusForbidden {
+		t.Errorf("classify on the ingress port = %d, want 403", code)
+	}
+	for _, path := range []string{"/", "/app.js", "/api/log"} {
+		if code, _ := call(t, "GET", "http://"+addr+path, secret, ""); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
+			t.Errorf("API port %s = %d: the page must not be served there", path, code)
+		}
+	}
+
+	logs, err := stop()
+	if err != nil {
+		t.Errorf("run = %v", err)
+	}
+	// Both listeners are gone after one stop.
+	for _, a := range []string{addr, ingress} {
+		if c, err := net.DialTimeout("tcp", a, time.Second); err == nil {
+			c.Close()
+			t.Errorf("%s still accepts connections after the stop", a)
+		}
+	}
+	if !strings.Contains(logs, "show_requests=true") || strings.Contains(logs, secret) {
+		t.Errorf("the log must say whether the text is kept, and no secret:\n%s", logs)
+	}
+}
+
+func TestRunStopsBothWhenTheIngressListenerFails(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ingressLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apiAddr := ln.Addr().String()
+	ingressLn.Close() // Serve on a closed listener fails at once
+
+	done := make(chan error, 1)
+	go func() {
+		done <- run(context.Background(), ln, ingressLn, filepath.Join(t.TempDir(), "none.json"), filepath.Join(t.TempDir(), "limit.json"), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("run returned nil although the ingress listener failed")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("run kept serving the API after the ingress listener failed")
+	}
+	if c, err := net.DialTimeout("tcp", apiAddr, time.Second); err == nil {
+		c.Close()
+		t.Error("the API listener is still open")
 	}
 }

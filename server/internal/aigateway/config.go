@@ -26,6 +26,7 @@ type Config struct {
 	BaseURL      string `json:"base_url"` // custom only
 	SharedSecret string `json:"shared_secret"`
 	DailyLimit   int    `json:"daily_limit"`
+	ShowRequests bool   `json:"show_requests"` // the request page also shows the text of each call
 }
 
 // LoadConfig reads the Home Assistant options file. A missing or empty file,
@@ -91,8 +92,8 @@ func (c Config) Build() (*Provider, error) {
 // String lists the options without the key, the secret or the base URL (which
 // may hold a password), so a log line or %v of a Config is safe.
 func (c Config) String() string {
-	return fmt.Sprintf("provider=%q model=%q base_url=%s api_key=%s shared_secret=%s daily_limit=%d",
-		c.Provider, c.Model, set(c.BaseURL), set(c.APIKey), set(c.SharedSecret), c.DailyLimit)
+	return fmt.Sprintf("provider=%q model=%q base_url=%s api_key=%s shared_secret=%s daily_limit=%d show_requests=%t",
+		c.Provider, c.Model, set(c.BaseURL), set(c.APIKey), set(c.SharedSecret), c.DailyLimit, c.ShowRequests)
 }
 
 // GoString makes %#v safe too.

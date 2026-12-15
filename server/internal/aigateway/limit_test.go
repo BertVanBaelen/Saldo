@@ -107,3 +107,46 @@ func TestLimiter(t *testing.T) {
 		}
 	})
 }
+
+func TestLimiterToday(t *testing.T) {
+	day := time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)
+	clock := day
+	path := filepath.Join(t.TempDir(), "limit.json")
+	l := NewLimiter(path, 3, func() time.Time { return clock })
+
+	if n, max := l.Today(); n != 0 || max != 3 {
+		t.Fatalf("fresh limiter: Today = %d of %d, want 0 of 3", n, max)
+	}
+	for i := 1; i <= 3; i++ {
+		if err := l.Take(); err != nil {
+			t.Fatal(err)
+		}
+		if n, max := l.Today(); n != i || max != 3 {
+			t.Fatalf("after %d takes: Today = %d of %d", i, n, max)
+		}
+	}
+	// Reading never counts: a refused Take and many reads leave the figure alone.
+	for i := 0; i < 5; i++ {
+		l.Today()
+	}
+	if err := l.Take(); !errors.Is(err, ErrDailyLimit) {
+		t.Fatalf("take over the cap: %v", err)
+	}
+	if n, _ := l.Today(); n != 3 {
+		t.Errorf("Today = %d after a refused take, want 3", n)
+	}
+
+	t.Run("a new day reads zero before the first take", func(t *testing.T) {
+		clock = day.Add(24 * time.Hour)
+		if n, max := l.Today(); n != 0 || max != 3 {
+			t.Errorf("next day: Today = %d of %d, want 0 of 3", n, max)
+		}
+	})
+
+	t.Run("the count survives a restart", func(t *testing.T) {
+		clock = day
+		if n, _ := NewLimiter(path, 3, func() time.Time { return clock }).Today(); n != 3 {
+			t.Errorf("after restart: Today = %d, want 3", n)
+		}
+	})
+}

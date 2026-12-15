@@ -42,7 +42,7 @@ func TestLoadConfig(t *testing.T) {
 		}
 	})
 	t.Run("limit defaults to 300", func(t *testing.T) {
-		c, err := LoadConfig(writeOptions(t, `{"provider":"gemini","shared_secret":"s"}`))
+		c, err := LoadConfig(writeOptions(t, `{"provider":"gemini","shared_secret":"`+testSecret+`"}`))
 		if err != nil || c.DailyLimit != 300 {
 			t.Fatalf("got %+v, %v", c, err)
 		}
@@ -57,6 +57,29 @@ func TestLoadConfig(t *testing.T) {
 		_, err := LoadConfig(writeOptions(t, `{"provider":"gemini","api_key":"`+testKey+`","shared_secret":"  "}`))
 		if err == nil || !strings.Contains(err.Error(), "shared_secret") || strings.Contains(err.Error(), testKey) {
 			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("a short secret is refused, 16 characters are enough", func(t *testing.T) {
+		const short, enough = "abcdefghijklmno", "abcdefghijklmnop" // 15 and 16 characters
+		for _, body := range []string{
+			`{"provider":"gemini","api_key":"` + testKey + `","shared_secret":"` + short + `"}`,
+			`{"provider":"gemini","api_key":"` + testKey + `","shared_secret":"  ` + short + ` \n"}`, // the padding does not count
+			`{"provider":"custom","shared_secret":"ééééééééééééééé"}`,                                // 15 characters, 30 bytes
+		} {
+			_, err := LoadConfig(writeOptions(t, body))
+			if err == nil || !strings.Contains(err.Error(), "shared_secret") || !strings.Contains(err.Error(), "16") ||
+				strings.Contains(err.Error(), short) || strings.Contains(err.Error(), testKey) {
+				t.Errorf("%q: err = %v", body, err)
+			}
+		}
+		for _, body := range []string{
+			`{"provider":"gemini","shared_secret":"` + enough + `"}`,
+			`{"provider":"gemini","shared_secret":"  ` + enough + `\n"}`,
+			`{"shared_secret":"s"}`, // no provider: off, the secret is not looked at
+		} {
+			if _, err := LoadConfig(writeOptions(t, body)); err != nil {
+				t.Errorf("%q: err = %v", body, err)
+			}
 		}
 	})
 	t.Run("a broken file is an error without its text", func(t *testing.T) {

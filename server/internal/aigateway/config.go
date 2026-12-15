@@ -8,9 +8,15 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"unicode/utf8"
 )
 
-const defaultDailyLimit = 300
+// minSecretLength is the shortest shared secret LoadConfig accepts: it is the only
+// gate in front of the provider key, and port 8099 is open to every add-on.
+const (
+	defaultDailyLimit = 300
+	minSecretLength   = 16
+)
 
 // Config is the add-on's options file. The tags are the option names.
 type Config struct {
@@ -52,6 +58,9 @@ func LoadConfig(optionsFile string) (Config, error) {
 	}
 	if c.Provider != "" && c.SharedSecret == "" {
 		return Config{}, errors.New("shared_secret is required when a provider is chosen: it must equal ai_secret in Saldo")
+	}
+	if c.Provider != "" && utf8.RuneCountInString(c.SharedSecret) < minSecretLength {
+		return Config{}, fmt.Errorf("shared_secret must have at least %d characters: use a long random text, equal to ai_secret in Saldo", minSecretLength)
 	}
 	return c, nil
 }

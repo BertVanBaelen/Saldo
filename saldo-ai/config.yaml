@@ -27,10 +27,11 @@ options:
   daily_limit: 300
 
 # api_key and shared_secret are passwords: the add-on never writes them to the log.
+# shared_secret has at least 16 characters (password(16,): no upper bound); the add-on checks it again at start.
 schema:
   provider: list(gemini|openai|custom)?
   api_key: password?
   model: str?
   base_url: url?
-  shared_secret: password?
+  shared_secret: password(16,)?
   daily_limit: int(1,5000)

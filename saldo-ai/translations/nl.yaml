@@ -13,7 +13,7 @@ configuration:
     description: Alleen voor custom - het adres van je OpenAI-compatibele server tot en met /v1, bijvoorbeeld http://ollama:11434/v1. Gewoon http mag alleen op je eigen netwerk; daarbuiten https.
   shared_secret:
     name: Gedeeld geheim
-    description: Een lange willekeurige tekst. Ze moet exact gelijk zijn aan ai_secret in de opties van Saldo; zonder dat weigert deze add-on elke vraag.
+    description: Een lange willekeurige tekst van minstens 16 tekens. Ze moet exact gelijk zijn aan ai_secret in de opties van Saldo; zonder dat weigert deze add-on elke vraag.
   daily_limit:
     name: Dagelijkse limiet
     description: Het hoogste aantal vragen per dag aan de aanbieder, van 1 tot 5000 (standaard 300). Een kostenrem - is hij bereikt, dan wachten de overige rijen tot morgen.

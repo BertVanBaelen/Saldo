@@ -13,7 +13,7 @@ configuration:
     description: Only for custom - the address of your OpenAI-compatible server up to and including /v1, for example http://ollama:11434/v1. Plain http is only accepted on your own network; anywhere else use https.
   shared_secret:
     name: Shared secret
-    description: A long random text. It must be exactly the same as ai_secret in Saldo's options; without it this add-on refuses every question.
+    description: A long random text of at least 16 characters. It must be exactly the same as ai_secret in Saldo's options; without it this add-on refuses every question.
   daily_limit:
     name: Daily limit
     description: The most questions to the provider per day, from 1 to 5000 (default 300). A cost stop - when it is used up, the remaining rows wait until tomorrow.

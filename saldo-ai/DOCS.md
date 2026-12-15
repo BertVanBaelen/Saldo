@@ -6,7 +6,7 @@ It is **off until you choose a provider**. A fresh install sends nothing anywher
 
 ## Installation
 1. Install and start Saldo (1.4 or newer) first.
-2. Fill in the **Configuration** tab of this add-on: `provider`, `api_key` and `model` (see "Options"), and a `shared_secret`: a long random text. Read "What leaves your network" below before you choose a provider.
+2. Fill in the **Configuration** tab of this add-on: `provider`, `api_key` and `model` (see "Options"), and a `shared_secret`: a long random text of at least 16 characters. Read "What leaves your network" below before you choose a provider.
 3. Open Saldo's own **Configuration** tab and enter the same text as `ai_secret`. The two must be equal: without that this add-on refuses every question.
 4. Start Saldo AI. The **Log** tab shows `saldo-ai starting` with the provider and model (never the key). If an option is wrong, for example a missing `api_key`, the add-on stops and the log says which option.
 5. Restart Saldo and open Meer: the line "Categoriesuggesties" names your provider. Saldo finds this add-on by its hostname on Home Assistant's internal network, which starts like Saldo's own (see its **Info** tab) and ends in `-saldo-ai`. If Saldo does not find it, enter this add-on's hostname from its own **Info** tab as `ai_host` in Saldo's options.
@@ -32,7 +32,7 @@ Go through it before you choose a provider, and again when you change provider, 
 | `api_key` | The key of your provider. Required for `gemini` and `openai`; for `custom` only when your server asks for one. Never written to the log. |
 | `model` | The model name as your provider lists it. Required once a provider is chosen. Give a fixed version, not a moving alias such as `...-latest`: Saldo asks again when the model changes, and an alias would change it without telling you. |
 | `base_url` | `custom` only: the address of the server up to and including `/v1`, for example `http://ollama:11434/v1`. `gemini` and `openai` use their own fixed https address and ignore it. |
-| `shared_secret` | A long random text, equal to `ai_secret` in Saldo. Required once a provider is chosen. Never written to the log. |
+| `shared_secret` | A long random text of at least 16 characters, equal to `ai_secret` in Saldo. Required once a provider is chosen; a shorter one stops the add-on at start. It is the only thing between the other add-ons on your network and your provider key, so do not pick a word. Never written to the log. |
 | `daily_limit` | The most questions to the provider per day, from 1 to 5000 (default 300). The count is kept in `/data/limit.json`, so a restart does not give a fresh day. |
 
 ### Plain http for a server on your own network

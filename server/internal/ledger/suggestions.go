@@ -31,9 +31,15 @@ func (s *Store) Suggestions(ctx context.Context, viewer int64) ([]categorise.Sug
 	return suggestions(ctx, s.db, viewer)
 }
 
-// suggestions are every suggestion offered to the viewer.
+// suggestions are every suggestion offered to the viewer: the frequency ones,
+// then the AI ones for the keys those leave (aiSuggestions).
 func suggestions(ctx context.Context, q categorise.DB, viewer int64) ([]categorise.Suggestion, error) {
-	return frequencySuggestions(ctx, q, viewer)
+	list, err := frequencySuggestions(ctx, q, viewer)
+	if err != nil {
+		return nil, err
+	}
+	ai, err := aiSuggestions(ctx, q, viewer, list)
+	return append(list, ai...), err
 }
 
 // frequencySuggestions trains on the viewer's manual and imported choices on every
@@ -81,8 +87,12 @@ func frequencySuggestions(ctx context.Context, q categorise.DB, viewer int64) ([
 		return nil, err
 	}
 	// An archived category is never offered (0.9.2-6); its rows still train, so a counterparty it holds gets no other guess.
-	return slices.DeleteFunc(categorise.Suggest(training, open, func(k string, c int64) bool { return decided[decision{k, c}] }),
-		func(sg categorise.Suggestion) bool { return archived[sg.CategoryID] }), nil
+	list := slices.DeleteFunc(categorise.Suggest(training, open, func(k string, c int64) bool { return decided[decision{k, c}] }),
+		func(sg categorise.Suggestion) bool { return archived[sg.CategoryID] })
+	for i := range list {
+		list[i].Source = "frequency"
+	}
+	return list, nil
 }
 
 func eachID(ctx context.Context, q categorise.DB, query string, f func(int64)) error {
@@ -136,7 +146,8 @@ type SuggestionRule struct {
 
 // DecideSuggestion stores the viewer's decision on an offered suggestion,
 // state "confirmed" or "dismissed", in one database transaction. Confirming
-// first gives its open rows on the accounts the viewer may edit the category
+// first gives its open rows on the accounts the viewer may edit (of its
+// direction only, for an AI item) the category
 // (categorise.Confirm), then makes sure the viewer has a user rule for the
 // counterparty (confirmRule). A suggestion that is not offered is
 // apperr.ErrNotFound, unless the same decision is stored already (a repeated
@@ -175,7 +186,7 @@ func (s *Store) DecideSuggestion(ctx context.Context, viewer int64, in Suggestio
 		if err != nil {
 			return SuggestionResult{}, err
 		}
-		if out.Updated, err = categorise.Confirm(ctx, tx, accounts, found.CounterpartyKey, found.CategoryID); err != nil {
+		if out.Updated, err = categorise.Confirm(ctx, tx, accounts, found.CounterpartyKey, found.CategoryID, found.Direction); err != nil {
 			return SuggestionResult{}, err
 		}
 		if out.Rule, err = confirmRule(ctx, tx, viewer, *found); err != nil {

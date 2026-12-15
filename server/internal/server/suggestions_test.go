@@ -61,7 +61,7 @@ func TestSuggestions(t *testing.T) {
 
 	before := p.dump()
 	got := p.suggestion(p.bert, key)
-	want := categorise.Suggestion{CounterpartyKey: key, Counterparty: "Bakkerij Graanveld proef", CategoryID: 16, Confidence: 57, Level: "low", Seen: 5, Open: 3}
+	want := categorise.Suggestion{CounterpartyKey: key, Counterparty: "Bakkerij Graanveld proef", CategoryID: 16, Confidence: 57, Level: "low", Seen: 5, Open: 3, Source: "frequency"}
 	if got == nil || *got != want {
 		t.Fatalf("Bert's suggestion %+v, want %+v", got, want)
 	}

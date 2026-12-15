@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/categorise"
@@ -129,6 +130,56 @@ func (s *Store) SaveAIAnswer(ctx context.Context, u AIUnit, categoryID int64, mo
 		ON CONFLICT (counterparty_key, direction) DO UPDATE SET category_id = excluded.category_id, model = excluded.model,
 		    created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, u.Key, u.Direction, category, model)
 	return err
+}
+
+// aiSuggestions are the AI items offered to the viewer, newest row first: one
+// per (key, direction) of the open rows (no category, no split part, amount not
+// 0) on the accounts the viewer may edit, with a stored answer whose category is
+// live and of the direction's type, for a key the frequency list freq does not
+// hold, unless the viewer decided (key, category) before. The answer is stored
+// viewer-free: only the viewer's own open rows reach it.
+func aiSuggestions(ctx context.Context, q categorise.DB, viewer int64, freq []categorise.Suggestion) ([]categorise.Suggestion, error) {
+	answers := map[string]int64{} // key + "\x00" + direction
+	if err := eachString(ctx, q, `SELECT a.counterparty_key, a.direction, a.category_id FROM ai_suggestions a WHERE `+validAnswer,
+		func(v ...string) {
+			if id, err := strconv.ParseInt(v[2], 10, 64); err == nil {
+				answers[v[0]+"\x00"+v[1]] = id
+			}
+		}); err != nil {
+		return nil, err
+	}
+	if len(answers) == 0 {
+		return nil, nil
+	}
+	skip := map[string]bool{} // a key the frequency list offers, or key + "\x00" + category decided
+	for _, sg := range freq {
+		skip[sg.CounterpartyKey] = true
+	}
+	if err := eachString(ctx, q, `SELECT counterparty_key, category_id FROM category_suggestions
+		WHERE user_id = ? AND state IN ('confirmed', 'dismissed')`, func(v ...string) { skip[v[0]+"\x00"+v[1]] = true }, viewer); err != nil {
+		return nil, err
+	}
+	var out []categorise.Suggestion
+	at := map[string]int{}
+	err := eachString(ctx, q, `SELECT t.counterparty_name, CASE WHEN t.amount < 0 THEN 'out' ELSE 'in' END
+		FROM transactions t JOIN account_access me ON me.account_id = t.account_id AND me.user_id = ? AND me.permission = 'edit'
+		WHERE t.category_id IS NULL AND `+noSplit+` AND t.amount <> 0
+		ORDER BY t.booking_date DESC, t.id DESC`, func(v ...string) {
+		key := categorise.Normalise(v[0])
+		id := key + "\x00" + v[1]
+		if i, ok := at[id]; ok {
+			out[i].Open++
+			return
+		}
+		category, ok := answers[id]
+		if key == "" || !ok || skip[key] || skip[key+"\x00"+strconv.FormatInt(category, 10)] {
+			return
+		}
+		at[id] = len(out)
+		out = append(out, categorise.Suggestion{CounterpartyKey: key, Counterparty: v[0], CategoryID: category,
+			Level: categorise.LevelLow, Open: 1, Source: "ai", Direction: v[1]})
+	}, viewer)
+	return out, err
 }
 
 // eachString calls f with the text columns of every row of query.

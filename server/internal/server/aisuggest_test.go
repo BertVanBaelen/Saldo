@@ -2,10 +2,12 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/BertVanBaelen/Saldo/server/internal/categorise"
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 )
 
@@ -187,5 +189,203 @@ func TestSaveAIAnswer(t *testing.T) {
 	}
 	if err := s.SaveAIAnswer(ctx, ledger.AIUnit{Direction: "out"}, 16, "fake/b"); err == nil || p.count(`SELECT COUNT(*) FROM ai_suggestions`) != 2 {
 		t.Errorf("an empty key: %v", err)
+	}
+}
+
+// aiAnswer stores an answer of the add-on for (key, direction).
+func (p *pair) aiAnswer(key, direction string, category any, model string) {
+	p.t.Helper()
+	p.exec(`INSERT INTO ai_suggestions (counterparty_key, direction, category_id, model) VALUES (?, ?, ?, ?)`, key, direction, category, model)
+}
+
+// aiItems are the AI items for key in the viewer's suggestions list.
+func (p *pair) aiItems(h func(string, string, string) response, key string) []categorise.Suggestion {
+	p.t.Helper()
+	r := h("GET", "/api/suggestions", "")
+	if r.status != http.StatusOK {
+		p.t.Fatalf("suggestions: %d %s", r.status, r.body)
+	}
+	var out []categorise.Suggestion
+	for _, s := range decode[[]categorise.Suggestion](p.t, r.body) {
+		if s.CounterpartyKey == key && s.Source == "ai" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func TestAISuggestionIsOffered(t *testing.T) {
+	p := newPair(t)
+	const key = "winkel ai proef"
+	p.addRow(1, "Winkel AI Proef", -1200, "booked", nil, nil)
+	p.addRow(4, "WINKEL AI PROEF", -800, "booked", nil, nil) // the newest spelling
+	p.addRow(1, "Winkel AI Proef", 500, "booked", nil, nil)  // a refund: no answer for "in"
+	p.aiAnswer(key, "out", 16, "fake/b")                     // another model than the job's: still offered
+	p.aiAnswer(key, "in", nil, "fake/b")                     // "no answer": nothing offered
+	items := p.aiItems(p.bert, key)
+	want := categorise.Suggestion{CounterpartyKey: key, Counterparty: "WINKEL AI PROEF", CategoryID: 16, Confidence: 0, Level: "low",
+		Seen: 0, Open: 2, Source: "ai", Direction: "out"}
+	if len(items) != 1 || items[0] != want {
+		t.Fatalf("AI items %+v, want %+v", items, want)
+	}
+	r := p.bert("GET", "/api/suggestions", "")
+	if !strings.Contains(r.body, `"source":"ai","direction":"out"`) {
+		t.Errorf("JSON fields: %s", r.body)
+	}
+	// Frequency items carry their source and no direction.
+	p.addRow(1, "Bakker Freq Proef", -100, "booked", 16, "manual")
+	p.addRow(1, "Bakker Freq Proef", -100, "booked", 16, "manual")
+	p.addRow(1, "Bakker Freq Proef", -100, "booked", nil, nil)
+	if s := p.suggestion(p.bert, "bakker freq proef"); s == nil || s.Source != "frequency" || s.Direction != "" {
+		t.Errorf("frequency item %+v", s)
+	}
+}
+
+func TestAISuggestionHiddenWhenFrequencyOffered(t *testing.T) {
+	p := newPair(t)
+	const key = "bakker beide proef"
+	p.addRow(1, "Bakker Beide Proef", -100, "booked", 16, "manual")
+	p.addRow(1, "Bakker Beide Proef", -100, "booked", 16, "manual")
+	p.addRow(1, "Bakker Beide Proef", -100, "booked", nil, nil)
+	p.exec(`INSERT INTO categories (id, name, type) VALUES (9101, 'AI Proef', 'expense')`)
+	p.aiAnswer(key, "out", 9101, "fake/a")
+	r := p.bert("GET", "/api/suggestions", "")
+	n := 0
+	for _, s := range decode[[]categorise.Suggestion](t, r.body) {
+		if s.CounterpartyKey == key {
+			n++
+			if s.Source != "frequency" {
+				t.Errorf("item %+v", s)
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d items for %s, want the frequency one", n, key)
+	}
+	expectError(t, p.bert("POST", "/api/suggestions/confirm", `{"counterpartyKey":"bakker beide proef","categoryId":9101}`), http.StatusNotFound, "not_found")
+}
+
+// Review Focus 5: an answer is stored viewer-free, the list is per viewer.
+func TestAISuggestionIsPerViewer(t *testing.T) {
+	p := newPair(t)
+	p.addRow(1, "Bert Alleen Proef", -100, "booked", nil, nil) // account 1: Bert's only
+	p.addRow(4, "Gedeeld Proef", -100, "booked", nil, nil)     // account 4: shared
+	p.aiAnswer("bert alleen proef", "out", 16, "fake/a")
+	p.aiAnswer("gedeeld proef", "out", 16, "fake/a")
+	if len(p.aiItems(p.bert, "bert alleen proef")) != 1 || len(p.aiItems(p.bert, "gedeeld proef")) != 1 {
+		t.Fatal("Bert must see both: the test setup is wrong")
+	}
+	if r := p.partner("GET", "/api/suggestions", ""); strings.Contains(r.body, "bert alleen proef") || strings.Contains(r.body, "Bert Alleen") {
+		t.Errorf("Partner sees Bert's counterparty: %s", r.body)
+	}
+	if len(p.aiItems(p.partner, "gedeeld proef")) != 1 {
+		t.Error("Partner with edit access misses the shared item")
+	}
+	p.exec(`UPDATE account_access SET permission = 'read' WHERE account_id = 4 AND user_id = 2`)
+	if r := p.partner("GET", "/api/suggestions", ""); strings.Contains(r.body, "gedeeld proef") {
+		t.Errorf("Partner read-only sees the item: %s", r.body)
+	}
+	expectError(t, p.partner("POST", "/api/suggestions/confirm", `{"counterpartyKey":"bert alleen proef","categoryId":16}`), http.StatusNotFound, "not_found")
+	expectError(t, p.partner("POST", "/api/suggestions/confirm", `{"counterpartyKey":"gedeeld proef","categoryId":16}`), http.StatusNotFound, "not_found")
+}
+
+func TestAIArchivedCategoryNotOffered(t *testing.T) {
+	p := newPair(t)
+	p.exec(`INSERT INTO categories (id, name, type) VALUES (9101, 'Weg Proef', 'expense'), (9102, 'Verwijderd Proef', 'expense')`)
+	for _, n := range []string{"Gearchiveerd Proef", "Verkeerd Type Proef", "Verwijderd Proef"} {
+		p.addRow(1, n, -100, "booked", nil, nil)
+	}
+	p.aiAnswer("gearchiveerd proef", "out", 9101, "fake/a")
+	p.aiAnswer("verkeerd type proef", "out", 7, "fake/a") // 7 is income
+	p.aiAnswer("verwijderd proef", "out", 9102, "fake/a")
+	p.exec(`UPDATE categories SET archived_at = '2026-10-01T00:00:00Z' WHERE id = 9101`)
+	p.exec(`DELETE FROM categories WHERE id = 9102`)
+	for _, k := range []string{"gearchiveerd proef", "verkeerd type proef", "verwijderd proef"} {
+		if items := p.aiItems(p.bert, k); len(items) != 0 {
+			t.Errorf("%s offered: %+v", k, items)
+		}
+	}
+}
+
+func TestAIDismissedNotOffered(t *testing.T) {
+	p := newPair(t)
+	id := p.addRow(1, "Afwijzen Proef", -100, "booked", nil, nil)
+	p.aiAnswer("afwijzen proef", "out", 16, "fake/a")
+	body := `{"counterpartyKey":"afwijzen proef","categoryId":16}`
+	for range 2 {
+		if r := p.bert("POST", "/api/suggestions/dismiss", body); r.status != http.StatusNoContent {
+			t.Fatalf("dismiss: %d %s", r.status, r.body)
+		}
+	}
+	if len(p.aiItems(p.bert, "afwijzen proef")) != 0 || p.row(id) != "-:-:-:-" {
+		t.Error("a dismissed AI item is offered or applied")
+	}
+	if p.count(`SELECT COUNT(*) FROM category_suggestions WHERE user_id = 1 AND counterparty_key = 'afwijzen proef' AND category_id = 16 AND state = 'dismissed'`) != 1 {
+		t.Error("the dismissal is not stored")
+	}
+	expectError(t, p.bert("POST", "/api/suggestions/confirm", body), http.StatusNotFound, "not_found")
+}
+
+// Review Focus 1: a counterparty with open rows in both directions.
+func TestAIConfirmOnlyTouchesItsDirection(t *testing.T) {
+	p := newPair(t)
+	const key = "winkel twee proef"
+	out1 := p.addRow(1, "Winkel Twee Proef", -100, "booked", nil, nil)
+	out2 := p.addRow(4, "Winkel Twee Proef", -200, "booked", nil, nil)
+	in := p.addRow(1, "Winkel Twee Proef", 300, "booked", nil, nil)
+	done := p.addRow(1, "Winkel Twee Proef", -400, "booked", 3, "manual")
+	hers := p.addRow(5, "Winkel Twee Proef", -500, "booked", nil, nil) // Partner's account: Bert has no access
+	p.aiAnswer(key, "out", 16, "fake/a")
+	p.aiAnswer(key, "in", 7, "fake/a")
+	if len(p.aiItems(p.bert, key)) != 2 {
+		t.Fatalf("both directions must be offered: %+v", p.aiItems(p.bert, key))
+	}
+	body := `{"counterpartyKey":"winkel twee proef","categoryId":16}`
+	r := p.bert("POST", "/api/suggestions/confirm", body)
+	if r.status != http.StatusOK {
+		t.Fatalf("confirm: %d %s", r.status, r.body)
+	}
+	res := decode[ledger.SuggestionResult](t, r.body)
+	if res.Updated != 2 || res.Rule == nil || !res.Rule.Created {
+		t.Errorf("answer %+v %+v", res, res.Rule)
+	}
+	for id, want := range map[int64]string{out1: "16:suggestion:-:-", out2: "16:suggestion:-:-", in: "-:-:-:-", done: "3:manual:-:-", hers: "-:-:-:-"} {
+		if got := p.row(id); got != want {
+			t.Errorf("row %d: %s, want %s", id, got, want)
+		}
+	}
+	if p.count(`SELECT COUNT(*) FROM rules WHERE user_id = 1 AND counterparty_exact = 1 AND category_id = 16`) < 1 {
+		t.Error("no rule for Bert")
+	}
+	if p.count(`SELECT COUNT(*) FROM category_suggestions WHERE user_id = 1 AND counterparty_key = ? AND category_id = 16 AND state = 'confirmed'`, key) != 1 {
+		t.Error("the confirmed state is not stored")
+	}
+	if items := p.aiItems(p.bert, key); len(items) != 1 || items[0].Direction != "in" || items[0].Open != 1 {
+		t.Errorf("after the confirm: %+v", items)
+	}
+	// A repeated confirm changes nothing; a forged pair or an empty key is refused.
+	if r := p.bert("POST", "/api/suggestions/confirm", body); r.status != 200 || r.body != "{\"updated\":0,\"rule\":null}\n" {
+		t.Errorf("second confirm: %d %s", r.status, r.body)
+	}
+	expectError(t, p.bert("POST", "/api/suggestions/confirm", `{"counterpartyKey":"winkel twee proef","categoryId":6}`), http.StatusNotFound, "not_found")
+	expectError(t, p.bert("POST", "/api/suggestions/confirm", `{"counterpartyKey":"","categoryId":7}`), http.StatusNotFound, "not_found")
+	if p.row(in) != "-:-:-:-" {
+		t.Error("the in row changed")
+	}
+}
+
+func TestAIItemsNotInBackfill(t *testing.T) {
+	p := newPair(t)
+	id := p.addRow(1, "Aanvul Proef", -100, "booked", nil, nil)
+	p.aiAnswer("aanvul proef", "out", 16, "fake/a")
+	if len(p.aiItems(p.bert, "aanvul proef")) != 1 {
+		t.Fatal("not offered: the test setup is wrong")
+	}
+	if g := p.backfillGroup(p.backfill(p.bert), "aanvul proef"); g != nil {
+		t.Errorf("AI group in the backfill: %+v", g)
+	}
+	r := p.bert("POST", "/api/suggestions/backfill", `{"items":[{"counterpartyKey":"aanvul proef","categoryId":16}]}`)
+	if res := decode[ledger.BackfillResult](t, r.body); r.status != 200 || res != (ledger.BackfillResult{Stale: 1}) || p.row(id) != "-:-:-:-" {
+		t.Errorf("backfill: %d %s", r.status, r.body)
 	}
 }

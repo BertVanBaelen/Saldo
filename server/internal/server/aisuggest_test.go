@@ -26,8 +26,8 @@ func proefUnits(t *testing.T, s *ledger.Store, now time.Time, model string) []le
 	}
 	var out []ledger.AIUnit
 	for _, u := range all {
-		if u.Counterparty == "" && u.Communication == "" {
-			t.Errorf("a unit without name and communication: %+v", u)
+		if u.Key == "" {
+			t.Errorf("a unit without counterparty: %+v", u)
 		}
 		if strings.Contains(u.Key+" "+u.Communication, "proef") {
 			out = append(out, u)
@@ -49,7 +49,6 @@ func TestAIUnits(t *testing.T) {
 	p.aiRow(1, "Winkel Alfa Proef", 500, day(6), "terugbetaling", "") // a refund: its own unit
 	p.aiRow(2, "Garage Beta Proef", -9000, day(1), "onderhoud", "")
 	p.aiRow(1, "Grens Proef", -100, day(90), "", "")
-	p.aiRow(1, "", -100, day(2), "mededeling proef", "")
 	// Asked again: an old "no answer", an answer of another model, an old answer to an archived or wrong-type category.
 	p.aiRow(1, "Lang Geleden Proef", -100, day(20), "", "")
 	p.aiRow(1, "Ander Model Proef", -100, day(20), "", "")
@@ -63,6 +62,8 @@ func TestAIUnits(t *testing.T) {
 	// Skipped.
 	p.aiRow(1, "Te Oud Proef", -100, day(91), "", "")
 	p.aiRow(1, "", -100, day(2), "", "")
+	p.aiRow(1, "", -100, day(2), "mededeling proef", "") // no counterparty, no unit
+	p.aiRow(1, "  ", -100, day(2), "mededeling proef", "")
 	var ownIBAN string
 	if err := p.db.QueryRow(`SELECT iban FROM accounts WHERE id = 2`).Scan(&ownIBAN); err != nil || ownIBAN == "" {
 		t.Fatalf("account 2 IBAN %q: %v", ownIBAN, err)
@@ -97,19 +98,16 @@ func TestAIUnits(t *testing.T) {
 	for _, u := range units {
 		got = append(got, u.Key+"/"+u.Direction)
 	}
-	want := "garage beta proef/out /out winkel alfa proef/out winkel alfa proef/in verkeerd type proef/out gearchiveerd proef/out " +
+	want := "garage beta proef/out winkel alfa proef/out winkel alfa proef/in verkeerd type proef/out gearchiveerd proef/out " +
 		"ander model proef/out lang geleden proef/out grens proef/out"
 	if g := strings.Join(got, " "); g != want {
 		t.Fatalf("units\n got %s\nwant %s", g, want)
 	}
-	if u := units[2]; u.Counterparty != "WINKEL ALFA PROEF" || u.Communication != "nieuwe aankoop" {
+	if u := units[1]; u.Counterparty != "WINKEL ALFA PROEF" || u.Communication != "nieuwe aankoop" {
 		t.Errorf("newest row: %+v", u)
 	}
-	if u := units[3]; u.Counterparty != "Winkel Alfa Proef" || u.Communication != "terugbetaling" {
+	if u := units[2]; u.Counterparty != "Winkel Alfa Proef" || u.Communication != "terugbetaling" {
 		t.Errorf("refund unit: %+v", u)
-	}
-	if u := units[1]; u.Counterparty != "" || u.Communication != "mededeling proef" {
-		t.Errorf("nameless unit: %+v", u)
 	}
 	// Another model: its own answers no longer count, the others' still do.
 	var other []string
@@ -186,5 +184,8 @@ func TestSaveAIAnswer(t *testing.T) {
 	}
 	if err := s.SaveAIAnswer(ctx, ledger.AIUnit{Key: u.Key, Direction: "in"}, 7, "fake/b"); err != nil || p.count(`SELECT COUNT(*) FROM ai_suggestions`) != 2 {
 		t.Errorf("the other direction: %v", err)
+	}
+	if err := s.SaveAIAnswer(ctx, ledger.AIUnit{Direction: "out"}, 16, "fake/b"); err == nil || p.count(`SELECT COUNT(*) FROM ai_suggestions`) != 2 {
+		t.Errorf("an empty key: %v", err)
 	}
 }

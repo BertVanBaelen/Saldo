@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/categorise"
@@ -31,7 +32,8 @@ const validAnswer = `EXISTS (SELECT 1 FROM categories c WHERE c.id = a.category_
 
 // AIUnits are the units to ask the add-on about, newest first, at most limit:
 // open rows (no category, no split part) booked in the 90 days before now,
-// except own-account transfers and rows with neither name nor communication.
+// except own-account transfers and rows without a counterparty name (a unit
+// with key "" would be every nameless row).
 // A unit is skipped when any account holder is offered a frequency suggestion
 // for its key or anybody confirmed or dismissed one, and when it has an answer
 // of this model, or a "no answer" of this model younger than 30 days. An answer
@@ -74,11 +76,11 @@ func (s *Store) AIUnits(ctx context.Context, now time.Time, model string, limit 
 		    CASE WHEN t.amount < 0 THEN 'out' ELSE 'in' END
 		FROM transactions t
 		WHERE t.category_id IS NULL AND `+noSplit+` AND t.amount <> 0 AND t.booking_date >= ?
-		  AND (t.counterparty_name <> '' OR t.communication <> '')
+		  AND t.counterparty_name <> ''
 		ORDER BY t.booking_date DESC, t.id DESC`, func(v ...string) {
 		u := AIUnit{Key: categorise.Normalise(v[0]), Direction: v[3], Counterparty: v[0], Communication: v[1]}
 		id := u.Key + "\x00" + u.Direction
-		if len(out) >= limit || own[NormalizeIBAN(v[2])] || seen[id] || skip[u.Key] || skip[id] {
+		if len(out) >= limit || u.Key == "" || own[NormalizeIBAN(v[2])] || seen[id] || skip[u.Key] || skip[id] {
 			return
 		}
 		seen[id] = true
@@ -114,8 +116,11 @@ func (s *Store) AICandidates(ctx context.Context, direction string) ([]AICandida
 }
 
 // SaveAIAnswer stores the add-on's answer for a unit, replacing the previous
-// one; categoryID 0 stores "no answer".
+// one; categoryID 0 stores "no answer". An empty key is refused.
 func (s *Store) SaveAIAnswer(ctx context.Context, u AIUnit, categoryID int64, model string) error {
+	if u.Key == "" {
+		return errors.New("ai answer without counterparty key")
+	}
 	var category any
 	if categoryID != 0 {
 		category = categoryID

@@ -364,7 +364,7 @@ var savedAccount = regexp.MustCompile(`^account-(\d+)$`)
 
 // breakdown is breakdown() of lib/reports.ts for inkomen and gespaard: the
 // detail rolled up to the top categories (each with its subcategories and
-// "<top> zelf"), plus the pseudo rows: income from "Overschrijvingen" and
+// "<top> zelf"), plus the pseudo rows: income "Van eigen rekeningen" (transfers) and
 // "Niet gecategoriseerd", saved "Naar <account>". Rows of 0 are left out;
 // largest first, then by name.
 func (t tree) breakdown(detail map[string]int64, which string, accounts []ledger.Account) []Row {
@@ -378,7 +378,7 @@ func (t tree) breakdown(detail map[string]int64, which string, accounts []ledger
 		acc := savedAccount.FindStringSubmatch(k)
 		switch {
 		case income && k == "transfer":
-			rows = append(rows, Row{Key: k, Name: "Overschrijvingen", Amount: v})
+			rows = append(rows, Row{Key: k, Name: "Van eigen rekeningen", Amount: v})
 		case income && k == "none":
 			rows = append(rows, Row{Key: k, Name: pseudo["none"], Amount: v})
 		case !income && acc != nil:

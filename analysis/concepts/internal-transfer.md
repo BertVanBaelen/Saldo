@@ -35,4 +35,9 @@ Known limits (plan 0.7 README): the opposite-amount match is not one-to-one (an 
 A transfer row shows its amount in `--text`, not red, and its detail has no category picker but the note "Overschrijving naar je spaarrekening. Telt als gespaard, niet als uitgave." Overzicht counts the € 200 per month to savings as "Gespaard".
 
 ## Dutch labels
-"Overschrijving tussen eigen rekeningen", "Gespaard", "Naar gedeelde rekening".
+Kinds (label of the transaction, [1.3-2](../../plan/v1.3-app-features-and-transfers/02-clearer-transfer-wording.md), built 10 Dec 2026): "Tussen je eigen rekeningen" (note: "Je verplaatst eigen geld tussen twee van je rekeningen. Het telt niet mee in het totaal van Overzicht; per rekening zie je het wel."), "Gespaard", "Naar gedeelde rekening" (their notes keep the bank word "Overschrijving naar …").
+Buttons: "Niet meetellen in Overzicht" (the row is not a transfer) / "Wel meetellen" (it is) / "Terug naar automatisch" (after a hand mark). Toasts: "Telt niet meer mee in Overzicht" / "Telt weer mee" / "Weer automatisch".
+Overzicht's income row of the one-account view and the Transacties chip: "Van eigen rekeningen" / "Inkomen · van eigen rekeningen"; the footnote (Overzicht and Start, one string): "Geld tussen je eigen rekeningen (€ X) telt per rekening mee, maar niet in het totaal samen." The drill-down value `inkomen-overschrijving`, the API and the code names are unchanged.
+
+## Left as it is (decided 14 Dec 2026)
+The planning item type "Overschrijving" has no numeric effect in the forecast. It was left as it is in 1.3 (decision O1 of [1.3](../../plan/v1.3-app-features-and-transfers/README.md)); merging it into an ordinary expense or income may come back as its own small change.

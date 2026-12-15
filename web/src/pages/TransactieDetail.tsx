@@ -34,11 +34,11 @@ export interface CatView {
 }
 
 // A transfer without a kind (an older answer) counts as between own accounts.
-const TRANSFER_LABEL: Record<TransferKind, string> = { saved: 'Gespaard', shared: 'Naar gedeelde rekening', internal: 'Overschrijving tussen eigen rekeningen' };
+const TRANSFER_LABEL: Record<TransferKind, string> = { saved: 'Gespaard', shared: 'Naar gedeelde rekening', internal: 'Tussen je eigen rekeningen' };
 const TRANSFER_NOTE: Record<TransferKind, string> = {
   saved: 'Overschrijving naar je spaarrekening. Telt als gespaard, niet als uitgave.',
   shared: 'Overschrijving naar de gedeelde rekening. Telt niet als uitgave van je persoonlijke rekening in Alles.',
-  internal: 'Overschrijving tussen je eigen rekeningen. Telt niet als inkomen of uitgave.',
+  internal: 'Je verplaatst eigen geld tussen twee van je rekeningen. Het telt niet mee in het totaal van Overzicht; per rekening zie je het wel.',
 };
 
 /** How a row shows its category: split, the pastel of its category, a transfer (named by kind), or "Niet gecategoriseerd". */
@@ -191,7 +191,7 @@ interface DetailProps {
 // ---------- Detail ----------
 
 export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRule, onChange, onReload }: DetailProps) {
-  const { me, toast, online } = useApp();
+  const { me, toast, online, featureOn } = useApp();
   const sheet = mode === 'sheet';
   const pending = t.status === 'pending';
   const ro = acc?.permission === 'read';
@@ -313,7 +313,8 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   // ---------- Geld voorgeschoten (1.1) ----------
 
   // An outgoing booked row of a current account the viewer edits can be the anchor of an advance; a transfer between own accounts cannot.
-  const canAdvance = acc !== undefined && acc.type === 'current' && acc.permission === 'edit' && t.amount < 0 && !t.transfer && !t.receivable;
+  const vorderingen = featureOn('vorderingen'); // off: nothing here creates a receivable, and no link leads to its page
+  const canAdvance = vorderingen && acc !== undefined && acc.type === 'current' && acc.permission === 'edit' && t.amount < 0 && !t.transfer && !t.receivable;
   const advanceHint = pending ? PENDING_ADVANCE : t.splits ? SPLIT_ADVANCE : null;
   const startAdvance = () => {
     if (advanceHint) return toast(advanceHint);
@@ -336,7 +337,7 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   // The server refuses a split row, a transfer between own accounts and a contribution, so those get no button.
   const linkedCents = t.repayment?.linked ?? 0;
   const toLink = t.amount - linkedCents;
-  const canLink = acc !== undefined && acc.type === 'current' && acc.permission === 'edit' && t.amount > 0 && !t.transfer && !t.splits && !t.contribution && !t.receivable && toLink > 0;
+  const canLink = vorderingen && acc !== undefined && acc.type === 'current' && acc.permission === 'edit' && t.amount > 0 && !t.transfer && !t.splits && !t.contribution && !t.receivable && toLink > 0;
   const linkHint = pending ? PENDING_REPAY : null;
   const startLink = () => {
     if (linkHint) return toast(linkHint);
@@ -578,9 +579,11 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
       <Icon name="people" size={18} stroke={2.2} />,
       eur(t.receivable.owed) + ' voorgeschoten',
       (t.receivable.outstanding > 0 ? eur(t.receivable.outstanding) + ' open' : 'niets meer open') + ' · jouw deel ' + eur(t.receivable.ownExpense),
-      <Link className="tx-src-link" data-key="advance-link" to={'/vorderingen?uitgave=' + t.id}>
-        Bekijk in Vorderingen
-      </Link>,
+      vorderingen && (
+        <Link className="tx-src-link" data-key="advance-link" to={'/vorderingen?uitgave=' + t.id}>
+          Bekijk in Vorderingen
+        </Link>
+      ),
     );
   const repaymentNote = t.repayment && (
     <div className="tx-note tx-note--repay">
@@ -606,12 +609,12 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
     void run('transfer', async () => {
       onChange(await api.setTransfer(t.id, value));
       if (value === null) focusKey.current = 'transfer'; // the pressed "Terug naar automatisch" is gone now
-      toast(value === null ? 'Weer automatisch' : value ? 'Gemarkeerd als overschrijving' : 'Gemarkeerd als geen overschrijving');
+      toast(value === null ? 'Weer automatisch' : value ? 'Telt niet meer mee in Overzicht' : 'Telt weer mee');
     });
   const transferMark = (
     <div className="tx-tr-marks">
       <button type="button" className="tx-toggle" data-key="transfer" aria-disabled={off || undefined} aria-busy={busy === 'transfer' || undefined} onClick={mark(!t.transfer)}>
-        {t.transfer ? 'Is geen overschrijving' : 'Is een overschrijving'}
+        {t.transfer ? 'Wel meetellen' : 'Niet meetellen in Overzicht'}
       </button>
       {hasMark && (
         <button type="button" className="tx-toggle tx-toggle--auto" data-key="transfer-auto" aria-disabled={off || undefined} aria-busy={busy === 'transfer' || undefined} onClick={mark(null)}>

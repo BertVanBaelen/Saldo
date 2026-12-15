@@ -5,6 +5,8 @@
 
 @media (min-width: 1024px) {
   .start-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
+  /* Planning off: no forecast card, the hero spans the row. */
+  .start-top--one { grid-template-columns: minmax(0, 1fr); }
   .start-bottom { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; align-items: start; }
   .start-col-head { min-height: 32px; }
 }
@@ -106,6 +108,42 @@
 @media (min-width: 1024px) {
   .start-spend-foot { font-size: 13px; }
 }
+
+/* Vorderingen (StartReceivables.tsx): progress, the first repayment to confirm, the people, a footer link. The bar is .vd-bar (components.css). */
+.vw-card { gap: 14px; }
+.vw-sum { display: flex; flex-direction: column; gap: 8px; }
+.vw-dim { margin: 0; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.vw-dim .mono { color: var(--text); font-weight: 500; }
+.vw-kicker { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--greenText); }
+.vw-match { display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: 14px; background: var(--soft); }
+.vw-match-top { display: flex; gap: 10px; align-items: flex-start; }
+.vw-match-text { flex: 1 1 auto; min-width: 0; }
+.vw-match-title { margin: 0; font-size: 15px; line-height: 1.35; color: var(--text); }
+.vw-match-title strong { font-weight: 600; }
+.vw-match-sub { margin: 2px 0 0; font-size: 13px; line-height: 1.35; color: var(--greenText); }
+.vw-match-actions { display: flex; gap: 8px; }
+.vw-match-actions .btn { flex: 1 1 0; padding: 0 12px; font-size: 14px; }
+.vw-match-actions .btn[aria-disabled="true"] { opacity: 0.45; }
+.vw-match .offline-hint { margin: 0; }
+.vw-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.vw-person { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; color: var(--text); text-decoration: none; }
+.vw-people li + li .vw-person { border-top: 1px solid var(--line); }
+.vw-person-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.vw-person-name { font-size: 15px; font-weight: 600; }
+.vw-person-sub { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vw-person-sub--warn { color: var(--warn); }
+.vw-person-age { display: flex; }
+.vw-person-age > span { flex: none; }
+.vw-person-age > .vw-person-what { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vw-chip { align-self: flex-start; padding: 1px 8px; border-radius: 999px; background: var(--softChip); color: var(--greenText); font-size: 12px; font-weight: 600; }
+.vw-person-amt { font-size: 15px; font-weight: 500; white-space: nowrap; }
+.vw-more { margin: 0; font-size: 14px; color: var(--muted); }
+.vw-foot { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--greenText); text-decoration: none; }
+.vw-note { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border-radius: 14px; background: var(--soft); color: var(--greenText); font-size: 14px; line-height: 1.35; }
+.vw-note--plain { background: var(--track); color: var(--text); min-height: 44px; }
+.vw-note svg { flex: none; }
+.vw-note span { flex: 1 1 auto; }
+.vw-undo { flex: 0 0 auto; min-height: 44px; padding: 0 8px; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; cursor: pointer; }
 
 /* Sync status in account sublines */
 .start-sub--warn { color: var(--warn); }

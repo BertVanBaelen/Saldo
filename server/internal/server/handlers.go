@@ -54,14 +54,15 @@ func (s *Server) getMe(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) putPreferences(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Scope *string `json:"scope"`
-		Theme *string `json:"theme"`
+		Scope *string     `json:"scope"`
+		Theme *string     `json:"theme"`
+		Tabs  *users.Tabs `json:"tabs"`
 	}
 	if err := decodeJSON(w, r, &body); err != nil {
 		s.fail(w, r, err, msgNotFound)
 		return
 	}
-	p, err := users.SetPreferences(r.Context(), s.db, viewerOf(r), body.Scope, body.Theme)
+	p, err := users.SetPreferences(r.Context(), s.db, viewerOf(r), body.Scope, body.Theme, body.Tabs)
 	if err != nil {
 		s.fail(w, r, err, msgNotFound)
 		return
@@ -134,10 +135,17 @@ func (s *Server) listTransactions(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) listAlerts(w http.ResponseWriter, r *http.Request) {
 	viewer, scope := viewerOf(r), r.URL.Query().Get("scope")
-	plan, err := s.planningAlerts(r.Context(), viewer, scope)
+	off, err := users.DisabledFeatures(r.Context(), s.db, viewer)
 	if err != nil {
 		s.fail(w, r, err, msgNotFound)
 		return
+	}
+	var plan []ledger.Alert
+	if !off["planning"] {
+		if plan, err = s.planningAlerts(r.Context(), viewer, scope); err != nil {
+			s.fail(w, r, err, msgNotFound)
+			return
+		}
 	}
 	alerts, err := s.store.Alerts(r.Context(), viewer, scope, s.now(), plan...)
 	if err != nil {

@@ -25,7 +25,7 @@ import { groupByDay } from './Transacties';
 const PAGE = 30;
 
 /** The note under the per-account rows of a sum: transfers between own accounts count per account, not in the total. */
-export const transferNote = (between: number) => 'Overschrijvingen tussen je eigen rekeningen (' + eur(between) + ') tellen per rekening mee, maar niet in het totaal samen.';
+export const transferNote = (between: number) => 'Geld tussen je eigen rekeningen (' + eur(between) + ') telt per rekening mee, maar niet in het totaal samen.';
 
 /** A labelled amount ("In", "Uit", "Gespaard"); a zero is a dash. */
 export function Figure({ label, value }: { label: string; value: number }) {

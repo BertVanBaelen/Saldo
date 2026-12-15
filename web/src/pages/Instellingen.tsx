@@ -1112,9 +1112,11 @@ function InviteSheet({ onClose, onInvited }: { onClose: () => void; onInvited: (
 
 export function Instellingen() {
   const { section } = useParams();
-  const { me } = useApp();
+  const { me, featureOn } = useApp();
   const admin = me.user.role === 'admin';
-  const visible = SECTIONS.filter((s) => !s.admin || admin);
+  // With Vorderingen off its reminder section goes; its address then shows the list, as any unknown section does.
+  const vorderingen = featureOn('vorderingen');
+  const visible = SECTIONS.filter((s) => (!s.admin || admin) && (s.id !== 'vorderingen' || vorderingen));
   const active = visible.find((s) => s.id === section) ?? null;
   const shown = active ?? visible[0];
   const devices = useAsync((signal) => api.devices(signal), []);
@@ -1147,6 +1149,8 @@ export function Instellingen() {
     const n = s.id === 'toestellen' ? devices.data?.length : s.id === 'gebruikers' && users.data ? users.data.users.length + users.data.invitations.length : undefined;
     return n === undefined ? null : <span className="in-nav-meta">{n}</span>;
   };
+  const names = visible.map((s, i) => (i === 0 || s.id === 'enable-banking' ? s.title : s.title.toLowerCase()));
+  const headSub = names.slice(0, -1).join(', ') + ' en ' + names[names.length - 1];
   const groups = GROUPS.map(([g, label]) => ({ g, label, items: visible.filter((s) => s.group === g) })).filter((x) => x.items.length);
 
   return (
@@ -1160,7 +1164,7 @@ export function Instellingen() {
             <span className="only-phone">{active ? active.title : 'Instellingen'}</span>
             <span className="only-desktop">Instellingen</span>
           </h1>
-          <span className="in-head-sub only-desktop">{admin ? 'Profiel, toestellen, Enable Banking, vorderingen, gegevens en gebruikers' : 'Profiel, toestellen, Enable Banking, vorderingen en gegevens'}</span>
+          <span className="in-head-sub only-desktop">{headSub}</span>
         </div>
       </div>
 

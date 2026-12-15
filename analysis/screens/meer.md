@@ -13,6 +13,7 @@ Analysis: 12 (screen 12) · Design: Telefoon-Meer (desktop derived) · Mockup: `
 - Section **APP**:
   - Instellingen: "Enable Banking, gebruikers, taal", sliders on `--c6` with `--text` ink (other tiles use `--onPastel`).
   - Meldingen: "Push en e-mail, per soort", bell on `--c5` → `meldingen.html`.
+  - Onderdelen (1.3): grid on `--c3`, subline "Wat je gebruikt en in welke volgorde", a link row to the [Onderdelen](onderdelen.md) screen, before Weergave.
   - Weergave: moon on `--c2`, subline shows the current choice.
 - Button "Afmelden": 48 px, radius 14, surface, 1 px line, `--neg` 15/600 (`.btn--danger`).
 - Rows: min-height 56, 34 px icon tile radius 10 (18 px icon), title 15/500, subline 13 muted, 18 px muted chevron, dividers between rows.
@@ -27,3 +28,9 @@ Not designed. Reached from the sidebar user block. Same content in a centred col
 ## Mockup notes
 - Profile, Bankkoppelingen, Categorieën, Importeren and Instellingen link to `#` until their screens exist (0.1-6). On the board, Instellingen links to Meldingen, which looks like a board slip.
 - Afmelden shows the toast "Afmelden werkt nog niet in de mockup" until sign-in is designed.
+
+## Onderdelen (1.3)
+A plain link row **Onderdelen** in the APP section, after Meldingen and before Weergave ([1.3-1](../../plan/v1.3-app-features-and-transfers/01-onderdelen.md)). It opens its own screen, [Onderdelen](onderdelen.md) (`/onderdelen`), like Instellingen and Meldingen.
+
+## Meldingen with an off feature (1.3-3)
+Under Meldingen, the rows of an off feature say "staat uit · geen meldingen" ([1.3-3](../../plan/v1.3-app-features-and-transfers/03-off-means-off.md)).

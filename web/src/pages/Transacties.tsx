@@ -212,7 +212,7 @@ const catDot = (c: TreeCategory) => <CatIcon icon={c.icon} colour={c.colour} siz
 
 /**
  * The text and dot of the category chip: the chosen category, one of the pseudo rows of Overzicht (Gespaard too), "Niet gecategoriseerd",
- * or a value of the breakdown sheets (0.8.1-4): "Boodschappen zelf", "Salaris", "Inkomen · overschrijvingen", "Gespaard · Spaarrekening".
+ * or a value of the breakdown sheets (0.8.1-4): "Boodschappen zelf", "Salaris", "Inkomen · van eigen rekeningen", "Gespaard · Spaarrekening".
  */
 function categoryChip(param: string | undefined, uncat: boolean, tree: TreeCategory[] | undefined, accounts?: Map<number, Account>): { text: string; lead?: React.ReactNode } {
   const dot = (cls: string, style?: React.CSSProperties) => <i className={'tx-dot ' + cls} style={style} aria-hidden="true" />;
@@ -220,7 +220,7 @@ function categoryChip(param: string | undefined, uncat: boolean, tree: TreeCateg
   if (param === 'naar-eigen') return { text: 'Naar eigen rekening', lead: dot('tx-dot--own') };
   if (param === 'gespaard') return { text: 'Gespaard', lead: dot('tx-dot--saved') };
   if (param === 'geen' || (param === undefined && uncat)) return { text: 'Niet gecategoriseerd', lead: dot('tx-dot--uncat') };
-  if (param === 'inkomen-overschrijving') return { text: 'Inkomen · overschrijvingen', lead: dot('tx-dot--own') };
+  if (param === 'inkomen-overschrijving') return { text: 'Inkomen · van eigen rekeningen', lead: dot('tx-dot--own') };
   if (param === 'inkomen-geen') return { text: 'Inkomen · niet gecategoriseerd', lead: dot('tx-dot--uncat') };
   const account = /^gespaard-rekening-(\d+)$/.exec(param ?? '');
   if (account) return { text: 'Gespaard · ' + (accounts?.get(Number(account[1]))?.name ?? 'spaarrekening'), lead: dot('tx-dot--saved') };

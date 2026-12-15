@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -541,7 +542,7 @@ func privacyRows() []privacyRow {
 		}, []string{"TestPatchMe"}},
 		{"PUT /api/me/preferences", "own", "the viewer's own preferences", func(w *world) []probe {
 			return []probe{{as: "partner", method: "PUT", path: "/api/me/preferences", body: `{"scope":"gedeeld"}`, status: 200}}
-		}, []string{"TestPreferences"}},
+		}, []string{"TestPreferences", "TestPlanningOffIsPerUser"}},
 		{"PUT /api/me/password", "own", "the viewer's own password; another user's password does not count", func(w *world) []probe {
 			return []probe{{as: "partner", method: "PUT", path: "/api/me/password", body: jsonBody(map[string]string{"current": bertPass, "new": "een heel nieuwe zin"}), status: 400}}
 		}, []string{"TestDeviceLifecycle"}},
@@ -2074,6 +2075,39 @@ func TestReportIsPerViewer(t *testing.T) {
 	}
 	if after := reports("partner"); slices.Equal(after, partner) {
 		t.Error("Partner's own report did not change with her own rows: the test proves nothing")
+	}
+}
+
+// Switching Planning off (1.3) is the viewer's own choice: when Partner does it, her alerts lose the planning
+// warnings (and the server skips computing them), but Bert's alerts stay exactly as they were.
+func TestPlanningOffIsPerUser(t *testing.T) {
+	w := newWorld(t)
+	// A planned expense far above any balance: each personal account goes red in the planning.
+	for user, acc := range map[int64]int64{w.bert: w.bertAcc, w.partner: w.partnerAcc} {
+		w.ok(user, "POST", "/api/planning/planned", `{"accountId":`+id(acc)+`,"date":"2027-01-10","amount":-99999900,"description":"Grote uitgave"}`, 201)
+	}
+	planning := func(user int64) (out []ledger.Alert) {
+		t.Helper()
+		for _, a := range decode[[]ledger.Alert](t, w.ok(user, "GET", "/api/alerts", "", 200).body) {
+			if a.Type == "planning" {
+				out = append(out, a)
+			}
+		}
+		return out
+	}
+	bertBefore, partnerBefore := planning(w.bert), planning(w.partner)
+	if !slices.ContainsFunc(bertBefore, func(a ledger.Alert) bool { return a.AccountID == w.bertAcc }) ||
+		!slices.ContainsFunc(partnerBefore, func(a ledger.Alert) bool { return a.AccountID == w.partnerAcc }) {
+		t.Fatalf("each user must start with a planning alert on her own account, or this test proves nothing: Bert %+v, Partner %+v", bertBefore, partnerBefore)
+	}
+
+	w.ok(w.partner, "PUT", "/api/me/preferences", `{"tabs":{"order":["start","transacties","overzicht","planning","vorderingen"],"disabled":["planning"]}}`, 200)
+
+	if got := planning(w.bert); !reflect.DeepEqual(got, bertBefore) {
+		t.Errorf("Bert's planning alerts changed when Partner switched Planning off:\nbefore %+v\nafter  %+v", bertBefore, got)
+	}
+	if got := planning(w.partner); len(got) != 0 {
+		t.Errorf("Partner switched Planning off and still gets %+v", got)
 	}
 }
 

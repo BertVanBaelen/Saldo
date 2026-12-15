@@ -339,6 +339,16 @@ html { scroll-padding-bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-
 .switch[aria-checked="true"], .switch-track[data-selected] { background: var(--green); }
 .switch[aria-checked="true"]::after, .switch-track[data-selected]::after { left: 24px; background: var(--onGreen); }
 
+/* FeatureSwitch (components/FeatureSwitch.tsx): a native checkbox (visually hidden, so it keeps the keyboard) in a label,
+   name and description on the left, the shared track on the right. The whole label is the 44 px target. */
+.feature-switch { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.feature-switch-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.feature-switch-label { font-size: 15px; font-weight: 500; }
+.feature-switch-desc { font-size: 13px; color: var(--muted); }
+.feature-switch input:focus-visible ~ .switch-track { outline: 2px solid var(--green); outline-offset: 2px; }
+.feature-switch input:disabled ~ .switch-track { opacity: 0.45; }
+.feature-switch:has(input:disabled) { cursor: default; }
+
 /* Segmented scope switch: Alles · Persoonlijk · Gedeeld (analysis/concepts/scope.md) */
 .scope {
   display: grid;
@@ -586,6 +596,10 @@ a.card { text-decoration: none; }
   animation: sGrowX 700ms var(--ease-out) both;
   animation-delay: var(--d, 200ms);
 }
+/* The thin progress bar of the receivables (Vorderingen, the Start card) */
+.vd-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.vd-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--green); }
+
 .share-rows { display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
 .share-row { display: flex; align-items: center; gap: 10px; }
 .share-row i { width: 10px; height: 10px; border-radius: 50%; flex: none; }

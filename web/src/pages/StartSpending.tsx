@@ -6,6 +6,7 @@ import { accColour } from '../lib/accounts';
 import { eur, MONTHS } from '../lib/format';
 import { catRows, sumColumn, transferGap, type CatRow, type Sum } from '../lib/reports';
 import type { Account, ReportMonths, TreeCategory } from '../lib/types';
+import { transferNote } from './OverzichtSheet';
 
 /** The report of the running month (GET /api/reports/months, `from` = `to`) and the category tree for the names. */
 export interface Spending {
@@ -86,7 +87,7 @@ export function SpendingCard({ spending, accounts, month }: { spending: Spending
             ))
           : block(total)}
       </Link>
-      {between > 0 && <p className="start-spend-foot">Overschrijvingen tussen je eigen rekeningen ({eur(between)}) tellen per rekening mee, maar niet in het totaal samen.</p>}
+      {between > 0 && <p className="start-spend-foot">{transferNote(between)}</p>}
     </section>
   );
 }

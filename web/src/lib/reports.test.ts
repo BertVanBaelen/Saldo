@@ -489,7 +489,7 @@ describe('breakdown (the rows of the Inkomen, Uitgaven and Gespaard sheets)', ()
     const rows = breakdown('inkomen', nov, detail, TREE, accountName);
     expect(brief(rows)).toEqual([
       ['Loon', 305000, 'inkomen-7', [['Loon zelf', 285000, 'inkomen-7-zelf'], ['Bonus', 20000, 'inkomen-12']]],
-      ['Overschrijvingen', 21850, 'inkomen-overschrijving', []],
+      ['Van eigen rekeningen', 21850, 'inkomen-overschrijving', []],
       ['Niet gecategoriseerd', 5000, 'inkomen-geen', []],
     ]);
     expect(sumOf(Object.fromEntries(rows.map((r) => [r.key, r.amount])))).toBe(nov.income);

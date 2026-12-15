@@ -357,7 +357,7 @@ export function Categorieen() {
           </button>
         )}
         <p className="ct-foot anim-in" style={delay(120)}>
-          Overschrijvingen tussen je eigen rekeningen herkent Saldo zelf: ze tellen niet mee als uitgave of inkomst. Wat naar een spaarrekening gaat, telt als gespaard.
+          Wat je tussen je eigen rekeningen verplaatst, herkent Saldo zelf: het telt niet mee als uitgave of inkomst. Wat naar een spaarrekening gaat, telt als gespaard.
         </p>
       </>
     );

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_TABS } from '../app/nav';
 import { api, ApiError } from '../lib/api';
 import type { Me, UserRemovalPreview } from '../lib/types';
 import { EB_OFF, EB_ON, ME, REMOVAL, renderAt, stubApi, USERS } from '../test/helpers';
@@ -45,6 +46,33 @@ describe('Instellingen · Vorderingen', () => {
     renderAt('/instellingen/vorderingen');
     expect(((await within(content()).findByLabelText('Dag')) as HTMLSelectElement).value).toBe('5');
     expect((within(content()).getByLabelText('Tijdstip') as HTMLSelectElement).value).toBe('18:15');
+  });
+});
+
+// 1.3-3: with Vorderingen off its reminder section is gone, and its address shows the list.
+describe('Instellingen · Vorderingen uit (1.3-3)', () => {
+  const OFF: Me = { ...ME, preferences: { ...ME.preferences, tabs: { order: DEFAULT_TABS.order, disabled: ['vorderingen'] } } };
+
+  it('has no Vorderingen section in the list, and /instellingen/vorderingen shows the list instead of a section', async () => {
+    stubApi();
+    stubNotifications();
+    renderAt('/instellingen/vorderingen', OFF);
+    await within(nav()).findByRole('link', { name: /Profiel/ });
+    expect(screen.queryByRole('link', { name: /Vorderingen/ })).toBeNull();
+    expect(screen.queryByText('Wekelijkse herinnering')).toBeNull();
+    expect(screen.queryByLabelText('Dag')).toBeNull();
+    expect(document.querySelector('.in-layout--index')).toBeTruthy();
+    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, gegevens en gebruikers');
+    // The other sections are still there.
+    expect(within(nav()).getByRole('link', { name: /Gegevens/ })).toBeTruthy();
+  });
+
+  it('keeps the section when Vorderingen is on', async () => {
+    stubApi();
+    stubNotifications();
+    renderAt('/instellingen');
+    expect(await within(nav()).findByRole('link', { name: /Vorderingen/ })).toBeTruthy();
+    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, vorderingen, gegevens en gebruikers');
   });
 });
 

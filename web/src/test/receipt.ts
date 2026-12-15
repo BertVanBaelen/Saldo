@@ -57,7 +57,7 @@ export const RECEIPT_MONTH: Receipt = {
     trend: { pct: 2, kind: 'flat' },
     rows: [
       { key: '7', name: 'Salaris', amount: 330000 },
-      { key: 'transfer', name: 'Overschrijvingen', amount: 5000 },
+      { key: 'transfer', name: 'Van eigen rekeningen', amount: 5000 },
     ],
   },
   expenses: {

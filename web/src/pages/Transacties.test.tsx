@@ -259,7 +259,7 @@ describe('Transacties · grouping by day', () => {
       ['2-zelf', '2-zelf', 'Boodschappen zelf'],
       ['inkomen-7', 'income-7', 'Loon'],
       ['inkomen-7-zelf', 'income-7-zelf', 'Loon zelf'],
-      ['inkomen-overschrijving', 'income-transfer', 'Inkomen · overschrijvingen'],
+      ['inkomen-overschrijving', 'income-transfer', 'Inkomen · van eigen rekeningen'],
       ['inkomen-geen', 'income-none', 'Inkomen · niet gecategoriseerd'],
       ['gespaard-rekening-2', 'saved-account-2', 'Gespaard · Spaarrekening'],
     ]) {
@@ -426,8 +426,8 @@ describe('Transacties · grouping by day', () => {
     const bare = { ...saved, category: null };
     expect(catView(bare)).toMatchObject({ name: 'Gespaard', transfer: true, uncat: false });
     expect(catView({ ...bare, transferKind: 'shared' })).toMatchObject({ name: 'Naar gedeelde rekening', transfer: true });
-    expect(catView({ ...bare, transferKind: 'internal' })).toMatchObject({ name: 'Overschrijving tussen eigen rekeningen', transfer: true });
-    expect(catView({ ...bare, transferKind: null })).toMatchObject({ name: 'Overschrijving tussen eigen rekeningen', transfer: true });
+    expect(catView({ ...bare, transferKind: 'internal' })).toMatchObject({ name: 'Tussen je eigen rekeningen', transfer: true });
+    expect(catView({ ...bare, transferKind: null })).toMatchObject({ name: 'Tussen je eigen rekeningen', transfer: true });
     expect(amountClass(bol)).toBe('muted');
     expect(amountClass(colruyt)).toBe('neg');
     expect(amountClass(saved)).toBe('');

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -225,7 +226,7 @@ func TestMe(t *testing.T) {
 	}
 	equalJSON(t, r.body, `{
 		"user": { "id": 1, "name": "Bert", "email": "bert@jouw-domein.be", "role": "admin", "initial": "B" },
-		"preferences": { "scope": "alles", "theme": "system" },
+		"preferences": { "scope": "alles", "theme": "system", "tabs": null },
 		"today": "2026-11-18"
 	}`)
 
@@ -243,9 +244,9 @@ func TestPreferences(t *testing.T) {
 	if r.status != 200 {
 		t.Fatalf("status %d: %s", r.status, r.body)
 	}
-	equalJSON(t, r.body, `{"scope": "gedeeld", "theme": "system"}`)
+	equalJSON(t, r.body, `{"scope": "gedeeld", "theme": "system", "tabs": null}`)
 	r = do(t, h, "PUT", "/api/me/preferences", `{"theme":"dark"}`)
-	equalJSON(t, r.body, `{"scope": "gedeeld", "theme": "dark"}`)
+	equalJSON(t, r.body, `{"scope": "gedeeld", "theme": "dark", "tabs": null}`)
 	r = do(t, h, "GET", "/api/me", "")
 	if me := decode[meBody](t, r.body); me.Preferences.Scope != "gedeeld" || me.Preferences.Theme != "dark" {
 		t.Errorf("stored preferences: %+v", me.Preferences)
@@ -263,6 +264,39 @@ func TestPreferences(t *testing.T) {
 
 	big := `{"scope":"` + strings.Repeat("a", maxBody) + `"}`
 	expectError(t, do(t, h, "PUT", "/api/me/preferences", big), http.StatusRequestEntityTooLarge, "too_large")
+}
+
+func TestPreferencesTabs(t *testing.T) {
+	h, _ := demoServer(t)
+	order := `["start", "transacties", "overzicht", "planning", "vorderingen"]`
+	r := do(t, h, "PUT", "/api/me/preferences", `{"tabs": {"order": `+order+`, "disabled": ["planning"]}}`)
+	if r.status != 200 {
+		t.Fatalf("status %d: %s", r.status, r.body)
+	}
+	want := `{"scope": "alles", "theme": "system", "tabs": {"order": ` + order + `, "disabled": ["planning"]}}`
+	equalJSON(t, r.body, want)
+	equalJSON(t, do(t, h, "GET", "/api/me", "").body, `{
+		"user": { "id": 1, "name": "Bert", "email": "bert@jouw-domein.be", "role": "admin", "initial": "B" },
+		"preferences": `+want+`, "today": "2026-11-18"
+	}`)
+
+	// The other user's list is theirs alone (Partner has not chosen: null), and a theme-only PUT keeps the tabs.
+	hp, _ := demoServer(t, asPartner)
+	if me := decode[meBody](t, do(t, hp, "GET", "/api/me", "").body); me.Preferences.Tabs != nil {
+		t.Errorf("partner: %+v", me.Preferences.Tabs)
+	}
+	do(t, h, "PUT", "/api/me/preferences", `{"theme":"dark"}`)
+	if me := decode[meBody](t, do(t, h, "GET", "/api/me", "").body); !slices.Equal(me.Preferences.Tabs.Disabled, []string{"planning"}) {
+		t.Errorf("after a theme change: %+v", me.Preferences.Tabs)
+	}
+
+	for _, tabs := range []string{
+		`{"order": ["start", "transacties", "overzicht", "planning"], "disabled": []}`,
+		`{"order": ` + order + `, "disabled": ["start"]}`,
+		`{"order": ` + order + `, "disabled": [], "extra": 1}`,
+	} {
+		expectError(t, do(t, h, "PUT", "/api/me/preferences", `{"tabs": `+tabs+`}`), http.StatusBadRequest, "invalid")
+	}
 }
 
 // The first account is exactly the example of docs/api.md.
@@ -447,6 +481,29 @@ func TestAlerts(t *testing.T) {
 		{ "kind": "warn", "type": "consent", "title": "Toestemming verloopt over 12 dagen", "note": "Argenta · opnieuw autoriseren", "href": "/bankkoppelingen" },
 		{ "kind": "ok", "type": "categorise", "title": "4 transacties te categoriseren", "note": "", "href": "/transacties?filter=niet-gecategoriseerd" }
 	]`)
+}
+
+// TestAlertsSkipPlanningWhenOff: with Planning off the server computes no
+// planning alert; the others stay.
+func TestAlertsSkipPlanningWhenOff(t *testing.T) {
+	h, _ := demoServer(t)
+	types := func() []string {
+		var out []string
+		for _, a := range decode[[]struct{ Type string }](t, do(t, h, "GET", "/api/alerts", "").body) {
+			out = append(out, a.Type)
+		}
+		return out
+	}
+	if !slices.Contains(types(), "planning") {
+		t.Fatal("the demo has no planning alert: this test would pass anyway")
+	}
+	r := do(t, h, "PUT", "/api/me/preferences", `{"tabs": {"order": ["start", "transacties", "overzicht", "planning", "vorderingen"], "disabled": ["planning"]}}`)
+	if r.status != 200 {
+		t.Fatalf("status %d: %s", r.status, r.body)
+	}
+	if got := types(); slices.Contains(got, "planning") || !slices.Contains(got, "consent") {
+		t.Errorf("alerts with Planning off: %v", got)
+	}
 }
 
 func TestAlertsScope(t *testing.T) {

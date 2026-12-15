@@ -1,8 +1,9 @@
-// Pure helpers of the receivables screens (1.1, "Vorderingen"). Money is integer cents, no React.
+// Helpers of the receivables screens (1.1, "Vorderingen"), pure but for `rejectAll`. Money is integer cents, no React.
 // The server owns every figure; the one rule the client repeats is the equal division, so the editor can preview
 // what the server will accept (`equalShares` is the port of `EqualShares` in server/internal/ledger/receivables.go).
+import { api } from './api';
 import { eur } from './format';
-import type { Receivable, ReceivablePersonRef, ReceivableShare, ShareState } from './types';
+import type { Receivable, ReceivableLinkInput, ReceivablePersonRef, ReceivableShare, RepaymentProposal, ShareState } from './types';
 
 /** At most 20 people per advance (the server refuses more). */
 export const MAX_PEOPLE = 20;
@@ -160,4 +161,21 @@ const STATE_LABELS: Record<Exclude<ShareState, 'open'>, string> = {
 export function stateLabel(s: { state: ShareState; outstanding: number; amount?: number }): string {
   if (s.state !== 'open') return STATE_LABELS[s.state];
   return s.amount !== undefined && s.outstanding < s.amount ? 'Nog ' + eur(s.outstanding) + ' open' : 'Open';
+}
+
+/**
+ * The proposals the viewer can act on: every link's receivable is in the list and editable. The Vorderingen cards and the
+ * Start block show only these (a member who only reads gets none from the server anyway).
+ */
+export function actionable(list: { receivables: Receivable[]; proposals: RepaymentProposal[] }): RepaymentProposal[] {
+  const byId = new Map(list.receivables.map((r) => [r.id, r]));
+  return list.proposals.filter((p) => p.links.length > 0 && p.links.every((l) => byId.get(l.receivableId)?.canEdit));
+}
+
+/** "Ja, koppelen" / "Koppelen": the proposal's links as POST /api/receivable-links takes them (valid input as they stand). */
+export const proposalLinks = (p: RepaymentProposal): ReceivableLinkInput[] => p.links.map((l) => ({ shareId: l.shareId, amount: l.amount }));
+
+/** "Nee" / "Niet dit": every share of the proposal is rejected, or a shared payment would come back with the shares that are left. */
+export async function rejectAll(p: RepaymentProposal): Promise<void> {
+  for (const l of p.links) await api.rejectProposal(p.transactionId, l.shareId);
 }

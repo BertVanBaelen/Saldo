@@ -5,6 +5,7 @@ package users
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -23,10 +24,12 @@ type User struct {
 	Initial string `json:"initial"`
 }
 
-// Preferences are the user's last scope and theme.
+// Preferences are the user's last scope, theme and tab list. Tabs is nil (JSON
+// null) until the user has chosen.
 type Preferences struct {
 	Scope string `json:"scope"`
 	Theme string `json:"theme"`
+	Tabs  *Tabs  `json:"tabs"`
 }
 
 // Scopes and themes the API accepts.
@@ -34,6 +37,76 @@ var (
 	Scopes = []string{"alles", "persoonlijk", "gedeeld"}
 	Themes = []string{"system", "light", "dark"}
 )
+
+// TabIDs are the five main tabs (Meer is always last and not in the list) and
+// FeatureIDs the three of them that can be off. Keep in step with NAV and
+// features.ts in web/src/app.
+var (
+	TabIDs     = []string{"start", "transacties", "overzicht", "planning", "vorderingen"}
+	FeatureIDs = []string{"overzicht", "planning", "vorderingen"}
+)
+
+// Tabs is the user's tab order (a permutation of TabIDs) and the features that
+// are off (a subset of FeatureIDs). Off is a display and notification choice.
+type Tabs struct {
+	Order    []string `json:"order"`
+	Disabled []string `json:"disabled"`
+}
+
+// DefaultTabs is today's order with every feature on.
+func DefaultTabs() Tabs {
+	return Tabs{Order: slices.Clone(TabIDs), Disabled: []string{}}
+}
+
+// Check reports a list that is not a full permutation of TabIDs or that
+// switches off something other than a feature.
+func (t Tabs) Check() error {
+	if len(t.Order) != len(TabIDs) {
+		return apperr.Invalid("Kies elk onderdeel precies één keer.")
+	}
+	for i, id := range t.Order {
+		if !slices.Contains(TabIDs, id) || slices.Contains(t.Order[:i], id) {
+			return apperr.Invalid("Kies elk onderdeel precies één keer.")
+		}
+	}
+	for i, id := range t.Disabled {
+		if !slices.Contains(FeatureIDs, id) || slices.Contains(t.Disabled[:i], id) {
+			return apperr.Invalid("Alleen Overzicht, Planning en Vorderingen kunnen uit.")
+		}
+	}
+	return nil
+}
+
+// parseTabs reads the stored column: strict on write, forgiving on read. NULL
+// and unreadable text (a hand edit) mean "never chosen"; any other list is
+// repaired like resolveTabs in web/src/app/nav.ts does: known ids stay in their
+// stored order, unknown and double ones go, missing ones follow in the default
+// order (a tab added later appears at the end), and only features can be off
+// (a missing feature is on). So a later version never turns stored lists into
+// "never chosen" or unmutes a notification.
+func parseTabs(s sql.NullString) *Tabs {
+	var stored Tabs
+	if !s.Valid || json.Unmarshal([]byte(s.String), &stored) != nil {
+		return nil
+	}
+	t := Tabs{Order: []string{}, Disabled: []string{}}
+	for _, id := range stored.Order {
+		if slices.Contains(TabIDs, id) && !slices.Contains(t.Order, id) {
+			t.Order = append(t.Order, id)
+		}
+	}
+	for _, id := range TabIDs {
+		if !slices.Contains(t.Order, id) {
+			t.Order = append(t.Order, id)
+		}
+	}
+	for _, id := range stored.Disabled {
+		if slices.Contains(FeatureIDs, id) && !slices.Contains(t.Disabled, id) {
+			t.Disabled = append(t.Disabled, id)
+		}
+	}
+	return &t
+}
 
 // Initial is the upper-case first letter of a name, for avatars.
 func Initial(name string) string {
@@ -61,9 +134,10 @@ func CheckName(name string) (string, error) {
 func Get(ctx context.Context, db *sql.DB, id int64) (User, Preferences, error) {
 	var u User
 	var p Preferences
+	var tabs sql.NullString
 	err := db.QueryRowContext(ctx,
-		`SELECT id, display_name, email, role, last_scope, theme FROM users WHERE id = ?`, id).
-		Scan(&u.ID, &u.Name, &u.Email, &u.Role, &p.Scope, &p.Theme)
+		`SELECT id, display_name, email, role, last_scope, theme, nav_tabs FROM users WHERE id = ?`, id).
+		Scan(&u.ID, &u.Name, &u.Email, &u.Role, &p.Scope, &p.Theme, &tabs)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, Preferences{}, apperr.ErrNotFound
 	}
@@ -71,7 +145,25 @@ func Get(ctx context.Context, db *sql.DB, id int64) (User, Preferences, error) {
 		return User{}, Preferences{}, err
 	}
 	u.Initial = Initial(u.Name)
+	p.Tabs = parseTabs(tabs)
 	return u, p, nil
+}
+
+// DisabledFeatures are the features the user has switched off (empty when they
+// have not chosen, or when the user is gone).
+func DisabledFeatures(ctx context.Context, db *sql.DB, id int64) (map[string]bool, error) {
+	var s sql.NullString
+	err := db.QueryRowContext(ctx, `SELECT nav_tabs FROM users WHERE id = ?`, id).Scan(&s)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	off := map[string]bool{}
+	if t := parseTabs(s); t != nil {
+		for _, f := range t.Disabled {
+			off[f] = true
+		}
+	}
+	return off, nil
 }
 
 // List returns every user, in the order they joined.
@@ -110,11 +202,11 @@ func SetName(ctx context.Context, db *sql.DB, id int64, name string) (User, erro
 	return u, err
 }
 
-// SetPreferences changes the scope and/or theme (nil leaves a value as is)
-// and returns the stored preferences.
-func SetPreferences(ctx context.Context, db *sql.DB, id int64, scope, theme *string) (Preferences, error) {
-	if scope == nil && theme == nil {
-		return Preferences{}, apperr.Invalid("Geef een weergave of een thema op.")
+// SetPreferences changes the scope, theme and/or tab list (nil leaves a value
+// as is) and returns the stored preferences.
+func SetPreferences(ctx context.Context, db *sql.DB, id int64, scope, theme *string, tabs *Tabs) (Preferences, error) {
+	if scope == nil && theme == nil && tabs == nil {
+		return Preferences{}, apperr.Invalid("Geef een weergave, een thema of de onderdelen op.")
 	}
 	if scope != nil && !slices.Contains(Scopes, *scope) {
 		return Preferences{}, apperr.Invalid("Kies alles, persoonlijk of gedeeld.")
@@ -122,9 +214,25 @@ func SetPreferences(ctx context.Context, db *sql.DB, id int64, scope, theme *str
 	if theme != nil && !slices.Contains(Themes, *theme) {
 		return Preferences{}, apperr.Invalid("Kies systeem, licht of donker.")
 	}
+	// shortcut: a JSON null for tabs equals an absent field (a Go pointer cannot tell them apart); the client never sends null.
+	var stored any
+	if tabs != nil {
+		if err := tabs.Check(); err != nil {
+			return Preferences{}, err
+		}
+		t := *tabs
+		if t.Disabled == nil {
+			t.Disabled = []string{}
+		}
+		b, err := json.Marshal(t)
+		if err != nil {
+			return Preferences{}, err
+		}
+		stored = string(b)
+	}
 	res, err := db.ExecContext(ctx,
-		`UPDATE users SET last_scope = COALESCE(?, last_scope), theme = COALESCE(?, theme) WHERE id = ?`,
-		scope, theme, id)
+		`UPDATE users SET last_scope = COALESCE(?, last_scope), theme = COALESCE(?, theme), nav_tabs = COALESCE(?, nav_tabs) WHERE id = ?`,
+		scope, theme, stored, id)
 	if err != nil {
 		return Preferences{}, err
 	}

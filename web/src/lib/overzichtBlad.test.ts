@@ -94,8 +94,8 @@ describe('findBladRow · the Inkomen sheet', () => {
     expect(find('inkomen-12')!.row).toMatchObject({ icon: '🎁' });
   });
 
-  it('"Overschrijvingen" and "Niet gecategoriseerd" are dots', () => {
-    expect(hit('inkomen-overschrijving')).toEqual({ name: 'Overschrijvingen', title: 'Overschrijvingen', amount: 21850, dot: true });
+  it('"Van eigen rekeningen" and "Niet gecategoriseerd" are dots', () => {
+    expect(hit('inkomen-overschrijving')).toEqual({ name: 'Van eigen rekeningen', title: 'Van eigen rekeningen', amount: 21850, dot: true });
     expect(hit('inkomen-geen')).toEqual({ name: 'Niet gecategoriseerd', title: 'Niet gecategoriseerd', amount: 5000, dot: true });
   });
 

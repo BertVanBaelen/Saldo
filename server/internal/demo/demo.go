@@ -177,6 +177,8 @@ func seed(ctx context.Context, tx *sql.Tx, p bank.Provider) (int, error) {
 			return 0, err
 		}
 	}
+	// nav_tabs stays NULL: like every existing user after the update, a demo user has not chosen the features yet,
+	// so the first screen of a fresh demo is the first-sign-in page (1.3-4).
 	// The demo uses the default tree; its history stays on the top categories.
 	if err := categorise.SeedDefaults(ctx, tx); err != nil {
 		return 0, err

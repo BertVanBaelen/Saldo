@@ -52,7 +52,7 @@ describe('ReceiptBody · the paper', () => {
   ])('has no budget lines on %s (the model carries them for months only), but every row and trend', (_name, model) => {
     const c = paper(model);
     expect(c.textContent).not.toMatch(/budget|gemiddeld/);
-    expect(names(c)).toEqual(['INKOMEN', 'Salaris', 'Overschrijvingen', 'UITGAVEN', 'Wonen', 'Wonen zelf', 'Energie', 'Naar gedeelde rekening', 'Boodschappen', 'Vervoer', 'Niet gecategoriseerd', 'GESPAARD', 'Naar Spaarrekening', 'OVER', model.period === 'eigen' ? 'vorige periode' : model.period === 'jaar' ? 'vorig jaar' : 'vorig kwartaal']);
+    expect(names(c)).toEqual(['INKOMEN', 'Salaris', 'Van eigen rekeningen', 'UITGAVEN', 'Wonen', 'Wonen zelf', 'Energie', 'Naar gedeelde rekening', 'Boodschappen', 'Vervoer', 'Niet gecategoriseerd', 'GESPAARD', 'Naar Spaarrekening', 'OVER', model.period === 'eigen' ? 'vorige periode' : model.period === 'jaar' ? 'vorig jaar' : 'vorig kwartaal']);
     expect(trend('Vervoer')).toBe('+22 %');
   });
 
@@ -74,7 +74,7 @@ describe('ReceiptBody · the paper', () => {
     expect(names(c)).toEqual([
       'INKOMEN',
       'Salaris',
-      'Overschrijvingen',
+      'Van eigen rekeningen',
       'UITGAVEN',
       'Wonen',
       'budget 1.200,00 · 96 %',

@@ -2,9 +2,10 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError, NETWORK_MESSAGE } from '../lib/api';
 import { installPush, KEY, KEY_BYTES, type PushOptions } from '../test/push';
-import { renderAt, stubApi } from '../test/helpers';
+import { DEFAULT_TABS } from '../app/nav';
+import { ME, renderAt, stubApi } from '../test/helpers';
 import { NOTIFICATIONS, stubNotifications } from '../test/notifications';
-import type { NotificationSettings } from '../lib/types';
+import type { FeatureId, Me, NotificationSettings } from '../lib/types';
 
 // The app heals push at its start (AppContext); this file looks at the card, so that run is left out here.
 vi.mock('../lib/push', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/push')>()), syncPush: vi.fn(async () => undefined) }));
@@ -393,6 +394,56 @@ describe('Meldingen · groups and types from the server', () => {
     expect((await emailSwitch()).checked).toBe(false);
     expect(quietSwitch().checked).toBe(false);
     expect(screen.getByRole('radio', { name: '6 maanden' }).getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+// 1.3-3: a type of a feature that is off is muted on the server; the screen says so in the subline and keeps the chips.
+describe('Meldingen · a feature that is off', () => {
+  const without = (...disabled: FeatureId[]): Me => ({ ...ME, preferences: { ...ME.preferences, tabs: { order: DEFAULT_TABS.order, disabled } } });
+  const typeRow = (key: string) => screen.getByText(nameOf(key)).closest('.ml-type') as HTMLElement;
+  const subOf = (key: string) => typeRow(key).querySelector('.ml-type-sub')?.textContent;
+  const readyAs = async (me: Me) => {
+    renderAt('/meldingen', me);
+    await emailSwitch();
+  };
+
+  it.each([
+    [['planning'], 'Planning', ['rood', 'buffer']],
+    [['overzicht'], 'Overzicht', ['week', 'month']],
+    [['vorderingen'], 'Vorderingen', ['receivables']],
+  ] as const)('with %s off, replaces the subline of its rows and of no other', async (disabled, name, keys) => {
+    setup(SUBSCRIBED);
+    await readyAs(without(...disabled));
+    for (const t of TYPES) {
+      if ((keys as readonly string[]).includes(t.key)) {
+        expect(subOf(t.key)).toBe(name + ' staat uit · geen meldingen');
+        expect(typeRow(t.key).classList.contains('ml-type--off')).toBe(true);
+        expect(screen.queryByText(t.subline)).toBeNull();
+      } else {
+        expect(subOf(t.key)).toBe(t.subline);
+        expect(typeRow(t.key).classList.contains('ml-type--off')).toBe(false);
+      }
+    }
+  });
+
+  it('keeps the chips of a muted row: their state is the stored choice and they still save', async () => {
+    const { notif } = setup(SUBSCRIBED);
+    await readyAs(without('planning'));
+    for (const key of ['rood', 'buffer']) {
+      expect(pressed(chip(key, 'push'))).toBe(storedType(NOTIFICATIONS, key).push);
+      expect(pressed(chip(key, 'email'))).toBe(storedType(NOTIFICATIONS, key).email);
+    }
+    const el = chip('rood', 'push');
+    fireEvent.click(el);
+    expect(pressed(el)).toBe(false);
+    await waitFor(() => expect(notif.save).toHaveBeenCalledWith({ types: { rood: { push: false } } }));
+  });
+
+  it('says nothing about muting when every feature is on', async () => {
+    setup(SUBSCRIBED);
+    await ready();
+    expect(screen.queryByText(/staat uit/)).toBeNull();
+    for (const t of TYPES) expect(subOf(t.key)).toBe(t.subline);
   });
 });
 

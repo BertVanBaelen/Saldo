@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, errorMessage } from '../lib/api';
 import { syncPush } from '../lib/push';
 import { clearAsyncCache } from '../lib/useAsync';
-import type { Alert, Me, Scope, SyncStatus, Theme, User } from '../lib/types';
+import type { Alert, FeatureId, Me, Scope, SyncStatus, Tabs, Theme, User } from '../lib/types';
+import { resolveTabs } from './nav';
 
 /** A link or a button in the toast (longer on screen): `to` is a router path, `run` an undo, a retry or similar. */
 export type ToastAction = { label: string; to: string } | { label: string; run: () => void };
@@ -30,6 +31,10 @@ export interface AppContextValue {
   setScope: (s: Scope) => void;
   theme: Theme;
   setTheme: (t: Theme) => void;
+  /** The saved tab list as the server has it; `null` until the user has chosen. Read it through `orderedTabs` and `featureOn`. */
+  tabs: Tabs | null;
+  setTabs: (t: Tabs) => void;
+  featureOn: (id: FeatureId) => boolean;
   toast: (text: string, action?: ToastAction) => void;
   /** Shows a running toast; call the result with the outcome. */
   task: (title: string) => FinishToast;
@@ -108,6 +113,7 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
   const me = useMemo<Me>(() => ({ ...initial, user }), [initial, user]);
   const [scope, setScopeState] = useState<Scope>(me.preferences.scope);
   const [theme, setThemeState] = useState<Theme>(me.preferences.theme);
+  const [tabs, setTabsState] = useState<Tabs | null>(me.preferences.tabs);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [alerts, setAlerts] = useState<Alert[] | null>(null);
   const [uncategorised, setUncategorised] = useState<number | null>(null);
@@ -219,6 +225,23 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
     [save],
   );
 
+  // Each tab save sends the whole list: they go one after another, so a slower earlier PUT cannot overwrite a newer list.
+  const tabsSaving = useRef<Promise<void> | null>(null);
+  const setTabs = useCallback(
+    (t: Tabs) => {
+      setTabsState(t);
+      if (!isOnline()) return;
+      const run = () => api.savePreferences({ tabs: t }).then(() => undefined, (e: unknown) => toast(errorMessage(e)));
+      const p = tabsSaving.current ? tabsSaving.current.then(run) : run();
+      tabsSaving.current = p;
+      void p.then(() => {
+        if (tabsSaving.current === p) tabsSaving.current = null;
+      });
+    },
+    [toast],
+  );
+  const featureOn = useCallback((id: FeatureId) => !resolveTabs(tabs).disabled.includes(id), [tabs]);
+
   const refreshShell = useCallback(() => {
     const s = scopeRef.current;
     api.alerts(s).then(
@@ -298,6 +321,9 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
       setScope,
       theme,
       setTheme,
+      tabs,
+      setTabs,
+      featureOn,
       toast,
       task,
       holdToast,
@@ -314,7 +340,7 @@ export function AppProvider({ me: initial, children }: { me: Me; children: React
       followSync,
       dataVersion,
     }),
-    [me, scope, setScope, theme, setTheme, toast, task, holdToast, releaseToast, toasts, online, loadedAt, alerts, uncategorised, refreshShell, syncing, startSync, followSync, dataVersion],
+    [me, scope, setScope, theme, setTheme, tabs, setTabs, featureOn, toast, task, holdToast, releaseToast, toasts, online, loadedAt, alerts, uncategorised, refreshShell, syncing, startSync, followSync, dataVersion],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

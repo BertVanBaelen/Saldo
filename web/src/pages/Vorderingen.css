@@ -20,10 +20,6 @@
 .vd-dim { font-size: 13px; line-height: 1.45; color: var(--muted); }
 .vd-help { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
 
-/* The thin progress bar (VorderingenParts.tsx) */
-.vd-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
-.vd-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--green); }
-
 /* Summary */
 .vd-sum { gap: 8px; }
 .vd-sum-amt { font-size: 28px; font-weight: 500; letter-spacing: -0.01em; }

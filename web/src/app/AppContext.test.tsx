@@ -1,9 +1,10 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api';
-import type { Alert, BankLinkResult, SyncStatus } from '../lib/types';
+import type { Alert, BankLinkResult, Me, SyncStatus, Tabs } from '../lib/types';
 import { CATEGORISE_ALERT, CONNECTIONS, CONSENT_ALERT, ME, renderAt, stubApi, ZICHT } from '../test/helpers';
 import { AppProvider, SYNC_MAX_MS, SYNC_POLL_MS, useApp } from './AppContext';
+import { DEFAULT_TABS } from './nav';
 
 const toast = () => document.querySelector('.toast')?.textContent;
 const status = (running: boolean, connStatus: SyncStatus['connections'][number]['status'] = 'ok'): SyncStatus => ({
@@ -130,6 +131,72 @@ describe('The shell alerts follow the scope', () => {
     await act(async () => late([CATEGORISE_ALERT]));
     expect(screen.queryByText(CATEGORISE_ALERT.title)).toBeNull();
     expect(screen.getByText(CONSENT_ALERT.title)).toBeTruthy();
+  });
+});
+
+describe('The tab list', () => {
+  const off: Tabs = { ...DEFAULT_TABS, disabled: ['planning'] };
+  function Probe() {
+    const { tabs, setTabs, featureOn } = useApp();
+    return (
+      <>
+        <button type="button" onClick={() => setTabs(off)}>
+          zet uit
+        </button>
+        <output data-testid="t">{`${tabs === null ? 'nooit gekozen' : tabs.disabled.join(',') || 'alles aan'} | planning ${featureOn('planning')} | overzicht ${featureOn('overzicht')}`}</output>
+      </>
+    );
+  }
+  const setup = (me: Me = ME) => {
+    const stub = stubApi();
+    render(
+      <AppProvider me={me}>
+        <Probe />
+      </AppProvider>,
+    );
+    return stub;
+  };
+  const shown = () => screen.getByTestId('t').textContent;
+
+  it('starts with the saved list, and with every feature on when the user never chose', () => {
+    setup();
+    expect(shown()).toBe('alles aan | planning true | overzicht true');
+    cleanup();
+    setup({ ...ME, preferences: { ...ME.preferences, tabs: null } });
+    expect(shown()).toBe('nooit gekozen | planning true | overzicht true');
+  });
+
+  it('shows a new list at once and saves it once', () => {
+    const stub = setup({ ...ME, preferences: { ...ME.preferences, tabs: null } });
+    fireEvent.click(screen.getByRole('button', { name: 'zet uit' }));
+    expect(shown()).toBe('planning | planning false | overzicht true');
+    expect(stub.savePreferences).toHaveBeenCalledTimes(1);
+    expect(stub.savePreferences).toHaveBeenCalledWith({ tabs: off });
+  });
+
+  it('saves quick changes one after another, in call order, so the server keeps the newest list', async () => {
+    let fail: (e: Error) => void = () => undefined;
+    const stub = stubApi();
+    stub.savePreferences.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    let set: (t: Tabs) => void = () => undefined;
+    function Grab() {
+      set = useApp().setTabs;
+      return null;
+    }
+    render(
+      <AppProvider me={ME}>
+        <Grab />
+      </AppProvider>,
+    );
+    const second: Tabs = { ...DEFAULT_TABS, disabled: ['overzicht'] };
+    act(() => set(off));
+    act(() => set(second));
+    await act(async () => undefined);
+    expect(stub.savePreferences).toHaveBeenCalledTimes(1);
+    expect(stub.savePreferences).toHaveBeenLastCalledWith({ tabs: off });
+    fail(new Error('down'));
+    await waitFor(() => expect(stub.savePreferences).toHaveBeenCalledTimes(2));
+    expect(stub.savePreferences).toHaveBeenLastCalledWith({ tabs: second });
   });
 });
 

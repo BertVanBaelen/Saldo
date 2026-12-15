@@ -13,14 +13,15 @@ Set on 3 Nov 2026 (analysis 10 and 11), extended on 30 Nov 2026 with local recei
 7. **Receivables, Throw Deck and monthly budget extras** (1.1): track money advanced to others and its repayment, categorise quickly, and plan an extra amount for one selected month. BUDGET-1 is implemented locally, not released; receivables and Throw Deck remain in analysis.
 8. **Local receipt intelligence** (1.2, moved from 1.1): private PDF storage, line-item extraction, learned mappings and local-model fallback. The existing receipt scope is unchanged.
 9. **App features and clearer transfers** (1.3, built 10 Dec 2026, version 1.3.0 set): switch Overzicht, Planning and Vorderingen on or off per user (off means off: tab, Start widgets, notifications, page), choose them at the first sign-in, a Vorderingen widget on Start, and plain wording for what a transfer between your own accounts does. Small, and independent of the receipts.
-10. Then investments (2.0).
+10. **AI category suggestions** (1.4, built 15 Dec 2026): a second add-on, `saldo-ai`, suggests a category for a new counterparty through a provider the installer picks; Saldo asks after each bank sync and the user confirms. The local engine and benchmark are a later phase, MCP and a chatbot stay parked in [vX](vX-later/README.md).
+11. Then investments (2.0).
 
 ```mermaid
 flowchart LR
   v01[0.1 Mockup] --> v02[0.2 Foundation and first bank link]
   v02 --> v03[0.3 Bank sync] --> v04[0.4 Categorisation] --> v05[0.5 Bilance import]
   v05 --> v06[0.6 Shared accounts] --> v07[0.7 Overview] --> v08[0.8 Planning] --> v09[0.9 Notifications] --> v10[1.0 Release]
-  v10 --> v11[1.1 Receivables, Throw Deck and budget extras] --> v12[1.2 Local receipts] --> v13[1.3 App features and clearer transfers] --> v20[2.0 Investments]
+  v10 --> v11[1.1 Receivables, Throw Deck and budget extras] --> v12[1.2 Local receipts] --> v13[1.3 App features and clearer transfers] --> v14[1.4 AI category suggestions] --> v20[2.0 Investments]
 ```
 
 ## Versions at a glance
@@ -44,6 +45,7 @@ flowchart LR
 | [1.1](v1.1-receivables-and-planning/README.md) | Receivables, Throw Deck and monthly budget extras | record who owes part of a transaction, track repayments and weekly reminders, categorise quickly, and increase a budget for one selected month | user decisions, 8 Dec 2026 | remaining work to size | BUDGET-1 implemented locally; remaining features in analysis |
 | [1.2](v1.2-receipts/README.md) | Local receipts and line categorisation | attach a PDF receipt, extract and categorise its lines locally, learn corrections and apply a reviewed split to the transaction | – | 1 S · 4 M · 1 L | built, version 1.2.0 set on branch `v1.2-receipts` (10 Dec 2026), released on merge to `main` |
 | [1.3](v1.3-app-features-and-transfers/README.md) | App features and clearer transfers | switch Overzicht, Planning and Vorderingen on or off (off means off everywhere), choose them at your first sign-in, see a Vorderingen widget on Start, and read plainly what a transfer between your own accounts does | user request, 10 Dec 2026 | 4 S · 1 M | built, version 1.3.0 set |
+| [1.4](v1.4-saldo-ai/README.md) | AI category suggestions (saldo-ai) | get a category suggested for a new counterparty by an AI provider you choose (Gemini, OpenAI or a server of your own), through a second add-on, and confirm it with a tap; Saldo works as before without the add-on | user request, 15 Dec 2026 | 2 M · 1 S, later 1 L | built on branch `v1.4-saldo-ai`; `saldo-ai` stays `0.1.0-dev` until the real-server check |
 | [2.0](v2.0-investments/README.md) | Investments | see net worth per platform | v2 | 1 S · 2 M | later |
 | [vX](vX-later/README.md) | Later, not scheduled | ask an outside AI about your budget through a read-only MCP server; chat with your budget inside Saldo | user request, 15 Dec 2026 | to size | parked, analysis notes only |
 
@@ -57,6 +59,7 @@ flowchart LR
 - **1.1:** BUDGET-1 is implemented locally; finish its visual/device release checks. Continue the [receivables and Throw Deck analysis](v1.1-receivables-and-planning/README.md): net-own-expense accounting and certainty-based automatic repayment matching are confirmed, but lifecycle edge cases and the deck interaction still need decisions before their implementation plans.
 - **1.2 (10 Dec 2026):** 1.1.0 is released. Receipts are built on branch `v1.2-receipts` (version 1.2.0 set) as the **learned-list version, without a model** (PDF text with `pdftotext`, discounts, rest line, review, split, learned list); the local model (RECEIPT-5), the transaction suggestion (RECEIPT-3) and a screen for the learned list are deferred. Still to check on the real add-on: Poppler's `-raw` output on the user's tickets, opening the PDF on a phone, and a sample from other shops. See [v1.2-receipts](v1.2-receipts/README.md). Investments remain in 2.0.
 - **1.3 (10 Dec 2026):** built on branch `v1.3-app-features` (version 1.3.0 set; reviewed once at the end; nothing committed yet when this was written); 1.2 is merged and released (v1.2.0). Five phases: Onderdelen, the setting for features on or off and the tab order (1.3-1, migration 0029); clearer transfer wording (1.3-2, strings only); off means off, i.e. notifications and in-page controls (1.3-3); the first-sign-in choice (1.3-4); a Vorderingen widget on Start (1.3-5). Decided by the user: features on or off, "fully off", the first-sign-in step, the widget, relabel-only for transfers. The user approved the whole analysis on 10 Dec 2026, including the proposals (D6 to D13, O2 and O3 of the version README: which features are switchable, one list on the server, the name "Onderdelen", existing users seeing the step once, the Dutch wording). Only O1 stays open: whether the planning type "Overschrijving" should go. See [v1.3-app-features-and-transfers](v1.3-app-features-and-transfers/README.md).
+- **1.4 (15 Dec 2026):** built on branch `v1.4-saldo-ai` (phases 1 and 2 of the [AI add-on design](../docs/superpowers/specs/2026-12-15-saldo-ai-addon-design.md); the release plumbing and version numbers are the last step). The owner must still do the **real-server check** that gates `saldo-ai` 0.1.0 (the derived hostname, one real suggestion through a billed key): the list is in the [version README](v1.4-saldo-ai/README.md#real-server-check-owner-gates-saldo-ai-010), with the known limits. The local engine and benchmark (phase 4) are not built. See [v1.4-saldo-ai](v1.4-saldo-ai/README.md).
 
 ## Historical next steps (10 Nov 2026)
 Written 10 Nov 2026, after 0.3.0 was released. The order is the one set on 3 Nov; this section says what to do now, which phases come next and what each needs, and what 0.3 left behind. No dates, as before.
@@ -126,6 +129,7 @@ Small items, to do when the area is touched: `ValidIBAN` does not check the leng
 - From 0.2 on, every version ends with a tagged add-on release `0.N.0`: CI builds the multi-arch images (amd64, aarch64), pushes them to `ghcr.io`, and Home Assistant offers the update from the repository URL. Fixes in between are `0.N.x`.
 - The release is triggered by the `version` in `saldo/config.yaml` on main: once CI passes there, the release workflow publishes the image, tags `v<version>` and takes the notes from `saldo/CHANGELOG.md`. Merging work without releasing needs a `-dev` suffix on the version (0.3.0 was released before its exit criteria were met).
 - A database backup is taken before every update that migrates the schema (Home Assistant backup, encrypted).
+- The second add-on, `saldo-ai` (1.4), has its own version in `saldo-ai/config.yaml` and stays `0.1.0-dev` until the owner has checked it on the real server (the `-dev` suffix keeps the release workflow from publishing it).
 - Version 0.1 (the mockup) is not an add-on; it is served by `finance-mockup/serve.ps1`.
 - 1.0.0 follows the full security review (1.0-2) and the restore test (1.0-3).
 
@@ -267,6 +271,14 @@ Scope confirmed on 8 Dec 2026; the [analysis](v1.1-receivables-and-planning/READ
 | START-1 | A Vorderingen widget on Start: what is still owed, by whom, and repayments to confirm | 1.3-5 |
 | XFER-1 | Plain wording for a transfer between your own accounts on a transaction, in Overzicht and in Categorieën, with no change to the numbers | 1.3-2 |
 
+### 1.4 · AI category suggestions
+| Id | Feature | Phase |
+|---|---|---|
+| AI-1 | The `saldo-ai` add-on: OpenAI-compatible adapter with presets (`gemini`, `openai`, `custom`), shared secret, daily cap, answers limited to the offered categories | 1.4-1 |
+| AI-2 | A step after each bank sync asks about new counterparties; the answer is an AI item in the suggestions list, confirmed or dismissed like any other | 1.4-2 |
+| AI-3 | A status line on Meer: which provider is active and whether text leaves the network | 1.4-2 |
+| AI-4 | Local engine (`llama.cpp` with a Qwen model) and a benchmark on the owner's own rows (not built) | 1.4-4 |
+
 ### 2.0 · Investments
 | Id | Feature | Phase |
 |---|---|---|
@@ -275,7 +287,7 @@ Scope confirmed on 8 Dec 2026; the [analysis](v1.1-receivables-and-planning/READ
 | INV-3 | Price lookups by ISIN [C] | 2.0-3 |
 
 ## Concepts per version
-Generated from the "Concepts" row of every phase file. Version 1.1 is being analysed and is not listed here until its phase files are approved; the former receipt column is now 1.2. Version 1.3 is analysed only and is not listed either.
+Generated from the "Concepts" row of every phase file. Version 1.1 is being analysed and is not listed here until its phase files are approved; the former receipt column is now 1.2. Versions 1.3 and 1.4 are not listed either.
 
 <!-- concept-matrix -->
 | Concept | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 | 1.2 | 2.0 |

@@ -54,6 +54,18 @@ Saldo tells you by push on your phone and by e-mail when an account heads into i
 ## Export of your data
 Instellingen → Gegevens downloads your own data: choose what to include (accounts, transactions, categories, rules, recurring items, planned items) and a format. **CSV** is a zip with one file per part, with `;` as separator, which opens correctly in a Belgian Excel; **JSON** is one file. It holds only the accounts you can see, amounts in cents and IBANs masked as in the app, plus the saldo history of manual accounts. It does not hold your sign-in data, your devices, push subscriptions, the Enable Banking key or the files you imported. Each export is written to Saldo's audit log (what was exported, never the content).
 
+## AI category suggestions (optional)
+Saldo can suggest a category for a counterparty it has not seen before: one with no rule and no earlier choices to learn from. A second add-on, **Saldo AI**, does the asking: it passes a question to the AI provider **you** choose (Gemini, OpenAI or any OpenAI-compatible server, also one on your own network). It is optional and **off by default**: while `ai_secret` is empty Saldo does not contact it and logs nothing about it. Saldo itself never holds an AI key or an AI address.
+1. Install and configure Saldo AI first and read "What leaves your network" in its **Documentation** tab: you choose the provider and accept its terms.
+2. Enter the same text of at least 16 characters as `ai_secret` here and as `shared_secret` in Saldo AI, then restart Saldo.
+3. Open **Meer**: the line "Categoriesuggesties" names the provider and says whether names and communications leave your network. Saldo finds the add-on by its hostname on Home Assistant's internal network, which starts like Saldo's own (**Info** tab) and ends in `-saldo-ai`; if it does not, enter the add-on's hostname from its own **Info** tab as `ai_host`.
+
+How it works:
+- After each bank sync, a step asks about new counterparties: rows without a category booked in the last 90 days, newest first, asked in batches of at most 20. Own-account transfers, rows without a counterparty name, counterparties Saldo can already guess from your earlier choices and counterparties you confirmed or dismissed before are left out. An answer is asked again after 30 days when the add-on had none, or when you change the provider or model.
+- The answer shows under **Categorieën** as "Voorstel van AI", with "Nieuwe tegenpartij" and without a percentage. You confirm or dismiss it; **nothing is applied without your tap.** Confirming categorises the waiting rows of that counterparty in the same direction only (a refund stays when you confirm a purchase) and, as with every suggestion, creates a rule for the counterparty. That rule does not look at whether money comes in or goes out.
+- Sent per question: the counterparty name, the communication (at most 200 characters, with IBANs, structured communications, numbers of six or more digits, e-mail addresses and amounts masked), whether the money came in or went out, and the category names. **Never** the amount, date, IBAN of either side, account, user, balance, note or receipt. The masking holds back more than strictly needed (a date or a house number with a postal code goes too), but **names of people cannot be masked**: a counterparty or a free text can hold one, and it leaves your network as written when the provider is not on your own network.
+- Saldo works exactly as before when the add-on is missing, off or down. With `ai_secret` set but the add-on not found, or the two secrets different, Meer simply shows no "Categoriesuggesties" line and no error is shown.
+
 ## Options
 | Option | Meaning |
 |---|---|
@@ -65,6 +77,8 @@ Instellingen → Gegevens downloads your own data: choose what to include (accou
 | `smtp_user`, `smtp_password` | Your account at the mail server; often an app password. |
 | `smtp_from` | The sender, for example `Saldo <saldo@example.com>`. Empty uses `smtp_user`. |
 | `admin_recovery` | Off by default. When on, every start writes a link to choose a new password for the first admin to the log (valid 1 hour), with a warning. Use it only when you are locked out, and turn it off right after: anyone who can read the log can use the link. |
+| `ai_secret` | Optional. The shared secret with the Saldo AI add-on: a long random text of at least 16 characters, equal to `shared_secret` in its options. Empty (the default) keeps AI suggestions off and nothing is sent anywhere. Like every option it sits in `options.json`, so it is in your (encrypted) backups. Never written to the log. |
+| `ai_host` | Optional. The hostname of the Saldo AI add-on (its **Info** tab, for example `a1b2c3d4-saldo-ai`), only when Saldo does not find it by itself. Empty derives it from Saldo's own hostname. |
 
 ## Backups and recovery
 Home Assistant backs up Saldo with the add-on stopped (a cold backup), so the database is never copied mid-write. Everything Saldo keeps is in the add-on's `/data` folder, and so in that backup:

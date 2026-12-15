@@ -158,6 +158,9 @@ func serve() error {
 		if _, err := demo.SeedTickets(ctx, database, log); err != nil {
 			return err
 		}
+		if _, err := demo.SeedAI(ctx, database, log); err != nil {
+			return err
+		}
 		// The seeded demo connections hold no session to fetch with, and the
 		// story has nothing after the demo date anyway.
 		opts.Syncer = demo.Syncer{Store: ledger.New(database)}

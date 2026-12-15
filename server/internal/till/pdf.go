@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"time"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
@@ -40,6 +41,10 @@ func Read(ctx context.Context, path string) (Parsed, error) {
 	bin, err := exec.LookPath("pdftotext")
 	if err != nil {
 		return Parsed{}, ErrNoReader
+	}
+	// An absolute path can never start with "-", so pdftotext cannot take it for an option.
+	if path, err = filepath.Abs(path); err != nil {
+		return Parsed{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()

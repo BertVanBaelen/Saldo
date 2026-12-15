@@ -2,7 +2,7 @@ module github.com/BertVanBaelen/Saldo/server
 
 go 1.27
 
-toolchain go1.27.3
+toolchain go1.27.5
 
 require (
 	golang.org/x/crypto v0.61.0

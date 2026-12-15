@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run; runs on main always finish (they release).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   server:
     runs-on: ubuntu-latest
@@ -33,16 +38,37 @@ jobs:
       # The timing bound of the transfer detection means nothing under -race (the test skips itself there).
       - name: Transfer detection speed (without the race detector)
         run: go test -count=1 -run 'TestTransferDetectionSpeed|TestReportMonthsSpeed' ./internal/ledger/
-      # The race detector makes SQLite about 85 times slower; the full suite grew past 30 minutes (3a4f19c).
-      # -short leaves out the slow tests that use no goroutines (they ran in the plain step), so what the race
-      # detector reads is the concurrent code: sync, imports in flight, rate limits.
-      - name: Tests (race detector)
-        run: go test -race -short -timeout 30m ./...
       - uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
         with:
           repo-checkout: false
           work-dir: server
           go-version-file: server/go.mod
+
+  # The race detector makes SQLite about 85 times slower; the full suite grew past 30 minutes (3a4f19c).
+  # -short leaves out the slow tests that use no goroutines (they ran in the plain step of server), so what the
+  # race detector reads is the concurrent code: sync, imports in flight, rate limits. The tests are dealt over
+  # parallel shards (.github/scripts/race-shard.sh), since one package alone (server) took over 8 minutes.
+  race:
+    name: race (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Tests (race detector)
+        run: bash ../.github/scripts/race-shard.sh ${{ matrix.shard }} 4
 
   web:
     runs-on: ubuntu-latest
@@ -95,3 +121,22 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: false
+
+  # The one check that branch protection requires on main, so jobs can be added or renamed freely.
+  ci-ok:
+    if: always()
+    needs: [server, race, web, secrets, image]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All jobs passed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1
+
+  # Publishes the version in saldo/config.yaml once everything above passed on a push to main.
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: ci-ok
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/release.yml

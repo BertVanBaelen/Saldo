@@ -4,6 +4,7 @@
 //   icon-maskable-512.png       Android adaptive icon: full-bleed green, glyph inside the safe zone
 //   apple-touch-icon.png (180)  iPhone: full square, iOS rounds the corners itself
 // favicon.svg is copied as is.
+//   ../saldo/icon.png (128)      Home Assistant add-on icon: the round variant
 import { readFile, mkdir, copyFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -27,6 +28,7 @@ const jobs = [
   // Safe zone of a maskable icon: a centred circle of 80 % of the size. Scale the glyph to 80 %.
   ['icon-maskable-512.png', full('<g transform="translate(9.6 9.6) scale(0.8)">' + glyph + '</g>'), 512],
   ['apple-touch-icon.png', full(glyph), 180],
+  ['../../../saldo/icon.png', round, 128],
 ];
 
 await mkdir(out, { recursive: true });

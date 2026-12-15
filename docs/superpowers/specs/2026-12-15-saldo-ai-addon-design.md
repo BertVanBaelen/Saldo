@@ -14,7 +14,7 @@ A first-time counterparty has no history, so today's suggestions (rules, then th
 - Approach 2: the gateway first, the local engine in a second step.
 
 ## Decision reversed
-Plan 1.2, decision 13 and the non-goals: "no arbitrary AI endpoint, no hosted LLM, no user-supplied cloud key". For `saldo-ai` the user decided otherwise. What stays: **Saldo itself accepts no AI URL and holds no AI key, and has no outbound AI traffic.** Only `saldo-ai` has a key and internet access, and it is off until the installer picks a provider.
+Plan 1.2, decision 13 and the non-goals: "no arbitrary AI endpoint, no hosted LLM, no user-supplied cloud key". For `saldo-ai` the user decided otherwise. What stays: **Saldo itself holds no AI key and reaches no AI provider; its only AI traffic is the fixed classify and status call to the add-on, with the shared secret.** Saldo does not check the host the installer enters in `ai_host` (the installer owns that, an accepted entry). Only `saldo-ai` has a provider key and internet access, and it is off until the installer picks a provider.
 
 ## Goals, non-goals, anti-goals
 **Goals**
@@ -42,7 +42,7 @@ Ponytail: smallest change that fully works; Go standard library only (no new dep
 
 ## How it works
 ```text
-Saldo (after each sync, background job)
+Saldo (a step that rides on each bank sync, see "When it runs")
   keys = distinct counterparties of open rows with no rule, no frequency suggestion, no stored AI answer
   -> POST http://<saldo-ai host>/v1/classify   (Bearer shared secret)
        { counterparty, communication (<=200 chars, masked), direction in|out,
@@ -61,8 +61,26 @@ saldo-ai
 - **Confirm** uses the existing route and `categorise.Assign` with origin `suggestion`, so no new origin value and no table rebuild; it also makes the viewer's rule as today. AI items are **not** part of the history backfill (`/api/suggestions/backfill`): applying AI guesses in bulk is what we avoid.
 - **Status**: `GET /api/ai/status` returns `{enabled, provider, model, leavesNetwork, ready}` to every signed-in user. Meer shows one line, for example "Categoriesuggesties via Google Gemini: namen en mededelingen worden naar Google gestuurd".
 - **Finding the add-on**: the host is `<repo hash>-saldo-ai`, derived from Saldo's own hostname (same repository, same hash). To verify on the real server; fallback is one Saldo option holding that hostname, not a free URL.
-- **Failure**: the job never runs inside the sync; timeouts and a small batch per run; an unreachable add-on is logged as a count and retried next run.
+- **Failure**: the AI step never delays or fails a sync (it runs after the sync, in the background); timeouts, batches of 20; an unreachable add-on is logged as a count and tried again at the next sync.
+
+### When it runs (owner decision, 15 Dec 2026: no timer, no polling)
+Superseded in the build: Tasks 8 and 9 first shipped a 15-minute job (`ai-suggest`); the owner asked for the step to ride on the bank sync instead (Task 11b).
+- **A round of syncing is the trigger.** A round starts when a bank sync really starts: a connection is due in the nightly catch-up, the user presses "Sync now", or the first sync after linking a bank. The nightly catch-up job itself wakes every 10 minutes but does nothing unless a connection is due; a wake-up with nothing due never starts the AI step.
+- **At the start of the round**, Saldo asks the add-on for its status in parallel with the bank calls, so the sync loses no time and Saldo knows early whether the add-on is on and ready.
+- **When both are back** (the round's bank sync has finished and the status answered) and the add-on is enabled and ready, the rows still uncategorised after the rules are sent. This pass runs in the background after the sync result is known: the sync, its status and the "Sync now" button never wait for the provider. It also runs when the sync ended with an error (rows from earlier syncs may still be open), but not on shutdown.
+- **One pass at a time.** A round that ends while a pass is running makes the pass go round once more afterwards, so rows of a second sync are not missed.
+- **A pass works in batches of 20 until nothing is left**: no unit left, the add-on answers `daily_limit` (429), three calls in a row fail, a batch stores nothing new, or Saldo shuts down. A first activation with a 90-day backlog is therefore handled in one pass, spread over days by the daily cap.
+- **Not covered, by decision**: rows added by a file import wait for the next sync; switching AI on or creating the first category of a type does nothing until the next sync ("Sync now" does it).
 - Demo mode and tests use an `ai.Fake`, like the fake bank and `push.Fake`.
+
+### Request log page in the add-on (owner decision, 15 Dec 2026)
+A small page in Home Assistant that shows which question went to which model, what came back, and how many tokens and how much time it took. One question and one answer per card (every call stands alone; there is no conversation history).
+- **Where:** a second listener in `saldo-ai` for Home Assistant Ingress (`ingress: true`, `ingress_port: 8100`, `panel_title: Saldo AI`, `panel_admin: true`), so only Home Assistant administrators see it. Static page embedded in the binary (`go:embed`), plain HTML and JavaScript, no build step. It serves `GET /` (the page) and `GET /api/log` (JSON) and nothing else.
+- **Guards (my calls; the add-on is the developer's responsibility):** the Ingress listener accepts only the Supervisor's address (`172.30.32.2`) and answers 403 to every other caller; it has no classify route; the classify API stays on port 8099 behind the shared secret; responses carry `Cache-Control: no-store` and a CSP of `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'`; the page builds every piece of text with `textContent` and never `innerHTML`, because counterparty and communication text can be written by strangers; all URLs in the page are relative (Ingress serves it under a base path).
+- **What is kept:** the last 200 calls in memory only (a ring), never on disk and never in the log output. An entry holds time, direction, outcome (`answered`, `none`, `rejected` for an answer that was not a candidate ID, `daily_limit`, `provider_error`, `timeout`), model (`provider/model`), tokens in and out when the provider reports them (otherwise absent, shown as a dash) and the duration of the provider call. Only when the option `show_requests` is on (default off) an entry also holds the counterparty, the communication (both as Saldo sent them, so already masked, each cut at 200 characters), the number of candidates and the answer with its category path.
+- **Statistics (always on, contain no text):** calls today against the daily cap, average and slowest duration, total tokens (and how many calls had no usage figure), and a count per outcome, all since the add-on started (the daily count comes from the limiter's file). Failed authentications and invalid requests are counted, not listed.
+- **Documentation consequence:** "logs no keys or row text" stays true for the log output; `DOCS.md` and `security-baseline.md` add "keeps masked text in memory only, and only when `show_requests` is on".
+- **Not covered:** the page cannot be tested against a real Ingress here; the Supervisor address and base-path behaviour go into the real-server check.
 
 ### What is asked, and what is sent (calls made after the builder check)
 **Which rows.** The job runs after the rules of the sync have run, and does not depend on a viewer. A unit is asked when all hold: it has open rows (no category, no split part) on any account; there is no stored answer for the current model; and no holder of those accounts is already offered a frequency suggestion for the key by `categorise.Suggest`, or has confirmed or dismissed one (a key the user just rejected is not asked again). Skipped before any call: rows with neither a counterparty name nor a communication, and rows whose counterparty IBAN is the IBAN of an account in Saldo (an own-account transfer, nothing to classify). At read time a frequency item for a key wins and its AI item is hidden.

@@ -31,10 +31,15 @@ func (s *Store) Suggestions(ctx context.Context, viewer int64) ([]categorise.Sug
 	return suggestions(ctx, s.db, viewer)
 }
 
-// suggestions trains on the viewer's manual and imported choices on every
+// suggestions are every suggestion offered to the viewer.
+func suggestions(ctx context.Context, q categorise.DB, viewer int64) ([]categorise.Suggestion, error) {
+	return frequencySuggestions(ctx, q, viewer)
+}
+
+// frequencySuggestions trains on the viewer's manual and imported choices on every
 // account they hold, and offers them for the rows without a category on the
 // accounts they may edit.
-func suggestions(ctx context.Context, q categorise.DB, viewer int64) ([]categorise.Suggestion, error) {
+func frequencySuggestions(ctx context.Context, q categorise.DB, viewer int64) ([]categorise.Suggestion, error) {
 	training, err := groups(ctx, q, `SELECT t.counterparty_name, t.category_id, COUNT(*), `+newest+`
 		FROM transactions t JOIN account_access me ON me.account_id = t.account_id AND me.user_id = ?
 		JOIN categories c ON c.id = t.category_id

@@ -1,0 +1,152 @@
+package ledger
+
+import (
+	"context"
+	"time"
+
+	"github.com/BertVanBaelen/Saldo/server/internal/categorise"
+)
+
+// AI suggestions (saldo-ai, docs/superpowers/specs/2026-12-15-saldo-ai-addon-design.md):
+// the job asks the add-on about units and stores one answer per unit in
+// ai_suggestions, user- and account-free.
+
+// AIUnit is what the add-on is asked about: a normalised counterparty key and
+// a direction ("in" or "out", the sign of the amount), with the newest open
+// row's counterparty name and communication as context.
+type AIUnit struct{ Key, Direction, Counterparty, Communication string }
+
+// AICandidate is a category the add-on may answer: Path is "Top > Sub" for a
+// subcategory, the name for a top category.
+type AICandidate struct {
+	ID   int64
+	Path string
+}
+
+const timeFormat = "2006-01-02T15:04:05Z"
+
+// validAnswer is true for a stored answer whose category is live and of the type of its direction.
+const validAnswer = `EXISTS (SELECT 1 FROM categories c WHERE c.id = a.category_id AND c.archived_at IS NULL
+	AND c.type = CASE a.direction WHEN 'in' THEN 'income' ELSE 'expense' END)`
+
+// AIUnits are the units to ask the add-on about, newest first, at most limit:
+// open rows (no category, no split part) booked in the 90 days before now,
+// except own-account transfers and rows with neither name nor communication.
+// A unit is skipped when any account holder is offered a frequency suggestion
+// for its key or anybody confirmed or dismissed one, and when it has an answer
+// of this model, or a "no answer" of this model younger than 30 days. An answer
+// whose category is archived or of the other type counts as "no answer".
+func (s *Store) AIUnits(ctx context.Context, now time.Time, model string, limit int) ([]AIUnit, error) {
+	own := map[string]bool{}
+	if err := eachString(ctx, s.db, `SELECT iban FROM accounts WHERE iban IS NOT NULL`, func(v ...string) {
+		own[NormalizeIBAN(v[0])] = true
+	}); err != nil {
+		return nil, err
+	}
+	delete(own, "")
+	skip := map[string]bool{} // key, or key + "\x00" + direction
+	if err := eachString(ctx, s.db, `SELECT counterparty_key FROM category_suggestions WHERE state IN ('confirmed', 'dismissed')`,
+		func(v ...string) { skip[v[0]] = true }); err != nil {
+		return nil, err
+	}
+	var holders []int64
+	if err := eachID(ctx, s.db, `SELECT DISTINCT user_id FROM account_access`, func(id int64) { holders = append(holders, id) }); err != nil {
+		return nil, err
+	}
+	for _, h := range holders {
+		list, err := frequencySuggestions(ctx, s.db, h)
+		if err != nil {
+			return nil, err
+		}
+		for _, sg := range list {
+			skip[sg.CounterpartyKey] = true
+		}
+	}
+	if err := eachString(ctx, s.db, `SELECT counterparty_key, direction FROM ai_suggestions a
+		WHERE model = ? AND (`+validAnswer+` OR created_at > ?)`, func(v ...string) { skip[v[0]+"\x00"+v[1]] = true },
+		model, now.AddDate(0, 0, -30).UTC().Format(timeFormat)); err != nil {
+		return nil, err
+	}
+
+	var out []AIUnit
+	seen := map[string]bool{}
+	err := eachString(ctx, s.db, `SELECT t.counterparty_name, t.communication, COALESCE(t.counterparty_iban, ''),
+		    CASE WHEN t.amount < 0 THEN 'out' ELSE 'in' END
+		FROM transactions t
+		WHERE t.category_id IS NULL AND `+noSplit+` AND t.amount <> 0 AND t.booking_date >= ?
+		  AND (t.counterparty_name <> '' OR t.communication <> '')
+		ORDER BY t.booking_date DESC, t.id DESC`, func(v ...string) {
+		u := AIUnit{Key: categorise.Normalise(v[0]), Direction: v[3], Counterparty: v[0], Communication: v[1]}
+		id := u.Key + "\x00" + u.Direction
+		if len(out) >= limit || own[NormalizeIBAN(v[2])] || seen[id] || skip[u.Key] || skip[id] {
+			return
+		}
+		seen[id] = true
+		out = append(out, u)
+	}, now.AddDate(0, 0, -90).Format("2006-01-02"))
+	return out, err
+}
+
+// AICandidates are the live categories of the type of direction ("income" for
+// "in", "expense" for "out"), in tree order.
+func (s *Store) AICandidates(ctx context.Context, direction string) ([]AICandidate, error) {
+	typ := "expense"
+	if direction == "in" {
+		typ = "income"
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT c.id, COALESCE(p.name || ' > ', '') || c.name
+		FROM categories c LEFT JOIN categories p ON p.id = c.parent_id
+		WHERE c.archived_at IS NULL AND c.type = ?
+		ORDER BY COALESCE(p.sort_order, c.sort_order), COALESCE(p.id, c.id), c.parent_id IS NOT NULL, c.sort_order, c.id`, typ)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AICandidate
+	for rows.Next() {
+		var c AICandidate
+		if err := rows.Scan(&c.ID, &c.Path); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// SaveAIAnswer stores the add-on's answer for a unit, replacing the previous
+// one; categoryID 0 stores "no answer".
+func (s *Store) SaveAIAnswer(ctx context.Context, u AIUnit, categoryID int64, model string) error {
+	var category any
+	if categoryID != 0 {
+		category = categoryID
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO ai_suggestions (counterparty_key, direction, category_id, model) VALUES (?, ?, ?, ?)
+		ON CONFLICT (counterparty_key, direction) DO UPDATE SET category_id = excluded.category_id, model = excluded.model,
+		    created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, u.Key, u.Direction, category, model)
+	return err
+}
+
+// eachString calls f with the text columns of every row of query.
+func eachString(ctx context.Context, q categorise.DB, query string, f func(...string), args ...any) error {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return err
+	}
+	v := make([]string, len(cols))
+	ptr := make([]any, len(cols))
+	for i := range v {
+		ptr[i] = &v[i]
+	}
+	for rows.Next() {
+		if err := rows.Scan(ptr...); err != nil {
+			return err
+		}
+		f(v...)
+	}
+	return rows.Err()
+}

@@ -32,13 +32,26 @@ var (
 	foreignIBAN = regexp.MustCompile(`\b[A-Za-z]{2}\d{2}(?:[ .\-]?[A-Za-z0-9]){11,30}`)
 	// Numbers: a run of 6 or more digits, however it is grouped (card, account
 	// and reference numbers, dates written in digits), and amounts such as 45,00,
-	// 1.234,56, € 45 and 45 EUR. One expression, longest match: "123.456,78" is
-	// one amount and "12.34.56" one run, not an amount plus a stray "56".
+	// 1.234,56, 750,-, € 45 and 45 EUR. One expression, longest match: "123.456,78"
+	// is one amount and "12.34.56" one run, not an amount plus a stray "56".
 	numbers = regexp.MustCompile(
-		`\p{Nd}(?:[ .\-]?\p{Nd}){5,}` +
-			`|\d+(?:[., ]\d{3})*[.,]\d{2}\b` +
-			`|(?:[€$£]|\b(?i:euros?|eur|usd|gbp)) ?\d+(?:[., ]\d{3})*(?:[.,]\d{1,2})?` +
-			`|\d+(?:[., ]\d{3})*(?:[.,]\d{1,2})? ?(?:[€$£]|(?i:euros?|eur|usd|gbp)\b)`)
+		`\p{Nd}(?:` + gap + `\p{Nd}){5,}` +
+			`|` + whole + `[.,]\d{2}\b` +
+			`|` + before + ` ?` + whole + `(?:` + cents + `|` + dashed + `)?` +
+			`|` + whole + `(?:` + cents + `|` + dashed + `)? ?` + after +
+			`|` + whole + dashed)
+)
+
+// Pieces of numbers.
+const (
+	// Between two digits of a run: nothing, a space, or a . , / or dash (any
+	// Unicode dash, and the minus sign) with a space on either side.
+	gap    = `(?: ?[.,/\p{Pd}\x{2212}] ?| )?`
+	whole  = `\d+(?:[., ]\d{3})*`                  // 45, 1.234, 1 234
+	cents  = `[.,]\d{1,2}`                         // ,5 .50
+	dashed = `,\p{Pd}`                             // 750,- : a whole amount, Belgian style
+	before = `(?:[€$£]|\b(?i:euros?|eur|usd|gbp))` // € 45, EUR 45
+	after  = `(?:[€$£]|(?i:euros?|eur|usd|gbp)\b)` // 45 €, 45 euro
 )
 
 func init() { numbers.Longest() }

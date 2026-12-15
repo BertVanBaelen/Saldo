@@ -66,7 +66,7 @@ func TestUIOnlyTheSupervisorGetsIn(t *testing.T) {
 		"a name":                 "supervisor:50000",
 	}
 	paths := []struct{ method, path string }{
-		{"GET", "/"}, {"GET", "/app.js"}, {"GET", "/api/log"},
+		{"GET", "/"}, {"GET", "/app.js"}, {"GET", "/app.css"}, {"GET", "/api/log"},
 		{"GET", "/nothing"}, {"POST", "/"}, {"POST", "/v1/classify"}, {"GET", "/healthz"},
 	}
 	for name, remote := range remotes {
@@ -103,11 +103,12 @@ func TestUIOnlyTheSupervisorGetsIn(t *testing.T) {
 	})
 }
 
-func TestUIServesThePageItsScriptAndTheLog(t *testing.T) {
+func TestUIServesThePageItsScriptItsStylesAndTheLog(t *testing.T) {
 	h, _, _ := uiRig(t, true)
 	routes := []struct{ path, contentType string }{
 		{"/", "text/html"},
 		{"/app.js", "javascript"},
+		{"/app.css", "text/css; charset=utf-8"},
 		{"/api/log", "application/json"},
 	}
 	for _, rt := range routes {
@@ -146,12 +147,13 @@ func TestUIServesNothingElse(t *testing.T) {
 		want         int
 	}{
 		// not a route
-		{"GET", "/index.html", 404}, {"GET", "/app.css", 404}, {"GET", "/favicon.ico", 404}, {"GET", "/api/", 404},
-		{"GET", "/api/log/", 404}, {"GET", "/app.js/", 404}, {"GET", "/api/log.json", 404}, {"GET", "/ui/app.js", 404},
+		{"GET", "/index.html", 404}, {"GET", "/style.css", 404}, {"GET", "/favicon.ico", 404}, {"GET", "/api/", 404},
+		{"GET", "/api/log/", 404}, {"GET", "/app.js/", 404}, {"GET", "/app.css/", 404}, {"GET", "/api/log.json", 404}, {"GET", "/ui/app.js", 404}, {"GET", "/ui/app.css", 404},
 		{"GET", "/healthz", 404}, {"GET", "/v1/status", 404}, {"GET", "/v1/classify", 404}, {"POST", "/v1/classify", 404},
 		{"GET", "/data/limit.json", 404},
 		// a route, the wrong method
 		{"POST", "/", 405}, {"PUT", "/", 405}, {"DELETE", "/app.js", 405}, {"POST", "/app.js", 405},
+		{"POST", "/app.css", 405}, {"PUT", "/app.css", 405}, {"DELETE", "/app.css", 405},
 		{"POST", "/api/log", 405}, {"PUT", "/api/log", 405}, {"DELETE", "/api/log", 405}, {"PATCH", "/api/log", 405},
 	}
 	for _, c := range cases {
@@ -235,19 +237,19 @@ func TestUILogJSON(t *testing.T) {
 	})
 }
 
-// page returns the page and its script as the handler serves them.
-func page(t *testing.T) (html, js string) {
+// page returns the page, its script and its styles as the handler serves them.
+func page(t *testing.T) (html, js, css string) {
 	t.Helper()
 	h, _, _ := uiRig(t, true)
 	read := func(path string) string {
 		b, _ := io.ReadAll(uiDo(h, "GET", path, supervisor, nil).Body)
 		return string(b)
 	}
-	return read("/"), read("/app.js")
+	return read("/"), read("/app.js"), read("/app.css")
 }
 
 func TestUIScriptNeverBuildsHTML(t *testing.T) {
-	_, js := page(t)
+	_, js, _ := page(t)
 	for _, sink := range []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "setAttribute(\"on", "srcdoc", "createContextualFragment", "DOMParser"} {
 		if strings.Contains(js, sink) {
 			t.Errorf("app.js uses %s: text from the log must only go in through textContent", sink)
@@ -256,10 +258,16 @@ func TestUIScriptNeverBuildsHTML(t *testing.T) {
 	if !strings.Contains(js, "textContent") {
 		t.Error("app.js does not use textContent")
 	}
+	// The styles are in app.css, applied by class: the script sets none itself.
+	for _, style := range []string{"adoptedStyleSheets", "CSSStyleSheet", ".style.", "style=", "cssText", "<style"} {
+		if strings.Contains(js, style) {
+			t.Errorf("app.js sets styles itself (%s): they belong in app.css", style)
+		}
+	}
 }
 
 func TestUIUsesRelativeURLsOnly(t *testing.T) {
-	html, js := page(t)
+	html, js, css := page(t)
 	// Ingress serves the page under a base path: a URL that starts with a slash leaves it.
 	// (A string such as " / " is no URL: the slash must come right after the quote.)
 	if re := regexp.MustCompile(`["'` + "`" + `]/`); re.MatchString(js) {
@@ -268,13 +276,22 @@ func TestUIUsesRelativeURLsOnly(t *testing.T) {
 	if re := regexp.MustCompile(`\b(src|href|action|data)\s*=\s*["']?/`); re.MatchString(html) {
 		t.Errorf("the page has an absolute URL: %q", re.FindString(html))
 	}
-	for name, src := range map[string]string{"index.html": html, "app.js": js} {
+	for name, src := range map[string]string{"index.html": html, "app.js": js, "app.css": css} {
 		if re := regexp.MustCompile(`(?i)https?://|\bwss?://|["'(]//`); re.MatchString(src) {
 			t.Errorf("%s names an absolute URL: %q", name, re.FindString(src))
 		}
 	}
-	if !strings.Contains(html, `src="./app.js"`) || !strings.Contains(js, `fetch("./api/log"`) {
-		t.Error("the page must load ./app.js and the script must fetch ./api/log")
+	// The stylesheet may reference no file at all today; if it ever does, only a relative one.
+	if strings.Contains(strings.ToLower(css), "@import") {
+		t.Error("app.css imports another file")
+	}
+	for _, m := range regexp.MustCompile(`(?i)url\(\s*["']?([^)"']*)`).FindAllStringSubmatch(css, -1) {
+		if u := strings.TrimSpace(m[1]); strings.HasPrefix(u, "/") || strings.Contains(u, ":") {
+			t.Errorf("app.css has a url() that leaves the base path: %q", u)
+		}
+	}
+	if !strings.Contains(html, `src="./app.js"`) || !strings.Contains(html, `<link rel="stylesheet" href="./app.css">`) || !strings.Contains(js, `fetch("./api/log"`) {
+		t.Error("the page must load ./app.js and ./app.css and the script must fetch ./api/log")
 	}
 	if strings.Contains(strings.ToLower(html), "<base") {
 		t.Error("the page sets a <base>")
@@ -283,11 +300,20 @@ func TestUIUsesRelativeURLsOnly(t *testing.T) {
 
 // The CSP allows no inline style and no outside origin, and the page has to work offline.
 func TestUIPageNeedsNothingFromOutside(t *testing.T) {
-	html, js := page(t)
-	for _, tag := range []string{"<style", " style=", "<link", "<img", "<iframe", "<form", "<object", "<embed", "@import", "url("} {
+	html, js, css := page(t)
+	for _, tag := range []string{"<style", " style=", "<img", "<iframe", "<form", "<object", "<embed", "@import", "url("} {
 		if strings.Contains(strings.ToLower(html), tag) || strings.Contains(strings.ToLower(js), tag) {
 			t.Errorf("the page or its script holds %q", tag)
 		}
+	}
+	for _, tag := range []string{"<style", "style=", "<script"} {
+		if strings.Contains(strings.ToLower(css), tag) {
+			t.Errorf("app.css holds %q", tag)
+		}
+	}
+	// The one thing the page loads besides its script is its own stylesheet.
+	if links := regexp.MustCompile(`(?i)<link\b[^>]*>`).FindAllString(html, -1); len(links) != 1 || links[0] != `<link rel="stylesheet" href="./app.css">` {
+		t.Errorf("the page must have exactly one link, to ./app.css: %v", links)
 	}
 	for _, inline := range []string{"onclick=", "onload=", "javascript:"} {
 		if strings.Contains(strings.ToLower(html), inline) {
@@ -300,21 +326,23 @@ func TestUIPageNeedsNothingFromOutside(t *testing.T) {
 }
 
 func TestUIPageShape(t *testing.T) {
-	html, js := page(t)
+	html, js, css := page(t)
 	for _, want := range []string{`lang="nl"`, `name="viewport"`, "width=device-width", `name="color-scheme"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("index.html lacks %s", want)
 		}
 	}
+	if !strings.Contains(css, "prefers-color-scheme: dark") { // follows the system light/dark
+		t.Error("app.css has no dark scheme")
+	}
 	for _, want := range []string{
-		"prefers-color-scheme: dark",      // follows the system light/dark
 		"Tekst staat uit (show_requests)", // the line in place of the texts
 		"10000",                           // refreshes every 10 s
 		"Vernieuwen",
 		"showText",
 	} {
-		if !strings.Contains(js, want) {
-			t.Errorf("app.js lacks %q", want)
+		if !strings.Contains(js, want) && !strings.Contains(html, want) {
+			t.Errorf("the page lacks %q", want)
 		}
 	}
 	// Every outcome the add-on records has a Dutch label.

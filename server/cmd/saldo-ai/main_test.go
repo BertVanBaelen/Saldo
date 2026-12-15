@@ -144,7 +144,7 @@ func TestRunRefusesBadOptions(t *testing.T) {
 func TestRunServesTheIngressPageOnItsOwnPort(t *testing.T) {
 	addr, ingress, _, stop := start(t, `{"provider":"custom","model":"qwen","shared_secret":"`+secret+`","base_url":"http://127.0.0.1:9/v1","show_requests":true}`)
 
-	for _, path := range []string{"/", "/app.js", "/api/log", "/nothing"} {
+	for _, path := range []string{"/", "/app.js", "/app.css", "/api/log", "/nothing"} {
 		if code, body := call(t, "GET", "http://"+ingress+path, "", ""); code != http.StatusForbidden || strings.Contains(body, "Saldo") {
 			t.Errorf("ingress %s from a stranger = %d %s, want 403", path, code, body)
 		}
@@ -153,7 +153,7 @@ func TestRunServesTheIngressPageOnItsOwnPort(t *testing.T) {
 	if code, _ := call(t, "POST", "http://"+ingress+"/v1/classify", secret, `{}`); code != http.StatusForbidden {
 		t.Errorf("classify on the ingress port = %d, want 403", code)
 	}
-	for _, path := range []string{"/", "/app.js", "/api/log"} {
+	for _, path := range []string{"/", "/app.js", "/app.css", "/api/log"} {
 		if code, _ := call(t, "GET", "http://"+addr+path, secret, ""); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
 			t.Errorf("API port %s = %d: the page must not be served there", path, code)
 		}

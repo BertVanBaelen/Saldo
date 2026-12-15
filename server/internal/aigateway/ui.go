@@ -11,9 +11,9 @@ import (
 // every add-on on Home Assistant's internal network can reach it.
 const supervisorAddr = "172.30.32.2"
 
-// uiCSP lets the page load its own script and fetch its own API, nothing else.
-// The styles are set from that script (a constructed stylesheet): style-src 'self'
-// refuses an inline <style> and the page has no stylesheet route.
+// uiCSP lets the page load its own script and stylesheet and fetch its own API,
+// nothing else. style-src 'self' refuses an inline style block and a style
+// attribute, so the styles come from /app.css.
 const uiCSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'"
 
 //go:embed ui/index.html
@@ -22,15 +22,19 @@ var indexHTML []byte
 //go:embed ui/app.js
 var appJS []byte
 
+//go:embed ui/app.css
+var appCSS []byte
+
 // NewUIHandler serves the request log page for Home Assistant Ingress: GET /
-// (the page), GET /app.js (its script) and GET /api/log (the snapshot as JSON),
-// and nothing else: no classify route, no health check. Every caller but the
+// (the page), GET /app.js (its script), GET /app.css (its styles) and GET
+// /api/log (the snapshot as JSON), and nothing else: no classify route, no health check. Every caller but the
 // Supervisor's address gets 403 before anything else happens; the address is the
 // host part of the connection, never a header. rl and l must be set.
 func NewUIHandler(rl *Log, l *Limiter) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", serveBytes("text/html; charset=utf-8", indexHTML))
 	mux.HandleFunc("GET /app.js", serveBytes("text/javascript; charset=utf-8", appJS))
+	mux.HandleFunc("GET /app.css", serveBytes("text/css; charset=utf-8", appCSS))
 	mux.HandleFunc("GET /api/log", func(w http.ResponseWriter, r *http.Request) {
 		used, max := l.Today()
 		writeJSON(w, http.StatusOK, rl.Snapshot(used, max))

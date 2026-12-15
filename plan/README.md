@@ -45,6 +45,7 @@ flowchart LR
 | [1.2](v1.2-receipts/README.md) | Local receipts and line categorisation | attach a PDF receipt, extract and categorise its lines locally, learn corrections and apply a reviewed split to the transaction | – | 1 S · 4 M · 1 L | built, version 1.2.0 set on branch `v1.2-receipts` (10 Dec 2026), released on merge to `main` |
 | [1.3](v1.3-app-features-and-transfers/README.md) | App features and clearer transfers | switch Overzicht, Planning and Vorderingen on or off (off means off everywhere), choose them at your first sign-in, see a Vorderingen widget on Start, and read plainly what a transfer between your own accounts does | user request, 10 Dec 2026 | 4 S · 1 M | built, version 1.3.0 set |
 | [2.0](v2.0-investments/README.md) | Investments | see net worth per platform | v2 | 1 S · 2 M | later |
+| [vX](vX-later/README.md) | Later, not scheduled | ask an outside AI about your budget through a read-only MCP server; chat with your budget inside Saldo | user request, 15 Dec 2026 | to size | parked, analysis notes only |
 
 **Sizes** are relative effort, not dates: **S** = a few days of focused work, **M** = about a week, **L** = about two weeks or more. They help to pick the next phase and to see which versions are heavy (0.2 and 0.8).
 

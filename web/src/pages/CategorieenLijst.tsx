@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import { CatIcon } from '../components/CatIcon';
 import { Icon } from '../components/Icon';
 import { delay, OfflineHint } from '../components/ui';
-import { categoryLabel, fold, plural } from '../lib/categories';
+import { categoryLabel, fold, plural, suggestionId } from '../lib/categories';
 import { archivedRows, listRows, ruleCounts, siblings, type ListRow } from '../lib/categoryList';
 import type { Rule, Suggestion, TreeCategory } from '../lib/types';
 import { SegmentedControl, type Segment } from '../ui';
@@ -34,7 +34,7 @@ interface Props {
   onRestore: (c: TreeCategory) => void;
   /** GET /api/suggestions: the first three show as a strip under the segments. */
   suggestions: Suggestion[];
-  /** The counterpartyKey being decided, or `null`. */
+  /** The suggestionId being decided, or `null`. */
   busyKey: string | null;
   /** The Suggesties tab's own `decide`: Bevestigen (rule and categorise) or Negeren. */
   onDecide: (s: Suggestion, confirm: boolean) => void;
@@ -143,7 +143,7 @@ export function CategorieenLijst(p: Props) {
             const c = byId.get(s.categoryId);
             if (!c) return null;
             return (
-              <li key={s.counterpartyKey} className="ct-strip-row">
+              <li key={suggestionId(s)} className="ct-strip-row">
                 <CatIcon icon={c.icon} colour={c.colour} size="lg" />
                 <span className="ct-strip-text">
                   <span className="ct-strip-who">{s.counterparty}</span>
@@ -157,10 +157,10 @@ export function CategorieenLijst(p: Props) {
                 <button
                   type="button"
                   className="ct-strip-yes"
-                  data-key={'confirm-' + s.counterpartyKey}
+                  data-key={'confirm-' + suggestionId(s)}
                   aria-label={'Regel maken voor ' + s.counterparty}
                   disabled={off}
-                  aria-busy={p.busyKey === s.counterpartyKey || undefined}
+                  aria-busy={p.busyKey === suggestionId(s) || undefined}
                   onClick={() => p.onDecide(s, true)}
                 >
                   Bevestigen

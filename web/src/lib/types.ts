@@ -486,6 +486,10 @@ export interface Suggestion {
   seen: number;
   /** Rows of this counterparty that wait for a category. */
   open: number;
+  /** saldo-ai (1.4): `ai` for an add-on answer; absent on older servers. */
+  source?: 'frequency' | 'ai';
+  /** saldo-ai: the sign of the rows an `ai` item categorises; absent for `frequency`. */
+  direction?: 'in' | 'out';
 }
 
 /** POST /api/suggestions/confirm: the rows categorised, and the rule Saldo made or found (null: nothing to report). */

@@ -2487,6 +2487,31 @@ describe('Categorieën en regels · Suggesties', () => {
     await waitFor(() => expect((ed.getByRole('textbox', { name: 'Tegenpartij' }) as HTMLInputElement).value).toBe('Bakkerij De Graankorrel'));
   });
 
+  // saldo-ai (1.4): one key can come once per direction; each card is its own (React key, busy state).
+  it.each([
+    ['the Suggesties tab', '/categorieen?tab=suggesties', 'article', 'Bevestigen'],
+    ['the strip', '/categorieen', 'li', 'Regel maken voor '],
+  ])('keeps two AI items of one key apart on %s', async (_, path, box, verb) => {
+    const errors = vi.spyOn(console, 'error');
+    const both: Suggestion[] = [
+      { counterpartyKey: 'winkel proef', counterparty: 'Winkel Proef', categoryId: 2, confidence: 0, level: 'low', seen: 0, open: 2, source: 'ai', direction: 'out' },
+      { counterpartyKey: 'winkel proef', counterparty: 'WINKEL PROEF', categoryId: 3, confidence: 0, level: 'low', seen: 0, open: 1, source: 'ai', direction: 'in' },
+    ];
+    const api = stub({ suggestions: both });
+    api.confirmSuggestion.mockImplementation(() => new Promise(() => {}));
+    renderAt(path);
+    const card = async (name: string) => within((await screen.findByText(name, { exact: true })).closest(box)!);
+    const out = await card('Winkel Proef');
+    const inn = await card('WINKEL PROEF');
+    fireEvent.click(out.getByRole('button', { name: verb === 'Bevestigen' ? 'Bevestigen' : verb + 'Winkel Proef' }));
+    const busy = (c: typeof out, name: string) => c.getByRole('button', { name }).getAttribute('aria-busy');
+    await waitFor(() => expect(busy(out, verb === 'Bevestigen' ? 'Bevestigen' : verb + 'Winkel Proef')).toBe('true'));
+    expect(busy(inn, verb === 'Bevestigen' ? 'Bevestigen' : verb + 'WINKEL PROEF')).toBeNull();
+    expect(api.confirmSuggestion).toHaveBeenCalledWith('winkel proef', 2);
+    expect(errors.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([]);
+    errors.mockRestore();
+  });
+
   it('shows the empty state, and the error with retry', async () => {
     const api = stub({ suggestions: [] });
     api.suggestions.mockRejectedValueOnce(new ApiError(500, 'internal', 'Er ging iets mis op de server (500). Probeer het opnieuw.'));

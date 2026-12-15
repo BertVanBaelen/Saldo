@@ -5,6 +5,9 @@ import type { Category, CategoryColour, Rule, SkippedCounts, SplitPartInput, Sug
 /** The server's 400 for a pick or a split part that names an archived category (docs/api.md, "Guards"): the tree on screen is stale. */
 export const CATEGORY_ARCHIVED = 'Die categorie is gearchiveerd.';
 
+/** A suggestion's identity in the web (React key, busy and focus keys): an `ai` item of one key can come once per direction. */
+export const suggestionId = (s: Suggestion) => s.counterpartyKey + (s.direction ? ' ' + s.direction : '');
+
 const PALETTE = /^(?:c(?:[1-9]|1[0-6])|soft)$/;
 const HEX = /^#[0-9a-f]{6}$/;
 

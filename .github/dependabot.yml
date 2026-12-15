@@ -14,10 +14,6 @@ updates:
     groups:
       web:
         patterns: ["*"]
-    # jsdom 31.2.0 breaks the dialog and sheet tests; jsdom stays on 31.0.1 until that is looked into.
-    ignore:
-      - dependency-name: jsdom
-        versions: ["31.2.x"]
   - package-ecosystem: docker
     directory: /
     schedule:

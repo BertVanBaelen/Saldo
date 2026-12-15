@@ -71,10 +71,8 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
     return parseFloat(this.style.height) || 0;
   });
-  // jsdom has no pointer capture.
-  if (!('setPointerCapture' in Element.prototype)) {
-    Object.assign(Element.prototype, { setPointerCapture() {}, releasePointerCapture() {}, hasPointerCapture: () => false });
-  }
+  // jsdom (31.1+) refuses to capture the pointers that fireEvent makes up: no real pointer is ever active there.
+  Object.assign(Element.prototype, { setPointerCapture() {}, releasePointerCapture() {}, hasPointerCapture: () => false });
 });
 
 afterEach(() => {

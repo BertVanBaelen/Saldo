@@ -150,7 +150,7 @@ export function CategorieenLijst(p: Props) {
                   <span className="ct-strip-note">
                     <span className="visually-hidden">Voorstel: </span>
                     <span aria-hidden="true">→ </span>
-                    {categoryLabel(c, byId)} · {s.seen}×
+                    {categoryLabel(c, byId)} · {s.source === 'ai' ? 'Voorstel van AI' : s.seen + '×'}
                   </span>
                   {s.level === 'low' && <span className="ct-strip-note">Alleen bevestigen: Saldo past dit niet toe zonder jouw bevestiging.</span>}
                 </span>

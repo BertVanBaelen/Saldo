@@ -492,6 +492,21 @@ export interface Suggestion {
   direction?: 'in' | 'out';
 }
 
+/**
+ * GET /api/ai/status (saldo-ai, 1.4): whether the add-on that suggests categories is on, and what it is. `{ enabled: false }` carries
+ * no other field and also stands for an add-on that is absent, down or slow.
+ */
+export interface AIStatus {
+  enabled: boolean;
+  /** `gemini`, `openai`, `custom` or `local`; other text is shown as it is. */
+  provider?: string;
+  model?: string;
+  /** Names and communications go to a server outside the home network. */
+  leavesNetwork?: boolean;
+  /** The add-on can take questions. */
+  ready?: boolean;
+}
+
 /** POST /api/suggestions/confirm: the rows categorised, and the rule Saldo made or found (null: nothing to report). */
 export interface SuggestionConfirmed {
   updated: number;

@@ -10,6 +10,7 @@ import type { ImportBatch, ImportCounts, ImportPreview, ImportResult, RowError }
 import type { Planning, PlannedItem } from '../lib/planning';
 import type { RecurringItem, RecurringSuggestion } from '../lib/planningItems';
 import type {
+  AIStatus,
   Account,
   AccountTransfer,
   Alert,
@@ -469,6 +470,8 @@ interface Stub {
   /** GET /api/rules?applied=1 (0.9.2-8): the `applied` count per rule id; default 0. */
   ruleCounts?: Record<number, number>;
   suggestions?: Suggestion[];
+  /** GET /api/ai/status (saldo-ai, 1.4); default off, so Meer shows no line. */
+  aiStatus?: AIStatus;
   /** POST /api/rules/preview; default 14 matches, 3 changes. */
   preview?: Partial<RulePreview>;
   /** GET /api/accounts/{id}/transfers; default none. */
@@ -693,6 +696,7 @@ export function stubApi(s: Stub = {}) {
       rule: { id: 12, created: true, conflict: false },
     })),
     dismissSuggestion: vi.spyOn(api, 'dismissSuggestion').mockResolvedValue(null),
+    aiStatus: vi.spyOn(api, 'aiStatus').mockImplementation(async () => structuredClone(s.aiStatus ?? { enabled: false })),
     backfillPreview: vi.spyOn(api, 'backfillPreview').mockResolvedValue({ groups: [], rows: 0, left: 0, limit: 2000, groupLimit: 200 }),
     applyBackfill: vi.spyOn(api, 'applyBackfill').mockResolvedValue({ categorised: 0, groups: 0, stale: 0 }),
     createCategory: vi.spyOn(api, 'createCategory').mockImplementation(async (b) => {

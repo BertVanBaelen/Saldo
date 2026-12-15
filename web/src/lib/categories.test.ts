@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { catColours, categoryLabel, fold, groupTree, offered, plural, ruleConditions, ruleLabel, searchCategories, skippedText, splitState, suggestionFor, toParts } from './categories';
+import { catColours, categoryLabel, fold, groupTree, offered, plural, ruleConditions, ruleLabel, searchCategories, skippedText, splitState, suggestionFor, suggestionId, toParts } from './categories';
 import type { Rule, Suggestion, TreeCategory } from './types';
 
 const cat = (id: number, name: string, parentId: number | null = null, type: TreeCategory['type'] = 'expense'): TreeCategory => ({
@@ -170,21 +170,44 @@ describe('searchCategories', () => {
   });
 });
 
+const sug = (key: string, categoryId: number): Suggestion => ({ counterpartyKey: key, counterparty: key, categoryId, confidence: 90, level: 'high', seen: 5, open: 1 });
+// saldo-ai (1.4): an add-on answer is per key and direction.
+const aiSug = (key: string, categoryId: number, direction: 'in' | 'out'): Suggestion => ({ ...sug(key, categoryId), confidence: 0, level: 'low', seen: 0, source: 'ai', direction });
+
 describe('suggestionFor', () => {
-  const sug = (key: string, categoryId: number): Suggestion => ({ counterpartyKey: key, counterparty: key, categoryId, confidence: 90, level: 'high', seen: 5, open: 1 });
   const list = [sug('cafe olcer', 4), sug('bakkerij de graankorrel', 2)];
 
   it('finds the entry of a name that differs from its key in case, diacritics and spacing', () => {
-    expect(suggestionFor(list, 'Café  Ölçer')).toBe(4);
-    expect(suggestionFor(list, ' Bakkerij  DE Graankörrel ')).toBe(2);
+    expect(suggestionFor(list, 'Café  Ölçer', -450)).toBe(4);
+    expect(suggestionFor(list, ' Bakkerij  DE Graankörrel ', -450)).toBe(2);
   });
 
   it('is null for no match, an empty name and no list', () => {
-    expect(suggestionFor(list, 'Colruyt')).toBeNull();
-    expect(suggestionFor(list, '')).toBeNull();
-    expect(suggestionFor(list, '   ')).toBeNull();
-    expect(suggestionFor(undefined, 'Café Ölçer')).toBeNull();
-    expect(suggestionFor([], 'Café Ölçer')).toBeNull();
+    expect(suggestionFor(list, 'Colruyt', -450)).toBeNull();
+    expect(suggestionFor(list, '', -450)).toBeNull();
+    expect(suggestionFor(list, '   ', -450)).toBeNull();
+    expect(suggestionFor(undefined, 'Café Ölçer', -450)).toBeNull();
+    expect(suggestionFor([], 'Café Ölçer', -450)).toBeNull();
+  });
+
+  // The sign of the amount is the direction (negative: out): an AI item of the other direction is not offered.
+  it('offers an AI item only for rows of its own direction, and a frequency item for either', () => {
+    const both = [aiSug('winkel proef', 2, 'out'), aiSug('winkel proef', 3, 'in')];
+    expect(suggestionFor(both, 'Winkel Proef', -450)).toBe(2);
+    expect(suggestionFor(both, 'Winkel Proef', 450)).toBe(3);
+    expect(suggestionFor([aiSug('winkel proef', 3, 'in')], 'Winkel Proef', -450)).toBeNull();
+    expect(suggestionFor([aiSug('winkel proef', 2, 'out')], 'Winkel Proef', 450)).toBeNull();
+    expect(suggestionFor([sug('winkel proef', 5)], 'Winkel Proef', -450)).toBe(5);
+    expect(suggestionFor([sug('winkel proef', 5)], 'Winkel Proef', 450)).toBe(5);
+  });
+});
+
+describe('suggestionId', () => {
+  // The separator is a tab, which `fold` never leaves in a key: a key that ends in " in" is not an AI item of the shorter key.
+  it('is the key for a frequency item and the key, a tab and the direction for an AI item', () => {
+    expect(suggestionId(sug('winkel proef', 1))).toBe('winkel proef');
+    expect(suggestionId(aiSug('winkel proef', 1, 'in'))).toBe('winkel proef\tin');
+    expect(suggestionId(aiSug('winkel', 1, 'in'))).not.toBe(suggestionId(sug('winkel in', 1)));
   });
 });
 

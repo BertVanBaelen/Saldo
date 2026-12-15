@@ -1,6 +1,7 @@
 // Typed client for the Saldo JSON API (docs/api.md). Every call answers the parsed body or throws an
 // ApiError that carries the server's Dutch message, ready to show to the user.
 import type {
+  AIStatus,
   Account,
   AccountInvitation,
   AccountPatch,
@@ -414,6 +415,8 @@ export const api = {
   backfillPreview: (signal?: AbortSignal) => request<BackfillPreview>('GET', '/api/suggestions/backfill', { signal }),
   applyBackfill: (items: { counterpartyKey: string; categoryId: number }[]) => request<BackfillResult>('POST', '/api/suggestions/backfill', { body: { items } }),
   dismissSuggestion: (counterpartyKey: string, categoryId: number) => request<null>('POST', '/api/suggestions/dismiss', { body: { counterpartyKey, categoryId } }),
+  /** Whether the saldo-ai add-on is on and which provider it uses (1.4); `{ enabled: false }` also when it is down. */
+  aiStatus: (signal?: AbortSignal) => request<AIStatus>('GET', '/api/ai/status', { signal }),
   /** The alerts for Start; `scope` narrows only the "te categoriseren" count (left out: every account). */
   alerts: (scope?: Scope, signal?: AbortSignal) => request<Alert[]>('GET', '/api/alerts' + (scope && scope !== 'alles' ? '?scope=' + scope : ''), { signal }),
   /** Dismisses the stored notice behind an alert (`noticeId`); it leaves the alerts. */

@@ -657,7 +657,7 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
     }
   } else if (!ro && !(t.transfer && !t.category)) {
     // A categorised row whose category is a suggestion: that category (the drawer marks it). An uncategorised one: what GET /api/suggestions offers for its counterparty.
-    const offer = t.category ? (t.categoryOrigin === 'suggestion' ? t.category.id : null) : suggestionFor(suggestions, t.counterparty);
+    const offer = t.category ? (t.categoryOrigin === 'suggestion' ? t.category.id : null) : suggestionFor(suggestions, t.counterparty, t.amount);
 
     let desc: ReactNode = null;
     let skipped = '';

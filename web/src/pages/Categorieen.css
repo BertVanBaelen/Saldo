@@ -217,6 +217,7 @@
 .ct-sugg-sub { font-size: 13px; color: var(--muted); }
 .ct-sugg-to, .ct-sugg-conf { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .ct-sugg-label { width: 72px; flex: none; font-size: 13px; color: var(--muted); }
+.ct-sugg-label--ai { width: auto; }
 .ct-meter { flex: 1; min-width: 40px; height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
 .ct-meter > span {
   display: block; height: 100%; border-radius: 4px;

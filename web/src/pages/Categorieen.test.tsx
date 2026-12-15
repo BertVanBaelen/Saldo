@@ -42,6 +42,9 @@ const SUGG: Suggestion[] = [
   { counterpartyKey: 'apotheek van damme', counterparty: 'Apotheek Van Damme', categoryId: 6, confidence: 41, level: 'low', seen: 5, open: 1 },
 ];
 
+// saldo-ai (1.4): an add-on answer for a counterparty without history (`seen` 0, no percentage).
+const AI: Suggestion = { counterpartyKey: 'nieuwe winkel', counterparty: 'Nieuwe Winkel', categoryId: 2, confidence: 0, level: 'low', seen: 0, open: 2, source: 'ai', direction: 'out' };
+
 // What Bevestigen makes (the stub answers rule 12): the Regels list has it after the reload.
 const NEW_RULE = rule({ id: 12, accountId: null, priority: 0, counterparty: 'Bakkerij De Graankorrel', counterpartyExact: true, categoryId: 2 });
 
@@ -787,6 +790,16 @@ describe('Categorieën en regels · voorgestelde regels', () => {
     // Also under Inkomsten.
     kind('Inkomsten');
     expect(await heading(3)).toBeTruthy();
+  });
+
+  it('names an AI item as such instead of counting how often it was seen', async () => {
+    stub({ suggestions: [AI, SUGG[0]] });
+    renderAt('/categorieen');
+    const strip = await stripOf(2);
+    const row = (name: string) => within(strip.getByText(name).closest('li')!);
+    expect(row('Nieuwe Winkel').getByText('Boodschappen · Voorstel van AI')).toBeTruthy();
+    expect(row('Nieuwe Winkel').getByText('Alleen bevestigen: Saldo past dit niet toe zonder jouw bevestiging.')).toBeTruthy();
+    expect(row('Bakkerij De Graankorrel').getByText('Boodschappen · 11×')).toBeTruthy();
   });
 
   it('confirms like the Suggesties tab: the same call and toast, the row goes, the focus moves to the next one', async () => {
@@ -2510,6 +2523,47 @@ describe('Categorieën en regels · Suggesties', () => {
     expect(api.confirmSuggestion).toHaveBeenCalledWith('winkel proef', 2);
     expect(errors.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([]);
     errors.mockRestore();
+  });
+
+  // saldo-ai (1.4): an add-on answer has no history behind it, so no percentage, meter or rule: confirm or dismiss only.
+  it('shows an AI item as "Voorstel van AI" without a percentage, meter or Maak regel, and keeps confirm and dismiss', async () => {
+    const api = stub({ suggestions: [AI, { ...AI, counterpartyKey: 'tweede winkel', counterparty: 'Tweede Winkel', categoryId: 3, open: 1, direction: 'in' }] });
+    renderAt('/categorieen?tab=suggesties');
+    const article = (await screen.findByText('Nieuwe Winkel', { selector: '.ct-sugg-name' })).closest('article')!;
+    const card = within(article);
+    expect(card.getByText('Voorstel van AI')).toBeTruthy();
+    expect(card.queryByText('Voorstel', { exact: true })).toBeNull();
+    expect(card.getByText('Nieuwe tegenpartij · 2 transacties wachten')).toBeTruthy();
+    expect(within(screen.getByText('Tweede Winkel').closest('article')!).getByText('Nieuwe tegenpartij · 1 transactie wacht')).toBeTruthy();
+    expect(card.getByText('Boodschappen')).toBeTruthy();
+    expect(article.textContent).not.toMatch(/%|zekerheid|keer gezien/i);
+    expect(article.querySelector('.ct-meter')).toBeNull();
+    expect(card.queryByRole('button', { name: 'Maak regel' })).toBeNull();
+    expect(card.getByText('Alleen bevestigen: Saldo past dit niet toe zonder jouw bevestiging.')).toBeTruthy();
+    expect(card.getByRole('button', { name: 'Negeren' })).toBeTruthy();
+    fireEvent.click(card.getByRole('button', { name: 'Bevestigen' }));
+    await waitFor(() => expect(api.confirmSuggestion).toHaveBeenCalledWith('nieuwe winkel', 2));
+  });
+
+  // The card's data-key holds a tab (suggestionId), so the focus lookup must find it.
+  it('moves the focus to the next AI card after a decision', async () => {
+    stub({ suggestions: [AI, { ...AI, counterpartyKey: 'tweede winkel', counterparty: 'Tweede Winkel', direction: 'in' }] });
+    renderAt('/categorieen?tab=suggesties');
+    const articleOf = async (name: string) => (await screen.findByText(name, { selector: '.ct-sugg-name' })).closest('article')!;
+    fireEvent.click(within(await articleOf('Nieuwe Winkel')).getByRole('button', { name: 'Negeren' }));
+    await waitFor(() => expect(document.activeElement).toBe(within(document.querySelector('article')!).getByRole('button', { name: 'Bevestigen' })));
+    expect(document.querySelector('article .ct-sugg-name')?.textContent).toBe('Tweede Winkel');
+  });
+
+  it('shows the frequency card as before next to an AI item', async () => {
+    stub({ suggestions: [AI, SUGG[0]] });
+    renderAt('/categorieen?tab=suggesties');
+    const card = within((await screen.findByText('Bakkerij De Graankorrel')).closest('article')!);
+    expect(card.getByText('Voorstel')).toBeTruthy();
+    expect(card.queryByText('Voorstel van AI')).toBeNull();
+    expect(card.getByText('11 keer gezien · 2 transacties wachten')).toBeTruthy();
+    expect(card.getByText('Hoge zekerheid · 92 %')).toBeTruthy();
+    expect(card.getByRole('button', { name: 'Maak regel' })).toBeTruthy();
   });
 
   it('shows the empty state, and the error with retry', async () => {

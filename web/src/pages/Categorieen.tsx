@@ -675,7 +675,9 @@ export function Categorieen() {
         </div>
         <div className="ct-suggs">
           {list.map((s, i) => {
-            const high = s.level === 'high';
+            // saldo-ai (1.4): an add-on answer has no history, so no count, percentage, meter or rule: confirm or dismiss only.
+            const ai = s.source === 'ai';
+            const high = !ai && s.level === 'high';
             const nameId = 'ct-s-' + i;
             const off = !online || busyKey !== null;
             return (
@@ -689,23 +691,25 @@ export function Categorieen() {
                       {s.counterparty}
                     </span>
                     <span className="ct-sugg-sub">
-                      {s.seen} keer gezien · {plural(s.open, 'transactie wacht', 'transacties wachten')}
+                      {ai ? 'Nieuwe tegenpartij' : s.seen + ' keer gezien'} · {plural(s.open, 'transactie wacht', 'transacties wachten')}
                     </span>
                   </span>
                 </div>
                 <div className="ct-sugg-to">
-                  <span className="ct-sugg-label">Voorstel</span>
+                  <span className={'ct-sugg-label' + (ai ? ' ct-sugg-label--ai' : '')}>{ai ? 'Voorstel van AI' : 'Voorstel'}</span>
                   <CatChip c={byId.get(s.categoryId)} byId={byId} />
                 </div>
-                <div className="ct-sugg-conf">
-                  <span className="ct-sugg-label">Zekerheid</span>
-                  <span className="ct-meter" aria-hidden="true">
-                    <span style={{ width: s.confidence + '%', background: high ? 'var(--green)' : 'var(--dashed)' }} />
-                  </span>
-                  <span className={'ct-conf ct-conf--' + (high ? 'hoog' : 'laag')}>
-                    {high ? 'Hoge zekerheid' : 'Lage zekerheid'} · {s.confidence}&nbsp;%
-                  </span>
-                </div>
+                {!ai && (
+                  <div className="ct-sugg-conf">
+                    <span className="ct-sugg-label">Zekerheid</span>
+                    <span className="ct-meter" aria-hidden="true">
+                      <span style={{ width: s.confidence + '%', background: high ? 'var(--green)' : 'var(--dashed)' }} />
+                    </span>
+                    <span className={'ct-conf ct-conf--' + (high ? 'hoog' : 'laag')}>
+                      {high ? 'Hoge zekerheid' : 'Lage zekerheid'} · {s.confidence}&nbsp;%
+                    </span>
+                  </div>
+                )}
                 {!high && (
                   <p className="ct-sugg-low">
                     <Icon name="info" size={14} stroke={2.2} />

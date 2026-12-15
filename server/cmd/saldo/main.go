@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/BertVanBaelen/Saldo/server/internal/ai"
 	"github.com/BertVanBaelen/Saldo/server/internal/auth"
 	"github.com/BertVanBaelen/Saldo/server/internal/bank/fake"
 	"github.com/BertVanBaelen/Saldo/server/internal/banklink"
@@ -165,6 +166,31 @@ func serve() error {
 		return err
 	}
 
+	// AI suggestions (1.4): on only when ai_secret is set. Without it nothing
+	// about the add-on is logged, so an installation without it stays quiet. The
+	// demo has a fake add-on and no job: nothing leaves it.
+	var aiJob jobs.Func
+	switch {
+	case cfg.Demo:
+		fake := &ai.Fake{}
+		fake.SetStatus(ai.Status{Enabled: true, Provider: "demo", Model: "demo", Ready: true})
+		opts.AI = fake
+	case cfg.AI.Secret != "": // config.Load trimmed it
+		host := cfg.AI.Host
+		if host == "" {
+			name, _ := os.Hostname()
+			host = ai.DeriveHost(name)
+		}
+		if host == "" {
+			log.Warn("ai_secret is set, but the host of the saldo-ai add-on is unknown: AI suggestions are off; enter the add-on's hostname as ai_host")
+			break
+		}
+		client := ai.HTTP{Host: host, Secret: cfg.AI.Secret}
+		opts.AI = client
+		aiJob = (&ai.Service{Store: ledger.New(database), C: client, Log: log}).Run
+		log.Info("AI suggestions are on: the saldo-ai add-on is asked every 15 minutes")
+	}
+
 	// Notifications (0.9-3): the dispatcher is built before the handler, so
 	// sign-in can deliver the new-device message through it (0.9-3b). Demo
 	// mode keeps the direct mail and runs no triggers.
@@ -204,6 +230,10 @@ func serve() error {
 		// to once per user, channel and key. Push is off when opts.Push is nil
 		// (no https public URL).
 		sched.Every(15*time.Minute, "notifications", notifications.Run)
+		// Never inside a sync: an add-on that is off or slow only costs this job.
+		if aiJob != nil {
+			sched.Every(15*time.Minute, "ai-suggest", aiJob)
+		}
 		// Subscriptions of devices that went idle (signing out deletes them at once).
 		sched.Every(time.Hour, "push-prune", func(ctx context.Context, now time.Time) error {
 			_, err := pushes.Prune(ctx, now.Add(-auth.DeviceIdle))

@@ -208,6 +208,8 @@ type Fake struct {
 	Err error
 	// Func, when set, decides each Classify call and wins over Answers and Err.
 	Func func(Req) (Answer, error)
+	// StatusErr fails every Status (not Classify) with it.
+	StatusErr error
 
 	mu     sync.Mutex
 	status Status
@@ -234,10 +236,14 @@ func (f *Fake) Classify(ctx context.Context, r Req) (Answer, error) {
 	return Answer{CategoryID: id}, nil
 }
 
-// Status returns what SetStatus set: the zero Status (off) until then.
+// Status returns what SetStatus set: the zero Status (off) until then. With
+// StatusErr set it fails with that instead.
 func (f *Fake) Status(context.Context) (Status, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.StatusErr != nil {
+		return Status{}, f.StatusErr
+	}
 	return f.status, nil
 }
 

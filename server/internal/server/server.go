@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BertVanBaelen/Saldo/server/internal/ai"
 	"github.com/BertVanBaelen/Saldo/server/internal/auth"
 	"github.com/BertVanBaelen/Saldo/server/internal/banklink"
 	"github.com/BertVanBaelen/Saldo/server/internal/clock"
@@ -70,6 +71,10 @@ type Options struct {
 	// PushKey is the VAPID public key browsers subscribe with (base64url
 	// uncompressed P-256 point, push.LoadOrCreateKeys).
 	PushKey string
+	// AI is the saldo-ai add-on (1.4): ai.HTTP when ai_secret is set, ai.Fake in
+	// demo mode, nil when it is off (GET /api/ai/status then answers enabled
+	// false). The job that fills the suggestions lives in cmd/saldo, not here.
+	AI ai.Classifier
 	// Notify is the notification dispatcher (0.9-3b): a new device's
 	// "Nieuw toestel aangemeld" goes through it (e-mail always, push to the
 	// user's other devices). nil (tests, demo) sends the direct mail as before.
@@ -254,6 +259,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/notifications", s.getNotifications)
 	m.HandleFunc("PUT /api/notifications", s.putNotifications)
 	m.HandleFunc("POST /api/notifications/test", s.postNotificationTest)
+	m.HandleFunc("GET /api/ai/status", s.getAIStatus)
 	m.HandleFunc("GET /api/suggestions", s.listSuggestions)
 	m.HandleFunc("POST /api/suggestions/confirm", s.postSuggestionConfirm)
 	m.HandleFunc("POST /api/suggestions/dismiss", s.postSuggestionDismiss)

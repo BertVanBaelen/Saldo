@@ -37,6 +37,7 @@ type Config struct {
 	PublicURL   string     // public base URL without trailing slash; may be empty
 	SMTP        SMTP       // mail server; Host empty = not configured
 	MailLog     bool       // development: write mails to the log instead of sending
+	AI          AI         // the saldo-ai add-on; Secret empty = off
 	// AdminRecovery logs a password-reset link for the first admin at every
 	// start, for a locked-out sole admin.
 	AdminRecovery bool
@@ -61,6 +62,31 @@ func (s SMTP) String() string {
 	}
 	return fmt.Sprintf("{Host:%s Port:%d Security:%s User:%s Password:%s From:%s}", s.Host, s.Port, s.Security, s.User, pw, s.From)
 }
+
+// AI links Saldo to the saldo-ai add-on (options ai_secret and ai_host, options
+// file only). Secret is trimmed, like the add-on trims its own shared_secret;
+// empty means the add-on is not used. Host empty means: derive it from Saldo's
+// own hostname. Neither shows when printed, logged or marshalled.
+type AI struct {
+	Secret string
+	Host   string
+}
+
+// String hides both options, so the settings can be printed or logged.
+func (a AI) String() string {
+	hide := func(s string) string {
+		if s == "" {
+			return ""
+		}
+		return "***"
+	}
+	return fmt.Sprintf("{Secret:%s Host:%s}", hide(a.Secret), hide(a.Host))
+}
+
+// GoString is the %#v form, MarshalText the one of encoding/json and slog.
+func (a AI) GoString() string { return "config.AI" + a.String() }
+
+func (a AI) MarshalText() ([]byte, error) { return []byte(a.String()), nil }
 
 // DBPath is the SQLite database file.
 func (c Config) DBPath() string { return filepath.Join(c.StateDir, "saldo.db") }
@@ -88,6 +114,8 @@ type options struct {
 	SMTPPassword  string `json:"smtp_password"`
 	SMTPFrom      string `json:"smtp_from"`
 	AdminRecovery bool   `json:"admin_recovery"`
+	AISecret      string `json:"ai_secret"`
+	AIHost        string `json:"ai_host"`
 }
 
 // Load builds the configuration. getenv is os.Getenv in production.
@@ -158,6 +186,7 @@ func Load(getenv func(string) string) (Config, error) {
 	if c.SMTP, err = parseSMTP(env, opts); err != nil {
 		return Config{}, err
 	}
+	c.AI = AI{Secret: strings.TrimSpace(opts.AISecret), Host: strings.TrimSpace(opts.AIHost)}
 	return c, nil
 }
 

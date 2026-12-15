@@ -26,3 +26,9 @@ configuration:
   admin_recovery:
     name: Beheerder herstellen
     description: Schrijft bij elke start een link in het logboek om een nieuw wachtwoord te kiezen voor de eerste beheerder. Alleen voor een buitengesloten beheerder; zet het meteen na gebruik weer uit.
+  ai_secret:
+    name: Geheim van de AI-add-on
+    description: Alleen als je de add-on Saldo AI installeerde - dezelfde tekst van minstens 16 tekens als het gedeelde geheim in zijn opties. Leeg houdt de AI-suggesties uit, en er wordt niets verstuurd.
+  ai_host:
+    name: Hostnaam van de AI-add-on
+    description: Alleen als Saldo de add-on Saldo AI niet zelf vindt - de hostnaam van de add-on op zijn tabblad Info, bijvoorbeeld a1b2c3d4-saldo-ai. Leeg leidt hem af uit de hostnaam van Saldo zelf.

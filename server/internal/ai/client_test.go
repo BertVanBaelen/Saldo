@@ -452,6 +452,12 @@ func TestFake(t *testing.T) {
 		t.Errorf("status = %+v, %v", st, err)
 	}
 
+	// StatusErr fails Status, and then there is no status.
+	f.StatusErr = boom
+	if st, err := f.Status(ctx); err != boom || st != (Status{}) {
+		t.Errorf("with StatusErr: %+v, %v", st, err)
+	}
+
 	var _ Classifier = f
 	var _ Classifier = HTTP{}
 }

@@ -1353,6 +1353,9 @@ func privacyRows() []privacyRow {
 		{"GET /api/push/key", "own", "no personal data: the server's public VAPID key and whether push is on", func(w *world) []probe {
 			return []probe{read("/api/push/key", 200), {as: "anon", method: "GET", path: "/api/push/key", status: 401}}
 		}, []string{"TestPushKey"}},
+		{"GET /api/ai/status", "own", "no personal data: whether an AI add-on is on and which provider", func(w *world) []probe {
+			return []probe{read("/api/ai/status", 200), {as: "anon", method: "GET", path: "/api/ai/status", status: 401}}
+		}, []string{"TestAIStatus"}},
 		{"PUT /api/push/subscription", "own", "bound to the session's own device and user; an endpoint another user holds is deleted and inserted anew for the caller (never updated, nothing of the old row carries over): only that browser knows the endpoint, and the other user's pushes stop going there", func(w *world) []probe {
 			return []probe{
 				{as: "anon", method: "PUT", path: "/api/push/subscription", body: subscription(w.t, "anon"), status: 401},

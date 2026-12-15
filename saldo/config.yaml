@@ -46,3 +46,5 @@ schema:
   smtp_password: password?
   smtp_from: str?
   admin_recovery: bool
+  ai_secret: password(16,)?
+  ai_host: str?

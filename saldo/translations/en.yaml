@@ -26,3 +26,9 @@ configuration:
   admin_recovery:
     name: Admin recovery
     description: Writes a link to choose a new password for the first admin to the log at every start. Only for a locked-out admin; turn it off right after use.
+  ai_secret:
+    name: AI add-on secret
+    description: Only if you installed the Saldo AI add-on - the same text of at least 16 characters as the shared secret in its options. Empty keeps AI suggestions off, and nothing is sent anywhere.
+  ai_host:
+    name: AI add-on hostname
+    description: Only if Saldo does not find the Saldo AI add-on by itself - the add-on's hostname from its Info tab, for example a1b2c3d4-saldo-ai. Empty derives it from Saldo's own hostname.

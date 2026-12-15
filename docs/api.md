@@ -1109,6 +1109,15 @@ The apply is always an explicit act over a previewed list, never automatic. It o
 
 **Stored** in `category_suggestions` with `user_id` = the viewer: one row per user, key and category, with the decision (`confirmed` | `dismissed`; `open` is never written: open suggestions are computed) and the confidence and `seen` at that moment. Migration 0006 merges duplicates (keeping the lowest id) and adds a unique index on (`user_id`, `counterparty_key`, `category_id`) for user rows. Merging a category moves the decisions along (on a clash the target's stays); deleting it (with or without a target, 0.9.2-7) deletes them. Errors never repeat a key or a counterparty, and none is logged.
 
+### `GET /api/ai/status` (1.4)
+Whether the saldo-ai add-on is on and which provider makes the AI suggestions (Meer shows one line from it). Needs a signed-in user (`401` otherwise); **every** signed-in user may ask, whoever installed the add-on: it holds nothing personal.
+```json
+{ "enabled": true, "provider": "gemini", "model": "gemini-2.5-flash", "leavesNetwork": true, "ready": true }
+```
+`provider` is `gemini`, `openai` or `custom`; `leavesNetwork` is true when names and communications go to a server outside the home network; `ready` is false when the add-on cannot take questions yet (the job asks nothing then). The answer is the add-on's own `GET /v1/status`. Anything else is `200 {"enabled": false}` with no other field: no add-on (the option `ai_secret` is empty, or the host cannot be found), an add-on that is down, slow (Saldo waits 3 seconds), refuses the secret or answers something unreadable, or one that says it is off. A failing add-on is never an error screen. The body never holds the shared secret or the add-on's host; neither is written to a log or an error (Saldo never holds a provider key). Demo mode answers `{"enabled": true, "provider": "demo", "model": "demo", "leavesNetwork": false, "ready": true}` from a fake: no job runs and nothing goes anywhere.
+
+**Options** (`ai_secret`, `ai_host`, in the add-on options only, no environment variable): `ai_secret` is the shared secret, at least 16 characters, equal to `shared_secret` of saldo-ai; both are trimmed. Empty (the default) switches everything off and logs nothing: no status call, no job. `ai_host` is the add-on's hostname; empty derives it from Saldo's own (`<hash>-saldo` becomes `<hash>-saldo-ai`), and when that fails Saldo logs one warning and runs without AI. With a secret set the job `ai-suggest` runs every 15 minutes, outside every sync.
+
 ## Planning (0.8)
 
 ### Planning data (0.8-1)

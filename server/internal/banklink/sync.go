@@ -29,6 +29,10 @@ func (s *Service) Sync(ctx context.Context, viewer int64, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	if len(ids) == 0 {
+		return nil
+	}
+	defer s.round(ctx)() // ends after run released each claim
 	for _, id := range ids {
 		if err := s.run(ctx, id, now, true); err != nil {
 			return err
@@ -41,7 +45,18 @@ func (s *Service) Sync(ctx context.Context, viewer int64, now time.Time) error {
 // waits for a sync of the connection that is still running, which may have
 // used the session of before the new consent, and then syncs it anyway.
 func (s *Service) SyncConnection(ctx context.Context, connection int64, now time.Time) error {
+	defer s.round(ctx)()
 	return s.run(ctx, connection, now, false)
+}
+
+// round starts a round of syncing for the Observer and returns what ends it.
+// Callers defer the end in the outer function, so it runs after the claims
+// are released.
+func (s *Service) round(ctx context.Context) (ended func()) {
+	if s.Observer == nil {
+		return func() {}
+	}
+	return s.Observer.SyncStarted(ctx)
 }
 
 // activeConnections lists the active connections with a session: of the

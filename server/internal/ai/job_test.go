@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -501,5 +502,339 @@ func TestRunNoCandidatesIsNoAnswerWithoutACall(t *testing.T) {
 	}
 	if got := strings.Join(w.answers(), " "); got != "bakkerij jansen/out=2@fake/m1 terugbetaling winkel/in=0@fake/m1" {
 		t.Errorf("stored: %s", got)
+	}
+}
+
+// --- The pass after a sync (Task 11b) ---
+
+// gated is a Classifier whose Status waits for its gate (closed: answers at
+// once) and reports each answer on answered.
+type gated struct {
+	*Fake
+	gate     chan struct{}
+	answered chan struct{}
+}
+
+func newGated(f *Fake) *gated {
+	return &gated{Fake: f, gate: make(chan struct{}), answered: make(chan struct{}, 10)}
+}
+
+func (g *gated) Status(ctx context.Context) (Status, error) {
+	select {
+	case <-g.gate:
+	case <-ctx.Done():
+		return Status{}, ctx.Err()
+	}
+	st, err := g.Fake.Status(ctx)
+	g.answered <- struct{}{}
+	return st, err
+}
+
+// passService is the service with a process context, as main.go builds it.
+func (w *world) passService(c Classifier, batch int, ctx context.Context) *Service {
+	s := w.service(c, batch)
+	s.Ctx = ctx
+	s.Now = func() time.Time { return now }
+	return s
+}
+
+// round is one round of syncing that ends at once.
+func round(s *Service) { s.SyncStarted(context.Background())() }
+
+// within fails the test when fn does not return within 10 s.
+func within(t *testing.T, what string, fn func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { fn(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s blocked", what)
+	}
+}
+
+// waitFor polls cond for at most 10 s.
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); !cond(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("waited in vain for %s", what)
+		}
+	}
+}
+
+func TestPassWaitsForBothThenSends(t *testing.T) {
+	// The status answers first, then the sync ends.
+	w := newWorld(t)
+	w.row("Bakkerij Jansen", -100, 1, "", "")
+	g := newGated(ready())
+	s := w.passService(g, 0, context.Background())
+	ended := s.SyncStarted(context.Background())
+	close(g.gate)
+	<-g.answered
+	if n := len(g.Reqs()); n != 0 {
+		t.Errorf("%d calls before the sync ended", n)
+	}
+	ended()
+	s.Wait()
+	if got := strings.Join(w.answers(), " "); got != "bakkerij jansen/out=0@fake/m1" {
+		t.Errorf("stored %q", got)
+	}
+
+	// The sync ends first, then the status answers.
+	w = newWorld(t)
+	w.row("Bakkerij Jansen", -100, 1, "", "")
+	g = newGated(ready())
+	s = w.passService(g, 0, context.Background())
+	ended = s.SyncStarted(context.Background())
+	ended()
+	if n := len(g.Reqs()); n != 0 {
+		t.Errorf("%d calls before the status answered", n)
+	}
+	close(g.gate)
+	s.Wait()
+	if n := len(g.Reqs()); n != 1 || len(w.answers()) != 1 {
+		t.Errorf("%d calls, stored %v", n, w.answers())
+	}
+}
+
+func TestEndedNeverWaitsForTheProvider(t *testing.T) {
+	w := newWorld(t)
+	w.row("Bakkerij Jansen", -100, 1, "", "")
+	f := ready()
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	f.Func = func(Req) (Answer, error) {
+		once.Do(func() { close(entered) })
+		<-release
+		return Answer{CategoryID: 3}, nil
+	}
+	s := w.passService(f, 0, context.Background())
+	within(t, "ended", func() { round(s) })
+	<-entered // the pass is in a call that does not return
+	within(t, "ended during a pass", func() { round(s) })
+	close(release)
+	s.Wait()
+	if got := strings.Join(w.answers(), " "); got != "bakkerij jansen/out=3@fake/m1" {
+		t.Errorf("stored %q", got)
+	}
+}
+
+func TestEndedNeverWaitsForStatus(t *testing.T) {
+	w := newWorld(t)
+	w.row("Bakkerij Jansen", -100, 1, "", "")
+	g := newGated(ready())
+	s := w.passService(g, 0, context.Background())
+	within(t, "ended while the status is held back", func() { round(s) })
+	if n := len(g.Reqs()); n != 0 {
+		t.Errorf("%d calls before the status answered", n)
+	}
+	close(g.gate)
+	s.Wait()
+	if n := len(g.Reqs()); n != 1 {
+		t.Errorf("%d calls after the status answered, want 1", n)
+	}
+}
+
+func TestNotReadyNoPass(t *testing.T) {
+	for name, st := range map[string]Status{
+		"off by default": {},
+		"not enabled":    {Enabled: false, Provider: "fake", Model: "m1", Ready: true},
+		"not ready":      {Enabled: true, Provider: "fake", Model: "m1", Ready: false},
+		"no provider":    {Enabled: true, Provider: "", Model: "m1", Ready: true},
+		"no model":       {Enabled: true, Provider: "fake", Model: "", Ready: true},
+	} {
+		w := newWorld(t)
+		w.row("Bakkerij Jansen", -100, 1, "", "")
+		f := &Fake{}
+		f.SetStatus(st)
+		s := w.passService(f, 0, context.Background())
+		round(s)
+		s.Wait()
+		if len(f.Reqs()) != 0 || len(w.answers()) != 0 {
+			t.Errorf("%s: asked %d times, stored %v", name, len(f.Reqs()), w.answers())
+		}
+	}
+	// A status that fails: no pass either.
+	w := newWorld(t)
+	w.row("Bakkerij Jansen", -100, 1, "", "")
+	c := &statusFails{err: errors.New("down")}
+	s := w.passService(c, 0, context.Background())
+	round(s)
+	s.Wait()
+	if c.classes != 0 || len(w.answers()) != 0 {
+		t.Errorf("failing status: %d calls, stored %v", c.classes, w.answers())
+	}
+}
+
+func TestOnePassAtATime(t *testing.T) {
+	w := newWorld(t)
+	w.row("Eerste", -100, 1, "", "")
+	w.row("Tweede", -100, 2, "", "")
+	f := ready()
+	entered, release := make(chan struct{}), make(chan struct{})
+	var (
+		mu         sync.Mutex
+		inFlight   int
+		most, call int
+	)
+	f.Func = func(Req) (Answer, error) {
+		mu.Lock()
+		inFlight++
+		most = max(most, inFlight)
+		call++
+		first := call == 1
+		mu.Unlock()
+		if first {
+			close(entered)
+			<-release
+		}
+		mu.Lock()
+		inFlight--
+		mu.Unlock()
+		return Answer{CategoryID: 1}, nil
+	}
+	s := w.passService(f, 0, context.Background())
+	round(s)
+	<-entered
+	round(s)
+	round(s)
+	// Both rounds have heard the status and asked for a pass.
+	waitFor(t, "the rounds to reach the pass", func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.busy == 1 && s.again
+	})
+	close(release)
+	s.Wait()
+	if most != 1 {
+		t.Errorf("%d passes at once", most)
+	}
+	if n := strings.Count(w.log.String(), "msg=\"ai pass\""); n != 2 {
+		t.Errorf("%d rounds of the pass, want 2 (one extra):\n%s", n, w.log.String())
+	}
+	if n := len(w.answers()); n != 2 {
+		t.Errorf("stored %v", w.answers())
+	}
+}
+
+func TestBacklogDrainsInBatches(t *testing.T) {
+	w := newWorld(t)
+	for i := 1; i <= 45; i++ {
+		w.row(fmt.Sprintf("Winkel %02d", i), -100, i%80+1, "", "")
+	}
+	f := ready()
+	s := w.passService(f, 20, context.Background())
+	round(s)
+	s.Wait()
+	if n := len(w.answers()); n != 45 {
+		t.Errorf("%d stored, want 45", n)
+	}
+	logs := w.log.String()
+	if a, b := strings.Count(logs, "units=20"), strings.Count(logs, "units=5"); a != 2 || b != 1 {
+		t.Errorf("batches: %d of 20, %d of 5:\n%s", a, b, logs)
+	}
+}
+
+// A mix of failures followed by the daily limit ends the pass quietly: the
+// limit is the add-on's normal stop, and the failed units come back next time.
+func TestPassStopsAtDailyLimit(t *testing.T) {
+	w := newWorld(t)
+	for i := 1; i <= 30; i++ {
+		w.row(fmt.Sprintf("Winkel %02d", i), -100, i, "", "")
+	}
+	f := ready()
+	calls := 0
+	f.Func = func(Req) (Answer, error) {
+		switch calls++; {
+		case calls <= 2:
+			return Answer{}, errors.New("provider failed")
+		case calls == 15:
+			return Answer{}, fmt.Errorf("limit: %w", ErrDailyLimit)
+		}
+		return Answer{CategoryID: 1}, nil
+	}
+	s := w.passService(f, 10, context.Background())
+	round(s)
+	s.Wait()
+	if n := len(f.Reqs()); n != 15 {
+		t.Errorf("%d calls, want 15: the pass stops at the limit", n)
+	}
+	if n := len(w.answers()); n != 12 {
+		t.Errorf("%d stored, want 12", n)
+	}
+	if logs := w.log.String(); strings.Contains(logs, "level=WARN") || strings.Contains(logs, "level=ERROR") || !strings.Contains(logs, "daily limit") {
+		t.Errorf("the daily limit ends the pass quietly:\n%s", logs)
+	}
+}
+
+func TestPassStopsAfterThreeFailures(t *testing.T) {
+	// A provider that is down: three calls, nothing stored, the pass ends.
+	w := newWorld(t)
+	for i := 1; i <= 45; i++ {
+		w.row(fmt.Sprintf("Winkel %02d", i), -100, i, "", "")
+	}
+	f := ready()
+	f.Err = errors.New("provider down")
+	s := w.passService(f, 20, context.Background())
+	round(s)
+	s.Wait()
+	if n := len(f.Reqs()); n != 3 || len(w.answers()) != 0 {
+		t.Errorf("%d calls, stored %v", n, w.answers())
+	}
+
+	// Failures in a row count across batches: ok, fail, fail | fail (stop).
+	w = newWorld(t)
+	for i := 1; i <= 9; i++ {
+		w.row(fmt.Sprintf("Winkel %d", i), -100, i, "", "")
+	}
+	f = ready()
+	script := []bool{true, false, false, false, true, true, true, true, true, true, true}
+	f.Func = func(Req) (Answer, error) {
+		ok := script[0]
+		script = script[1:]
+		if !ok {
+			return Answer{}, errors.New("provider failed")
+		}
+		return Answer{CategoryID: 1}, nil
+	}
+	s = w.passService(f, 3, context.Background())
+	round(s)
+	s.Wait()
+	if n := len(f.Reqs()); n != 4 {
+		t.Errorf("%d calls, want 4", n)
+	}
+}
+
+func TestShutdownStopsPass(t *testing.T) {
+	w := newWorld(t)
+	for i := 1; i <= 4; i++ {
+		w.row(fmt.Sprintf("Winkel %d", i), -100, i, "", "")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f := ready()
+	calls := 0
+	f.Func = func(Req) (Answer, error) {
+		if calls++; calls == 2 {
+			cancel()
+			return Answer{}, fmt.Errorf("ai: request cancelled: %w", context.Canceled)
+		}
+		return Answer{CategoryID: 1}, nil
+	}
+	s := w.passService(f, 0, ctx)
+	round(s)
+	within(t, "Wait after a shutdown", s.Wait)
+	if got := strings.Join(w.answers(), " "); got != "winkel 1/out=1@fake/m1" {
+		t.Errorf("stored %q", got)
+	}
+	// A round that ends after the shutdown starts no pass.
+	round(s)
+	s.Wait()
+	if n := len(f.Reqs()); n != 2 {
+		t.Errorf("%d calls, want 2", n)
+	}
+	if logs := w.log.String(); strings.Contains(logs, "level=WARN") || strings.Contains(logs, "level=ERROR") {
+		t.Errorf("a shutdown is not an outage: %s", logs)
 	}
 }

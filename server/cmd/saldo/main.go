@@ -171,8 +171,8 @@ func serve() error {
 
 	// AI suggestions (1.4): on only when ai_secret is set. Without it nothing
 	// about the add-on is logged, so an installation without it stays quiet. The
-	// demo has a fake add-on and no job: nothing leaves it.
-	var aiJob jobs.Func
+	// demo has a fake add-on and no AI step: nothing leaves it.
+	var aiStep *ai.Service
 	switch {
 	case cfg.Demo:
 		fake := &ai.Fake{}
@@ -190,8 +190,18 @@ func serve() error {
 		}
 		client := ai.HTTP{Host: host, Secret: cfg.AI.Secret}
 		opts.AI = client
-		aiJob = (&ai.Service{Store: ledger.New(database), C: client, Log: log}).Run
-		log.Info("AI suggestions are on: the saldo-ai add-on is asked every 15 minutes")
+		aiStep = &ai.Service{Store: ledger.New(database), C: client, Log: log}
+		log.Info("AI suggestions are on: the saldo-ai add-on is asked after each bank sync")
+	}
+
+	// The background context of the jobs and the AI step. The AI step rides on
+	// each round of bank syncing (set before the first request can sync), never
+	// inside a sync, and is stopped before the database closes.
+	jobsCtx, stopJobs := context.WithCancel(ctx)
+	jobsDone := make(chan struct{})
+	if aiStep != nil {
+		aiStep.Ctx = jobsCtx
+		links.Observer = aiStep
 	}
 
 	// Notifications (0.9-3): the dispatcher is built before the handler, so
@@ -220,8 +230,6 @@ func serve() error {
 	}()
 
 	// Demo mode has no real connections to sync at night.
-	jobsCtx, stopJobs := context.WithCancel(ctx)
-	jobsDone := make(chan struct{})
 	if cfg.Demo {
 		close(jobsDone)
 	} else {
@@ -233,10 +241,6 @@ func serve() error {
 		// to once per user, channel and key. Push is off when opts.Push is nil
 		// (no https public URL).
 		sched.Every(15*time.Minute, "notifications", notifications.Run)
-		// Never inside a sync: an add-on that is off or slow only costs this job.
-		if aiJob != nil {
-			sched.Every(15*time.Minute, "ai-suggest", aiJob)
-		}
 		// Subscriptions of devices that went idle (signing out deletes them at once).
 		sched.Every(time.Hour, "push-prune", func(ctx context.Context, now time.Time) error {
 			_, err := pushes.Prune(ctx, now.Add(-auth.DeviceIdle))
@@ -250,6 +254,9 @@ func serve() error {
 	defer func() {
 		stopJobs()
 		<-jobsDone // before the database closes
+		if aiStep != nil {
+			aiStep.Wait()
+		}
 	}()
 
 	select {

@@ -12,6 +12,11 @@ name: Release
 # version that adds a database migration since the previous saldo tag must
 # mention a backup in its notes, or the release fails before anything is pushed
 # (saldo-ai has no database).
+# Exception: a manual run with allow_dev ticked publishes a -dev version as an
+# image only (ghcr.io/<owner>/<addon>:<version>, no :latest, no git tag, no
+# GitHub release), so a development version can be installed from Home Assistant.
+# A version that does not end in -dev ignores allow_dev. A saldo-ai release never
+# takes the repository's "Latest" badge from saldo.
 on:
   workflow_call:
     inputs:
@@ -26,6 +31,10 @@ on:
         type: choice
         options: [saldo, saldo-ai]
         required: true
+      allow_dev:
+        description: "Publish a -dev image: image only, no git tag, no GitHub release"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,6 +63,9 @@ jobs:
 
       - name: Read the version and its notes
         id: version
+        env:
+          # Only a manual run has this input; a call from ci.yml has none, so it is false there.
+          ALLOW_DEV: ${{ inputs.allow_dev || 'false' }}
         run: |
           case "$ADDON" in
             saldo) dockerfile=Dockerfile; tag_prefix=v; title_prefix="" ;;
@@ -71,8 +83,14 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "title=$title_prefix$version" >> "$GITHUB_OUTPUT"
           if [[ "$version" == *-dev ]]; then
-            echo "$ADDON $version is a development version, nothing to release."
-            echo "new=false" >> "$GITHUB_OUTPUT"
+            if [ "$ALLOW_DEV" = true ]; then
+              echo "$ADDON $version is a development version: pushing its image only (no tag, no release)."
+              echo "dev=true" >> "$GITHUB_OUTPUT"
+              echo "new=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$ADDON $version is a development version, nothing to release."
+              echo "new=false" >> "$GITHUB_OUTPUT"
+            fi
           elif git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
             echo "$tag is already released."
             echo "new=false" >> "$GITHUB_OUTPUT"
@@ -107,17 +125,19 @@ jobs:
           push: true
           tags: |
             ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}
-            ${{ steps.version.outputs.image }}:latest
+            ${{ steps.version.outputs.dev != 'true' && format('{0}:latest', steps.version.outputs.image) || '' }}
           build-args: VERSION=${{ steps.version.outputs.version }}
           provenance: mode=max
           sbom: true
 
       - name: Tag and publish the release notes
-        if: steps.version.outputs.new == 'true'
+        if: steps.version.outputs.new == 'true' && steps.version.outputs.dev != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
           TITLE: ${{ steps.version.outputs.title }}
+          # A saldo-ai release must not take the "Latest" badge from saldo (empty for saldo: no extra argument).
+          LATEST: ${{ inputs.addon == 'saldo-ai' && '--latest=false' || '' }}
         run: >-
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SHA"
-          --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md"
+          --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md" $LATEST

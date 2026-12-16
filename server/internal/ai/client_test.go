@@ -326,7 +326,7 @@ func TestHTTPAgainstTheGateway(t *testing.T) {
 	now := func() time.Time { return time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC) }
 	lim := aigateway.NewLimiter(filepath.Join(t.TempDir(), "limit.json"), 1, now)
 	var logs bytes.Buffer
-	gw := httptest.NewServer(aigateway.NewHandler(testSecret, &prov, lim, slog.New(slog.NewTextHandler(&logs, nil))))
+	gw := httptest.NewServer(aigateway.NewHandler(testSecret, &prov, lim, slog.New(slog.NewTextHandler(&logs, nil)), nil))
 	defer gw.Close()
 	c := HTTP{Host: testHost, Secret: testSecret, Client: to(gw)}
 

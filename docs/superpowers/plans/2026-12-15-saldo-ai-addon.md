@@ -218,9 +218,10 @@ func DeriveHost(hostname string) string             // "a1b2c3d4-saldo" → "a1b
 ---
 
 ## Real-server check (owner; gates `saldo-ai` 0.1.0)
+0. Merging this branch releases Saldo 1.4.0 (AI stays off: `ai_secret` is unset). The store then lists "Saldo AI 0.1.0-dev", which cannot be installed yet because no image exists. Publish it: GitHub > Actions > Release > Run workflow > add-on `saldo-ai`, tick `allow_dev` (image `ghcr.io/<owner>/saldo-ai:0.1.0-dev`, no tag, no release). A new ghcr package starts private: set its visibility to Public (GitHub > your profile > Packages > saldo-ai > Package settings), or Home Assistant cannot pull it. Then reload the add-on store and install Saldo AI.
 1. Install `saldo-ai`, set `provider: gemini`, a pinned `model`, `api_key`, a `shared_secret`, start it; the log shows a status line, no key.
 2. In Saldo's options set `ai_secret` to the same value; open Meer: the "Categoriesuggesties" row names Google Gemini.
 3. Read Saldo's hostname on its Info tab (`<hash>-saldo`); confirm `<hash>-saldo-ai` resolves (else set `ai_host`).
 4. Press "Sync now" in Saldo (or wait for the nightly sync); a little later an AI suggestion shows under Categorieën for a new counterparty; confirm one.
-5. Open "Saldo AI" in the Home Assistant sidebar (Ingress): the page loads with the statistics; the cards show tokens and durations after a sync; set `show_requests: true`, restart the add-on, run "Sync now" and check that the question and the answer appear. Open the add-on's port 8100 directly from another machine, if reachable: it must answer 403.
-6. Then set `saldo-ai/config.yaml` to `0.1.0` (and its CHANGELOG heading) and merge to release it.
+5. Open "Saldo AI" in the Home Assistant sidebar (Ingress): the page loads with the statistics; the cards show tokens and durations after a sync; set `show_requests: true`, restart the add-on, run "Sync now" and check that the question and the answer appear. The Ingress listener must refuse everyone but Home Assistant. Opening port 8100 from another machine proves nothing (the port is not published); the real check is from another add-on on the internal network, for example the SSH add-on: `curl -i http://<hash>-saldo-ai:8100/` must answer 403, and "Saldo AI" in the sidebar must open the page.
+6. Then set `saldo-ai/config.yaml` to `0.1.0` (and its CHANGELOG heading) and merge to release it. After that first real release, check that the package is still public.

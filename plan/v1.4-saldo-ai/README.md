@@ -22,7 +22,7 @@ A first-time counterparty has no history, so the suggestions of 0.4 (rules, then
 |---|---|---|---|---|
 | 1.4-1 | Gateway add-on: `saldo-ai/` (config, DOCS, CHANGELOG, Dockerfile), `server/cmd/saldo-ai`, adapter, presets, validation, daily cap, tests with an `httptest` provider | M | AI-1 | built |
 | 1.4-2 | Saldo side: `internal/ai` (masking, client, fake, the step), `ledger/aisuggest.go`, migration 0030, options and status route, the web card and the Meer line, privacy rows, the demo story, docs | M | AI-2, AI-3 | built |
-| 1.4-3 | Release plumbing: `release.yml` and CI per add-on with independent versions, `ghcr.io/<owner>/saldo-ai`, the version files and the CHANGELOG of both add-ons | S | – | not done yet: the last step of the build (version numbers and CI) |
+| 1.4-3 | Release plumbing: `release.yml` and CI per add-on with independent versions, `ghcr.io/<owner>/saldo-ai`, the version files and the CHANGELOG of both add-ons | S | – | built (`release.yml` and CI per add-on, Saldo 1.4.0, `saldo-ai` 0.1.0-dev); left: the real-server check, then `saldo-ai` 0.1.0 |
 | 1.4-4 | Local engine and benchmark: `local` as a fourth provider that points at a bundled engine; the model is chosen on real data | L | AI-4 | **not built**, its own design after 0.1.0 has run on real data |
 
 Sizes: **2 M · 1 S** now, plus 1 L later.
@@ -48,14 +48,14 @@ Where it is written down: [docs/architecture.md](../../docs/architecture.md), [d
 | D5 | The installer owns the add-on's configuration (provider, key, URL, the provider's terms); the developer owns what the code does | user |
 | D6 | Gateway first, the local engine in a second step | user |
 | D7 | Rows booked in the last 90 days only, newest unit first, at most 300 calls a day | owner, 15 Dec 2026 |
-| D8 | `saldo-ai` stays `0.1.0-dev` until the real-server check is done | my call |
+| D8 | `saldo-ai` stays `0.1.0-dev` until the real-server check is done | developer's call |
 | D9 | An internal-only MCP that the add-on calls was considered and not chosen ([vX-later](../vX-later/README.md)) | user, with the reasons written down |
 
 ## Known limits
 1. **A confirmed AI suggestion makes a rule without a direction, and the rule engine does not check the category type against the sign.** After confirming an **income** suggestion, a later purchase from that counterparty can land in an income category. A manual rule has the same limit today.
 2. **One decision hides both directions.** Dismissing or confirming either direction of a counterparty hides the other direction from AI questions, and a dismissal holds for every model.
-3. **A big backlog takes time.** On a first activation with a big backlog the step may need up to a day per 300 units (the add-on's daily cap).
-4. **A missing add-on is quiet.** With `ai_secret` set but the add-on missing, or the two secrets different, the status simply shows no AI row; no error is shown to the user. Check the add-on's log.
+3. **A big backlog takes time.** On a first activation with a big backlog the step may need days: the add-on answers at most 300 questions a day (its daily cap, one question per unit), so a big backlog is worked off over several days.
+4. **A missing add-on is quiet.** With `ai_secret` set but the add-on missing, or the two secrets different, Saldo shows no AI row and no error in the app. The reason is one warning per sync round in Saldo's own log ("ai: add-on status unavailable"): it tells a wrong secret (status 401) from an unreachable add-on.
 5. **No bundled local model yet.** The local engine (`llama.cpp` with Qwen) and the benchmark are phase 4 and not built; "local" means a `custom` provider on the owner's network. MCP and a chatbot are parked in [vX-later](../vX-later/README.md).
 6. **Failed sign-ins on the add-on's port are not throttled.** Accepted: the secret has at least 16 characters. Also accepted: any add-on on Home Assistant's network can reach the gateway, but it needs the secret ([security baseline](../../docs/security-baseline.md)).
 7. **People's names in free text** cannot be masked reliably; the add-on's documentation says so under "What leaves your network".
@@ -68,12 +68,13 @@ As in 1.2 and 1.3: brief tests per step, **one full run at the end**; the plan, 
 
 ## Real-server check (owner, gates `saldo-ai` 0.1.0)
 Nothing below can be tested without the real Home Assistant server and a provider key.
-1. Install `saldo-ai`, set `provider: gemini`, a pinned `model` (not a `-latest` alias), `api_key` and a `shared_secret` of at least 16 characters, start it; the log shows a status line and no key. Also confirm that Home Assistant accepts the option schema `password(16,)?` (a shorter secret is refused when you save).
+0. Merging this branch releases Saldo 1.4.0 (AI stays off: `ai_secret` is unset). The store then lists "Saldo AI 0.1.0-dev", which cannot be installed yet because no image exists. Publish it: GitHub > Actions > Release > Run workflow > add-on `saldo-ai`, tick `allow_dev` (image `ghcr.io/<owner>/saldo-ai:0.1.0-dev`, no tag, no release). A new ghcr package starts private: set its visibility to Public (GitHub > your profile > Packages > saldo-ai > Package settings), or Home Assistant cannot pull it. Then reload the add-on store and install Saldo AI.
+1. Install `saldo-ai`, set `provider: gemini`, a pinned `model` (not a `-latest` alias), `api_key` and a `shared_secret` of at least 16 characters, start it; the log shows a status line and no key. Also watch that Home Assistant accepts the option schema `password(16,)?`: it was checked against the Supervisor source (`RE_SCHEMA_ELEMENT` in `supervisor/apps/options.py`: both bounds optional, the trailing `?` optional) and is still to be seen working here (a shorter secret is refused when you save).
 2. In Saldo's options set `ai_secret` to the same value (and restart Saldo); open Meer: the "Categoriesuggesties" row names Google Gemini.
 3. Read Saldo's hostname on its Info tab (`<hash>-saldo`); confirm that `<hash>-saldo-ai` resolves (else set `ai_host`).
 4. Press "Sync now" in Saldo (or wait for the nightly sync); a little later an AI suggestion shows under Categorieën for a new counterparty; confirm one.
-5. Open "Saldo AI" in the Home Assistant sidebar (Ingress): the page loads with the statistics; the cards show tokens and durations after a sync; set `show_requests: true`, restart the add-on, run "Sync now" and check that the question and the answer appear. Open the add-on's port 8100 directly from another machine, if reachable: it must answer 403.
-6. Then set `saldo-ai/config.yaml` to `0.1.0` (and its CHANGELOG heading) and merge to release it.
+5. Open "Saldo AI" in the Home Assistant sidebar (Ingress): the page loads with the statistics; the cards show tokens and durations after a sync; set `show_requests: true`, restart the add-on, run "Sync now" and check that the question and the answer appear. The Ingress listener must refuse everyone but Home Assistant. Opening port 8100 from another machine proves nothing (the port is not published); the real check is from another add-on on the internal network, for example the SSH add-on: `curl -i http://<hash>-saldo-ai:8100/` must answer 403, and "Saldo AI" in the sidebar must open the page.
+6. Then set `saldo-ai/config.yaml` to `0.1.0` (and its CHANGELOG heading) and merge to release it. After that first real release, check that the package is still public.
 
 Verified earlier on 15 Dec 2026 by the owner on the Home Assistant server (invented data; whether the key's project had billing was not checked): Gemini's OpenAI-compatible endpoint accepts the strict JSON-schema `response_format` with a string enum plus `none`. Not tested: whether the key's project has billing (the free-tier terms differ), OpenAI, and `custom`.
 

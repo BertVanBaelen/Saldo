@@ -29,7 +29,7 @@ saldo-ai (a second Home Assistant add-on, off until a provider is chosen)
 | `saldo/` | The Home Assistant add-on: `config.yaml`, `DOCS.md`, `CHANGELOG.md`, translations |
 | `saldo-ai/` | The second Home Assistant add-on (1.4): `config.yaml`, `DOCS.md`, `CHANGELOG.md`, `Dockerfile`, translations. Its own version (`0.1.0-dev` until the real-server check of [plan/v1.4-saldo-ai](../plan/v1.4-saldo-ai/README.md)) |
 | `Dockerfile`, `repository.yaml` | Multi-arch image (amd64, aarch64) and the add-on store entry |
-| `.github/workflows/` | `ci.yml` (Go, web, secret scan, image build) and `release.yml` (publishes the version in `saldo/config.yaml` to `ghcr.io` and tags it; bump that version, `main.go` and `web/package*.json` before the merge: `analysis.md` 13.7) |
+| `.github/workflows/` | `ci.yml` (Go, web, secret scan, the image of each add-on) and `release.yml` (publishes per add-on, `saldo` and `saldo-ai`, the version in `<addon>/config.yaml` to `ghcr.io/<owner>/<addon>` and tags it, `v<version>` or `saldo-ai-v<version>`; a `-dev` version is skipped, except in a manual run with `allow_dev`, which pushes only an image; for saldo, bump that version, `main.go` and `web/package*.json` before the merge: `analysis.md` 13.7) |
 | `finance-mockup/` | The frozen HTML mockup: the design reference, not part of the app |
 | `analysis.md`, `analysis/`, `plan/`, `design/` | Requirements, knowledge base, roadmap, design canvas copy |
 

@@ -15,8 +15,8 @@ No port is published: only add-ons on Home Assistant's internal network reach Sa
 
 ## What leaves your network
 Go through it before you choose a provider, and again when you change provider, model or address. This is your decision, not Saldo's: you pick the provider and you accept its terms.
-1. **What is sent, for every question.** The counterparty name as the bank gave it; the communication, cut to 200 characters; whether the money came **in** or went **out**; and the category names with their numbers.
-2. **What is masked in the communication.** IBANs, Belgian structured communications (`+++123/4567/89012+++` and the 12-digit forms), any run of 6 or more digits (card, account and reference numbers), e-mail addresses and amounts written like `45,00`.
+1. **What is sent, for every question.** The counterparty name and the communication, each masked as below and cut to 200 characters; whether the money came **in** or went **out**; and the category names with their numbers.
+2. **What is masked, in the counterparty and in the communication.** IBANs, Belgian structured communications (`+++123/4567/89012+++` and the 12-digit forms), any run of 6 or more digits (card, account and reference numbers), e-mail addresses and amounts written like `45,00`.
 3. **What is never sent.** The amount, the date, the IBAN of either side, the account, the user, the balance, notes, receipts and any other row.
 4. **Names of people cannot be masked.** A counterparty can be a person, and free text can hold a name or an address. That text leaves your network as written. Tell the people whose payments are in Saldo.
 5. **Read the provider's terms and retention.** Who may keep or read what you send, for how long, and whether it trains models. For **Gemini**, use a project **with billing**: the terms of the free tier differ, so check them before you put real data through it.
@@ -55,7 +55,7 @@ Go through it before you choose a provider, and again when you change provider, 
 
 ## When something is wrong
 - **Add-on stops right after start:** read the **Log** tab, it names the option (`api_key`, `model`, `base_url` or `shared_secret`).
-- **Saldo says the add-on is off or not ready:** check that it is started, that `provider` is set and that the two secrets are equal.
+- **Saldo shows no "Categoriesuggesties" line on Meer** (and no error: the add-on is off, not ready or not found): check that it is started, that `provider` is set and that the two secrets are equal. Saldo's own **Log** tab gives the reason when the add-on cannot be reached or refuses the secret: one warning per sync round, `ai: add-on status unavailable`, with "unreachable" (stopped, or a wrong hostname: set `ai_host` in Saldo) or "returned status 401" (the two secrets differ).
 - **Questions fail with 429:** `daily_limit` is used up; it starts again tomorrow, or raise it.
 - **The request page is empty or does not open:** it fills as questions come in (a restart empties it), and only administrators see **Saldo AI** in the sidebar. Open it from the sidebar, not through another address: it answers nothing but Home Assistant's own proxy.
 - **Questions fail with 502:** the provider did not answer or refused (a wrong key or model, a billing problem, a server that is down). The log says only that the provider failed, never why in the provider's words.

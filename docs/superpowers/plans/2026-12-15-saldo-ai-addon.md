@@ -4,7 +4,7 @@
 
 **Goal:** A second Home Assistant add-on, `saldo-ai`, that suggests a category for new counterparties through a provider the installer picks (Gemini, OpenAI or any OpenAI-compatible server), and the Saldo side that asks it after each sync and offers the answer in the existing suggestions list.
 
-**Architecture:** `saldo-ai` is a small Go gateway (`server/cmd/saldo-ai`, package `internal/aigateway`) with one OpenAI-compatible adapter, a daily cap and a shared secret. Saldo gets package `internal/ai` (masking, HTTP client, fake, a 15-minute job) and SQL in `internal/ledger/aisuggest.go`; stored answers merge into `ledger.suggestions()` as `source: "ai"` items. Saldo never holds a key or an AI URL.
+**Architecture:** `saldo-ai` is a small Go gateway (`server/cmd/saldo-ai`, package `internal/aigateway`) with one OpenAI-compatible adapter, a daily cap and a shared secret. Saldo gets package `internal/ai` (masking, HTTP client, fake, a step that rides on the bank sync) and SQL in `internal/ledger/aisuggest.go`; stored answers merge into `ledger.suggestions()` as `source: "ai"` items. Saldo never holds a key or an AI URL.
 
 **Tech Stack:** Go standard library only (module `server/`), SQLite migration 0030, React/TypeScript for two small UI changes, GitHub Actions.
 

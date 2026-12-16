@@ -34,6 +34,10 @@ func TestMigration0030AddsAISuggestions(t *testing.T) {
 	if n := count(`SELECT COUNT(*) FROM ai_suggestions`); n != 0 {
 		t.Fatalf("%d rows, want an empty table", n)
 	}
+	// Deleting a category cascades into ai_suggestions: without this index that is a table scan.
+	if n := count(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'ai_suggestions_category' AND tbl_name = 'ai_suggestions'`); n != 1 {
+		t.Error("index ai_suggestions_category is missing")
+	}
 	for _, q := range []string{
 		`INSERT INTO categories (id, name, type) VALUES (9001, 'Proefwinkel', 'expense')`,
 		`INSERT INTO ai_suggestions (counterparty_key, direction, category_id, model) VALUES ('winkel proef', 'out', 9001, 'fake/proef')`,

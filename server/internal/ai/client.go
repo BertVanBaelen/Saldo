@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"slices"
@@ -74,6 +75,20 @@ type HTTP struct {
 	Host, Secret string
 	Client       *http.Client
 }
+
+// String hides the secret, so the client can be printed or logged. GoString is
+// the %#v form, LogValue the one of slog.
+func (h HTTP) String() string {
+	secret := ""
+	if h.Secret != "" {
+		secret = "***"
+	}
+	return fmt.Sprintf("{Host:%s Secret:%s}", h.Host, secret)
+}
+
+func (h HTTP) GoString() string { return "ai.HTTP" + h.String() }
+
+func (h HTTP) LogValue() slog.Value { return slog.StringValue(h.String()) }
 
 func (h HTTP) client() *http.Client {
 	c := http.Client{Timeout: callTimeout}

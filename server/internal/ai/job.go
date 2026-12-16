@@ -215,6 +215,11 @@ func (s *Service) SyncStarted(context.Context) (ended func()) {
 		ctx, cancel := context.WithTimeout(s.ctx(), statusTimeout)
 		defer cancel()
 		st, err := s.C.Status(ctx)
+		if err != nil && s.ctx().Err() == nil {
+			// The only trace of why Saldo shows no AI row. The client's errors are
+			// fixed phrases ("unreachable", "returned status 401"): no host, secret or body.
+			s.log().Warn("ai: add-on status unavailable", "err", err)
+		}
 		got <- answer{st, err}
 	}()
 	var once sync.Once

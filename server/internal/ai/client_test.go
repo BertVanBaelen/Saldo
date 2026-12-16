@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -254,6 +255,29 @@ func TestHTTPDefaults(t *testing.T) {
 	}
 	if cl.CheckRedirect == nil || cl.CheckRedirect(nil, nil) != http.ErrUseLastResponse {
 		t.Error("the default client follows redirects")
+	}
+}
+
+// The shared secret shows in no printed or logged form of the client.
+func TestHTTPHidesTheSecret(t *testing.T) {
+	h := HTTP{Host: testHost, Secret: testSecret}
+	var jl, tl strings.Builder
+	slog.New(slog.NewJSONHandler(&jl, nil)).Info("client", "http", h, "ptr", &h)
+	slog.New(slog.NewTextHandler(&tl, nil)).Info("client", "http", h, "ptr", &h)
+	forms := []string{
+		fmt.Sprintf("%v", h), fmt.Sprintf("%+v", h), fmt.Sprintf("%#v", h), fmt.Sprintf("%s", h),
+		fmt.Sprintf("%v", &h), fmt.Sprintf("%+v", &h), fmt.Sprintf("%#v", &h), h.String(), jl.String(), tl.String(),
+	}
+	for _, f := range forms {
+		if strings.Contains(f, testSecret) {
+			t.Errorf("a printed form shows the secret: %s", f)
+		}
+	}
+	if !strings.Contains(forms[1], "***") {
+		t.Errorf("the form does not show that a secret is set: %s", forms[1])
+	}
+	if got := (HTTP{Host: testHost}).String(); strings.Contains(got, "***") {
+		t.Errorf("no secret set, yet: %s", got)
 	}
 }
 

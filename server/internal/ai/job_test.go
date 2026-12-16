@@ -667,6 +667,41 @@ func TestNotReadyNoPass(t *testing.T) {
 	}
 }
 
+// A status that fails costs one Warn per round (the reason why Saldo shows no
+// AI row), never a pass and never a Classify; a shutdown is quiet.
+func TestStatusErrorWarnsOncePerRound(t *testing.T) {
+	const phrase = "ai: add-on status unavailable"
+	w := newWorld(t)
+	w.row("Bakkerij Jansen", -100, 1, "", "")
+	c := &statusFails{err: errors.New("ai: add-on returned status 401")}
+	s := w.passService(c, 0, context.Background())
+	round(s)
+	s.Wait()
+	logs := w.log.String()
+	if n := strings.Count(logs, phrase); n != 1 || !strings.Contains(logs, "level=WARN") || !strings.Contains(logs, "returned status 401") {
+		t.Errorf("want one warning with the reason, got %d: %s", n, logs)
+	}
+	if c.classes != 0 || len(w.answers()) != 0 {
+		t.Errorf("%d Classify calls, stored %v", c.classes, w.answers())
+	}
+	round(s)
+	s.Wait()
+	if n := strings.Count(w.log.String(), phrase); n != 2 {
+		t.Errorf("two rounds: %d warnings, want 2", n)
+	}
+
+	// Shutdown: the status call fails because Ctx is done. No warning.
+	w = newWorld(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	s = w.passService(&statusFails{err: context.Canceled}, 0, ctx)
+	round(s)
+	s.Wait()
+	if strings.Contains(w.log.String(), phrase) {
+		t.Errorf("a shutdown is not an outage: %s", w.log.String())
+	}
+}
+
 func TestOnePassAtATime(t *testing.T) {
 	w := newWorld(t)
 	w.row("Eerste", -100, 1, "", "")
@@ -791,6 +826,9 @@ func TestPassStopsAfterThreeFailures(t *testing.T) {
 	f = ready()
 	script := []bool{true, false, false, false, true, true, true, true, true, true, true}
 	f.Func = func(Req) (Answer, error) {
+		if len(script) == 0 { // a regression fails the test, it does not kill the binary
+			return Answer{}, errors.New("script exhausted")
+		}
 		ok := script[0]
 		script = script[1:]
 		if !ok {

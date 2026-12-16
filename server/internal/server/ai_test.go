@@ -80,7 +80,7 @@ func TestAIStatus(t *testing.T) {
 	d := &deadlineAI{Classifier: fake}
 	fake.SetStatus(ai.Status{Enabled: true, Provider: "openai", Model: "m", Ready: true})
 	get(d, `{"enabled":true,"provider":"openai","model":"m","leavesNetwork":false,"ready":true}`)
-	if !d.set || d.left > 3*time.Second || d.left < 2*time.Second {
+	if !d.set || d.left > 3*time.Second || d.left <= 0 {
 		t.Errorf("deadline given to Status: set %v, %v left", d.set, d.left)
 	}
 

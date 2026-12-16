@@ -9,3 +9,6 @@ CREATE TABLE ai_suggestions (
     created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     PRIMARY KEY (counterparty_key, direction)
 );
+
+-- A category delete cascades into this table: without an index that scans it (like the other foreign keys).
+CREATE INDEX ai_suggestions_category ON ai_suggestions (category_id);

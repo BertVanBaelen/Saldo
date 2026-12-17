@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,26 +23,30 @@ const (
 	maxBody     = 64 << 10         // most that is read of an answer
 )
 
-// Candidate is a category the model may pick. It, Req and Status have the wire
-// shape of the add-on (package aigateway) and, for Status, of GET /api/ai/status.
+// Candidate is a category the model may pick. Req and Candidate are Saldo's own
+// words for a question; encodeChoose turns them into the body of contract v1.
 type Candidate struct {
-	ID   int64  `json:"id"`
-	Path string `json:"path"`
+	ID   int64
+	Path string
 }
 
 // Req is one question. The caller masks Counterparty and Communication (Mask).
 type Req struct {
-	Counterparty  string      `json:"counterparty"`
-	Communication string      `json:"communication"`
-	Direction     string      `json:"direction"` // "in" or "out"
-	Candidates    []Candidate `json:"candidates"`
+	Counterparty  string
+	Communication string
+	Direction     string // "in" or "out"
+	Candidates    []Candidate
 }
 
 // Answer is the category the model picked; 0 means none.
 type Answer struct{ CategoryID int64 }
 
-// Status is what the add-on says about itself.
+// Status is what the add-on says about itself (GET /v1/status). Contract is the
+// version the add-on reported; HTTP.Status returns a status only when it is 1.
+// It stays out of the JSON, so GET /api/ai/status holds the five fields it
+// always held.
 type Status struct {
+	Contract      int    `json:"-"`
 	Enabled       bool   `json:"enabled"`
 	Provider      string `json:"provider"`
 	Model         string `json:"model"`
@@ -62,13 +67,15 @@ var ErrDailyLimit = errors.New("ai: daily limit reached")
 // body, the secret and the text of the row never end up in an error, and so
 // never in a log.
 var (
-	errNoHost      = errors.New("ai: no add-on host configured")
-	errUnreachable = errors.New("ai: add-on unreachable")
-	errTooLarge    = errors.New("ai: add-on answer too large")
-	errUnreadable  = errors.New("ai: add-on answer unreadable")
+	errNoHost       = errors.New("ai: no add-on host configured")
+	errUnreachable  = errors.New("ai: add-on unreachable")
+	errTooLarge     = errors.New("ai: add-on answer too large")
+	errUnreadable   = errors.New("ai: add-on answer unreadable")
+	errIncompatible = errors.New("ai: add-on speaks another contract version")
 )
 
-// HTTP talks to the add-on at http://<Host>:8099 with the shared secret. Client
+// HTTP talks to the home-ai add-on, contract v1, at http://<Host>:8099 with the
+// client's secret. Host is a bare host name or IPv4 address (ValidHost). Client
 // is optional (tests); redirects are never followed, whatever the client says,
 // and a client without a timeout gets 70 s.
 type HTTP struct {
@@ -116,7 +123,7 @@ func failure(err error) error {
 
 // call returns the body of a 200 answer, at most 64 KiB of it.
 func (h HTTP) call(ctx context.Context, method, path string, body []byte) ([]byte, error) {
-	if h.Host == "" {
+	if !ValidHost(h.Host) { // the secret goes to this host and no other
 		return nil, errNoHost
 	}
 	req, err := http.NewRequestWithContext(ctx, method, "http://"+net.JoinHostPort(h.Host, port)+path, bytes.NewReader(body))
@@ -155,60 +162,93 @@ func dailyLimit(raw []byte) bool {
 	return len(raw) <= maxBody && json.Unmarshal(raw, &e) == nil && e.Error == "daily_limit"
 }
 
-// Classify asks the add-on for the category of r. {"categoryId":null} is the
-// answer "none" (Answer{0}). An answer that is not exactly a candidate, or not
-// an answer at all, is an error, so it is asked again later and never stored as
+// chooseBody is the body of POST /v1/choose (contract v1, profile saldo-categorise).
+type chooseBody struct {
+	Fields struct {
+		Counterparty  string `json:"counterparty"`
+		Communication string `json:"communication"`
+		Direction     string `json:"direction"`
+	} `json:"fields"`
+	Options []chooseOption `json:"options"`
+}
+
+type chooseOption struct {
+	ID    string `json:"id"` // the decimal form of the category id
+	Label string `json:"label"`
+}
+
+// encodeChoose is the exact body of POST /v1/choose for r. The text is sent as it
+// is (the caller masked it, Mask); the add-on clips what is over its cap.
+func encodeChoose(r Req) ([]byte, error) {
+	b := chooseBody{Options: make([]chooseOption, 0, len(r.Candidates))} // [] and not null when empty
+	b.Fields.Counterparty, b.Fields.Communication, b.Fields.Direction = r.Counterparty, r.Communication, r.Direction
+	for _, c := range r.Candidates {
+		b.Options = append(b.Options, chooseOption{ID: strconv.FormatInt(c.ID, 10), Label: c.Path})
+	}
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false) // "Wonen > Energie" stays readable on the wire
+	if err := enc.Encode(b); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(out.Bytes(), []byte("\n")), nil
+}
+
+// Classify asks the add-on for the category of r (POST /v1/choose). {"choice":null}
+// is the answer "none" (Answer{0}). A choice that is not, as text, the decimal
+// form of an id that was offered ("07", "+7", "7.0", " 7", a number, "") or not
+// an answer at all is an error, so it is asked again later and never stored as
 // "no answer".
 func (h HTTP) Classify(ctx context.Context, r Req) (Answer, error) {
-	body, _ := json.Marshal(r) // cannot fail: strings and integers only
-	raw, err := h.call(ctx, http.MethodPost, "/v1/classify", body)
+	body, err := encodeChoose(r)
+	if err != nil {
+		return Answer{}, errUnreadable
+	}
+	raw, err := h.call(ctx, http.MethodPost, "/v1/choose", body)
 	if err != nil {
 		return Answer{}, err
 	}
-	// Unknown fields are fine; a missing categoryId is not.
+	// Unknown fields are fine; a missing choice is not.
 	var out struct {
-		CategoryID json.RawMessage `json:"categoryId"`
+		Choice json.RawMessage `json:"choice"`
 	}
-	if json.Unmarshal(raw, &out) != nil || len(out.CategoryID) == 0 {
+	if json.Unmarshal(raw, &out) != nil || len(out.Choice) == 0 {
 		return Answer{}, errUnreadable
 	}
-	if string(out.CategoryID) == "null" {
+	if string(out.Choice) == "null" {
 		return Answer{}, nil
 	}
-	var id int64
-	if json.Unmarshal(out.CategoryID, &id) != nil {
+	var choice string
+	if json.Unmarshal(out.Choice, &choice) != nil {
 		return Answer{}, errUnreadable
 	}
 	for _, c := range r.Candidates {
-		if c.ID == id {
-			return Answer{CategoryID: id}, nil
+		if strconv.FormatInt(c.ID, 10) == choice {
+			return Answer{CategoryID: c.ID}, nil
 		}
 	}
 	return Answer{}, errUnreadable
 }
 
-// Status asks the add-on what it is and whether it is ready.
+// Status asks the add-on what it is and whether it is ready (GET /v1/status). A
+// status that does not say "contract": 1 is errIncompatible, never a status.
 func (h HTTP) Status(ctx context.Context) (Status, error) {
 	raw, err := h.call(ctx, http.MethodGet, "/v1/status", nil)
 	if err != nil {
 		return Status{}, err
 	}
-	var st Status
-	if json.Unmarshal(raw, &st) != nil {
+	var wire struct {
+		Status
+		Contract int `json:"contract"`
+	}
+	if json.Unmarshal(raw, &wire) != nil {
 		return Status{}, errUnreadable
 	}
-	return st, nil
-}
-
-// DeriveHost gives the add-on's host from Saldo's own: "a1b2c3d4-saldo" becomes
-// "a1b2c3d4-saldo-ai" (same repository, same hash). It returns "" when the
-// hostname does not end in "-saldo" behind a hash.
-func DeriveHost(hostname string) string {
-	hash, ok := strings.CutSuffix(strings.TrimSpace(hostname), "-saldo")
-	if !ok || hash == "" {
-		return ""
+	if wire.Contract != 1 {
+		return Status{}, errIncompatible
 	}
-	return hash + "-saldo-ai"
+	wire.Status.Contract = wire.Contract
+	return wire.Status, nil
 }
 
 // Fake is a Classifier that asks nobody, for tests and demo mode. Set the

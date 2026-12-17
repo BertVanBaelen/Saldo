@@ -1,4 +1,4 @@
-// Package ai is the Saldo side of the saldo-ai add-on: it masks the text of a
+// Package ai is the Saldo side of the home-ai add-on: it masks the text of a
 // row before it may leave the house, asks the add-on for a category, and has a
 // fake add-on for tests and demo mode.
 package ai

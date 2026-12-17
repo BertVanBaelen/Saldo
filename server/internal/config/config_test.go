@@ -179,7 +179,7 @@ func TestPortAndDBPath(t *testing.T) {
 }
 
 func TestLoadAIOptions(t *testing.T) {
-	const secret, host = "proef-geheim-0123456789", "a1b2c3d4-saldo-ai"
+	const secret, host = "proef-geheim-0123456789", "a1b2c3d4-home-ai"
 	dir := t.TempDir()
 	load := func(options string, env map[string]string) Config {
 		t.Helper()

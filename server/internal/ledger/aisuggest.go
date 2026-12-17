@@ -9,7 +9,7 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/categorise"
 )
 
-// AI suggestions (saldo-ai, docs/superpowers/specs/2026-12-15-saldo-ai-addon-design.md):
+// AI suggestions (home-ai; the Saldo side is designed in docs/superpowers/specs/2026-12-15-saldo-ai-addon-design.md):
 // the job asks the add-on about units and stores one answer per unit in
 // ai_suggestions, user- and account-free.
 

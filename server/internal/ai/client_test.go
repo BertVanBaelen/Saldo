@@ -1,30 +1,28 @@
 package ai
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/BertVanBaelen/Saldo/server/internal/aigateway"
 )
 
 const (
 	testSecret = "s3cret-shared-value-1234"
-	testHost   = "a1b2c3d4-saldo-ai.example.org"
+	testHost   = "a1b2c3d4-home-ai.example.org"
 )
 
 var testReq = Req{
@@ -60,35 +58,53 @@ func reply(code int, body string) http.HandlerFunc {
 }
 
 func TestHTTPClassifySendsTheRequest(t *testing.T) {
-	var got struct {
-		method, path, host, auth, ctype string
-		body                            map[string]any
-	}
+	var got struct{ method, path, host, auth, ctype, body string }
 	c := newHTTP(t, func(w http.ResponseWriter, r *http.Request) {
 		got.method, got.path, got.host = r.Method, r.URL.Path, r.Host
 		got.auth, got.ctype = r.Header.Get("Authorization"), r.Header.Get("Content-Type")
-		json.NewDecoder(r.Body).Decode(&got.body)
-		io.WriteString(w, `{"categoryId":7,"extra":"ignored"}`)
+		b, _ := io.ReadAll(r.Body)
+		got.body = string(b)
+		io.WriteString(w, `{"choice":"7","extra":"ignored"}`)
 	})
 	ans, err := c.Classify(context.Background(), testReq)
 	if err != nil || ans.CategoryID != 7 {
 		t.Fatalf("Classify = %+v, %v", ans, err)
 	}
-	if got.method != http.MethodPost || got.path != "/v1/classify" || got.host != testHost+":8099" {
+	if got.method != http.MethodPost || got.path != "/v1/choose" || got.host != testHost+":8099" {
 		t.Errorf("sent %s %s to %s", got.method, got.path, got.host)
 	}
 	if got.auth != "Bearer "+testSecret || got.ctype != "application/json" {
 		t.Errorf("headers: Authorization %q, Content-Type %q", got.auth, got.ctype)
 	}
-	// The wire shape of aigateway.Request, field for field.
-	want := map[string]any{
-		"counterparty": "Bakkerij Jansen", "communication": "brood en gebak", "direction": "out",
-		"candidates": []any{map[string]any{"id": 3.0, "path": "Eten > Bakker"}, map[string]any{"id": 7.0, "path": "Wonen > Energie"}},
+	// Contract v1, byte for byte: the names and their order, the ids as decimal strings.
+	const want = `{"fields":{"counterparty":"Bakkerij Jansen","communication":"brood en gebak","direction":"out"},` +
+		`"options":[{"id":"3","label":"Eten > Bakker"},{"id":"7","label":"Wonen > Energie"}]}`
+	if got.body != want {
+		t.Errorf("body\n got %s\nwant %s", got.body, want)
 	}
-	a, _ := json.Marshal(got.body)
-	b, _ := json.Marshal(want)
-	if !bytes.Equal(a, b) {
-		t.Errorf("body\n got %s\nwant %s", a, b)
+}
+
+func TestEncodeChoose(t *testing.T) {
+	// Ids are the decimal form of the category id, whatever its size or sign.
+	got, err := encodeChoose(Req{Direction: "in", Candidates: []Candidate{{0, "a"}, {-3, "b"}, {math.MaxInt64, "c"}}})
+	const want = `{"fields":{"counterparty":"","communication":"","direction":"in"},` +
+		`"options":[{"id":"0","label":"a"},{"id":"-3","label":"b"},{"id":"9223372036854775807","label":"c"}]}`
+	if err != nil || string(got) != want {
+		t.Errorf("encodeChoose = %s, %v\nwant %s", got, err, want)
+	}
+	// No candidates is an empty list, not null: the gateway answers it with a 400 it can name.
+	got, _ = encodeChoose(Req{Direction: "out"})
+	if !strings.HasSuffix(string(got), `"options":[]}`) {
+		t.Errorf("no candidates: %s", got)
+	}
+	// Text is data: quotes, new lines, markup and a long text stay text, and are not clipped here.
+	long := strings.Repeat("é", 300)
+	got, _ = encodeChoose(Req{Counterparty: "\"quoted\" <b>&</b>\nline", Communication: long, Direction: "out"})
+	var back struct {
+		Fields map[string]string `json:"fields"`
+	}
+	if err := json.Unmarshal(got, &back); err != nil || back.Fields["counterparty"] != "\"quoted\" <b>&</b>\nline" || back.Fields["communication"] != long {
+		t.Errorf("text does not round trip: %v %s", err, got)
 	}
 }
 
@@ -97,15 +113,68 @@ func TestHTTPClassifyAnswers(t *testing.T) {
 		name, body string
 		want       int64
 	}{
-		{"a category", `{"categoryId":3}`, 3},
-		{"null is none", `{"categoryId":null}`, 0},
-		{"null with whitespace", " {\"categoryId\" : null}\n", 0},
+		{"a category", `{"choice":"3"}`, 3},
+		{"the other category", `{"choice":"7"}`, 7},
+		{"null is none", `{"choice":null}`, 0},
+		{"null with whitespace", " {\"choice\" : null}\n", 0},
+		{"null and unknown fields", `{"choice":null,"later":{"a":1}}`, 0},
+		{"unknown fields are ignored", `{"future":[1,2],"choice":"3"}`, 3},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			ans, err := newHTTP(t, reply(200, c.body)).Classify(context.Background(), testReq)
 			if err != nil || ans.CategoryID != c.want {
 				t.Fatalf("Classify = %+v, %v; want %d", ans, err, c.want)
+			}
+		})
+	}
+}
+
+// An answer is accepted only when it is, as text, the decimal form of an id that
+// was offered. Anything else is an error: it is asked again later and is never
+// stored, not even as "no answer".
+func TestHTTPClassifyIDRoundTrip(t *testing.T) {
+	// What was offered round trips, whatever its size or sign.
+	big := Req{Direction: "out", Candidates: []Candidate{{-3, "neg"}, {7, "seven"}, {math.MaxInt64, "max"}}}
+	for _, id := range []int64{-3, 7, math.MaxInt64} {
+		body := `{"choice":"` + strconv.FormatInt(id, 10) + `"}`
+		if ans, err := newHTTP(t, reply(200, body)).Classify(context.Background(), big); err != nil || ans.CategoryID != id {
+			t.Errorf("%s: Classify = %+v, %v; want %d", body, ans, err, id)
+		}
+	}
+
+	// Offered: 3 and 7.
+	for name, body := range map[string]string{
+		"zero":                `{"choice":"0"}`,
+		"negative":            `{"choice":"-3"}`,
+		"max int64":           `{"choice":"9223372036854775807"}`,
+		"over int64":          `{"choice":"9223372036854775808"}`,
+		"not offered":         `{"choice":"99"}`,
+		"digits then letters": `{"choice":"7x"}`,
+		"leading zero":        `{"choice":"07"}`,
+		"leading plus":        `{"choice":"+7"}`,
+		"decimal point":       `{"choice":"7.0"}`,
+		"leading space":       `{"choice":" 7"}`,
+		"trailing space":      `{"choice":"7 "}`,
+		"empty string":        `{"choice":""}`,
+		"none":                `{"choice":"none"}`,
+		"the word null":       `{"choice":"null"}`,
+		"a number":            `{"choice":7}`,
+		"a float":             `{"choice":7.0}`,
+		"a list":              `{"choice":["7"]}`,
+		"an object":           `{"choice":{"id":"7"}}`,
+		"true":                `{"choice":true}`,
+		"missing":             `{}`,
+		"other name":          `{"categoryId":7}`,
+		"not an object":       `"7"`,
+		"empty body":          ``,
+		"two objects":         `{"choice":"7"}{"choice":"7"}`,
+		"trailing text":       `{"choice":"7"} x`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			ans, err := newHTTP(t, reply(200, body)).Classify(context.Background(), testReq)
+			if !errors.Is(err, errUnreadable) || ans != (Answer{}) {
+				t.Errorf("Classify = %+v, %v; want errUnreadable", ans, err)
 			}
 		})
 	}
@@ -121,6 +190,39 @@ func TestHTTPClassifyDailyLimit(t *testing.T) {
 		_, err := newHTTP(t, reply(429, body)).Classify(context.Background(), testReq)
 		if err == nil || errors.Is(err, ErrDailyLimit) {
 			t.Errorf("429 %q: err = %v", body, err)
+		}
+	}
+}
+
+// Every status of /v1/choose that is not 200 is the same error: the status number
+// in a fixed phrase, and nothing of the body, the host, the secret or the request.
+// Even a body that looks like an answer is no answer when the status says error.
+// (Contract v1 section 5: none of these stores anything; the next sync asks again.)
+func TestHTTPChooseStatusesAreErrors(t *testing.T) {
+	bodies := map[string]string{
+		"error code":       `{"error":"bad_request"}`,
+		"text":             "hunter2 stack trace " + testSecret + " Bakkerij Jansen " + testHost,
+		"looks like an ok": `{"choice":"3"}`,
+		"none":             `{"choice":null}`,
+		"empty":            ``,
+	}
+	for _, code := range []int{400, 401, 403, 404, 405, 429, 500, 502, 503} {
+		for name, body := range bodies {
+			t.Run(strconv.Itoa(code)+" "+name, func(t *testing.T) {
+				ans, err := newHTTP(t, reply(code, body)).Classify(context.Background(), testReq)
+				if want := "ai: add-on returned status " + strconv.Itoa(code); err == nil || err.Error() != want {
+					t.Errorf("err = %v, want %q", err, want)
+				}
+				if ans != (Answer{}) || errors.Is(err, ErrDailyLimit) {
+					t.Errorf("Classify = %+v, %v", ans, err)
+				}
+			})
+		}
+	}
+	// Only the cap of the day is its own error, and only as a 429.
+	for _, code := range []int{400, 403, 500, 503} {
+		if _, err := newHTTP(t, reply(code, `{"error":"daily_limit"}`)).Classify(context.Background(), testReq); err == nil || errors.Is(err, ErrDailyLimit) {
+			t.Errorf("%d daily_limit: err = %v", code, err)
 		}
 	}
 }
@@ -141,12 +243,12 @@ func TestHTTPErrorsLeakNothing(t *testing.T) {
 		"200 empty":           reply(200, ``),
 		"200 no field":        reply(200, `{"error":"`+body+`"}`),
 		"200 array":           reply(200, `[]`),
-		"200 string id":       reply(200, `{"categoryId":"3"}`),
-		"200 float id":        reply(200, `{"categoryId":3.5}`),
-		"200 not a candidate": reply(200, `{"categoryId":99}`),
-		"200 zero":            reply(200, `{"categoryId":0}`),
-		"200 negative":        reply(200, `{"categoryId":-3}`),
-		"200 huge":            reply(200, `{"categoryId":3,"pad":"`+strings.Repeat("x", 64<<10)+`"}`),
+		"200 number id":       reply(200, `{"choice":3}`),
+		"200 other text":      reply(200, `{"choice":"`+body+`"}`),
+		"200 not a candidate": reply(200, `{"choice":"99"}`),
+		"200 zero":            reply(200, `{"choice":"0"}`),
+		"200 negative":        reply(200, `{"choice":"-3"}`),
+		"200 huge":            reply(200, `{"choice":"3","pad":"`+strings.Repeat("x", 64<<10)+`"}`),
 		"500 huge":            reply(500, strings.Repeat(body, 10000)),
 		"redirect": func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/elsewhere?secret="+testSecret, http.StatusFound)
@@ -179,7 +281,7 @@ func TestHTTPFollowsNoRedirects(t *testing.T) {
 	c := newHTTP(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/elsewhere" {
 			elsewhere.Add(1)
-			io.WriteString(w, `{"categoryId":3}`)
+			io.WriteString(w, `{"choice":"3"}`)
 			return
 		}
 		http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
@@ -285,12 +387,16 @@ func TestHTTPNeedsAHost(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
 	defer srv.Close()
-	c := HTTP{Secret: testSecret, Client: to(srv)}
-	if _, err := c.Classify(context.Background(), testReq); err == nil {
-		t.Error("Classify without a host succeeded")
-	}
-	if _, err := c.Status(context.Background()); err == nil {
-		t.Error("Status without a host succeeded")
+	// No host, or one that is not a bare host name (a port, a scheme, user info:
+	// the secret would go somewhere else): nothing goes out.
+	for _, host := range []string{"", "x:8099", "http://x", "user@x", "x/y", "x_y", "[::1]"} {
+		c := HTTP{Host: host, Secret: testSecret, Client: to(srv)}
+		if _, err := c.Classify(context.Background(), testReq); !errors.Is(err, errNoHost) {
+			t.Errorf("Classify with host %q: %v", host, err)
+		}
+		if _, err := c.Status(context.Background()); !errors.Is(err, errNoHost) {
+			t.Errorf("Status with host %q: %v", host, err)
+		}
 	}
 	if hits.Load() != 0 {
 		t.Error("a call without a host went out")
@@ -301,10 +407,12 @@ func TestHTTPStatus(t *testing.T) {
 	var auth, method, path string
 	c := newHTTP(t, func(w http.ResponseWriter, r *http.Request) {
 		method, path, auth = r.Method, r.URL.Path, r.Header.Get("Authorization")
-		io.WriteString(w, `{"enabled":true,"provider":"gemini","model":"m1","leavesNetwork":true,"ready":true,"more":1}`)
+		// The status of contract v1, with what a later v1 may add.
+		io.WriteString(w, `{"contract":1,"enabled":true,"ready":true,"provider":"gemini","model":"m1","leavesNetwork":true,`+
+			`"client":"saldo","profile":"saldo-categorise","kind":"choose","limit":{"perDay":300,"usedToday":12},"later":[1]}`)
 	})
 	st, err := c.Status(context.Background())
-	want := Status{Enabled: true, Provider: "gemini", Model: "m1", LeavesNetwork: true, Ready: true}
+	want := Status{Contract: 1, Enabled: true, Provider: "gemini", Model: "m1", LeavesNetwork: true, Ready: true}
 	if err != nil || st != want {
 		t.Fatalf("Status = %+v, %v; want %+v", st, err, want)
 	}
@@ -313,8 +421,8 @@ func TestHTTPStatus(t *testing.T) {
 	}
 
 	// Off is an answer, not an error.
-	st, err = newHTTP(t, reply(200, `{"enabled":false,"provider":"","model":"","leavesNetwork":false,"ready":false}`)).Status(context.Background())
-	if err != nil || st != (Status{}) {
+	st, err = newHTTP(t, reply(200, `{"contract":1,"enabled":false,"ready":false,"provider":"","model":"","leavesNetwork":false}`)).Status(context.Background())
+	if err != nil || st != (Status{Contract: 1}) {
 		t.Errorf("off: %+v, %v", st, err)
 	}
 
@@ -333,67 +441,51 @@ func TestHTTPStatus(t *testing.T) {
 	}
 }
 
-// The wire shapes of ai and aigateway agree: the real handler, behind a stub
-// provider, answers the real client.
-func TestHTTPAgainstTheGateway(t *testing.T) {
-	var asked atomic.Int32
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked.Add(1)
-		content, _ := json.Marshal(map[string]string{"categoryId": "7"})
-		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(content)}}}})
-	}))
-	defer provider.Close()
-	prov, err := aigateway.Preset("custom", "", "test-model", provider.URL)
-	if err != nil {
-		t.Fatal(err)
+// A gateway of another contract version, or the old saldo-ai 0.1.0-dev (whose
+// status has no "contract"), is an error and never "ready", whatever else it says.
+func TestHTTPStatusOfAnotherContract(t *testing.T) {
+	const rest = `"enabled":true,"ready":true,"provider":"gemini","model":"m1","leavesNetwork":true`
+	for name, body := range map[string]string{
+		"no contract (0.1.0-dev)": `{` + rest + `}`,
+		"contract 2":              `{"contract":2,` + rest + `}`,
+		"contract 0":              `{"contract":0,` + rest + `}`,
+		"contract negative":       `{"contract":-1,` + rest + `}`,
+		"contract null":           `{"contract":null,` + rest + `}`,
+		"contract 10":             `{"contract":10,` + rest + `}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, err := newHTTP(t, reply(200, body)).Status(context.Background())
+			if !errors.Is(err, errIncompatible) || st != (Status{}) {
+				t.Errorf("Status = %+v, %v; want errIncompatible and no status", st, err)
+			}
+			for _, leak := range []string{testSecret, testHost, "gemini", "127.0.0.1"} {
+				if err != nil && strings.Contains(err.Error(), leak) {
+					t.Errorf("error %q holds %q", err, leak)
+				}
+			}
+		})
 	}
-	now := func() time.Time { return time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC) }
-	lim := aigateway.NewLimiter(filepath.Join(t.TempDir(), "limit.json"), 1, now)
-	var logs bytes.Buffer
-	gw := httptest.NewServer(aigateway.NewHandler(testSecret, &prov, lim, slog.New(slog.NewTextHandler(&logs, nil)), nil))
-	defer gw.Close()
-	c := HTTP{Host: testHost, Secret: testSecret, Client: to(gw)}
-
-	st, err := c.Status(context.Background())
-	if err != nil || !st.Enabled || !st.Ready || st.Model != "test-model" {
-		t.Fatalf("Status = %+v, %v", st, err)
-	}
-	req := testReq
-	req.Counterparty = Mask("Bakkerij Jansen BE68 5390 0754 7034 > <&> \"quoted\"\n")
-	ans, err := c.Classify(context.Background(), req)
-	if err != nil || ans.CategoryID != 7 {
-		t.Fatalf("Classify = %+v, %v", ans, err)
-	}
-	// The cap of one call is spent: the gateway's 429 becomes ErrDailyLimit.
-	if _, err := c.Classify(context.Background(), req); !errors.Is(err, ErrDailyLimit) {
-		t.Errorf("second call: err = %v, want ErrDailyLimit", err)
-	}
-	if asked.Load() != 1 {
-		t.Errorf("provider asked %d times", asked.Load())
-	}
-	// A wrong secret is an error and never a "no answer".
-	bad := HTTP{Host: testHost, Secret: "wrong", Client: to(gw)}
-	if _, err := bad.Status(context.Background()); err == nil || strings.Contains(err.Error(), "wrong") {
-		t.Errorf("wrong secret: err = %v", err)
+	// A contract that is not the number 1 is an error too (which one hardly matters).
+	for name, body := range map[string]string{
+		"contract as text": `{"contract":"1",` + rest + `}`,
+		"contract as list": `{"contract":[1],` + rest + `}`,
+		"contract 1.5":     `{"contract":1.5,` + rest + `}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if st, err := newHTTP(t, reply(200, body)).Status(context.Background()); err == nil || st.Ready {
+				t.Errorf("Status = %+v, %v; want an error", st, err)
+			}
+		})
 	}
 }
 
-func TestDeriveHost(t *testing.T) {
-	for in, want := range map[string]string{
-		"a1b2c3d4-saldo":       "a1b2c3d4-saldo-ai",
-		"a1b2c3d4-saldo\n":     "a1b2c3d4-saldo-ai",
-		"0f0f0f0f-saldo":       "0f0f0f0f-saldo-ai",
-		"a1b2c3d4-saldo-ai":    "", // already the add-on's own name
-		"a1b2c3d4-saldo.local": "",
-		"homeassistant":        "",
-		"saldo":                "",
-		"-saldo":               "",
-		"":                     "",
-		"a1b2c3d4_saldo":       "",
-	} {
-		if got := DeriveHost(in); got != want {
-			t.Errorf("DeriveHost(%q) = %q, want %q", in, got, want)
-		}
+// What the add-on reports about its contract is not part of Saldo's own
+// GET /api/ai/status: Status marshals as it did before contract v1.
+func TestStatusJSONHasNoContract(t *testing.T) {
+	raw, err := json.Marshal(Status{Contract: 1, Enabled: true, Provider: "gemini", Model: "m1", LeavesNetwork: true, Ready: true})
+	const want = `{"enabled":true,"provider":"gemini","model":"m1","leavesNetwork":true,"ready":true}`
+	if err != nil || string(raw) != want {
+		t.Errorf("Status JSON = %s, %v; want %s", raw, err, want)
 	}
 }
 

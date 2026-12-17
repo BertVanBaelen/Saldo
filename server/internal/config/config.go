@@ -37,7 +37,7 @@ type Config struct {
 	PublicURL   string     // public base URL without trailing slash; may be empty
 	SMTP        SMTP       // mail server; Host empty = not configured
 	MailLog     bool       // development: write mails to the log instead of sending
-	AI          AI         // the saldo-ai add-on; Secret empty = off
+	AI          AI         // the home-ai add-on; Secret empty = off, Host is required
 	// AdminRecovery logs a password-reset link for the first admin at every
 	// start, for a locked-out sole admin.
 	AdminRecovery bool
@@ -63,10 +63,12 @@ func (s SMTP) String() string {
 	return fmt.Sprintf("{Host:%s Port:%d Security:%s User:%s Password:%s From:%s}", s.Host, s.Port, s.Security, s.User, pw, s.From)
 }
 
-// AI links Saldo to the saldo-ai add-on (options ai_secret and ai_host, options
-// file only). Secret is trimmed, like the add-on trims its own shared_secret;
-// empty means the add-on is not used. Host empty means: derive it from Saldo's
-// own hostname. Neither shows when printed, logged or marshalled.
+// AI links Saldo to the home-ai add-on (options ai_secret and ai_host, options
+// file only). Secret is trimmed, like the add-on trims its own options;
+// empty means the add-on is not used. Host is required when Secret is set: the
+// bare host name or IPv4 address of the add-on (no port, scheme or path), which
+// the Home AI page shows. It is not checked here (cmd/saldo does, ai.ValidHost)
+// and is never derived. Neither shows when printed, logged or marshalled.
 type AI struct {
 	Secret string
 	Host   string

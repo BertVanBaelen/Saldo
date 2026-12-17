@@ -67,6 +67,21 @@ func main() {
 	}
 }
 
+// aiHostWarning is the one line logged when ai_secret is set but ai_host is
+// empty or is not a host name. It names the option and never shows its value.
+const aiHostWarning = "ai_secret is set, but ai_host is missing or is not a host name: AI suggestions are off; enter the host name of the Home AI add-on as ai_host (the Home AI page shows it)"
+
+// aiHost is the host of the home-ai add-on: ai_host as it is when it is a bare
+// host name or IPv4 address (ai.ValidHost), otherwise ("", false). There is no
+// default: the old derivation from Saldo's own host name cannot work across
+// repositories.
+func aiHost(a config.AI) (string, bool) {
+	if !ai.ValidHost(a.Host) {
+		return "", false
+	}
+	return a.Host, true
+}
+
 func serve() error {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -170,8 +185,9 @@ func serve() error {
 	}
 
 	// AI suggestions (1.4): on only when ai_secret is set. Without it nothing
-	// about the add-on is logged, so an installation without it stays quiet. The
-	// demo has a fake add-on and no AI step: nothing leaves it.
+	// about the add-on is logged, so an installation without it stays quiet. With
+	// it, ai_host must be a host name (aiHost): one warning otherwise, and no AI
+	// step. The demo has a fake add-on and no AI step: nothing leaves it.
 	var aiStep *ai.Service
 	switch {
 	case cfg.Demo:
@@ -179,19 +195,15 @@ func serve() error {
 		fake.SetStatus(ai.Status{Enabled: true, Provider: "demo", Model: "demo", Ready: true})
 		opts.AI = fake
 	case cfg.AI.Secret != "": // config.Load trimmed it
-		host := cfg.AI.Host
-		if host == "" {
-			name, _ := os.Hostname()
-			host = ai.DeriveHost(name)
-		}
-		if host == "" {
-			log.Warn("ai_secret is set, but the host of the saldo-ai add-on is unknown: AI suggestions are off; enter the add-on's hostname as ai_host")
+		host, ok := aiHost(cfg.AI)
+		if !ok {
+			log.Warn(aiHostWarning)
 			break
 		}
 		client := ai.HTTP{Host: host, Secret: cfg.AI.Secret}
 		opts.AI = client
 		aiStep = &ai.Service{Store: ledger.New(database), C: client, Log: log}
-		log.Info("AI suggestions are on: the saldo-ai add-on is asked after each bank sync")
+		log.Info("AI suggestions are on: the home-ai add-on is asked after each bank sync")
 	}
 
 	// The background context of the jobs and the AI step. The AI step rides on

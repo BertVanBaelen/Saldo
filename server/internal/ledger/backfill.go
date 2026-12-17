@@ -13,7 +13,7 @@ import (
 // seen as one list with a preview, and applied for the groups the viewer
 // picks through categorise.Confirm (Assign, origin "suggestion"). It stores
 // nothing of its own: no decision, no rule, and no batch, so an undo of an
-// import does not touch it. AI items (saldo-ai) are never part of it.
+// import does not touch it. AI items (home-ai) are never part of it.
 
 const (
 	// BackfillMaxRows is the most rows one apply categorises; more is refused.

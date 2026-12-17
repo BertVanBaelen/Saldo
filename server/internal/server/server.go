@@ -71,7 +71,7 @@ type Options struct {
 	// PushKey is the VAPID public key browsers subscribe with (base64url
 	// uncompressed P-256 point, push.LoadOrCreateKeys).
 	PushKey string
-	// AI is the saldo-ai add-on (1.4): ai.HTTP when ai_secret is set, ai.Fake in
+	// AI is the home-ai add-on (1.4): ai.HTTP when ai_secret is set, ai.Fake in
 	// demo mode, nil when it is off (GET /api/ai/status then answers enabled
 	// false). The job that fills the suggestions lives in cmd/saldo, not here.
 	AI ai.Classifier

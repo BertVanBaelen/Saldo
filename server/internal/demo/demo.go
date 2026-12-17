@@ -319,7 +319,7 @@ func categoriseHistory(ctx context.Context, tx *sql.Tx) error {
 }
 
 // The AI story (1.4): one new counterparty, "Brasserie De Gouden Leeuw", with an
-// open row on Bert's Zichtrekening and the answer the saldo-ai add-on would have
+// open row on Bert's Zichtrekening and the answer the home-ai add-on would have
 // stored for it (Vrije tijd > Uitgaan), so the card "Voorstel van AI" shows in
 // demo mode without an add-on or a provider. Nothing in the story has this name,
 // so no frequency suggestion hides it. Invented, like everything here; dated at

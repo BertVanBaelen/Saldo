@@ -33,7 +33,7 @@ func TestAIStatus(t *testing.T) {
 	const (
 		off    = `{"enabled":false}`
 		secret = "proef-geheim-0123456789"
-		host   = "a1b2c3d4-saldo-ai"
+		host   = "a1b2c3d4-home-ai"
 	)
 	e := newEnv(t)
 	e.addUser("bert@example.com", "Bert", "admin", bertPass)
@@ -92,7 +92,7 @@ func TestAIStatus(t *testing.T) {
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return
 		}
-		io.WriteString(w, `{"enabled":true,"provider":"openai","model":"gpt-x","leavesNetwork":true,"ready":true}`)
+		io.WriteString(w, `{"contract":1,"enabled":true,"provider":"openai","model":"gpt-x","leavesNetwork":true,"ready":true}`)
 	}))
 	defer addon.Close()
 	to := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {

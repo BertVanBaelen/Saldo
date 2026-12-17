@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// 0030 (saldo-ai) adds the empty table ai_suggestions: deleting a category
+// 0030 (home-ai) adds the empty table ai_suggestions: deleting a category
 // deletes its answers, a "no answer" (NULL category) survives, the direction
 // CHECK and the (key, direction) key hold.
 func TestMigration0030AddsAISuggestions(t *testing.T) {

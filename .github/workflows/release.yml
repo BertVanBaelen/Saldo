@@ -1,47 +1,22 @@
 name: Release
 
-# Publishes the version of one add-on (input addon: saldo or saldo-ai) in
-# <addon>/config.yaml once CI has passed on main: ci.yml calls this workflow
-# once per add-on as its last job on a push to main.
+# Publishes the add-on version in saldo/config.yaml once CI has passed on main:
+# ci.yml calls this workflow as its last job on a push to main.
 # Home Assistant reads that version from main and pulls
-# ghcr.io/<owner>/<addon>:<version>, so the image is pushed first, then the
-# commit is tagged with its notes from <addon>/CHANGELOG.md: v<version> for
-# saldo, saldo-ai-v<version> for saldo-ai.
-# A version that is already tagged, or that ends in -dev, is skipped, so a push
-# that did not change an add-on's version releases nothing for it. A saldo
-# version that adds a database migration since the previous saldo tag must
-# mention a backup in its notes, or the release fails before anything is pushed
-# (saldo-ai has no database).
-# Exception: a manual run with allow_dev ticked publishes a -dev version as an
-# image only (ghcr.io/<owner>/<addon>:<version>, no :latest, no git tag, no
-# GitHub release), so a development version can be installed from Home Assistant.
-# A version that does not end in -dev ignores allow_dev. A saldo-ai release never
-# takes the repository's "Latest" badge from saldo.
+# ghcr.io/<owner>/saldo:<version>, so the image is pushed first, then the
+# commit is tagged v<version> with its notes from saldo/CHANGELOG.md.
+# A version that is already tagged, or that ends in -dev, is skipped. A version
+# that adds a database migration since the previous tag must mention a backup
+# in its notes, or the release fails before anything is pushed.
 on:
   workflow_call:
-    inputs:
-      addon:
-        description: The add-on to release, saldo or saldo-ai
-        type: string
-        required: true
   workflow_dispatch:
-    inputs:
-      addon:
-        description: The add-on to release
-        type: choice
-        options: [saldo, saldo-ai]
-        required: true
-      allow_dev:
-        description: "Publish a -dev image: image only, no git tag, no GitHub release"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
-# One queue per add-on: the two calls of one CI run must not replace each other while they wait.
 concurrency:
-  group: release-${{ inputs.addon }}
+  group: release
   cancel-in-progress: false
 
 jobs:
@@ -53,7 +28,6 @@ jobs:
       packages: write
     env:
       SHA: ${{ github.sha }}
-      ADDON: ${{ inputs.addon }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,45 +37,24 @@ jobs:
 
       - name: Read the version and its notes
         id: version
-        env:
-          # Only a manual run has this input; a call from ci.yml has none, so it is false there.
-          ALLOW_DEV: ${{ inputs.allow_dev || 'false' }}
         run: |
-          case "$ADDON" in
-            saldo) dockerfile=Dockerfile; tag_prefix=v; title_prefix="" ;;
-            saldo-ai) dockerfile=saldo-ai/Dockerfile; tag_prefix=saldo-ai-v; title_prefix="saldo-ai " ;;
-            *) echo "::error::Unknown add-on '$ADDON' (saldo or saldo-ai)"; exit 1 ;;
-          esac
-          version="$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' "$ADDON/config.yaml")"
-          test -n "$version" || { echo "::error::No version in $ADDON/config.yaml"; exit 1; }
-          awk -v v="## $version" '$0==v{on=1;next} /^## /{on=0} on' "$ADDON/CHANGELOG.md" > "$RUNNER_TEMP/notes.md"
-          test -s "$RUNNER_TEMP/notes.md" || { echo "::error::No notes for $version in $ADDON/CHANGELOG.md"; exit 1; }
-          tag="$tag_prefix$version"
+          version="$(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' saldo/config.yaml)"
+          test -n "$version" || { echo "::error::No version in saldo/config.yaml"; exit 1; }
+          awk -v v="## $version" '$0==v{on=1;next} /^## /{on=0} on' saldo/CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md" || { echo "::error::No notes for $version in saldo/CHANGELOG.md"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$ADDON" >> "$GITHUB_OUTPUT"
-          echo "dockerfile=$dockerfile" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "title=$title_prefix$version" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/saldo" >> "$GITHUB_OUTPUT"
           if [[ "$version" == *-dev ]]; then
-            if [ "$ALLOW_DEV" = true ]; then
-              echo "$ADDON $version is a development version: pushing its image only (no tag, no release)."
-              echo "dev=true" >> "$GITHUB_OUTPUT"
-              echo "new=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "$ADDON $version is a development version, nothing to release."
-              echo "new=false" >> "$GITHUB_OUTPUT"
-            fi
-          elif git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
-            echo "$tag is already released."
+            echo "$version is a development version, nothing to release."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          elif git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "v$version is already released."
             echo "new=false" >> "$GITHUB_OUTPUT"
           else
             # The database only moves forward: a release that adds a migration must tell people to take a backup first.
-            # Only Saldo has a database, and its previous release is the nearest v<number> tag (not a saldo-ai tag).
-            if [ "$ADDON" = saldo ]; then
-              prev="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)"
-              if [ -n "$prev" ] && [ -n "$(git diff --name-only --diff-filter=A "$prev"..HEAD -- server/internal/db/migrations)" ]; then
-                grep -qi backup "$RUNNER_TEMP/notes.md" || { echo "::error::A migration was added since $prev, so the notes of $version in saldo/CHANGELOG.md must mention a backup"; exit 1; }
-              fi
+            prev="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+            if [ -n "$prev" ] && [ -n "$(git diff --name-only --diff-filter=A "$prev"..HEAD -- server/internal/db/migrations)" ]; then
+              grep -qi backup "$RUNNER_TEMP/notes.md" || { echo "::error::A migration was added since $prev, so the notes of $version in saldo/CHANGELOG.md must mention a backup"; exit 1; }
             fi
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
@@ -120,24 +73,20 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: ${{ steps.version.outputs.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
             ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}
-            ${{ steps.version.outputs.dev != 'true' && format('{0}:latest', steps.version.outputs.image) || '' }}
+            ${{ steps.version.outputs.image }}:latest
           build-args: VERSION=${{ steps.version.outputs.version }}
           provenance: mode=max
           sbom: true
 
       - name: Tag and publish the release notes
-        if: steps.version.outputs.new == 'true' && steps.version.outputs.dev != 'true'
+        if: steps.version.outputs.new == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-          TITLE: ${{ steps.version.outputs.title }}
-          # A saldo-ai release must not take the "Latest" badge from saldo (empty for saldo: no extra argument).
-          LATEST: ${{ inputs.addon == 'saldo-ai' && '--latest=false' || '' }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: >-
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SHA"
-          --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md" $LATEST
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$SHA"
+          --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

@@ -21,13 +21,6 @@ updates:
     groups:
       docker:
         patterns: ["*"]
-  - package-ecosystem: docker
-    directory: /saldo-ai
-    schedule:
-      interval: weekly
-    groups:
-      docker-saldo-ai:
-        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

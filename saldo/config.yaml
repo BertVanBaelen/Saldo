@@ -48,6 +48,7 @@ schema:
   admin_recovery: bool
   # The Home AI add-on (its own repository, BertVanBaelen/home-ai). ai_secret must
   # equal the secret of the Saldo entry in Home AI's clients. ai_host is the host name
-  # of the Home AI add-on, required when ai_secret is set: lower case, no port, no scheme.
+  # of the Home AI add-on, required when ai_secret is set: lower case, no port, no scheme,
+  # no trailing dot.
   ai_secret: password(16,)?
   ai_host: str?

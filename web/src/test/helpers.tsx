@@ -470,7 +470,7 @@ interface Stub {
   /** GET /api/rules?applied=1 (0.9.2-8): the `applied` count per rule id; default 0. */
   ruleCounts?: Record<number, number>;
   suggestions?: Suggestion[];
-  /** GET /api/ai/status (saldo-ai, 1.4); default off, so Meer shows no line. */
+  /** GET /api/ai/status (home-ai, 1.4); default off, so Meer shows no line. */
   aiStatus?: AIStatus;
   /** POST /api/rules/preview; default 14 matches, 3 changes. */
   preview?: Partial<RulePreview>;

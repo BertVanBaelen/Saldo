@@ -323,7 +323,7 @@ describe('Transactie detail · suggestion pill', () => {
     expect(await within(dialog).findByRole('button', { name: 'Voorstel: Wonen › Energie' })).toBeTruthy();
   });
 
-  // saldo-ai (1.4): row 112 is money going out; an AI item of the other direction is not offered for it.
+  // home-ai (1.4): row 112 is money going out; an AI item of the other direction is not offered for it.
   it('offers the AI item of the row\'s own direction only', async () => {
     const ai = (categoryId: number, direction: 'in' | 'out'): Suggestion => ({ ...sugg('bakkerij de graankorrel', categoryId), confidence: 0, level: 'low', seen: 0, source: 'ai', direction });
     stubApi({ suggestions: [ai(10, 'in'), ai(2, 'out')] });

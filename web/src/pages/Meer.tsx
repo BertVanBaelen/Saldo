@@ -54,7 +54,7 @@ function accountsSub(list: Account[] | undefined): string {
   return list.length + (list.length === 1 ? ' rekening' : ' rekeningen') + ' · buffer en kleur';
 }
 
-/** saldo-ai's `provider` as the household reads it; any other text is shown as it is. */
+/** home-ai's `provider` as the household reads it; any other text is shown as it is. */
 const AI_PROVIDER: Record<string, string> = { gemini: 'Google Gemini', openai: 'OpenAI', custom: 'eigen server', local: 'lokaal model' };
 
 /** "via Google Gemini · namen en mededelingen worden naar die dienst gestuurd", or "via lokaal model · blijft op je eigen netwerk". */

@@ -171,7 +171,7 @@ describe('searchCategories', () => {
 });
 
 const sug = (key: string, categoryId: number): Suggestion => ({ counterpartyKey: key, counterparty: key, categoryId, confidence: 90, level: 'high', seen: 5, open: 1 });
-// saldo-ai (1.4): an add-on answer is per key and direction.
+// home-ai (1.4): an add-on answer is per key and direction.
 const aiSug = (key: string, categoryId: number, direction: 'in' | 'out'): Suggestion => ({ ...sug(key, categoryId), confidence: 0, level: 'low', seen: 0, source: 'ai', direction });
 
 describe('suggestionFor', () => {

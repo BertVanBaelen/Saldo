@@ -486,14 +486,14 @@ export interface Suggestion {
   seen: number;
   /** Rows of this counterparty that wait for a category. */
   open: number;
-  /** saldo-ai (1.4): `ai` for an add-on answer; absent on older servers. */
+  /** home-ai (1.4): `ai` for an add-on answer; absent on older servers. */
   source?: 'frequency' | 'ai';
-  /** saldo-ai: the sign of the rows an `ai` item categorises; absent for `frequency`. */
+  /** home-ai: the sign of the rows an `ai` item categorises; absent for `frequency`. */
   direction?: 'in' | 'out';
 }
 
 /**
- * GET /api/ai/status (saldo-ai, 1.4): whether the add-on that suggests categories is on, and what it is. `{ enabled: false }` carries
+ * GET /api/ai/status (home-ai, 1.4): whether the add-on that suggests categories is on, and what it is. `{ enabled: false }` carries
  * no other field and also stands for an add-on that is absent, down or slow.
  */
 export interface AIStatus {

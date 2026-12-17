@@ -441,7 +441,7 @@ func TestHTTPStatus(t *testing.T) {
 	}
 }
 
-// A gateway of another contract version, or the old saldo-ai 0.1.0-dev (whose
+// A gateway of another contract version, or the gateway's old 0.1.0-dev (whose
 // status has no "contract"), is an error and never "ready", whatever else it says.
 func TestHTTPStatusOfAnotherContract(t *testing.T) {
 	const rest = `"enabled":true,"ready":true,"provider":"gemini","model":"m1","leavesNetwork":true`

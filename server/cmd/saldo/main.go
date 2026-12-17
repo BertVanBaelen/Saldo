@@ -69,7 +69,7 @@ func main() {
 
 // aiHostWarning is the one line logged when ai_secret is set but ai_host is
 // empty or is not a host name. It names the option and never shows its value.
-const aiHostWarning = "ai_secret is set, but ai_host is missing or is not a host name: AI suggestions are off; enter the host name of the Home AI add-on as ai_host (the Home AI page shows it)"
+const aiHostWarning = "ai_secret is set, but ai_host is missing or is not a host name in lower case: AI suggestions are off; enter the host name of the Home AI add-on as ai_host (the Home AI page shows it)"
 
 // aiHost is the host of the home-ai add-on: ai_host as it is when it is a bare
 // host name or IPv4 address (ai.ValidHost), otherwise ("", false). There is no

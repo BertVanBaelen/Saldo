@@ -31,7 +31,7 @@ describe('Meer · Onderdelen', () => {
   });
 });
 
-// saldo-ai (1.4): the one line that says which provider makes the suggestions and whether text leaves the network (GET /api/ai/status).
+// home-ai (1.4): the one line that says which provider makes the suggestions and whether text leaves the network (GET /api/ai/status).
 describe('Meer · Categoriesuggesties', () => {
   const on: AIStatus = { enabled: true, provider: 'gemini', model: 'gemini-2.5-flash', leavesNetwork: true, ready: true };
   const page = async () => within(((await screen.findByRole('heading', { name: 'Meer' })).closest('.mr-page') as HTMLElement) ?? document.body);

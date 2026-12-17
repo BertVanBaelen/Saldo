@@ -42,7 +42,7 @@ const SUGG: Suggestion[] = [
   { counterpartyKey: 'apotheek van damme', counterparty: 'Apotheek Van Damme', categoryId: 6, confidence: 41, level: 'low', seen: 5, open: 1 },
 ];
 
-// saldo-ai (1.4): an add-on answer for a counterparty without history (`seen` 0, no percentage).
+// home-ai (1.4): an add-on answer for a counterparty without history (`seen` 0, no percentage).
 const AI: Suggestion = { counterpartyKey: 'nieuwe winkel', counterparty: 'Nieuwe Winkel', categoryId: 2, confidence: 0, level: 'low', seen: 0, open: 2, source: 'ai', direction: 'out' };
 
 // What Bevestigen makes (the stub answers rule 12): the Regels list has it after the reload.
@@ -2500,7 +2500,7 @@ describe('Categorieën en regels · Suggesties', () => {
     await waitFor(() => expect((ed.getByRole('textbox', { name: 'Tegenpartij' }) as HTMLInputElement).value).toBe('Bakkerij De Graankorrel'));
   });
 
-  // saldo-ai (1.4): one key can come once per direction; each card is its own (React key, busy state).
+  // home-ai (1.4): one key can come once per direction; each card is its own (React key, busy state).
   it.each([
     ['the Suggesties tab', '/categorieen?tab=suggesties', 'article', 'Bevestigen'],
     ['the strip', '/categorieen', 'li', 'Regel maken voor '],
@@ -2525,7 +2525,7 @@ describe('Categorieën en regels · Suggesties', () => {
     errors.mockRestore();
   });
 
-  // saldo-ai (1.4): an add-on answer has no history behind it, so no percentage, meter or rule: confirm or dismiss only.
+  // home-ai (1.4): an add-on answer has no history behind it, so no percentage, meter or rule: confirm or dismiss only.
   it('shows an AI item as "Voorstel van AI" without a percentage, meter or Maak regel, and keeps confirm and dismiss', async () => {
     const api = stub({ suggestions: [AI, { ...AI, counterpartyKey: 'tweede winkel', counterparty: 'Tweede Winkel', categoryId: 3, open: 1, direction: 'in' }] });
     renderAt('/categorieen?tab=suggesties');

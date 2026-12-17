@@ -68,7 +68,8 @@ func (s SMTP) String() string {
 // empty means the add-on is not used. Host is required when Secret is set: the
 // bare host name or IPv4 address of the add-on (no port, scheme or path), which
 // the Home AI page shows. It is not checked here (cmd/saldo does, ai.ValidHost)
-// and is never derived. Neither shows when printed, logged or marshalled.
+// and is never worked out from Saldo's own host name. Neither shows when printed,
+// logged or marshalled.
 type AI struct {
 	Secret string
 	Host   string

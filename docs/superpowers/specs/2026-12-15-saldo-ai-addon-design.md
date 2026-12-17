@@ -1,3 +1,5 @@
+Partly superseded: the gateway moved to its own repository as Home AI; see 2026-12-16-home-ai-generalisation-design.md. The Saldo side described here still holds.
+
 # saldo-ai · a second add-on that suggests categories
 
 Written 15 Dec 2026 on `main` at `b7971dc` (1.3.0 released), after the brainstorm of 10 to 15 Dec. It builds on the deferred local model of 1.2 ([plan/v1.2-receipts](../../../plan/v1.2-receipts/README.md), RECEIPT-5) and reverses one decision of that plan on purpose (below). MCP and a chat are parked in [plan/vX-later](../../../plan/vX-later/README.md).

@@ -675,7 +675,7 @@ export function Categorieen() {
         </div>
         <div className="ct-suggs">
           {list.map((s, i) => {
-            // saldo-ai (1.4): an add-on answer has no history, so no count, percentage, meter or rule: confirm or dismiss only.
+            // home-ai (1.4): an add-on answer has no history, so no count, percentage, meter or rule: confirm or dismiss only.
             const ai = s.source === 'ai';
             const high = !ai && s.level === 'high';
             const nameId = 'ct-s-' + i;

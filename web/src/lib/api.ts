@@ -415,7 +415,7 @@ export const api = {
   backfillPreview: (signal?: AbortSignal) => request<BackfillPreview>('GET', '/api/suggestions/backfill', { signal }),
   applyBackfill: (items: { counterpartyKey: string; categoryId: number }[]) => request<BackfillResult>('POST', '/api/suggestions/backfill', { body: { items } }),
   dismissSuggestion: (counterpartyKey: string, categoryId: number) => request<null>('POST', '/api/suggestions/dismiss', { body: { counterpartyKey, categoryId } }),
-  /** Whether the saldo-ai add-on is on and which provider it uses (1.4); `{ enabled: false }` also when it is down. */
+  /** Whether the home-ai add-on is on and which provider it uses (1.4); `{ enabled: false }` also when it is down. */
   aiStatus: (signal?: AbortSignal) => request<AIStatus>('GET', '/api/ai/status', { signal }),
   /** The alerts for Start; `scope` narrows only the "te categoriseren" count (left out: every account). */
   alerts: (scope?: Scope, signal?: AbortSignal) => request<Alert[]>('GET', '/api/alerts' + (scope && scope !== 'alles' ? '?scope=' + scope : ''), { signal }),

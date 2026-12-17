@@ -36,7 +36,7 @@ Ideas that are parked on purpose, with the thinking so far, so it is not lost. N
 - The hard part is whose data the model may see. Saldo has no per-user tokens, and Partner must not see what the owner sees. That scoping through `account_access` is the same work whether the server is internal or public.
 
 **Who runs the loop.** A model never calls a tool itself; something must call the model, run the requested tool and feed the result back.
-- *Loop in `saldo-ai`:* the add-on would need access to Saldo (a credential and an identity for the asking user). That reverses the current design, where the add-on has no database access and no knowledge of users.
-- *Loop in Saldo (preferred):* Saldo is the host. `saldo-ai` stays a plain relay to the model, and the tools run in Saldo as the signed-in user. They need not be MCP at all.
+- *Loop in Home AI:* the add-on would need access to Saldo (a credential and an identity for the asking user). That reverses the current design, where the add-on has no database access and no knowledge of users.
+- *Loop in Saldo (preferred):* Saldo is the host. Home AI stays a plain relay to the model, and the tools run in Saldo as the signed-in user. They need not be MCP at all.
 
 **If an external AI app is wanted later,** add an MCP front end over the same internal tools, with its own per-user read-only revocable token and rows in the privacy suite (see the MCP section above).

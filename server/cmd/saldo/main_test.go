@@ -37,7 +37,7 @@ func TestAIHost(t *testing.T) {
 // The one warning names the option and the way out, and holds no value: it is a
 // fixed text, and serve logs it with no attributes.
 func TestAIHostWarning(t *testing.T) {
-	for _, want := range []string{"ai_secret", "ai_host", "AI suggestions are off", "Home AI"} {
+	for _, want := range []string{"ai_secret", "ai_host", "in lower case", "AI suggestions are off", "Home AI"} {
 		if !strings.Contains(aiHostWarning, want) {
 			t.Errorf("the warning %q does not say %q", aiHostWarning, want)
 		}

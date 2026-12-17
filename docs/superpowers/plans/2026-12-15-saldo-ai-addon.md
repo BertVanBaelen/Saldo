@@ -1,3 +1,5 @@
+Partly superseded: the gateway moved to its own repository as Home AI; see 2026-12-16-home-ai-generalisation-design.md. The Saldo side described here still holds.
+
 # saldo-ai Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

@@ -7,7 +7,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { ROLE_LABEL } from '../components/Shell';
 import { AsyncButton, delay, useTitle } from '../components/ui';
 import { api, errorMessage, leave } from '../lib/api';
-import type { Account, Connection, Theme } from '../lib/types';
+import type { AIStatus, Account, Connection, Theme } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import './Meer.css';
 
@@ -54,6 +54,16 @@ function accountsSub(list: Account[] | undefined): string {
   return list.length + (list.length === 1 ? ' rekening' : ' rekeningen') + ' · buffer en kleur';
 }
 
+/** home-ai's `provider` as the household reads it; any other text is shown as it is. */
+const AI_PROVIDER: Record<string, string> = { gemini: 'Google Gemini', openai: 'OpenAI', custom: 'eigen server', local: 'lokaal model' };
+
+/** "via Google Gemini · namen en mededelingen worden naar die dienst gestuurd", or "via lokaal model · blijft op je eigen netwerk". */
+function aiSub(st: AIStatus): string {
+  const provider = st.provider ?? 'AI';
+  // Unknown counts as leaving: the cautious wording.
+  return 'via ' + (AI_PROVIDER[provider] ?? provider) + ' · ' + (st.leavesNetwork === false ? 'blijft op je eigen netwerk' : 'namen en mededelingen worden naar die dienst gestuurd');
+}
+
 /** No successful sync for this long: "Synchronisatie gestopt", as the server's alert and mail. */
 const STOPPED_MS = 72 * 3600 * 1000;
 
@@ -90,15 +100,19 @@ export function Meer() {
   // A failed call keeps the plain line.
   const suggestions = useAsync((signal) => api.suggestions(signal), [dataVersion]);
   const nSugg = suggestions.data?.length ?? 0;
+  // The status line only shows when the add-on is on: off, down or a failed call (an error is never shown) is no line.
+  const ai = useAsync((signal) => api.aiStatus(signal), []);
   const bank = connectionsSub(connections.data);
   const current = THEMES.find((t) => t.id === theme) || THEMES[0];
 
   const signOut = () => leave(api.logout()).catch((e) => toast(errorMessage(e)));
 
+  const aiLine: Item[] = ai.data?.enabled ? [{ to: '/categorieen?tab=suggesties', icon: 'info', tile: 'var(--c6)', ink: 'var(--text)', name: 'Categoriesuggesties', sub: aiSub(ai.data) }] : [];
   const geld: Item[] = [
     { to: '/rekeningen', icon: 'card', tile: 'var(--soft)', ink: 'var(--greenText)', name: 'Rekeningen', sub: accountsSub(accounts.data) },
     { to: '/bankkoppelingen', icon: 'link', tile: 'var(--c1)', name: 'Bankkoppelingen', sub: bank.sub, tone: bank.tone },
     { to: '/categorieen', icon: 'tag', tile: 'var(--c3)', name: 'Categorieën en regels', sub: nSugg ? nSugg + (nSugg === 1 ? ' suggestie' : ' suggesties') + ' om te bevestigen' : 'Categorieën, regels en suggesties' },
+    ...aiLine,
     { to: '/importeren', icon: 'upload', tile: 'var(--c4)', name: 'Importeren', sub: 'CSV-bestand, bv. de export uit Argenta' },
     { to: '/kassabon', icon: 'receipt', tile: 'var(--c2)', name: 'Kassabon koppelen', sub: 'PDF van een kassabon bij een betaling zoeken' },
   ];

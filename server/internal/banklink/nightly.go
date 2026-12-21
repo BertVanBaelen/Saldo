@@ -36,18 +36,32 @@ func (s *Service) Nightly(ctx context.Context, now time.Time) error {
 		return err
 	}
 	today := local.Format(time.DateOnly)
+	// The round starts at the first connection that is really synced, so a
+	// wake-up with nothing due never starts one; it ends after every claim.
+	var ended func()
+	defer func() {
+		if ended != nil {
+			ended()
+		}
+	}()
+	start := func() {
+		if ended == nil {
+			ended = s.round(ctx)
+		}
+	}
 	for _, id := range ids {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err := s.nightlyOne(ctx, id, now, cutoff, today); err != nil {
+		if err := s.nightlyOne(ctx, id, now, cutoff, today, start); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Service) nightlyOne(ctx context.Context, id int64, now, cutoff time.Time, today string) error {
+// nightlyOne syncs the connection when it is due, calling start just before.
+func (s *Service) nightlyOne(ctx context.Context, id int64, now, cutoff time.Time, today string, start func()) error {
 	release, _ := s.claim(id)
 	if release == nil {
 		return nil
@@ -73,6 +87,7 @@ func (s *Service) nightlyOne(ctx context.Context, id int64, now, cutoff time.Tim
 		today, attempts+1, id); err != nil {
 		return err
 	}
+	start()
 	return s.syncConnection(ctx, id, now)
 }
 

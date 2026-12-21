@@ -11,7 +11,7 @@ import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { delay, ErrorState, InlineNotice, OfflineHint, Skel, SkelList, useIsDesktop, useTitle } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
-import { lowerFirst, plural, ruleConditions, ruleLabel } from '../lib/categories';
+import { lowerFirst, plural, ruleConditions, ruleLabel, suggestionId } from '../lib/categories';
 import { archivedRows, orderBody, siblings } from '../lib/categoryList';
 import { findClash, neighbour, onlyName, undoArchive, undoMove, undoRename, type ClashMode, type Outcome, type PickMode, type Undo } from '../lib/categoryOps';
 import type { Rule, Suggestion, TreeCategory } from '../lib/types';
@@ -612,7 +612,7 @@ export function Categorieen() {
   const decide = async (s: Suggestion, confirm: boolean) => {
     if (busySugg.current) return;
     busySugg.current = true;
-    setBusyKey(s.counterpartyKey);
+    setBusyKey(suggestionId(s));
     const list = sugg.data ?? [];
     const i = list.indexOf(s);
     try {
@@ -636,7 +636,7 @@ export function Categorieen() {
       const rest = list.filter((x) => x !== s);
       sugg.setData(rest);
       const next = rest[Math.min(i, rest.length - 1)];
-      focusKey.current = next ? 'confirm-' + next.counterpartyKey : 'tab-suggesties';
+      focusKey.current = next ? 'confirm-' + suggestionId(next) : 'tab-suggesties';
     } catch (e) {
       toast(errorMessage(e));
       // Gone meanwhile (404): load the list again.
@@ -662,7 +662,7 @@ export function Categorieen() {
         </>
       );
     }
-    const fromKey = shown.kind === 'rule' ? shown.from?.counterpartyKey : undefined;
+    const fromKey = shown.kind === 'rule' ? shown.from && suggestionId(shown.from) : undefined;
     return (
       <>
         {intro}
@@ -675,11 +675,13 @@ export function Categorieen() {
         </div>
         <div className="ct-suggs">
           {list.map((s, i) => {
-            const high = s.level === 'high';
+            // home-ai (1.4): an add-on answer has no history, so no count, percentage, meter or rule: confirm or dismiss only.
+            const ai = s.source === 'ai';
+            const high = !ai && s.level === 'high';
             const nameId = 'ct-s-' + i;
             const off = !online || busyKey !== null;
             return (
-              <article key={s.counterpartyKey} className={'ct-sugg anim-in' + (desktop && fromKey === s.counterpartyKey ? ' is-on' : '')} style={delay(60 + i * 30)} aria-labelledby={nameId}>
+              <article key={suggestionId(s)} className={'ct-sugg anim-in' + (desktop && fromKey === suggestionId(s) ? ' is-on' : '')} style={delay(60 + i * 30)} aria-labelledby={nameId}>
                 <div className="ct-sugg-head">
                   <span className="ct-sugg-av" aria-hidden="true">
                     {s.counterparty.charAt(0).toUpperCase()}
@@ -689,23 +691,25 @@ export function Categorieen() {
                       {s.counterparty}
                     </span>
                     <span className="ct-sugg-sub">
-                      {s.seen} keer gezien · {plural(s.open, 'transactie wacht', 'transacties wachten')}
+                      {ai ? 'Nieuwe tegenpartij' : s.seen + ' keer gezien'} · {plural(s.open, 'transactie wacht', 'transacties wachten')}
                     </span>
                   </span>
                 </div>
                 <div className="ct-sugg-to">
-                  <span className="ct-sugg-label">Voorstel</span>
+                  <span className={'ct-sugg-label' + (ai ? ' ct-sugg-label--ai' : '')}>{ai ? 'Voorstel van AI' : 'Voorstel'}</span>
                   <CatChip c={byId.get(s.categoryId)} byId={byId} />
                 </div>
-                <div className="ct-sugg-conf">
-                  <span className="ct-sugg-label">Zekerheid</span>
-                  <span className="ct-meter" aria-hidden="true">
-                    <span style={{ width: s.confidence + '%', background: high ? 'var(--green)' : 'var(--dashed)' }} />
-                  </span>
-                  <span className={'ct-conf ct-conf--' + (high ? 'hoog' : 'laag')}>
-                    {high ? 'Hoge zekerheid' : 'Lage zekerheid'} · {s.confidence}&nbsp;%
-                  </span>
-                </div>
+                {!ai && (
+                  <div className="ct-sugg-conf">
+                    <span className="ct-sugg-label">Zekerheid</span>
+                    <span className="ct-meter" aria-hidden="true">
+                      <span style={{ width: s.confidence + '%', background: high ? 'var(--green)' : 'var(--dashed)' }} />
+                    </span>
+                    <span className={'ct-conf ct-conf--' + (high ? 'hoog' : 'laag')}>
+                      {high ? 'Hoge zekerheid' : 'Lage zekerheid'} · {s.confidence}&nbsp;%
+                    </span>
+                  </div>
+                )}
                 {!high && (
                   <p className="ct-sugg-low">
                     <Icon name="info" size={14} stroke={2.2} />
@@ -717,14 +721,14 @@ export function Categorieen() {
                     <button
                       type="button"
                       className="btn btn--primary"
-                      data-key={'as-rule-' + s.counterpartyKey}
+                      data-key={'as-rule-' + suggestionId(s)}
                       aria-haspopup={desktop ? undefined : 'dialog'}
-                      onClick={() => open({ kind: 'rule', id: null, from: s }, 'as-rule-' + s.counterpartyKey, true)}
+                      onClick={() => open({ kind: 'rule', id: null, from: s }, 'as-rule-' + suggestionId(s), true)}
                     >
                       Maak regel
                     </button>
                   )}
-                  <button type="button" className={'btn ' + (high ? 'btn--secondary' : 'btn--primary')} data-key={'confirm-' + s.counterpartyKey} disabled={off} aria-busy={busyKey === s.counterpartyKey || undefined} onClick={() => void decide(s, true)}>
+                  <button type="button" className={'btn ' + (high ? 'btn--secondary' : 'btn--primary')} data-key={'confirm-' + suggestionId(s)} disabled={off} aria-busy={busyKey === suggestionId(s) || undefined} onClick={() => void decide(s, true)}>
                     Bevestigen
                   </button>
                   <button type="button" className="btn btn--ghost" disabled={off} onClick={() => void decide(s, false)}>
@@ -839,7 +843,7 @@ export function Categorieen() {
       if (r && r.permission !== 'edit') return <RuleView mode={mode} rule={r} rules={ruleList} tree={tree} accounts={accs} onClose={onClose} />;
       return (
         <RuleEditor
-          key={'rule-' + e.id + '-' + (e.from?.counterpartyKey ?? '') + '-' + (e.categoryId ?? '')}
+          key={'rule-' + e.id + '-' + (e.from ? suggestionId(e.from) : '') + '-' + (e.categoryId ?? '')}
           mode={mode}
           rule={r}
           from={e.from}
@@ -858,7 +862,7 @@ export function Categorieen() {
               sugg.reload();
               refreshShell();
             }
-            if (e.from) done({ kind: 'info' }, 'as-rule-' + e.from.counterpartyKey);
+            if (e.from) done({ kind: 'info' }, 'as-rule-' + suggestionId(e.from));
             // Opened from a category's detail (the Categorieën tab): back to it, not on to the rule's own panel.
             else if (tab === 'categorieen') done(defaultEd(), 'drule-' + saved.id);
             else done({ kind: 'rule', id: saved.id }, 'rule-' + saved.id);

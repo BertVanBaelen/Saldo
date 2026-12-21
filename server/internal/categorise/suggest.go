@@ -3,6 +3,7 @@ package categorise
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 )
 
@@ -51,6 +52,8 @@ type Suggestion struct {
 	Level           string `json:"level"`
 	Seen            int    `json:"seen"`
 	Open            int    `json:"open"`
+	Source          string `json:"source,omitempty"`    // "frequency" or "ai"
+	Direction       string `json:"direction,omitempty"` // "in" or "out" for an AI item: the sign of the rows it categorises
 }
 
 // Suggest merges the groups per normalised counterparty and returns the
@@ -133,12 +136,18 @@ func Suggest(training, open []Group, decided func(key string, categoryID int64) 
 // Confirm gives the open rows (no category, no split parts) of the accounts
 // whose counterparty normalises to key the category, through Assign with
 // origin "suggestion", and returns how many changed. Rows with a category,
-// whatever its origin, and split rows stay as they are.
-func Confirm(ctx context.Context, db DB, accounts []int64, key string, categoryID int64) (int, error) {
+// whatever its origin, and split rows stay as they are. direction "" takes
+// every open row, "in" only amounts above 0, "out" only amounts below 0. An
+// empty key (every nameless row) or another direction is refused.
+func Confirm(ctx context.Context, db DB, accounts []int64, key string, categoryID int64, direction string) (int, error) {
+	sign, ok := map[string]string{"": "", "in": " AND amount > 0", "out": " AND amount < 0"}[direction]
+	if !ok || key == "" {
+		return 0, fmt.Errorf("confirm: key %q, direction %q", key, direction)
+	}
 	var ids []int64
 	for _, account := range accounts {
 		rows, err := db.QueryContext(ctx, `SELECT id, counterparty_name FROM transactions
-			WHERE account_id = ? AND category_id IS NULL
+			WHERE account_id = ? AND category_id IS NULL`+sign+`
 			  AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = transactions.id)`, account)
 		if err != nil {
 			return 0, err

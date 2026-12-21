@@ -26,3 +26,9 @@ configuration:
   admin_recovery:
     name: Admin recovery
     description: Writes a link to choose a new password for the first admin to the log at every start. Only for a locked-out admin; turn it off right after use.
+  ai_secret:
+    name: Home AI secret
+    description: Only if you installed the Home AI add-on - the same text of at least 16 characters as the secret of the Saldo entry in Home AI's clients. Empty keeps AI suggestions off, and nothing is sent anywhere.
+  ai_host:
+    name: Home AI host name
+    description: The host name of the Home AI add-on, as its page and its start-up log line show it; required when the secret above is set. Lower case only (a-z, 0-9, - and dots), no http://, no port, no trailing dot. Empty or not a host name keeps AI suggestions off.

@@ -13,7 +13,7 @@ import (
 // seen as one list with a preview, and applied for the groups the viewer
 // picks through categorise.Confirm (Assign, origin "suggestion"). It stores
 // nothing of its own: no decision, no rule, and no batch, so an undo of an
-// import does not touch it.
+// import does not touch it. AI items (home-ai) are never part of it.
 
 const (
 	// BackfillMaxRows is the most rows one apply categorises; more is refused.
@@ -78,7 +78,7 @@ type BackfillResult struct {
 
 // BackfillPreview lists the groups that would be categorised; nothing is written.
 func (s *Store) BackfillPreview(ctx context.Context, viewer int64) (BackfillPreview, error) {
-	list, err := suggestions(ctx, s.db, viewer)
+	list, err := frequencySuggestions(ctx, s.db, viewer)
 	if err != nil {
 		return BackfillPreview{}, err
 	}
@@ -151,7 +151,7 @@ func (s *Store) Backfill(ctx context.Context, viewer int64, in BackfillInput) (B
 		return BackfillResult{}, err
 	}
 	defer tx.Rollback()
-	list, err := suggestions(ctx, tx, viewer)
+	list, err := frequencySuggestions(ctx, tx, viewer)
 	if err != nil {
 		return BackfillResult{}, err
 	}
@@ -184,7 +184,7 @@ func (s *Store) Backfill(ctx context.Context, viewer int64, in BackfillInput) (B
 		return BackfillResult{}, err
 	}
 	for _, it := range todo {
-		n, err := categorise.Confirm(ctx, tx, accounts, it.CounterpartyKey, it.CategoryID)
+		n, err := categorise.Confirm(ctx, tx, accounts, it.CounterpartyKey, it.CategoryID, "")
 		if err != nil {
 			return BackfillResult{}, err
 		}

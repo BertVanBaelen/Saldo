@@ -486,6 +486,25 @@ export interface Suggestion {
   seen: number;
   /** Rows of this counterparty that wait for a category. */
   open: number;
+  /** home-ai (1.4): `ai` for an add-on answer; absent on older servers. */
+  source?: 'frequency' | 'ai';
+  /** home-ai: the sign of the rows an `ai` item categorises; absent for `frequency`. */
+  direction?: 'in' | 'out';
+}
+
+/**
+ * GET /api/ai/status (home-ai, 1.4): whether the add-on that suggests categories is on, and what it is. `{ enabled: false }` carries
+ * no other field and also stands for an add-on that is absent, down or slow.
+ */
+export interface AIStatus {
+  enabled: boolean;
+  /** `gemini`, `openai`, `custom` or `local`; other text is shown as it is. */
+  provider?: string;
+  model?: string;
+  /** Names and communications go to a server outside the home network. */
+  leavesNetwork?: boolean;
+  /** The add-on can take questions. */
+  ready?: boolean;
 }
 
 /** POST /api/suggestions/confirm: the rows categorised, and the rule Saldo made or found (null: nothing to report). */

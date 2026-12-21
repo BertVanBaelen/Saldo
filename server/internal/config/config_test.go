@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -174,5 +175,58 @@ func TestPortAndDBPath(t *testing.T) {
 	}
 	if got, want := c.DBPath(), filepath.Join("x", "y", "saldo.db"); got != want {
 		t.Errorf("DBPath() = %q, want %q", got, want)
+	}
+}
+
+func TestLoadAIOptions(t *testing.T) {
+	const secret, host = "proef-geheim-0123456789", "a1b2c3d4-home-ai"
+	dir := t.TempDir()
+	load := func(options string, env map[string]string) Config {
+		t.Helper()
+		opts := filepath.Join(dir, "options.json")
+		if err := os.WriteFile(opts, []byte(options), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := Load(func(k string) string { return map[string]string{"SALDO_OPTIONS_FILE": opts}[k] + env[k] })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	// Both keys are read, trimmed: a stray space must not make the add-on answer 401 for ever.
+	got := load(`{"ai_secret":"  `+secret+` \n","ai_host":" `+host+` "}`, nil)
+	if want := (AI{Secret: secret, Host: host}); got.AI != want {
+		t.Fatalf("AI = %+v, want %+v", got.AI, want)
+	}
+
+	// Options file only: no environment variable sets either.
+	got = load(`{}`, map[string]string{"SALDO_AI_SECRET": secret, "SALDO_AI_HOST": host})
+	if got.AI != (AI{}) {
+		t.Errorf("the environment set %+v", got.AI)
+	}
+	// Off: not set, empty or only spaces.
+	for _, o := range []string{`{}`, `{"ai_secret":"","ai_host":""}`, `{"ai_secret":"   "}`} {
+		if got := load(o, nil); got.AI.Secret != "" {
+			t.Errorf("%s: secret %q", o, got.AI.Secret)
+		}
+	}
+
+	// Neither shows when the configuration is printed or logged.
+	got = load(`{"ai_secret":"`+secret+`","ai_host":"`+host+`"}`, nil)
+	j, _ := json.Marshal(got)
+	var jl strings.Builder
+	slog.New(slog.NewJSONHandler(&jl, nil)).Info("config", "config", got, "ai", got.AI)
+	forms := []string{
+		fmt.Sprintf("%v", got), fmt.Sprintf("%+v", got), fmt.Sprintf("%#v", got),
+		fmt.Sprintf("%v", &got), fmt.Sprintf("%+v", got.AI), fmt.Sprintf("%#v", got.AI), got.AI.String(), string(j), jl.String(),
+	}
+	for _, f := range forms {
+		if strings.Contains(f, secret) || strings.Contains(f, host) {
+			t.Errorf("a printed form shows an AI option: %s", f)
+		}
+	}
+	if !strings.Contains(forms[1], "***") {
+		t.Errorf("the form does not show that the options are set: %s", forms[1])
 	}
 }

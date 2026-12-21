@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/BertVanBaelen/Saldo/server/internal/ai"
 	"github.com/BertVanBaelen/Saldo/server/internal/auth"
 	"github.com/BertVanBaelen/Saldo/server/internal/bank/fake"
 	"github.com/BertVanBaelen/Saldo/server/internal/banklink"
@@ -38,8 +39,8 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/server"
 )
 
-// version is set at build time: -ldflags "-X main.version=1.3.0".
-var version = "1.3.0"
+// version is set at build time: -ldflags "-X main.version=1.4.0".
+var version = "1.4.0"
 
 func main() {
 	cmd := "serve"
@@ -64,6 +65,21 @@ func main() {
 		fmt.Fprintln(os.Stderr, "saldo:", err)
 		os.Exit(1)
 	}
+}
+
+// aiHostWarning is the one line logged when ai_secret is set but ai_host is
+// empty or is not a host name. It names the option and never shows its value.
+const aiHostWarning = "ai_secret is set, but ai_host is missing or is not a host name in lower case: AI suggestions are off; enter the host name of the Home AI add-on as ai_host (the Home AI page shows it)"
+
+// aiHost is the host of the home-ai add-on: ai_host as it is when it is a bare
+// host name or IPv4 address (ai.ValidHost), otherwise ("", false). There is no
+// default: the old derivation from Saldo's own host name cannot work across
+// repositories.
+func aiHost(a config.AI) (string, bool) {
+	if !ai.ValidHost(a.Host) {
+		return "", false
+	}
+	return a.Host, true
 }
 
 func serve() error {
@@ -157,12 +173,47 @@ func serve() error {
 		if _, err := demo.SeedTickets(ctx, database, log); err != nil {
 			return err
 		}
+		if _, err := demo.SeedAI(ctx, database, log); err != nil {
+			return err
+		}
 		// The seeded demo connections hold no session to fetch with, and the
 		// story has nothing after the demo date anyway.
 		opts.Syncer = demo.Syncer{Store: ledger.New(database)}
 		log.Warn("demo mode: every request acts as the demo user Bert, without signing in")
 	} else if err := auth.New(database, nil).Bootstrap(ctx, cfg.PublicURL, cfg.AdminRecovery, log); err != nil {
 		return err
+	}
+
+	// AI suggestions (1.4): on only when ai_secret is set. Without it nothing
+	// about the add-on is logged, so an installation without it stays quiet. With
+	// it, ai_host must be a host name (aiHost): one warning otherwise, and no AI
+	// step. The demo has a fake add-on and no AI step: nothing leaves it.
+	var aiStep *ai.Service
+	switch {
+	case cfg.Demo:
+		fake := &ai.Fake{}
+		fake.SetStatus(ai.Status{Enabled: true, Provider: "demo", Model: "demo", Ready: true})
+		opts.AI = fake
+	case cfg.AI.Secret != "": // config.Load trimmed it
+		host, ok := aiHost(cfg.AI)
+		if !ok {
+			log.Warn(aiHostWarning)
+			break
+		}
+		client := ai.HTTP{Host: host, Secret: cfg.AI.Secret}
+		opts.AI = client
+		aiStep = &ai.Service{Store: ledger.New(database), C: client, Log: log}
+		log.Info("AI suggestions are on: the home-ai add-on is asked after each bank sync")
+	}
+
+	// The background context of the jobs and the AI step. The AI step rides on
+	// each round of bank syncing (set before the first request can sync), never
+	// inside a sync, and is stopped before the database closes.
+	jobsCtx, stopJobs := context.WithCancel(ctx)
+	jobsDone := make(chan struct{})
+	if aiStep != nil {
+		aiStep.Ctx = jobsCtx
+		links.Observer = aiStep
 	}
 
 	// Notifications (0.9-3): the dispatcher is built before the handler, so
@@ -191,8 +242,6 @@ func serve() error {
 	}()
 
 	// Demo mode has no real connections to sync at night.
-	jobsCtx, stopJobs := context.WithCancel(ctx)
-	jobsDone := make(chan struct{})
 	if cfg.Demo {
 		close(jobsDone)
 	} else {
@@ -217,6 +266,9 @@ func serve() error {
 	defer func() {
 		stopJobs()
 		<-jobsDone // before the database closes
+		if aiStep != nil {
+			aiStep.Wait()
+		}
 	}()
 
 	select {

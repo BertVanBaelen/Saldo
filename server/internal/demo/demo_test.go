@@ -4,11 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/bank/fake"
 	"github.com/BertVanBaelen/Saldo/server/internal/db"
+	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 )
 
 func openDB(t *testing.T) *sql.DB {
@@ -99,6 +102,54 @@ func TestSeed(t *testing.T) {
 		if open[i] != want[i] {
 			t.Errorf("uncategorised: %v, want %v", open, want)
 		}
+	}
+}
+
+// TestDemoOffersAnAISuggestion: the demo story of demo mode shows one AI item
+// for Bert (a new counterparty, no history, so no frequency item), and nothing
+// of it for Partner. The tests' story stays without it, like the receivables.
+func TestDemoOffersAnAISuggestion(t *testing.T) {
+	ctx := context.Background()
+	d := openDB(t)
+	if _, err := SeedAI(ctx, d, nil); !errors.Is(err, ErrNotDemoDatabase) {
+		t.Fatalf("on a database without the demo story: %v, want ErrNotDemoDatabase", err)
+	}
+	if _, err := Seed(ctx, d, fake.Provider{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	aiItems := func(viewer int64) []string {
+		t.Helper()
+		list, err := ledger.New(d).Suggestions(ctx, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, s := range list {
+			if s.Source == "ai" {
+				out = append(out, fmt.Sprintf("%s %s %s %d %d", s.Counterparty, s.Direction, s.Level, s.CategoryID, s.Open))
+			}
+		}
+		return out
+	}
+	if got := aiItems(Bert); len(got) != 0 {
+		t.Fatalf("Seed alone offers %v: the AI story belongs to demo mode only", got)
+	}
+	if seeded, err := SeedAI(ctx, d, nil); err != nil || !seeded {
+		t.Fatalf("SeedAI = %v, %v", seeded, err)
+	}
+	var sub int64
+	if err := d.QueryRow(`SELECT c.id FROM categories c JOIN categories p ON p.id = c.parent_id
+		WHERE p.name = 'Vrije tijd' AND c.name = 'Uitgaan'`).Scan(&sub); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := aiItems(Bert), []string{fmt.Sprintf("Brasserie De Gouden Leeuw out low %d 1", sub)}; !slices.Equal(got, want) {
+		t.Errorf("Bert's AI items = %v, want %v", got, want)
+	}
+	if got := aiItems(Partner); len(got) != 0 {
+		t.Errorf("Partner is offered %v: the row is on Bert's own account", got)
+	}
+	if again, err := SeedAI(ctx, d, nil); err != nil || again {
+		t.Errorf("second SeedAI = %v, %v, want a no-op", again, err)
 	}
 }
 

@@ -82,8 +82,20 @@ const (
 	msgBadState = "Deze koppeling is verlopen of ongeldig. Begin opnieuw bij Bankkoppelingen."
 )
 
+// SyncObserver hears of each round of syncing (package ai implements it, the
+// AI step after a sync). SyncStarted must return quickly; the ended it returns
+// is called exactly once per round, after the last bank call and after the
+// connection claims are released, also when the sync failed.
+type SyncObserver interface {
+	SyncStarted(ctx context.Context) (ended func())
+}
+
 // Service links and syncs bank connections.
 type Service struct {
+	// Observer, when set, hears of every round of syncing. Set it before the
+	// first sync.
+	Observer SyncObserver
+
 	db     *sql.DB
 	box    *secrets.Box
 	open   Opener

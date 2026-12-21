@@ -2,8 +2,8 @@
 // 12, analysis/concepts/demo-data.md) for demo mode: two users, five
 // accounts, two bank connections, the default category tree and about a year
 // of transactions fetched through the fake bank provider. SeedReceivables
-// (receivables.go) adds one small receivables story on top for demo mode; the
-// tests' story stays without it.
+// (receivables.go), SeedTickets (tickets.go) and SeedAI (below) add one small
+// story each on top for demo mode; the tests' story stays without them.
 package demo
 
 import (
@@ -316,6 +316,66 @@ func categoriseHistory(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+// The AI story (1.4): one new counterparty, "Brasserie De Gouden Leeuw", with an
+// open row on Bert's Zichtrekening and the answer the home-ai add-on would have
+// stored for it (Vrije tijd > Uitgaan), so the card "Voorstel van AI" shows in
+// demo mode without an add-on or a provider. Nothing in the story has this name,
+// so no frequency suggestion hides it. Invented, like everything here; dated at
+// the end of October, after the receivables rows and before the weeks and the
+// first page that the story's own checks pin.
+const (
+	aiCounterparty = "Brasserie De Gouden Leeuw"
+	aiModel        = "demo/demo" // "provider/model" of the demo status in cmd/saldo
+)
+
+// SeedAI adds the AI story to a demo database that Seed filled. It is a separate
+// step, run by demo mode only, because the open row changes October's expenses
+// and the number of rows waiting for a category, which the tests' story pins.
+// It does nothing when the story is already there.
+func SeedAI(ctx context.Context, db *sql.DB, log *slog.Logger) (bool, error) {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	var marker string
+	if err := db.QueryRowContext(ctx, `SELECT value FROM app_settings WHERE key = 'demo'`).Scan(&marker); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, ErrNotDemoDatabase
+		}
+		return false, err
+	}
+	var done int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM app_settings WHERE key = 'demo_ai'`).Scan(&done); err != nil {
+		return false, err
+	}
+	if done > 0 {
+		return false, nil
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	row := bank.Transaction{EntryReference: "DEMO-AI-1", BookingDate: "2026-10-30", ValueDate: "2026-10-30", Amount: -4260, Currency: "EUR",
+		CounterpartyName: aiCounterparty, Communication: "Bancontact · Brasserie De Gouden Leeuw Voorbeelddorp", Status: bank.StatusBooked}
+	if _, err := ledger.InsertTransactions(ctx, tx, ledger.Keyed(recvAccount, fake.IBANBertCurrent, connections[0].id, []bank.Transaction{row})); err != nil {
+		return false, fmt.Errorf("demo: %w", err)
+	}
+	// The row of the table is what ledger.SaveAIAnswer writes, inside this transaction.
+	if _, err := tx.ExecContext(ctx, `INSERT INTO ai_suggestions (counterparty_key, direction, category_id, model)
+		VALUES (?, 'out', (SELECT c.id FROM categories c JOIN categories p ON p.id = c.parent_id WHERE p.name = 'Vrije tijd' AND c.name = 'Uitgaan'), ?)`,
+		categorise.Normalise(aiCounterparty), aiModel); err != nil {
+		return false, fmt.Errorf("demo: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO app_settings (key, value) VALUES ('demo_ai', '1')`); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	log.Info("demo AI suggestion seeded")
+	return true, nil
 }
 
 func nullIfEmpty(s string) any {

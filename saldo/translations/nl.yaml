@@ -26,3 +26,9 @@ configuration:
   admin_recovery:
     name: Beheerder herstellen
     description: Schrijft bij elke start een link in het logboek om een nieuw wachtwoord te kiezen voor de eerste beheerder. Alleen voor een buitengesloten beheerder; zet het meteen na gebruik weer uit.
+  ai_secret:
+    name: Geheim van Home AI
+    description: Alleen als je de add-on Home AI installeerde - dezelfde tekst van minstens 16 tekens als het geheim van het Saldo-item bij de clients van Home AI. Leeg houdt de AI-suggesties uit, en er wordt niets verstuurd.
+  ai_host:
+    name: Hostnaam van Home AI
+    description: De hostnaam van de add-on Home AI, zoals zijn pagina en zijn startlogregel hem tonen; verplicht als het geheim hierboven is ingevuld. Alleen kleine letters (a-z, 0-9, - en punten), zonder http://, zonder poort en zonder punt op het einde. Leeg of ongeldig houdt de AI-suggesties uit.

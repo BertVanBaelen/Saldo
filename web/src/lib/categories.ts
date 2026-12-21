@@ -5,6 +5,12 @@ import type { Category, CategoryColour, Rule, SkippedCounts, SplitPartInput, Sug
 /** The server's 400 for a pick or a split part that names an archived category (docs/api.md, "Guards"): the tree on screen is stale. */
 export const CATEGORY_ARCHIVED = 'Die categorie is gearchiveerd.';
 
+/**
+ * A suggestion's identity in the web (React key, busy and focus keys): an `ai` item of one key can come once per direction.
+ * A tab separates the two: `fold` never leaves one in a key, so a key that ends in " in" cannot collide with an AI item.
+ */
+export const suggestionId = (s: Suggestion) => s.counterpartyKey + (s.direction ? '\t' + s.direction : '');
+
 const PALETTE = /^(?:c(?:[1-9]|1[0-6])|soft)$/;
 const HEX = /^#[0-9a-f]{6}$/;
 
@@ -99,10 +105,14 @@ export function searchCategories(list: TreeCategory[], query: string): TreeCateg
   return q ? list.filter((c) => fold(c.name).includes(q)) : [];
 }
 
-/** The category GET /api/suggestions offers for a counterparty (its `counterpartyKey` is the fold of the name), or `null`. */
-export function suggestionFor(list: Suggestion[] | undefined, counterparty: string): number | null {
+/**
+ * The category GET /api/suggestions offers for a counterparty (its `counterpartyKey` is the fold of the name), or `null`.
+ * `amount` is the row's signed cents: an AI item is for one direction (negative: `out`), a frequency item has none and fits either.
+ */
+export function suggestionFor(list: Suggestion[] | undefined, counterparty: string, amount: number): number | null {
   const key = fold(counterparty);
-  return key ? (list?.find((s) => s.counterpartyKey === key)?.categoryId ?? null) : null;
+  const direction = amount < 0 ? 'out' : amount > 0 ? 'in' : undefined;
+  return key ? (list?.find((s) => s.counterpartyKey === key && (!s.direction || s.direction === direction))?.categoryId ?? null) : null;
 }
 
 /** "Wonen › Energie" for a subcategory, the plain name for a top category. */

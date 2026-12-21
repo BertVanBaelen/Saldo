@@ -12,3 +12,8 @@ e98cff61773894bdaba8b64333d597859024faa9:server/cmd/saldo/main_test.go:generic-a
 7b38786a5c32f50fdcb47c326bcec85c3e1407d8:server/internal/server/ai_test.go:generic-api-key:35
 7b38786a5c32f50fdcb47c326bcec85c3e1407d8:server/internal/server/ai_test.go:generic-api-key:105
 397241a7617ed3966a1fa3241b11a6d002447255:server/internal/aigateway/server_test.go:generic-api-key:601
+# The same three made-up test values (pretend add-on's secret and a wrong key), now as they sit in the squash commit of
+# pull request 40: squashing replaced the branch commits listed above, so their fingerprints no longer match on main.
+9c85b4e1291774ee192f714d7591afdb9bf2293f:server/cmd/saldo/main_test.go:generic-api-key:13
+9c85b4e1291774ee192f714d7591afdb9bf2293f:server/internal/server/ai_test.go:generic-api-key:35
+9c85b4e1291774ee192f714d7591afdb9bf2293f:server/internal/server/ai_test.go:generic-api-key:105

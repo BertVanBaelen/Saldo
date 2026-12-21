@@ -113,3 +113,7 @@ These don't block the next step; each has its phase.
 - Recurring-item detection thresholds on real history ([0.8-2](plan/v0.8-planning/02-recurring-detection.md)).
 - Lock screens and push on the real Android phone and iPhone (the spike in [0.9-2](plan/v0.9-notifications/02-web-push.md), the full check in [0.9-5](plan/v0.9-notifications/05-lock-screen-check.md)).
 - The design review with Partner ([0.1-8](plan/v0.1-mockup/08-review-and-freeze.md)).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

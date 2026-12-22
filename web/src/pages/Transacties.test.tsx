@@ -1,4 +1,7 @@
+/// <reference types="node" />
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { CATEGORIES, renderAt, stubApi, TRANSACTIONS } from '../test/helpers';
 import { ApiError } from '../lib/api';
@@ -512,5 +515,42 @@ describe('Transacties · the suggestion on the row', () => {
     expect(phoneSub(back)).toBe('Niet gecategoriseerd');
     expect(chip(back)).toBe('Niet gecategoriseerd');
     expect(back.querySelector('.tx-ai')).toBeNull();
+  });
+});
+
+// Layout is not testable in jsdom: this only pins that the rules exist (the demo shows the result, Task 7 of the 1.4.1 plan). Read from disk:
+// with `css: false` a `?raw` import of a stylesheet is an empty string (see styles/tokens.test.ts).
+describe('Transacties.css · Opslaan stays in view (save bar)', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/pages/Transacties.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  /** Every declaration of the rules that name `selector` (alone or in a list), at any depth. */
+  const declarations = (selector: string) =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => m[1].split(',').some((s) => s.trim() === selector))
+      .map((m) => m[2])
+      .join(';');
+
+  // `.tx-bar` wraps the save button of the detail and is the class of the split editor's `.tx-btns` (TransactieDetail.tsx).
+  it('keeps the save bar (.tx-bar) sticky at the bottom of the scroll container, on a solid surface that also fills the padding below it', () => {
+    const d = declarations('.tx-bar');
+    expect(d).toMatch(/position:\s*sticky/);
+    expect(d).toMatch(/(^|[\s;])bottom:\s*0/);
+    expect(d).toMatch(/background:\s*var\(--surface\)/);
+    expect(d).toMatch(/box-shadow:[^;]*var\(--surface\)/);
+  });
+
+  // The browser sticks the bar at the content edge of its scroll container: the container's own bottom padding (the sheet's
+  // includes the safe area of the phone's home bar) is what keeps it clear of the screen edge, so the panel's sits on .tx-panel.
+  it('leaves the home bar clear: the sheet pads its bottom by the safe area, the panel (not its inner box) pads its bottom', () => {
+    expect(declarations('.tx-sheet')).toMatch(/padding:[^;]*env\(safe-area-inset-bottom/);
+    expect(declarations('.tx-panel')).toMatch(/padding-bottom:\s*28px/);
+    expect(declarations('.tx-panel-inner')).not.toMatch(/padding:\s*\d+px \d+px 28px/);
+  });
+
+  it('leaves the save bar its scroll container: nothing between .tx-detail and the sheet or panel clips or scrolls', () => {
+    for (const selector of ['.tx-detail', '.tx-panel-inner']) expect(declarations(selector), selector).not.toMatch(/overflow|contain\s*:/);
+  });
+
+  it('keeps a field in focus clear of the save bar (scroll-padding-bottom on the sheet and the panel)', () => {
+    for (const selector of ['.tx-sheet', '.tx-panel']) expect(declarations(selector), selector).toMatch(/scroll-padding-bottom:[^;]*env\(safe-area-inset-bottom/);
   });
 });

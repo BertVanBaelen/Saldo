@@ -18,6 +18,7 @@ import { accColour, contributionLabel, isShared, manager } from '../lib/accounts
 import { api, ApiError, errorMessage } from '../lib/api';
 import { catColours, CATEGORY_ARCHIVED, categoryLabel, offered, offerFor, plural, ruleLabel, skippedText, splitState, toParts, type SplitDraft } from '../lib/categories';
 import { dateFull, eur } from '../lib/format';
+import { rememberCategory } from '../lib/recentCategories';
 import type { Account, Receivable, ReceiptView, Rule, SimilarPreview, Split, Suggestion, Transaction, TransferKind, TreeCategory } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 import { useAsync } from '../lib/useAsync';
@@ -497,7 +498,7 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
           </div>
           {st.hint && <p className="tx-help">{st.hint}</p>}
         </div>
-        <div className="tx-btns">
+        <div className="tx-btns tx-bar">
           <button type="button" className="tx-btn tx-btn--ghost" data-key="cancel" onClick={closeSplit}>
             Annuleren
           </button>
@@ -696,7 +697,10 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
               aria-describedby={offerId}
               aria-disabled={off || undefined}
               aria-busy={busy === 'pick' || undefined}
-              onClick={() => pick(offerCat.id, 'Suggestie bevestigd · ' + offerPath)}
+              onClick={() => {
+                pick(offerCat.id, 'Suggestie bevestigd · ' + offerPath);
+                if (!off) rememberCategory(me.user.id, offerCat.id); // the drawer's recents, as a pick there does
+              }}
             >
               Gebruik voorstel
             </button>
@@ -990,9 +994,11 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
           </div>
           {saveStatus && <span className={'save-pill save-pill--' + saveStatus[0]}>{saveStatus[1]}</span>}
           <OfflineHint action="Opslaan" />
-          <button type="button" className="tx-save" data-key="save" aria-disabled={off || undefined} aria-busy={busy === 'save' || undefined} onClick={save}>
-            Opslaan
-          </button>
+          <div className="tx-bar">
+            <button type="button" className="tx-save" data-key="save" aria-disabled={off || undefined} aria-busy={busy === 'save' || undefined} onClick={save}>
+              Opslaan
+            </button>
+          </div>
         </>
       )}
     </div>

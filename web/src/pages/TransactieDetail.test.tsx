@@ -5,6 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_TABS } from '../app/nav';
 import { api as client, ApiError } from '../lib/api';
+import { readRecents } from '../lib/recentCategories';
 import type { Me, Suggestion, Transaction } from '../lib/types';
 import { ACCOUNTS, CATEGORIES, GEDEELD, ME, RECEIPT_VIEW, renderAt, RULES, stubApi, TRANSACTIONS } from '../test/helpers';
 
@@ -438,6 +439,23 @@ describe.each(['phone', 'desktop'] as const)('Transactie detail · suggestion of
     expect(toast()).toBe('Je bent offline · wijzigen kan weer zodra je verbinding hebt');
     expect(api.updateTransaction).not.toHaveBeenCalled();
   });
+
+  // Using the offer is a pick: it goes to the drawer's "recent" categories, as the old pill and a pick in the drawer do.
+  it('adds the category of the offer to the recents, like a pick in the drawer', async () => {
+    const { api, el } = await show('Bakkerij De Graankorrel', { suggestions: [ai(10, 'out')] });
+    expect(readRecents(1)).toEqual([]);
+    fireEvent.click(await within(el).findByRole('button', { name: 'Gebruik voorstel' }));
+    await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 10 }));
+    expect(readRecents(1)).toEqual([10]);
+  });
+
+  it('adds nothing to the recents offline, where the pick does not go through', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { el } = await show('Bakkerij De Graankorrel', { suggestions: [sugg('bakkerij de graankorrel', 2)] });
+    fireEvent.click(await within(el).findByRole('button', { name: 'Gebruik voorstel' }));
+    expect(toast()).toBe('Je bent offline · wijzigen kan weer zodra je verbinding hebt');
+    expect(readRecents(1)).toEqual([]);
+  });
 });
 
 describe('Transactie detail · suggestion offer, fetched once', () => {
@@ -679,6 +697,50 @@ describe('Transactie detail · offline', () => {
     expect((within(dialog).getByRole('checkbox') as HTMLInputElement).disabled).toBe(true);
     expect(api.updateTransaction).not.toHaveBeenCalled();
     expect(api.applySimilar).not.toHaveBeenCalled();
+  });
+});
+
+// Opslaan stays in view while the detail scrolls (1.4.1): the sticky rule of `.tx-bar` in Transacties.css, which needs the bar to be a
+// child of .tx-detail inside the scrolling sheet or panel (a wrapper in between must not clip). jsdom has no layout: this pins the
+// structure, the CSS test pins the rule, and the demo shows the result. The bar is a wrapper, not the button, so that the button
+// can be dimmed (aria-disabled) without the content scrolling under it showing through.
+describe.each(['phone', 'desktop'] as const)('Transactie detail · Opslaan footer (%s)', (mode) => {
+  /** The detail of a row: the phone sheet, or the panel of a desktop. */
+  async function show(name: string) {
+    if (mode === 'desktop') desktop();
+    stubApi();
+    renderAt('/transacties');
+    if (mode === 'phone') return open(name);
+    await screen.findByText(name, { selector: '.tx-name' });
+    fireEvent.click(row(name));
+    const panel = document.querySelector('.tx-panel') as HTMLElement;
+    await within(panel).findByRole('button', { name: 'Opslaan' });
+    return panel;
+  }
+  const scroller = mode === 'phone' ? '.tx-sheet' : '.tx-panel';
+
+  it('puts the save button in a .tx-bar that is the last child of .tx-detail, which sits in the scrolling ' + (mode === 'phone' ? 'sheet' : 'panel'), async () => {
+    const el = await show('Bakkerij De Graankorrel');
+    const save = within(el).getByRole('button', { name: 'Opslaan' });
+    expect(save.classList.contains('tx-save')).toBe(true);
+    const bar = save.parentElement as HTMLElement;
+    expect(bar.classList.contains('tx-bar')).toBe(true);
+    const detail = bar.parentElement as HTMLElement;
+    expect(detail.classList.contains('tx-detail--' + (mode === 'phone' ? 'sheet' : 'panel'))).toBe(true);
+    expect(detail.lastElementChild).toBe(bar);
+    expect(detail.closest(scroller)).not.toBeNull();
+  });
+
+  it('makes the buttons of the split editor a .tx-bar too, a direct child of .tx-detail', async () => {
+    const el = await show('Colruyt Laagste Prijzen');
+    fireEvent.click(await within(el).findByRole('button', { name: 'Splitsen' }));
+    const save = within(el).getByRole('button', { name: 'Opslaan' });
+    expect(save.getAttribute('data-key')).toBe('ssave');
+    const bar = save.parentElement as HTMLElement;
+    expect(bar.classList.contains('tx-btns')).toBe(true);
+    expect(bar.classList.contains('tx-bar')).toBe(true);
+    expect(bar.parentElement?.classList.contains('tx-detail')).toBe(true);
+    expect(bar.closest(scroller)).not.toBeNull();
   });
 });
 

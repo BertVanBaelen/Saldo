@@ -12,7 +12,7 @@ import { Sheet } from '../components/Sheet';
 import { delay, ErrorState, ScopeSwitch, SheetHeader, useIsDesktop, useTitle } from '../components/ui';
 import { accColour, contributionLabel, inScope, isShared } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
-import { catColours, groupTree } from '../lib/categories';
+import { catColours, categoryLabel, groupTree, offered, offerFor } from '../lib/categories';
 import { categoryFromParam, drillQuery, period, periodFromParam, PERIOD_KEYS, SAVED_NOTE, UNCAT_FILTER } from '../lib/drilldown';
 import { dayHeading, eur, toDate } from '../lib/format';
 import type { Account, Transaction, TransactionPage, TreeCategory } from '../lib/types';
@@ -52,7 +52,14 @@ function useDebounced<T>(value: T, ms: number): T {
 
 // ---------- Pieces ----------
 
-function CatChip({ t, icon }: { t: Transaction; icon: string | null | undefined }) {
+/** What an uncategorised row offers (GET /api/suggestions): the category path for the phone, its name for the desktop chip, and whether the add-on gave it. */
+interface RowOffer {
+  path: string;
+  name: string;
+  ai: boolean;
+}
+
+function CatChip({ t, icon, offer }: { t: Transaction; icon: string | null | undefined; offer?: RowOffer }) {
   const cv = catView(t);
   if (cv.split) return <span className="tx-cat tx-cat--split">{cv.name}</span>;
   if (cv.transfer && !t.category) {
@@ -60,6 +67,15 @@ function CatChip({ t, icon }: { t: Transaction; icon: string | null | undefined 
       <span className="tx-cat tx-cat--tr" title={cv.name}>
         <Icon name="transfer" size={13} stroke={2.4} />
         <span className="tx-cat-text">{cv.name}</span>
+      </span>
+    );
+  }
+  if (offer) {
+    // Hidden from assistive tech: the row's hidden text says it once, with the whole path.
+    return (
+      <span className="tx-cat tx-cat--uncat tx-cat--offer" title={offer.path} aria-hidden="true">
+        <span className="tx-cat-text">Voorstel: {offer.name}</span>
+        {offer.ai && <span className="tx-ai">AI</span>}
       </span>
     );
   }
@@ -82,10 +98,11 @@ interface RowProps {
   desktop: boolean;
   pressed: boolean;
   icon: string | null | undefined;
+  offer?: RowOffer;
   onOpen: (t: Transaction, el: HTMLButtonElement) => void;
 }
 
-function TxRow({ t, acc, first, desktop, pressed, icon, onOpen }: RowProps) {
+function TxRow({ t, acc, first, desktop, pressed, icon, offer, onOpen }: RowProps) {
   const cv = catView(t);
   const pending = t.status === 'pending';
   return (
@@ -111,12 +128,31 @@ function TxRow({ t, acc, first, desktop, pressed, icon, onOpen }: RowProps) {
           <AccLabel acc={acc} />
           {(t.receivable || t.repayment) && <span className="tx-tag">{t.receivable ? 'Voorschot' : 'Terugbetaling'}</span>}
           <span className="visually-hidden only-phone">{acc?.name},</span>
-          <span className={(cv.split ? 'tx-splitchip' : 'tx-row-sub-text') + ' only-phone'}>{cv.name}</span>
+          {offer ? (
+            <>
+              <span className="tx-row-sub-text only-phone" aria-hidden="true">
+                Voorstel · {offer.path}
+              </span>
+              {offer.ai && (
+                <span className="tx-ai only-phone" aria-hidden="true">
+                  AI
+                </span>
+              )}
+            </>
+          ) : (
+            <span className={(cv.split ? 'tx-splitchip' : 'tx-row-sub-text') + ' only-phone'}>{cv.name}</span>
+          )}
           <span className="only-desktop tx-row-sub-text">{acc?.name}</span>
+          {offer && (
+            <span className="visually-hidden">
+              {offer.ai ? 'Voorstel van AI: ' : 'Voorstel: '}
+              {offer.path}
+            </span>
+          )}
         </span>
       </span>
       <span className="only-desktop tx-catcell">
-        <CatChip t={t} icon={icon} />
+        <CatChip t={t} icon={icon} offer={offer} />
       </span>
       <span className="tx-row-end">
         <span className={'tx-amount mono ' + amountClass(t)}>{eur(t.amount, true)}</span>
@@ -339,9 +375,18 @@ export function Transacties() {
   // The detail's category tree and the rules that name the source of a category.
   const cats = useAsync((signal) => api.categories(signal), [dataVersion]);
   const rules = useAsync((signal) => api.rules(signal), [dataVersion]);
-  // The "Voorstel" pill of an uncategorised row: one fetch for the page. Loading, a failure and an empty answer all mean no pill, never an error.
+  // The "Voorstel" of an uncategorised row (on the row and in the detail): one fetch for the page. Loading, a failure and an empty answer all mean no offer, never an error.
   const sugg = useAsync((signal) => api.suggestions(signal), [dataVersion]);
   const icons = useMemo(() => new Map((cats.data || []).map((c) => [c.id, c.icon])), [cats.data]);
+  // The live categories (the pickers' set) by id: an offer needs one, and a live subcategory's top is in it for the path.
+  const live = useMemo(() => new Map(offered(cats.data || []).map((c) => [c.id, c])), [cats.data]);
+  /** The offer of an uncategorised row (not a transfer, not a split, not on a read-only account: the detail's `ro`); none while the tree or the suggestions have not loaded. */
+  const offerOf = (t: Transaction): RowOffer | undefined => {
+    if (byId.get(t.accountId)?.permission === 'read') return undefined;
+    const s = catView(t).uncat ? offerFor(sugg.data, t.counterparty, t.amount) : null;
+    const c = s && live.get(s.categoryId);
+    return c ? { path: categoryLabel(c, live), name: c.name, ai: s.source === 'ai' } : undefined;
+  };
 
   // Rows changed in the detail, as the server answered, shown over the loaded pages. They stay until the
   // filters change: a row categorised under "Niet gecategoriseerd" keeps its place until then.
@@ -627,7 +672,7 @@ export function Transacties() {
               </h2>
               <div className="tx-card">
                 {d.items.map((t, j) => (
-                  <TxRow key={t.id} t={t} acc={byId.get(t.accountId)} first={j === 0} desktop={desktop} pressed={selected?.id === t.id} icon={t.category && icons.get(t.category.id)} onOpen={open} />
+                  <TxRow key={t.id} t={t} acc={byId.get(t.accountId)} first={j === 0} desktop={desktop} pressed={selected?.id === t.id} icon={t.category && icons.get(t.category.id)} offer={offerOf(t)} onOpen={open} />
                 ))}
               </div>
             </section>

@@ -340,7 +340,7 @@ func TestAIConfirmOnlyTouchesItsDirection(t *testing.T) {
 	if len(p.aiItems(p.bert, key)) != 2 {
 		t.Fatalf("both directions must be offered: %+v", p.aiItems(p.bert, key))
 	}
-	body := `{"counterpartyKey":"winkel twee proef","categoryId":16}`
+	body := `{"counterpartyKey":"winkel twee proef","categoryId":16,"createRule":true}`
 	r := p.bert("POST", "/api/suggestions/confirm", body)
 	if r.status != http.StatusOK {
 		t.Fatalf("confirm: %d %s", r.status, r.body)
@@ -371,6 +371,42 @@ func TestAIConfirmOnlyTouchesItsDirection(t *testing.T) {
 	expectError(t, p.bert("POST", "/api/suggestions/confirm", `{"counterpartyKey":"","categoryId":7}`), http.StatusNotFound, "not_found")
 	if p.row(in) != "-:-:-:-" {
 		t.Error("the in row changed")
+	}
+}
+
+// Review Focus 2: confirming an AI item without a rule categorises only its
+// direction, makes no rule and stores no decision, so the item comes back.
+func TestAIConfirmWithoutRule(t *testing.T) {
+	p := newPair(t)
+	const name = "winkel drie proef"
+	out1 := p.addRow(1, "Winkel Drie Proef", -100, "booked", nil, nil)
+	out2 := p.addRow(4, "Winkel Drie Proef", -200, "booked", nil, nil)
+	in := p.addRow(1, "Winkel Drie Proef", 300, "booked", nil, nil) // the refund
+	p.aiAnswer(name, "out", 16, "fake/a")
+	p.aiAnswer(name, "in", 7, "fake/a")
+	rules := p.count(`SELECT COUNT(*) FROM rules`)
+	r := p.bert("POST", "/api/suggestions/confirm", `{"counterpartyKey":"winkel drie proef","categoryId":16}`)
+	if r.status != http.StatusOK || r.body != "{\"updated\":2,\"rule\":null}\n" {
+		t.Fatalf("confirm: %d %s", r.status, r.body)
+	}
+	for id, want := range map[int64]string{out1: "16:suggestion:-:-", out2: "16:suggestion:-:-", in: "-:-:-:-"} {
+		if got := p.row(id); got != want {
+			t.Errorf("row %d: %s, want %s", id, got, want)
+		}
+	}
+	if p.count(`SELECT COUNT(*) FROM rules`) != rules {
+		t.Error("a rule was made")
+	}
+	if p.count(`SELECT COUNT(*) FROM category_suggestions WHERE counterparty_key = ?`, name) != 0 {
+		t.Error("a decision was stored")
+	}
+	if items := p.aiItems(p.bert, name); len(items) != 1 || items[0].Direction != "in" || items[0].Open != 1 {
+		t.Errorf("after the confirm: %+v", items)
+	}
+	p.addRow(1, "Winkel Drie Proef", -50, "booked", nil, nil)
+	items := p.aiItems(p.bert, name)
+	if len(items) != 2 || items[0].Direction != "out" && items[1].Direction != "out" {
+		t.Errorf("not offered again for a new out row: %+v", items)
 	}
 }
 

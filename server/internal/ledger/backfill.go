@@ -157,13 +157,14 @@ func (s *Store) Backfill(ctx context.Context, viewer int64, in BackfillInput) (B
 	}
 	current := map[SuggestionInput]int{}
 	for _, sg := range list {
-		current[SuggestionInput{sg.CounterpartyKey, sg.CategoryID}] = sg.Open
+		current[SuggestionInput{CounterpartyKey: sg.CounterpartyKey, CategoryID: sg.CategoryID}] = sg.Open
 	}
 	var out BackfillResult
 	var todo []SuggestionInput
 	rows := 0
 	named := map[SuggestionInput]bool{}
 	for _, it := range in.Items {
+		it.CreateRule = false // the backfill never makes a rule; keeps a pair one map key
 		if named[it] {
 			continue // a pair named twice counts once
 		}

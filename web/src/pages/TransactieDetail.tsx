@@ -16,8 +16,9 @@ import { ReceiptSheet } from '../components/ReceiptSheet';
 import { FormError, OfflineHint, SheetHeader } from '../components/ui';
 import { accColour, contributionLabel, isShared, manager } from '../lib/accounts';
 import { api, ApiError, errorMessage } from '../lib/api';
-import { catColours, CATEGORY_ARCHIVED, categoryLabel, plural, ruleLabel, skippedText, splitState, suggestionFor, toParts, type SplitDraft } from '../lib/categories';
+import { catColours, CATEGORY_ARCHIVED, categoryLabel, offered, offerFor, plural, ruleLabel, skippedText, splitState, toParts, type SplitDraft } from '../lib/categories';
 import { dateFull, eur } from '../lib/format';
+import { rememberCategory } from '../lib/recentCategories';
 import type { Account, Receivable, ReceiptView, Rule, SimilarPreview, Split, Suggestion, Transaction, TransferKind, TreeCategory } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 import { useAsync } from '../lib/useAsync';
@@ -198,6 +199,8 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   const cv = catView(t);
   const tree = cats.data;
   const byId = useMemo(() => new Map((tree ?? []).map((c) => [c.id, c])), [tree]);
+  // The live categories (the pickers' set), as the list row has them: an offer needs one, and a live subcategory's top is in it for the path.
+  const live = useMemo(() => new Map(offered(tree ?? []).map((c) => [c.id, c])), [tree]);
 
   const [note, setNote] = useState(t.note ?? '');
   const [rule, setRule] = useState(false);
@@ -258,9 +261,15 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
     });
   const off = !online || busy !== null;
 
-  const pick = (id: number | null) => {
+  /** `said`: a toast after the save went through (the offer's button). */
+  const pick = (id: number | null, said?: string) => {
     if (id === null || (id === catId && t.categoryOrigin === 'manual')) return;
-    void run('pick', async () => onChange(await api.updateTransaction(t.id, { categoryId: id }), null));
+    void run('pick', async () => {
+      const n = await api.updateTransaction(t.id, { categoryId: id });
+      if (said) focusKey.current = 'cat'; // the pressed "Gebruik voorstel" is gone now: the category field takes the focus
+      onChange(n, null);
+      if (said) toast(said);
+    });
   };
 
   const confirm = () =>
@@ -491,7 +500,14 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
           </div>
           {st.hint && <p className="tx-help">{st.hint}</p>}
         </div>
-        <div className="tx-btns">
+        <OfflineHint action="Opslaan" />
+        {t.splits && (
+          <button type="button" className="tx-linkbtn" data-key="unsplit" aria-disabled={off || undefined} aria-busy={busy === 'unsplit' || undefined} onClick={unsplit}>
+            Splitsing ongedaan maken
+          </button>
+        )}
+        {/* Last: the shadow of the stuck bar paints over any later sibling that is not positioned (Transacties.css, .tx-bar). */}
+        <div className="tx-btns tx-bar">
           <button type="button" className="tx-btn tx-btn--ghost" data-key="cancel" onClick={closeSplit}>
             Annuleren
           </button>
@@ -506,12 +522,6 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
             Opslaan
           </button>
         </div>
-        <OfflineHint action="Opslaan" />
-        {t.splits && (
-          <button type="button" className="tx-linkbtn" data-key="unsplit" aria-disabled={off || undefined} aria-busy={busy === 'unsplit' || undefined} onClick={unsplit}>
-            Splitsing ongedaan maken
-          </button>
-        )}
       </div>
     );
   }
@@ -656,8 +666,11 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
       );
     }
   } else if (!ro && !(t.transfer && !t.category)) {
-    // A categorised row whose category is a suggestion: that category (the drawer marks it). An uncategorised one: what GET /api/suggestions offers for its counterparty.
-    const offer = t.category ? (t.categoryOrigin === 'suggestion' ? t.category.id : null) : suggestionFor(suggestions, t.counterparty, t.amount);
+    // An uncategorised row: what GET /api/suggestions offers for its counterparty, said in a line with one button (no pill, no drawer chip for it).
+    const offer = t.category ? null : offerFor(suggestions, t.counterparty, t.amount);
+    const offerCat = offer ? live.get(offer.categoryId) : undefined;
+    const offerPath = offerCat ? categoryLabel(offerCat, live) : '';
+    const offerId = 'tx-offer-' + mode;
 
     let desc: ReactNode = null;
     let skipped = '';
@@ -675,6 +688,27 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
         <span className="tx-picker-label" aria-hidden="true">
           Categorie
         </span>
+        {offer && offerCat && (
+          <div className="tx-offer">
+            <span className="tx-offer-text" id={offerId}>
+              {(offer.source === 'ai' ? 'Voorstel van AI: ' : 'Voorstel: ') + offerPath}
+            </span>
+            <button
+              type="button"
+              className="tx-offer-btn"
+              data-key="use-offer"
+              aria-describedby={offerId}
+              aria-disabled={off || undefined}
+              aria-busy={busy === 'pick' || undefined}
+              onClick={() => {
+                pick(offerCat.id, 'Suggestie bevestigd · ' + offerPath);
+                if (!off) rememberCategory(me.user.id, offerCat.id); // the drawer's recents, as a pick there does
+              }}
+            >
+              Gebruik voorstel
+            </button>
+          </div>
+        )}
         <CategoryField
           key={t.id}
           tree={tree}
@@ -685,7 +719,7 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
           onPick={pick}
           disabled={off}
           busy={busy === 'pick'}
-          suggestions={offer === null ? [] : [offer]}
+          suggestions={t.category && t.categoryOrigin === 'suggestion' ? [t.category.id] : []}
           dataKey="cat"
         />
         {showRule && preview.data?.counterparty !== '' && (
@@ -963,9 +997,11 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
           </div>
           {saveStatus && <span className={'save-pill save-pill--' + saveStatus[0]}>{saveStatus[1]}</span>}
           <OfflineHint action="Opslaan" />
-          <button type="button" className="tx-save" data-key="save" aria-disabled={off || undefined} aria-busy={busy === 'save' || undefined} onClick={save}>
-            Opslaan
-          </button>
+          <div className="tx-bar">
+            <button type="button" className="tx-save" data-key="save" aria-disabled={off || undefined} aria-busy={busy === 'save' || undefined} onClick={save}>
+              Opslaan
+            </button>
+          </div>
         </>
       )}
     </div>

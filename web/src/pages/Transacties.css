@@ -85,6 +85,8 @@
   white-space: nowrap; overflow: hidden;
 }
 .tx-row-sub-text { overflow: hidden; text-overflow: ellipsis; }
+/* "AI" mark of a suggestion on the row (phone sub line, desktop chip): it stays whole when the path before it is cut with an ellipsis */
+.tx-ai { flex: none; padding: 0 5px; border-radius: var(--r-pill); background: var(--soft); color: var(--greenText); font-size: 11px; font-weight: 700; letter-spacing: .04em; line-height: 16px; }
 /* "Jouw bijdrage" / "Bijdrage van Partner" on an incoming row of a shared account (also on the account page) */
 .tx-contrib { flex: none; display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: var(--r-pill); background: var(--sharedSoft); color: var(--sharedText); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .tx-row-name .tx-contrib { margin-right: 0; }
@@ -161,6 +163,21 @@
 .tx-picker { display: flex; flex-direction: column; gap: 10px; }
 .tx-picker-label, .tx-field label { font-size: 14px; font-weight: 600; color: var(--text); }
 .tx-picker > .tx-picker-label { font-size: 12px; font-weight: 500; color: var(--muted); }
+/* The offer of an uncategorised row (GET /api/suggestions): a labelled line and one text button; the dashed edge is the old pill's */
+.tx-offer {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 14px; border: 1px dashed var(--green);
+  background: var(--soft); color: var(--greenText);
+  font-size: 14px; line-height: 1.4;
+}
+.tx-offer-text { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.tx-offer-btn {
+  flex: none; min-height: 44px; padding: 0 12px;
+  border: none; border-radius: 10px;
+  background: var(--surface); color: var(--greenText);
+  font-size: 14px; font-weight: 600;
+}
 .tx-rule {
   display: flex; align-items: flex-start; gap: 10px;
   padding: 12px;
@@ -180,11 +197,23 @@
 }
 .tx-field .input { border-color: var(--ctrl); }
 .tx-save {
+  display: block; width: 100%;
   height: 48px;
   border-radius: 14px;
   border: none;
   background: var(--green); color: var(--onGreen);
   font-size: 16px; font-weight: 600;
+}
+/* The save bar (the button's wrapper, and the split editor's .tx-btns) stays in view while the detail scrolls in the sheet or the
+   panel: nothing between it and that scroll container may clip (overflow, contain). The browser sticks it at the content edge of
+   that container, so the container's own bottom padding (sheet: 30 px + the safe area, panel: 28 px) keeps it clear of the phone's
+   home bar and it does not move when it sticks. The shadow paints the surface 10 px above the bar and down to the container's
+   edge over the padding strip, so scrolled content never shows there; unlike an element it adds nothing to the scrollable area. */
+.tx-bar {
+  position: sticky; z-index: 1;
+  bottom: 0;
+  background: var(--surface);
+  box-shadow: 0 50px 0 60px var(--surface);
 }
 
 /* Phone bottom sheet (board: radius 28, padding 10 20 30); it slides with the shared sheet motion of components.css */
@@ -192,6 +221,7 @@
   max-height: 92vh;
   border-radius: 28px 28px 0 0;
   padding: 10px 20px calc(30px + env(safe-area-inset-bottom, 0px));
+  scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); /* a focused field stays above the save bar */
   gap: 18px;
 }
 .tx-sheet .sheet-grip { margin-bottom: 0; }
@@ -262,6 +292,8 @@
   }
   .tx-cat-ico { font-size: 12px; margin-right: 4px; }
   .tx-cat--uncat { border: 1px dashed var(--muted); color: var(--muted); }
+  /* A suggestion in the category column: the dashed chip, with the name cut by an ellipsis and the AI mark kept */
+  .tx-cat--offer { display: inline-flex; align-items: center; gap: 5px; }
   .tx-catcell { min-width: 0; }
 
   .tx-more { align-self: center; }
@@ -273,8 +305,10 @@
     border-left: 1px solid var(--line);
     background: var(--surface);
     overflow-x: hidden; overflow-y: auto;
+    padding-bottom: 28px; /* on the scroll container, not on .tx-panel-inner: the save bar sticks at the container's content edge */
+    scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); /* a focused field stays above the save bar */
   }
-  .tx-panel-inner { padding: 22px 24px 28px; }
+  .tx-panel-inner { padding: 22px 24px 0; }
   .tx-panel-in { animation: txPanel 260ms cubic-bezier(.2, .8, .2, 1) both; }
   .tx-detail--panel .tx-detail-amount .mono { font-size: 34px; }
 

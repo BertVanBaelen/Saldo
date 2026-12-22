@@ -123,6 +123,21 @@ func TestBackfill(t *testing.T) {
 	}
 }
 
+// createRule belongs to the confirm body: on a backfill pair it changes
+// nothing (the pair still counts once and no rule is made).
+func TestBackfillIgnoresCreateRule(t *testing.T) {
+	p := newPair(t)
+	_, open := offerSuggestion(p, "Kraam Negen")
+	body := `{"items":[{"counterpartyKey":"kraam negen","categoryId":6},{"counterpartyKey":"kraam negen","categoryId":6,"createRule":true}]}`
+	r := p.bert("POST", "/api/suggestions/backfill", body)
+	if got := decode[ledger.BackfillResult](t, r.body); r.status != 200 || got != (ledger.BackfillResult{Categorised: 2, Groups: 1}) {
+		t.Fatalf("apply: %d %s", r.status, r.body)
+	}
+	if p.row(open[0]) != "6:suggestion:-:-" || p.count(`SELECT COUNT(*) FROM rules`) != 0 {
+		t.Error("the backfill did not categorise, or made a rule")
+	}
+}
+
 // One apply categorises at most BackfillMaxRows rows: more is refused as a whole.
 func TestBackfillRowCap(t *testing.T) {
 	p := newPair(t)

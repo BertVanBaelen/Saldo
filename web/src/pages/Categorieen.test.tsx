@@ -758,11 +758,12 @@ describe('Categorieën en regels · lijst', () => {
   });
 });
 
-// The strip of suggested rules above the tree (0.9.2-10b): the first three of GET /api/suggestions, Bevestigen = the Suggesties tab's own `decide`.
-describe('Categorieën en regels · voorgestelde regels', () => {
-  const heading = (n: number) => screen.findByRole('heading', { name: 'Voorgestelde regels · ' + n, level: 2 });
+// The strip of suggested categories above the tree (0.9.2-10b, reworded in 1.4.1): the first three of GET /api/suggestions, Bevestigen = the Suggesties tab's own `decide`.
+describe('Categorieën en regels · voorgestelde categorieën', () => {
+  const heading = (n: number) => screen.findByRole('heading', { name: 'Voorgestelde categorieën · ' + n, level: 2 });
   const stripOf = async (n = 3) => within((await heading(n)).closest('section')!);
-  const none = () => expect(screen.queryByRole('heading', { name: /^Voorgestelde regels/ })).toBeNull();
+  const none = () => expect(screen.queryByRole('heading', { name: /^Voorgestelde categorieën/ })).toBeNull();
+  const ruleBox = (c: ReturnType<typeof within>, name: string) => c.getByRole('checkbox', { name: 'Ook een regel maken voor ' + name }) as HTMLInputElement;
   const MORE: Suggestion = { counterpartyKey: 'proximus', counterparty: 'Proximus', categoryId: 5, confidence: 90, level: 'high', seen: 12, open: 1 };
 
   it('shows the first three under the segments: the path, how often seen, and the caveat of a low certainty', async () => {
@@ -783,9 +784,11 @@ describe('Categorieën en regels · voorgestelde regels', () => {
     // The same caveat as the Suggesties tab, on the rows of low certainty only.
     expect(row("Frituur 't Pleintje").getByText('Alleen bevestigen: Saldo past dit niet toe zonder jouw bevestiging.')).toBeTruthy();
     expect(row('Apotheek Van Damme').getByText('Alleen bevestigen: Saldo past dit niet toe zonder jouw bevestiging.')).toBeTruthy();
-    // The tab's own verb, named for the rule it makes; no link while everything is on the strip.
-    expect(row('Bakkerij De Graankorrel').getByRole('button', { name: 'Regel maken voor Bakkerij De Graankorrel' }).textContent).toBe('Bevestigen');
+    // The tab's own verb, named for the proposal (it promises no rule); no link while everything is on the strip.
+    expect(row('Bakkerij De Graankorrel').getByRole('button', { name: 'Bevestig voorstel voor Bakkerij De Graankorrel' }).textContent).toBe('Bevestigen');
     expect(row('Bakkerij De Graankorrel').getByRole('button', { name: 'Negeren: Bakkerij De Graankorrel' })).toBeTruthy();
+    // The rule is a choice: the compact box on every row, unticked.
+    for (const name of ['Bakkerij De Graankorrel', "Frituur 't Pleintje", 'Apotheek Van Damme']) expect(ruleBox(row(name), name).checked).toBe(false);
     expect(strip.queryByRole('link', { name: 'Alle suggesties' })).toBeNull();
     // Also under Inkomsten.
     kind('Inkomsten');
@@ -802,15 +805,18 @@ describe('Categorieën en regels · voorgestelde regels', () => {
     expect(row('Bakkerij De Graankorrel').getByText('Boodschappen · 11×')).toBeTruthy();
   });
 
-  it('confirms like the Suggesties tab: the same call and toast, the row goes, the focus moves to the next one', async () => {
+  it('confirms like the Suggesties tab with the box ticked: the same call and toast, the row goes, the focus moves to the next one', async () => {
     const api = stub();
     renderAt('/categorieen');
     const strip = await stripOf();
     const shell = api.transactions.mock.calls.length;
     api.rules.mockImplementation(async () => structuredClone([...LIST, NEW_RULE]));
-    fireEvent.click(strip.getByRole('button', { name: 'Regel maken voor Bakkerij De Graankorrel' }));
+    fireEvent.click(ruleBox(strip, 'Bakkerij De Graankorrel'));
+    expect(ruleBox(strip, 'Bakkerij De Graankorrel').checked).toBe(true);
+    expect(ruleBox(strip, "Frituur 't Pleintje").checked).toBe(false);
+    fireEvent.click(strip.getByRole('button', { name: 'Bevestig voorstel voor Bakkerij De Graankorrel' }));
     await waitFor(() => expect(toast()).toBe('Regel gemaakt: Bakkerij De Graankorrel wordt Boodschappen · 2 transacties gecategoriseerd Regel openen'));
-    expect(api.confirmSuggestion).toHaveBeenCalledWith('bakkerij de graankorrel', 2);
+    expect(api.confirmSuggestion).toHaveBeenCalledWith('bakkerij de graankorrel', 2, true);
     expect(screen.getByRole('link', { name: 'Regel openen' }).getAttribute('href')).toBe('/categorieen?tab=regels&regel=12');
     expect(await heading(2)).toBeTruthy();
     expect(screen.queryByText('Bakkerij De Graankorrel')).toBeNull();
@@ -818,7 +824,21 @@ describe('Categorieën en regels · voorgestelde regels', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: /^Regels/ }).textContent).toBe('Regels5'));
     await waitFor(() => expect(api.transactions.mock.calls.length).toBeGreaterThan(shell));
     expect(api.categories).toHaveBeenCalledTimes(2);
-    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe("Regel maken voor Frituur 't Pleintje"));
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe("Bevestig voorstel voor Frituur 't Pleintje"));
+    // The tick went with the row: the next one is unticked.
+    expect(ruleBox(strip, "Frituur 't Pleintje").checked).toBe(false);
+  });
+
+  it('confirms without a rule when the box stays unticked: createRule false, "N transacties naar …", no link to a rule', async () => {
+    const api = stub();
+    renderAt('/categorieen');
+    const strip = await stripOf();
+    fireEvent.click(strip.getByRole('button', { name: 'Bevestig voorstel voor Bakkerij De Graankorrel' }));
+    await waitFor(() => expect(toast()).toBe('2 transacties naar Boodschappen'));
+    expect(api.confirmSuggestion).toHaveBeenCalledWith('bakkerij de graankorrel', 2, false);
+    expect(screen.queryByRole('link', { name: 'Regel openen' })).toBeNull();
+    expect(await heading(2)).toBeTruthy();
+    expect(screen.queryByText('Bakkerij De Graankorrel')).toBeNull();
   });
 
   it('dismisses with Negeren and refreshes nothing else', async () => {
@@ -857,6 +877,15 @@ describe('Categorieën en regels · voorgestelde regels', () => {
     await waitFor(() => expect(panel().getByText('Zo kiest Saldo een categorie')).toBeTruthy());
   });
 
+  it('says in the desktop panel that a confirm makes a rule only with the box, as the cards beside it do', async () => {
+    desktop();
+    stub({ suggestions: [...SUGG, MORE] });
+    renderAt('/categorieen?tab=suggesties');
+    await waitFor(() => expect(panel().getByText('Zo kiest Saldo een categorie')).toBeTruthy());
+    expect(panel().getByText(/Bevestig je ze, dan krijgen de open transacties die categorie\. Met het vakje ‘Ook een regel maken’ geldt ze ook voor nieuwe transacties op je persoonlijke rekeningen\./)).toBeTruthy();
+    expect(panel().queryByText(/maakt Saldo er een regel/)).toBeNull();
+  });
+
   it('is hidden in Volgorde and under Gearchiveerd', async () => {
     stub({ categories: TREE.map((c) => (c.id === 4 ? { ...c, archived: true } : c)) });
     renderAt('/categorieen');
@@ -890,8 +919,9 @@ describe('Categorieën en regels · voorgestelde regels', () => {
     const api = stub();
     renderAt('/categorieen');
     const strip = await stripOf();
-    expect((strip.getByRole('button', { name: 'Regel maken voor Bakkerij De Graankorrel' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((strip.getByRole('button', { name: 'Bevestig voorstel voor Bakkerij De Graankorrel' }) as HTMLButtonElement).disabled).toBe(true);
     expect((strip.getByRole('button', { name: 'Negeren: Bakkerij De Graankorrel' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(ruleBox(strip, 'Bakkerij De Graankorrel').disabled).toBe(true);
     expect(api.confirmSuggestion).not.toHaveBeenCalled();
   });
 });
@@ -2446,7 +2476,97 @@ describe('Categorieën en regels · Suggesties', () => {
     expect(card('Apotheek Van Damme').getByText('Alleen bevestigen: Saldo past dit niet toe zonder jouw bevestiging.')).toBeTruthy();
     expect(card('Apotheek Van Damme').queryByRole('button', { name: 'Maak regel' })).toBeNull();
     expect(card('Apotheek Van Damme').getByRole('button', { name: 'Bevestigen' })).toBeTruthy();
-    expect(screen.getByText(/maakt een regel voor nieuwe transacties op je persoonlijke rekeningen/)).toBeTruthy();
+    // Bevestigen no longer promises a rule: the box does (1.4.1).
+    const intro = screen.getByText(/Bevestigen categoriseert de transacties die nu wachten/).textContent;
+    expect(intro).toMatch(/Ook een regel maken/);
+    expect(intro).toMatch(/nieuwe transacties op je persoonlijke rekeningen/);
+    expect(intro).toMatch(/‘Maak regel’/);
+    expect(intro).not.toMatch(/maakt een regel/);
+  });
+
+  // 1.4.1: the rule is a choice, per card, unticked by default.
+  const card = async (name: string) => within((await screen.findByText(name, { selector: '.ct-sugg-name' })).closest('article')!);
+  const ruleBox = (c: Awaited<ReturnType<typeof card>>, name: string) => c.getByRole('checkbox', { name: 'Ook een regel maken voor ' + name }) as HTMLInputElement;
+
+  it('offers "Ook een regel maken voor …" on every card, unticked, above the buttons', async () => {
+    stub({ suggestions: [...SUGG, AI] });
+    renderAt('/categorieen?tab=suggesties');
+    for (const name of ['Bakkerij De Graankorrel', "Frituur 't Pleintje", 'Apotheek Van Damme', 'Nieuwe Winkel']) {
+      const c = await card(name);
+      const box = ruleBox(c, name);
+      expect(box.checked).toBe(false);
+      const actions = c.getByRole('button', { name: 'Bevestigen' }).closest('.ct-sugg-actions')!;
+      expect(!!(box.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    }
+  });
+
+  it('ticks one card only', async () => {
+    stub();
+    renderAt('/categorieen?tab=suggesties');
+    const a = await card('Bakkerij De Graankorrel');
+    const b = await card("Frituur 't Pleintje");
+    fireEvent.click(ruleBox(a, 'Bakkerij De Graankorrel'));
+    expect(ruleBox(a, 'Bakkerij De Graankorrel').checked).toBe(true);
+    expect(ruleBox(b, "Frituur 't Pleintje").checked).toBe(false);
+    expect(ruleBox(await card('Apotheek Van Damme'), 'Apotheek Van Damme').checked).toBe(false);
+    fireEvent.click(ruleBox(a, 'Bakkerij De Graankorrel'));
+    expect(ruleBox(a, 'Bakkerij De Graankorrel').checked).toBe(false);
+  });
+
+  it('confirms without a rule when the box stays unticked: createRule false, "N transacties naar …", no link to a rule', async () => {
+    const api = stub();
+    renderAt('/categorieen?tab=suggesties');
+    fireEvent.click((await card('Bakkerij De Graankorrel')).getByRole('button', { name: 'Bevestigen' }));
+    await waitFor(() => expect(toast()).toBe('2 transacties naar Boodschappen'));
+    expect(api.confirmSuggestion).toHaveBeenCalledWith('bakkerij de graankorrel', 2, false);
+    expect(screen.queryByRole('link', { name: 'Regel openen' })).toBeNull();
+    expect(screen.queryByText('Bakkerij De Graankorrel')).toBeNull();
+    expect(screen.getByRole('tab', { name: /^Suggesties/ }).textContent).toBe('Suggesties2');
+    // No rule was made: the Regels are not read again.
+    expect(api.rules).toHaveBeenCalledTimes(1);
+  });
+
+  it('is unticked again for the next suggestion after a confirm', async () => {
+    const api = stub();
+    renderAt('/categorieen?tab=suggesties');
+    fireEvent.click(ruleBox(await card('Bakkerij De Graankorrel'), 'Bakkerij De Graankorrel'));
+    fireEvent.click((await card('Bakkerij De Graankorrel')).getByRole('button', { name: 'Bevestigen' }));
+    await waitFor(() => expect(api.confirmSuggestion).toHaveBeenCalledWith('bakkerij de graankorrel', 2, true));
+    await waitFor(() => expect(screen.queryByText('Bakkerij De Graankorrel')).toBeNull());
+    const next = await card("Frituur 't Pleintje");
+    expect(ruleBox(next, "Frituur 't Pleintje").checked).toBe(false);
+    fireEvent.click(next.getByRole('button', { name: 'Bevestigen' }));
+    await waitFor(() => expect(api.confirmSuggestion).toHaveBeenLastCalledWith("frituur 't pleintje", 3, false));
+  });
+
+  // A stale list (another device, or a confirm without a rule that already categorised the rows): the server's message once, then the list is read again.
+  it('shows the server message once on a 404 and reads the list again', async () => {
+    desktop(); // the Shell shows up to 3 toasts on desktop, 1 on a phone: only here can "once" fail
+    const api = stub();
+    api.confirmSuggestion.mockRejectedValueOnce(new ApiError(404, 'not_found', 'Deze suggestie bestaat niet meer.'));
+    renderAt('/categorieen?tab=suggesties');
+    const a = await card('Bakkerij De Graankorrel');
+    api.suggestions.mockImplementation(async () => structuredClone(SUGG.slice(1)));
+    fireEvent.click(a.getByRole('button', { name: 'Bevestigen' }));
+    await waitFor(() => expect(toast()).toBe('Deze suggestie bestaat niet meer.'));
+    await waitFor(() => expect(screen.queryByText('Bakkerij De Graankorrel')).toBeNull());
+    expect(api.suggestions).toHaveBeenCalledTimes(2);
+    expect(document.querySelectorAll('.toast')).toHaveLength(1);
+    expect(screen.getByRole('tab', { name: /^Suggesties/ }).textContent).toBe('Suggesties2');
+    expect((await card("Frituur 't Pleintje")).getByRole('button', { name: 'Bevestigen' })).toBeTruthy();
+  });
+
+  it('forgets a tick when the list is read again', async () => {
+    const api = stub();
+    api.confirmSuggestion.mockRejectedValueOnce(new ApiError(404, 'not_found', 'Deze suggestie bestaat niet meer.'));
+    renderAt('/categorieen?tab=suggesties');
+    const a = await card('Bakkerij De Graankorrel');
+    fireEvent.click(ruleBox(a, 'Bakkerij De Graankorrel'));
+    fireEvent.click(ruleBox(await card("Frituur 't Pleintje"), "Frituur 't Pleintje"));
+    fireEvent.click(a.getByRole('button', { name: 'Bevestigen' }));
+    await waitFor(() => expect(api.suggestions).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(ruleBox(a, 'Bakkerij De Graankorrel').checked).toBe(false));
+    expect(ruleBox(await card("Frituur 't Pleintje"), "Frituur 't Pleintje").checked).toBe(false);
   });
 
   it('confirms and dismisses, removing the card and refreshing the lists and counts', async () => {
@@ -2455,10 +2575,11 @@ describe('Categorieën en regels · Suggesties', () => {
     const card = within((await screen.findByText('Bakkerij De Graankorrel')).closest('article')!);
     const shell = api.transactions.mock.calls.length;
     api.rules.mockImplementation(async () => structuredClone([...LIST, NEW_RULE]));
+    fireEvent.click(card.getByRole('checkbox', { name: 'Ook een regel maken voor Bakkerij De Graankorrel' }));
     fireEvent.click(card.getByRole('button', { name: 'Bevestigen' }));
     await waitFor(() => expect(toast()).toBe('Regel gemaakt: Bakkerij De Graankorrel wordt Boodschappen · 2 transacties gecategoriseerd Regel openen'));
     expect(screen.getByRole('link', { name: 'Regel openen' }).getAttribute('href')).toBe('/categorieen?tab=regels&regel=12');
-    expect(api.confirmSuggestion).toHaveBeenCalledWith('bakkerij de graankorrel', 2);
+    expect(api.confirmSuggestion).toHaveBeenCalledWith('bakkerij de graankorrel', 2, true);
     expect(screen.queryByText('Bakkerij De Graankorrel')).toBeNull();
     expect(screen.getByRole('tab', { name: /^Suggesties/ }).textContent).toBe('Suggesties2');
     await waitFor(() => expect(screen.getByRole('tab', { name: /^Regels/ }).textContent).toBe('Regels5'));
@@ -2477,6 +2598,7 @@ describe('Categorieën en regels · Suggesties', () => {
     api.confirmSuggestion.mockResolvedValueOnce({ updated: 2, rule: { id: 5, created: false, conflict: true } });
     renderAt('/categorieen?tab=suggesties');
     const card = within((await screen.findByText('Bakkerij De Graankorrel')).closest('article')!);
+    fireEvent.click(card.getByRole('checkbox', { name: 'Ook een regel maken voor Bakkerij De Graankorrel' }));
     fireEvent.click(card.getByRole('button', { name: 'Bevestigen' }));
     await waitFor(() => expect(toast()).toBe('Er is al een regel voor Bakkerij De Graankorrel met een andere categorie. Die blijft staan · 2 transacties gecategoriseerd Regel openen'));
     expect(screen.getByRole('link', { name: 'Regel openen' }).getAttribute('href')).toBe('/categorieen?tab=regels&regel=5');
@@ -2492,6 +2614,7 @@ describe('Categorieën en regels · Suggesties', () => {
     renderAt('/categorieen?tab=suggesties');
     api.rules.mockImplementation(async () => structuredClone([...LIST, NEW_RULE]));
     const card = within((await screen.findByText('Bakkerij De Graankorrel')).closest('article')!);
+    fireEvent.click(card.getByRole('checkbox', { name: 'Ook een regel maken voor Bakkerij De Graankorrel' }));
     fireEvent.click(card.getByRole('button', { name: 'Bevestigen' }));
     fireEvent.click(await screen.findByRole('link', { name: 'Regel openen' }));
     expect(screen.getByTestId('location').textContent).toBe('/categorieen?tab=regels&regel=12');
@@ -2503,7 +2626,7 @@ describe('Categorieën en regels · Suggesties', () => {
   // home-ai (1.4): one key can come once per direction; each card is its own (React key, busy state).
   it.each([
     ['the Suggesties tab', '/categorieen?tab=suggesties', 'article', 'Bevestigen'],
-    ['the strip', '/categorieen', 'li', 'Regel maken voor '],
+    ['the strip', '/categorieen', 'li', 'Bevestig voorstel voor '],
   ])('keeps two AI items of one key apart on %s', async (_, path, box, verb) => {
     const errors = vi.spyOn(console, 'error');
     const both: Suggestion[] = [
@@ -2520,7 +2643,7 @@ describe('Categorieën en regels · Suggesties', () => {
     const busy = (c: typeof out, name: string) => c.getByRole('button', { name }).getAttribute('aria-busy');
     await waitFor(() => expect(busy(out, verb === 'Bevestigen' ? 'Bevestigen' : verb + 'Winkel Proef')).toBe('true'));
     expect(busy(inn, verb === 'Bevestigen' ? 'Bevestigen' : verb + 'WINKEL PROEF')).toBeNull();
-    expect(api.confirmSuggestion).toHaveBeenCalledWith('winkel proef', 2);
+    expect(api.confirmSuggestion).toHaveBeenCalledWith('winkel proef', 2, false);
     expect(errors.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([]);
     errors.mockRestore();
   });
@@ -2542,7 +2665,7 @@ describe('Categorieën en regels · Suggesties', () => {
     expect(card.getByText('Alleen bevestigen: Saldo past dit niet toe zonder jouw bevestiging.')).toBeTruthy();
     expect(card.getByRole('button', { name: 'Negeren' })).toBeTruthy();
     fireEvent.click(card.getByRole('button', { name: 'Bevestigen' }));
-    await waitFor(() => expect(api.confirmSuggestion).toHaveBeenCalledWith('nieuwe winkel', 2));
+    await waitFor(() => expect(api.confirmSuggestion).toHaveBeenCalledWith('nieuwe winkel', 2, false));
   });
 
   // The card's data-key holds a tab (suggestionId), so the focus lookup must find it.

@@ -14,14 +14,15 @@ Set on 3 Nov 2026 (analysis 10 and 11), extended on 30 Nov 2026 with local recei
 8. **Local receipt intelligence** (1.2, moved from 1.1): private PDF storage, line-item extraction, learned mappings and local-model fallback. The existing receipt scope is unchanged.
 9. **App features and clearer transfers** (1.3, built 10 Dec 2026, version 1.3.0 set): switch Overzicht, Planning and Vorderingen on or off per user (off means off: tab, Start widgets, notifications, page), choose them at the first sign-in, a Vorderingen widget on Start, and plain wording for what a transfer between your own accounts does. Small, and independent of the receipts.
 10. **AI category suggestions** (1.4, built 15 Dec 2026): a second add-on, **Home AI** (its own repository, `BertVanBaelen/home-ai`; the gateway was called `saldo-ai` until 16 Dec 2026), suggests a category for a new counterparty through a provider the installer picks; Saldo asks after each bank sync and the user confirms. The local engine and benchmark are a later phase, MCP and a chatbot stay parked in [vX](vX-later/README.md).
-11. Then investments (2.0).
+11. **Suggestions where you work** (1.4.1, built 22 Dec 2026, version 1.4.1 set): a small improvements version after using 1.4.0 with the owner's four requests. Confirming a suggestion makes a rule only when a box is ticked, the suggestion shows on the uncategorised transaction (list row and detail, one button to use it) and Opslaan stays in view in the detail; the guide for adding a client to Home AI is designed and planned in the `home-ai` repository, not here. No migration. To verify in the demo and on a real phone: see [v1.4.1-improvements](v1.4.1-improvements/README.md).
+12. Then investments (2.0).
 
 ```mermaid
 flowchart LR
   v01[0.1 Mockup] --> v02[0.2 Foundation and first bank link]
   v02 --> v03[0.3 Bank sync] --> v04[0.4 Categorisation] --> v05[0.5 Bilance import]
   v05 --> v06[0.6 Shared accounts] --> v07[0.7 Overview] --> v08[0.8 Planning] --> v09[0.9 Notifications] --> v10[1.0 Release]
-  v10 --> v11[1.1 Receivables, Throw Deck and budget extras] --> v12[1.2 Local receipts] --> v13[1.3 App features and clearer transfers] --> v14[1.4 AI category suggestions] --> v20[2.0 Investments]
+  v10 --> v11[1.1 Receivables, Throw Deck and budget extras] --> v12[1.2 Local receipts] --> v13[1.3 App features and clearer transfers] --> v14[1.4 AI category suggestions] --> v141[1.4.1 Suggestions on the transaction] --> v20[2.0 Investments]
 ```
 
 ## Versions at a glance
@@ -46,6 +47,7 @@ flowchart LR
 | [1.2](v1.2-receipts/README.md) | Local receipts and line categorisation | attach a PDF receipt, extract and categorise its lines locally, learn corrections and apply a reviewed split to the transaction | – | 1 S · 4 M · 1 L | built, version 1.2.0 set on branch `v1.2-receipts` (10 Dec 2026), released on merge to `main` |
 | [1.3](v1.3-app-features-and-transfers/README.md) | App features and clearer transfers | switch Overzicht, Planning and Vorderingen on or off (off means off everywhere), choose them at your first sign-in, see a Vorderingen widget on Start, and read plainly what a transfer between your own accounts does | user request, 10 Dec 2026 | 4 S · 1 M | built, version 1.3.0 set |
 | [1.4](v1.4-saldo-ai/README.md) | AI category suggestions (Home AI) | get a category suggested for a new counterparty by an AI provider you choose (Gemini, OpenAI or a server of your own), through a second add-on in its own repository, and confirm it with a tap; Saldo works as before without the add-on | user request, 15 Dec 2026 | 2 M · 1 S, later 1 L | built on branch `v1.4-saldo-ai`; the gateway moved to `BertVanBaelen/home-ai` on 16 Dec 2026; Home AI stays `0.1.0-dev` there until its real-server check |
+| [1.4.1](v1.4.1-improvements/README.md) | Improvements | confirm a suggestion without making a rule unless you tick "Ook een regel maken", see the suggestion on an uncategorised transaction in the list and in its detail and use it with one button, and keep Opslaan in view while the detail scrolls (phone sheet, desktop panel, split editor) | user requests, 22 Dec 2026 | 6 S · 1 M | built, version 1.4.1 set on branch `v1.4.1-transaction-suggestions` (22 Dec 2026), to verify in the demo and on a real phone; released on merge to `main` |
 | [2.0](v2.0-investments/README.md) | Investments | see net worth per platform | v2 | 1 S · 2 M | later |
 | [vX](vX-later/README.md) | Later, not scheduled | ask an outside AI about your budget through a read-only MCP server; chat with your budget inside Saldo | user request, 15 Dec 2026 | to size | parked, analysis notes only |
 
@@ -134,7 +136,7 @@ Small items, to do when the area is touched: `ValidIBAN` does not check the leng
 - 1.0.0 follows the full security review (1.0-2) and the restore test (1.0-3).
 
 ## Features per version
-Feature ids are stable; phase files list the features they deliver. **[S]** = should, **[C]** = could (analysis 4). The improvements versions (0.5.1, 0.8.1, 0.9.1, 0.9.2) keep their own feature table in their version README, with ids `IMP-1` and up that are per version (0.5's `IMP-1` to `IMP-5` below are the Bilance import), so they are not repeated here.
+Feature ids are stable; phase files list the features they deliver. **[S]** = should, **[C]** = could (analysis 4). The improvements versions (0.5.1, 0.8.1, 0.9.1, 0.9.2, 1.4.1) keep their own feature table in their version README, with ids `IMP-1` and up that are per version (0.5's `IMP-1` to `IMP-5` below are the Bilance import), so they are not repeated here.
 
 ### 0.1 · Mockup
 | Id | Feature | Phase |

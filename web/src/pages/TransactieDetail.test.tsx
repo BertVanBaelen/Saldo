@@ -5,7 +5,8 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_TABS } from '../app/nav';
 import { api as client, ApiError } from '../lib/api';
-import type { Me, Suggestion, Transaction } from '../lib/types';
+import { readRecents } from '../lib/recentCategories';
+import type { Me, Split, Suggestion, Transaction } from '../lib/types';
 import { ACCOUNTS, CATEGORIES, GEDEELD, ME, RECEIPT_VIEW, renderAt, RULES, stubApi, TRANSACTIONS } from '../test/helpers';
 
 const toast = () => document.querySelector('.toast')?.textContent;
@@ -293,119 +294,187 @@ describe('Transactie detail · category', () => {
   });
 });
 
-// The "Voorstel" pill of an uncategorised row (README decision 17): GET /api/suggestions is fetched once for the page and matched on the folded counterparty.
-describe('Transactie detail · suggestion pill', () => {
+// The offer of an uncategorised row (README decision 17, 1.4.1): GET /api/suggestions is fetched once for the page and matched on the folded
+// counterparty. The detail says it in a line ("Voorstel: …", "Voorstel van AI: …") with one button; the field shows no pill for it.
+// Each case runs in the phone sheet and in the desktop panel.
+describe.each(['phone', 'desktop'] as const)('Transactie detail · suggestion offer (%s)', (mode) => {
   const sugg = (counterpartyKey: string, categoryId: number): Suggestion => ({ counterpartyKey, counterparty: counterpartyKey, categoryId, confidence: 80, level: 'high', seen: 5, open: 1 });
+  // home-ai (1.4): row 112 is money going out; an AI item of the other direction is not offered for it.
+  const ai = (categoryId: number, direction: 'in' | 'out', key = 'bakkerij de graankorrel'): Suggestion => ({ ...sugg(key, categoryId), confidence: 0, level: 'low', seen: 0, source: 'ai', direction });
 
-  it('offers the suggestion of the row\'s counterparty, matched after case, diacritics and spacing; a tap is a plain pick', async () => {
-    const api = stubApi({ transactions: withRow(112, { counterparty: 'Bakkerij  DE Graankörrel' }), suggestions: [sugg('bakkerij de graankorrel', 2)] });
+  /** Opens the detail of a row: the phone sheet, or the panel of a desktop. `tweak` can change a stub before the page loads. */
+  async function show(name: string, state: Parameters<typeof stubApi>[0] = {}, tweak: (api: ReturnType<typeof stubApi>) => void = () => {}) {
+    if (mode === 'desktop') desktop();
+    const api = stubApi(state);
+    tweak(api);
     renderAt('/transacties');
-    const dialog = await open('Bakkerij DE Graankörrel');
-    const pill = await within(dialog).findByRole('button', { name: 'Voorstel: Boodschappen' });
-    expect(pill.textContent).toBe('🏷️Boodschappen');
-    expect(screen.getByText('Voorstel:')).toBeTruthy();
+    if (mode === 'phone') return { api, el: await open(name) };
+    await screen.findByText(name, { selector: '.tx-name' });
+    const panel = document.querySelector('.tx-panel') as HTMLElement;
+    fireEvent.click(row(name));
+    await waitFor(() => expect(panel.textContent?.replace(/\s+/g, ' ')).toContain(name));
+    return { api, el: panel };
+  }
+  /** Both answers the page waits for have come in and been processed, so an absent offer is absent for good. */
+  const settled = async (api: ReturnType<typeof stubApi>) => {
+    await waitFor(() => expect(api.suggestions).toHaveBeenCalled());
+    await waitFor(() => expect(api.categories).toHaveBeenCalled());
+    await act(async () => {});
+    await act(async () => {});
+  };
+  const useOffer = (d: ReturnType<typeof within>) => d.getByRole('button', { name: 'Gebruik voorstel' });
+  const checkbox = (d: ReturnType<typeof within>) => d.getByRole('checkbox', { name: 'Toepassen op vergelijkbare en regel maken' }) as HTMLInputElement;
 
-    fireEvent.click(pill);
-    await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 2 }));
-    expect(await within(dialog).findByText('Zelf gekozen')).toBeTruthy();
-    // No suggestion confirmed, no rule made, nothing applied to other rows: the checkbox does that.
+  it('says a frequency offer as "Voorstel: …" with one button that categorises this row only, and leaves the rule box alone', async () => {
+    const { api, el } = await show('Bakkerij DE Graankörrel', { transactions: withRow(112, { counterparty: 'Bakkerij  DE Graankörrel' }), suggestions: [sugg('bakkerij de graankorrel', 2)] });
+    const d = within(el);
+    expect(await d.findByText('Voorstel: Boodschappen')).toBeTruthy();
+    const use = useOffer(d);
+    expect(use.getAttribute('data-key')).toBe('use-offer');
+    expect(use.getAttribute('type')).toBe('button');
+    // One offer, one control: the field has no pill for it, and the rule box is unchecked.
+    expect(pillsOf(el)).toEqual([]);
+    expect(checkbox(d).checked).toBe(false);
+
+    fireEvent.click(use);
+    await waitFor(() => expect(toast()).toBe('Suggestie bevestigd · Boodschappen'));
+    expect(api.updateTransaction).toHaveBeenCalledTimes(1);
+    expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 2 });
+    expect(await d.findByText('Zelf gekozen')).toBeTruthy();
+    // The pressed button is gone: focus goes to the category field, not to <body> (a modal sheet on the phone).
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(fieldOf(el));
+    // This row only: no suggestion confirmed, no rule made, nothing applied to other rows. The box does that, and it stays unchecked.
     expect(api.confirmSuggestion).not.toHaveBeenCalled();
     expect(api.createRule).not.toHaveBeenCalled();
     expect(api.applySimilar).not.toHaveBeenCalled();
-    // It is the current category now: no pill.
-    expect(pillsOf(dialog)).toEqual([]);
+    expect(checkbox(d).checked).toBe(false);
+    // The category is chosen now: the offer is gone.
+    expect(d.queryByRole('button', { name: 'Gebruik voorstel' })).toBeNull();
+    expect(d.queryByText('Voorstel: Boodschappen')).toBeNull();
   });
 
-  it('shows a pill for a subcategory with its full path', async () => {
-    stubApi({ suggestions: [sugg('bakkerij de graankorrel', 10)] });
-    renderAt('/transacties');
-    const dialog = await open('Bakkerij De Graankorrel');
-    expect(await within(dialog).findByRole('button', { name: 'Voorstel: Wonen › Energie' })).toBeTruthy();
+  it('says an AI offer as "Voorstel van AI: …" with the full path of a subcategory', async () => {
+    const { api, el } = await show('Bakkerij De Graankorrel', { suggestions: [ai(10, 'out')] });
+    const d = within(el);
+    expect(await d.findByText('Voorstel van AI: Wonen › Energie')).toBeTruthy();
+    expect(d.queryByText(/^Voorstel: /)).toBeNull();
+    fireEvent.click(useOffer(d));
+    await waitFor(() => expect(toast()).toBe('Suggestie bevestigd · Wonen › Energie'));
+    expect(api.updateTransaction).toHaveBeenCalledTimes(1);
+    expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 10 });
+    expect(api.applySimilar).not.toHaveBeenCalled();
+    expect(api.createRule).not.toHaveBeenCalled();
   });
 
-  // home-ai (1.4): row 112 is money going out; an AI item of the other direction is not offered for it.
   it('offers the AI item of the row\'s own direction only', async () => {
-    const ai = (categoryId: number, direction: 'in' | 'out'): Suggestion => ({ ...sugg('bakkerij de graankorrel', categoryId), confidence: 0, level: 'low', seen: 0, source: 'ai', direction });
-    stubApi({ suggestions: [ai(10, 'in'), ai(2, 'out')] });
-    const { unmount } = renderAt('/transacties');
-    expect(await within(await open('Bakkerij De Graankorrel')).findByRole('button', { name: 'Voorstel: Boodschappen' })).toBeTruthy();
-    unmount();
-    const api = stubApi({ suggestions: [ai(10, 'in')] });
-    renderAt('/transacties');
-    const dialog = await open('Bakkerij De Graankorrel');
-    await waitFor(() => expect(api.suggestions).toHaveBeenCalled());
-    await within(dialog).findByRole('button', { name: /^Categorie: / });
-    await act(async () => {});
-    expect(pillsOf(dialog)).toEqual([]);
+    const first = await show('Bakkerij De Graankorrel', { suggestions: [ai(10, 'in'), ai(2, 'out')] });
+    expect(await within(first.el).findByText('Voorstel van AI: Boodschappen')).toBeTruthy();
   });
 
-  it('shows no pill without an entry for the counterparty, or for an entry whose category is not in the tree', async () => {
-    const api = stubApi({ suggestions: [sugg('andere winkel', 2), sugg('bakkerij de graankorrel', 999)] });
-    renderAt('/transacties');
-    const dialog = await open('Bakkerij De Graankorrel');
-    await waitFor(() => expect(api.suggestions).toHaveBeenCalled());
-    await within(dialog).findByRole('button', { name: /^Categorie: / });
-    await act(async () => {}); // the answer has been processed
-    expect(pillsOf(dialog)).toEqual([]);
-    // The field still works.
-    fireEvent.click(fieldOf(dialog));
-    expect(drawer()).toBeTruthy();
+  it('shows nothing for an AI item of the other direction', async () => {
+    const { api, el } = await show('Bakkerij De Graankorrel', { suggestions: [ai(10, 'in')] });
+    await settled(api);
+    expect(within(el).queryByRole('button', { name: 'Gebruik voorstel' })).toBeNull();
+    expect(within(el).queryByText(/^Voorstel/)).toBeNull();
   });
 
-  it('shows no pill and no error when the request fails, and the rest of the detail works', async () => {
-    const api = stubApi();
-    api.suggestions.mockRejectedValue(new ApiError(500, 'internal', 'Het ging mis met de voorstellen.'));
-    renderAt('/transacties');
-    const dialog = await open('Bakkerij De Graankorrel');
-    await waitFor(() => expect(api.suggestions).toHaveBeenCalled());
-    await within(dialog).findByRole('button', { name: /^Categorie: / });
-    await act(async () => {}); // the failure has been processed
-    expect(pillsOf(dialog)).toEqual([]);
+  it('keeps the drawer without a chip for an offer the line already makes', async () => {
+    const { el } = await show('Bakkerij De Graankorrel', { suggestions: [sugg('bakkerij de graankorrel', 2)] });
+    await within(el).findByText('Voorstel: Boodschappen');
+    fireEvent.click(fieldOf(el));
+    expect(chipsOf()).toEqual([]);
+  });
+
+  const none: [string, string, () => Parameters<typeof stubApi>[0]][] = [
+    ['another counterparty', 'Bakkerij De Graankorrel', () => ({ suggestions: [sugg('andere winkel', 2)] })],
+    ['a category that is not in the tree', 'Bakkerij De Graankorrel', () => ({ suggestions: [sugg('bakkerij de graankorrel', 999)] })],
+    ['an archived category', 'Bakkerij De Graankorrel', () => ({ suggestions: [sugg('bakkerij de graankorrel', 2)], categories: CATEGORIES.map((c) => (c.id === 2 ? { ...c, archived: true } : c)) })],
+    ['a categorised row', 'TotalEnergies', () => ({ suggestions: [sugg('totalenergies', 1)] })],
+    ['a row categorised by a rule', 'Colruyt Laagste Prijzen', () => ({ suggestions: [sugg('colruyt laagste prijzen', 4)] })],
+    ['a row whose category is a suggestion', 'Colruyt Laagste Prijzen', () => ({ transactions: withRow(115, { categoryOrigin: 'suggestion', ruleId: null }), suggestions: [sugg('colruyt laagste prijzen', 4)] })],
+    ['an uncategorised transfer', 'Naar spaarrekening', () => ({ transactions: withRow(111, { category: null, categoryOrigin: null }), suggestions: [sugg('naar spaarrekening', 2)] })],
+    [
+      'a split row',
+      'Bakkerij De Graankorrel',
+      () => ({
+        transactions: withRow(112, { splits: [{ category: { id: 2, name: 'Boodschappen', colour: 'c2' }, amount: -400 }, { category: { id: 3, name: 'Vrije tijd', colour: 'c3' }, amount: -440 }] }),
+        suggestions: [sugg('bakkerij de graankorrel', 2)],
+      }),
+    ],
+  ];
+  it.each(none)('shows no offer for %s', async (_what, name, state) => {
+    const { api, el } = await show(name, state());
+    await settled(api);
+    expect(within(el).queryByRole('button', { name: 'Gebruik voorstel' })).toBeNull();
+    expect(within(el).queryByText(/^Voorstel/)).toBeNull();
+  });
+
+  it('shows no offer and no error when the request fails, and the rest of the detail works', async () => {
+    const { api, el } = await show('Bakkerij De Graankorrel', {}, (a) => a.suggestions.mockRejectedValue(new ApiError(500, 'internal', 'Het ging mis met de voorstellen.')));
+    await settled(api);
+    expect(within(el).queryByRole('button', { name: 'Gebruik voorstel' })).toBeNull();
     expect(screen.queryByText('Het ging mis met de voorstellen.')).toBeNull();
-    fireEvent.click(fieldOf(dialog));
+    fireEvent.click(fieldOf(el));
     fireEvent.click(tabIn('Vrije tijd'));
     fireEvent.click(tileIn('Vrije tijd'));
     await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 3 }));
   });
 
-  it('ignores the list for a categorised row', async () => {
-    stubApi({ suggestions: [sugg('colruyt laagste prijzen', 4), sugg('totalenergies', 1)] });
-    renderAt('/transacties');
-    let dialog = await open('Colruyt Laagste Prijzen');
-    await within(dialog).findByRole('button', { name: /^Categorie: / });
-    expect(pillsOf(dialog)).toEqual([]);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Sluiten' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    dialog = await open('TotalEnergies');
-    await within(dialog).findByRole('button', { name: /^Categorie: / });
-    expect(pillsOf(dialog)).toEqual([]);
+  it('shows no offer to a read-only member, where the category cannot be changed', async () => {
+    const { api, el } = await show('Colruyt Laagste Prijzen', {
+      accounts: ACCOUNTS.map((a) => (a.id === GEDEELD.id ? { ...a, permission: 'read' as const, role: 'member' as const } : a)),
+      transactions: withRow(115, { category: null, categoryOrigin: null, ruleId: null }),
+      suggestions: [sugg('colruyt laagste prijzen', 4)],
+    });
+    await settled(api);
+    expect(within(el).getByText('Alleen lezen')).toBeTruthy();
+    expect(within(el).queryByRole('button', { name: 'Gebruik voorstel' })).toBeNull();
+    expect(within(el).queryByText(/^Voorstel/)).toBeNull();
   });
 
+  it('still calls the pick offline (the toast says why) and marks the button', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { api, el } = await show('Bakkerij De Graankorrel', { suggestions: [sugg('bakkerij de graankorrel', 2)] });
+    const use = await within(el).findByRole('button', { name: 'Gebruik voorstel' });
+    expect(use.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(use);
+    expect(toast()).toBe('Je bent offline · wijzigen kan weer zodra je verbinding hebt');
+    expect(api.updateTransaction).not.toHaveBeenCalled();
+  });
+
+  // Using the offer is a pick: it goes to the drawer's "recent" categories, as the old pill and a pick in the drawer do.
+  it('adds the category of the offer to the recents, like a pick in the drawer', async () => {
+    const { api, el } = await show('Bakkerij De Graankorrel', { suggestions: [ai(10, 'out')] });
+    expect(readRecents(1)).toEqual([]);
+    fireEvent.click(await within(el).findByRole('button', { name: 'Gebruik voorstel' }));
+    await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 10 }));
+    expect(readRecents(1)).toEqual([10]);
+  });
+
+  it('adds nothing to the recents offline, where the pick does not go through', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { el } = await show('Bakkerij De Graankorrel', { suggestions: [sugg('bakkerij de graankorrel', 2)] });
+    fireEvent.click(await within(el).findByRole('button', { name: 'Gebruik voorstel' }));
+    expect(toast()).toBe('Je bent offline · wijzigen kan weer zodra je verbinding hebt');
+    expect(readRecents(1)).toEqual([]);
+  });
+});
+
+describe('Transactie detail · suggestion offer, fetched once', () => {
   it('is fetched once for the page, not once per opened row', async () => {
     desktop();
-    const api = stubApi({ suggestions: [sugg('bakkerij de graankorrel', 2)] });
+    const api = stubApi({ suggestions: [{ counterpartyKey: 'bakkerij de graankorrel', counterparty: 'Bakkerij De Graankorrel', categoryId: 2, confidence: 80, level: 'high', seen: 5, open: 1 }] });
     renderAt('/transacties');
     await screen.findByText('Bol.com', { selector: '.tx-name' });
     const panel = within(document.querySelector('.tx-panel') as HTMLElement);
     fireEvent.click(row('Bakkerij De Graankorrel'));
-    expect(await panel.findByRole('button', { name: 'Voorstel: Boodschappen' })).toBeTruthy();
+    expect(await panel.findByText('Voorstel: Boodschappen')).toBeTruthy();
     fireEvent.click(row('TotalEnergies'));
     await panel.findByText('Zelf gekozen');
     fireEvent.click(row('Bakkerij De Graankorrel'));
-    expect(await panel.findByRole('button', { name: 'Voorstel: Boodschappen' })).toBeTruthy();
+    expect(await panel.findByText('Voorstel: Boodschappen')).toBeTruthy();
     expect(api.suggestions).toHaveBeenCalledTimes(1);
-  });
-
-  it('still calls the pick offline (the toast says why) and marks the pill', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    const api = stubApi({ suggestions: [sugg('bakkerij de graankorrel', 2)] });
-    renderAt('/transacties');
-    const dialog = await open('Bakkerij De Graankorrel');
-    const pill = await within(dialog).findByRole('button', { name: 'Voorstel: Boodschappen' });
-    expect(pill.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(pill);
-    expect(toast()).toBe('Je bent offline · wijzigen kan weer zodra je verbinding hebt');
-    expect(api.updateTransaction).not.toHaveBeenCalled();
   });
 });
 
@@ -631,6 +700,77 @@ describe('Transactie detail · offline', () => {
     expect((within(dialog).getByRole('checkbox') as HTMLInputElement).disabled).toBe(true);
     expect(api.updateTransaction).not.toHaveBeenCalled();
     expect(api.applySimilar).not.toHaveBeenCalled();
+  });
+});
+
+// Opslaan stays in view while the detail scrolls (1.4.1): the sticky rule of `.tx-bar` in Transacties.css, which needs the bar to be a
+// child of .tx-detail inside the scrolling sheet or panel (a wrapper in between must not clip). jsdom has no layout: this pins the
+// structure, the CSS test pins the rule, and the demo shows the result. The bar is a wrapper, not the button, so that the button
+// can be dimmed (aria-disabled) without the content scrolling under it showing through.
+describe.each(['phone', 'desktop'] as const)('Transactie detail · Opslaan footer (%s)', (mode) => {
+  /** The detail of a row: the phone sheet, or the panel of a desktop. */
+  async function show(name: string, state: Parameters<typeof stubApi>[0] = {}) {
+    if (mode === 'desktop') desktop();
+    stubApi(state);
+    renderAt('/transacties');
+    if (mode === 'phone') return open(name);
+    await screen.findByText(name, { selector: '.tx-name' });
+    fireEvent.click(row(name));
+    const panel = document.querySelector('.tx-panel') as HTMLElement;
+    await within(panel).findByRole('button', { name: 'Opslaan' });
+    return panel;
+  }
+  const scroller = mode === 'phone' ? '.tx-sheet' : '.tx-panel';
+
+  it('puts the save button in a .tx-bar that is the last child of .tx-detail, which sits in the scrolling ' + (mode === 'phone' ? 'sheet' : 'panel'), async () => {
+    const el = await show('Bakkerij De Graankorrel');
+    const save = within(el).getByRole('button', { name: 'Opslaan' });
+    expect(save.classList.contains('tx-save')).toBe(true);
+    const bar = save.parentElement as HTMLElement;
+    expect(bar.classList.contains('tx-bar')).toBe(true);
+    const detail = bar.parentElement as HTMLElement;
+    expect(detail.classList.contains('tx-detail--' + (mode === 'phone' ? 'sheet' : 'panel'))).toBe(true);
+    expect(detail.lastElementChild).toBe(bar);
+    expect(detail.closest(scroller)).not.toBeNull();
+  });
+
+  it('makes the buttons of the split editor a .tx-bar too, a direct child of .tx-detail', async () => {
+    const el = await show('Colruyt Laagste Prijzen');
+    fireEvent.click(await within(el).findByRole('button', { name: 'Splitsen' }));
+    const save = within(el).getByRole('button', { name: 'Opslaan' });
+    expect(save.getAttribute('data-key')).toBe('ssave');
+    const bar = save.parentElement as HTMLElement;
+    expect(bar.classList.contains('tx-btns')).toBe(true);
+    expect(bar.classList.contains('tx-bar')).toBe(true);
+    expect(bar.parentElement?.classList.contains('tx-detail')).toBe(true);
+    expect(bar.closest(scroller)).not.toBeNull();
+  });
+
+  // The shadow of a stuck .tx-bar paints surface colour up to 110 px below it, over every later sibling that is not positioned: the
+  // unsplit button and the offline hint would be blank (and still clickable). So the bar must be the last child, as in the detail view.
+  it('keeps the unsplit button and the offline hint above the bar of an already split row, the bar being the last child of .tx-detail', async () => {
+    const splits: Split[] = [
+      { category: { id: 2, name: 'Boodschappen', colour: 'c2' }, amount: -6492 },
+      { category: { id: 3, name: 'Vrije tijd', colour: 'c3' }, amount: -2150 },
+    ];
+    const el = await show('Colruyt Laagste Prijzen', { transactions: withRow(115, { splits }) });
+    fireEvent.click(await within(el).findByRole('button', { name: 'Splitsing aanpassen' }));
+    const save = await within(el).findByRole('button', { name: 'Opslaan' });
+    expect(save.getAttribute('data-key')).toBe('ssave');
+    // The editor is open; losing the connection now shows the hint (opening it offline is refused).
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    const bar = save.parentElement as HTMLElement;
+    const detail = bar.parentElement as HTMLElement;
+    const unsplit = within(el).getByRole('button', { name: 'Splitsing ongedaan maken' });
+    const hint = el.querySelector('.offline-hint') as HTMLElement;
+    expect(hint).not.toBeNull();
+    expect(unsplit.parentElement).toBe(detail);
+    expect(hint.parentElement).toBe(detail);
+    expect(detail.lastElementChild).toBe(bar);
+    for (const sibling of [unsplit, hint]) expect(sibling.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 

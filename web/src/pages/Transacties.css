@@ -163,6 +163,21 @@
 .tx-picker { display: flex; flex-direction: column; gap: 10px; }
 .tx-picker-label, .tx-field label { font-size: 14px; font-weight: 600; color: var(--text); }
 .tx-picker > .tx-picker-label { font-size: 12px; font-weight: 500; color: var(--muted); }
+/* The offer of an uncategorised row (GET /api/suggestions): a labelled line and one text button; the dashed edge is the old pill's */
+.tx-offer {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 14px; border: 1px dashed var(--green);
+  background: var(--soft); color: var(--greenText);
+  font-size: 14px; line-height: 1.4;
+}
+.tx-offer-text { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.tx-offer-btn {
+  flex: none; min-height: 44px; padding: 0 12px;
+  border: none; border-radius: 10px;
+  background: var(--surface); color: var(--greenText);
+  font-size: 14px; font-weight: 600;
+}
 .tx-rule {
   display: flex; align-items: flex-start; gap: 10px;
   padding: 12px;

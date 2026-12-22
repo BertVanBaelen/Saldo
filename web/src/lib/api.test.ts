@@ -350,7 +350,13 @@ describe('categorisation calls', () => {
     const confirm = respond(200, answer);
     vi.stubGlobal('fetch', confirm);
     await expect(api.confirmSuggestion('bakkerij de graankorrel', 2)).resolves.toEqual(answer);
-    expect(sent(confirm)).toEqual({ url: '/api/suggestions/confirm', method: 'POST', body: { counterpartyKey: 'bakkerij de graankorrel', categoryId: 2 } });
+    // No rule unless asked (1.4.1).
+    expect(sent(confirm)).toEqual({ url: '/api/suggestions/confirm', method: 'POST', body: { counterpartyKey: 'bakkerij de graankorrel', categoryId: 2, createRule: false } });
+
+    const withRule = respond(200, answer);
+    vi.stubGlobal('fetch', withRule);
+    await expect(api.confirmSuggestion('bakkerij de graankorrel', 2, true)).resolves.toEqual(answer);
+    expect(sent(withRule)).toEqual({ url: '/api/suggestions/confirm', method: 'POST', body: { counterpartyKey: 'bakkerij de graankorrel', categoryId: 2, createRule: true } });
 
     const dismiss = noContent();
     vi.stubGlobal('fetch', dismiss);

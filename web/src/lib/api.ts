@@ -410,8 +410,9 @@ export const api = {
   /** Every rule the viewer can edit, top first; answers the full list of GET /api/rules. */
   reorderRules: (ids: number[]) => request<Rule[]>('PUT', '/api/rules/order', { body: { ids } }),
   suggestions: (signal?: AbortSignal) => request<Suggestion[]>('GET', '/api/suggestions', { signal }),
-  confirmSuggestion: (counterpartyKey: string, categoryId: number) =>
-    request<SuggestionConfirmed>('POST', '/api/suggestions/confirm', { body: { counterpartyKey, categoryId } }),
+  /** Categorises the rows that wait; a rule is made only with `createRule` (1.4.1, the box "Ook een regel maken"). */
+  confirmSuggestion: (counterpartyKey: string, categoryId: number, createRule = false) =>
+    request<SuggestionConfirmed>('POST', '/api/suggestions/confirm', { body: { counterpartyKey, categoryId, createRule } }),
   backfillPreview: (signal?: AbortSignal) => request<BackfillPreview>('GET', '/api/suggestions/backfill', { signal }),
   applyBackfill: (items: { counterpartyKey: string; categoryId: number }[]) => request<BackfillResult>('POST', '/api/suggestions/backfill', { body: { items } }),
   dismissSuggestion: (counterpartyKey: string, categoryId: number) => request<null>('POST', '/api/suggestions/dismiss', { body: { counterpartyKey, categoryId } }),

@@ -498,6 +498,13 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
           </div>
           {st.hint && <p className="tx-help">{st.hint}</p>}
         </div>
+        <OfflineHint action="Opslaan" />
+        {t.splits && (
+          <button type="button" className="tx-linkbtn" data-key="unsplit" aria-disabled={off || undefined} aria-busy={busy === 'unsplit' || undefined} onClick={unsplit}>
+            Splitsing ongedaan maken
+          </button>
+        )}
+        {/* Last: the shadow of the stuck bar paints over any later sibling that is not positioned (Transacties.css, .tx-bar). */}
         <div className="tx-btns tx-bar">
           <button type="button" className="tx-btn tx-btn--ghost" data-key="cancel" onClick={closeSplit}>
             Annuleren
@@ -513,12 +520,6 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
             Opslaan
           </button>
         </div>
-        <OfflineHint action="Opslaan" />
-        {t.splits && (
-          <button type="button" className="tx-linkbtn" data-key="unsplit" aria-disabled={off || undefined} aria-busy={busy === 'unsplit' || undefined} onClick={unsplit}>
-            Splitsing ongedaan maken
-          </button>
-        )}
       </div>
     );
   }

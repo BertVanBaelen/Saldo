@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_TABS } from '../app/nav';
 import { api as client, ApiError } from '../lib/api';
 import { readRecents } from '../lib/recentCategories';
-import type { Me, Suggestion, Transaction } from '../lib/types';
+import type { Me, Split, Suggestion, Transaction } from '../lib/types';
 import { ACCOUNTS, CATEGORIES, GEDEELD, ME, RECEIPT_VIEW, renderAt, RULES, stubApi, TRANSACTIONS } from '../test/helpers';
 
 const toast = () => document.querySelector('.toast')?.textContent;
@@ -706,9 +706,9 @@ describe('Transactie detail · offline', () => {
 // can be dimmed (aria-disabled) without the content scrolling under it showing through.
 describe.each(['phone', 'desktop'] as const)('Transactie detail · Opslaan footer (%s)', (mode) => {
   /** The detail of a row: the phone sheet, or the panel of a desktop. */
-  async function show(name: string) {
+  async function show(name: string, state: Parameters<typeof stubApi>[0] = {}) {
     if (mode === 'desktop') desktop();
-    stubApi();
+    stubApi(state);
     renderAt('/transacties');
     if (mode === 'phone') return open(name);
     await screen.findByText(name, { selector: '.tx-name' });
@@ -741,6 +741,33 @@ describe.each(['phone', 'desktop'] as const)('Transactie detail · Opslaan foote
     expect(bar.classList.contains('tx-bar')).toBe(true);
     expect(bar.parentElement?.classList.contains('tx-detail')).toBe(true);
     expect(bar.closest(scroller)).not.toBeNull();
+  });
+
+  // The shadow of a stuck .tx-bar paints surface colour up to 110 px below it, over every later sibling that is not positioned: the
+  // unsplit button and the offline hint would be blank (and still clickable). So the bar must be the last child, as in the detail view.
+  it('keeps the unsplit button and the offline hint above the bar of an already split row, the bar being the last child of .tx-detail', async () => {
+    const splits: Split[] = [
+      { category: { id: 2, name: 'Boodschappen', colour: 'c2' }, amount: -6492 },
+      { category: { id: 3, name: 'Vrije tijd', colour: 'c3' }, amount: -2150 },
+    ];
+    const el = await show('Colruyt Laagste Prijzen', { transactions: withRow(115, { splits }) });
+    fireEvent.click(await within(el).findByRole('button', { name: 'Splitsing aanpassen' }));
+    const save = await within(el).findByRole('button', { name: 'Opslaan' });
+    expect(save.getAttribute('data-key')).toBe('ssave');
+    // The editor is open; losing the connection now shows the hint (opening it offline is refused).
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    const bar = save.parentElement as HTMLElement;
+    const detail = bar.parentElement as HTMLElement;
+    const unsplit = within(el).getByRole('button', { name: 'Splitsing ongedaan maken' });
+    const hint = el.querySelector('.offline-hint') as HTMLElement;
+    expect(hint).not.toBeNull();
+    expect(unsplit.parentElement).toBe(detail);
+    expect(hint.parentElement).toBe(detail);
+    expect(detail.lastElementChild).toBe(bar);
+    for (const sibling of [unsplit, hint]) expect(sibling.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 

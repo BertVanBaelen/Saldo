@@ -162,7 +162,7 @@ export function Info() {
         {step(2, 'Een regel', 'Anders de regel met de hoogste prioriteit die past.')}
         {step(3, 'Een suggestie', 'Anders wat Saldo leerde uit je eerdere keuzes.')}
       </ol>
-      <p className="ct-box">Een suggestie met lage zekerheid past Saldo nooit toe zonder jouw bevestiging. Bevestig je ze, dan krijgen de open transacties die categorie en maakt Saldo er een regel van voor nieuwe transacties op je persoonlijke rekeningen.</p>
+      <p className="ct-box">Een suggestie met lage zekerheid past Saldo nooit toe zonder jouw bevestiging. Bevestig je ze, dan krijgen de open transacties die categorie. Met het vakje ‘Ook een regel maken’ geldt ze ook voor nieuwe transacties op je persoonlijke rekeningen.</p>
     </div>
   );
 }

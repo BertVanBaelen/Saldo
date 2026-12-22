@@ -877,6 +877,15 @@ describe('Categorieën en regels · voorgestelde categorieën', () => {
     await waitFor(() => expect(panel().getByText('Zo kiest Saldo een categorie')).toBeTruthy());
   });
 
+  it('says in the desktop panel that a confirm makes a rule only with the box, as the cards beside it do', async () => {
+    desktop();
+    stub({ suggestions: [...SUGG, MORE] });
+    renderAt('/categorieen?tab=suggesties');
+    await waitFor(() => expect(panel().getByText('Zo kiest Saldo een categorie')).toBeTruthy());
+    expect(panel().getByText(/Bevestig je ze, dan krijgen de open transacties die categorie\. Met het vakje ‘Ook een regel maken’ geldt ze ook voor nieuwe transacties op je persoonlijke rekeningen\./)).toBeTruthy();
+    expect(panel().queryByText(/maakt Saldo er een regel/)).toBeNull();
+  });
+
   it('is hidden in Volgorde and under Gearchiveerd', async () => {
     stub({ categories: TREE.map((c) => (c.id === 4 ? { ...c, archived: true } : c)) });
     renderAt('/categorieen');
@@ -2532,6 +2541,7 @@ describe('Categorieën en regels · Suggesties', () => {
 
   // A stale list (another device, or a confirm without a rule that already categorised the rows): the server's message once, then the list is read again.
   it('shows the server message once on a 404 and reads the list again', async () => {
+    desktop(); // the Shell shows up to 3 toasts on desktop, 1 on a phone: only here can "once" fail
     const api = stub();
     api.confirmSuggestion.mockRejectedValueOnce(new ApiError(404, 'not_found', 'Deze suggestie bestaat niet meer.'));
     renderAt('/categorieen?tab=suggesties');

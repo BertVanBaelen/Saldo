@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { CATEGORIES, renderAt, stubApi, TRANSACTIONS } from '../test/helpers';
+import { ACCOUNTS, CATEGORIES, GEDEELD, renderAt, stubApi, TRANSACTIONS } from '../test/helpers';
 import { ApiError } from '../lib/api';
 import { SAVED_NOTE } from '../lib/drilldown';
 import { columns, periodParam } from '../lib/reports';
@@ -463,6 +463,8 @@ describe('Transacties · the suggestion on the row', () => {
     expect(r.querySelector('.tx-catcell .tx-cat-text')?.textContent).toBe('Voorstel: Uitgaan');
     expect(Array.from(r.querySelectorAll('.tx-ai')).map((m) => m.textContent)).toEqual(['AI', 'AI']);
     expect(r.querySelector('.tx-catcell .tx-cat')?.className).toContain('tx-cat--uncat');
+    // The desktop chip is cut at 150-180 px: the whole path is its title.
+    expect(r.querySelector('.tx-catcell .tx-cat')?.getAttribute('title')).toBe('Vrije tijd › Uitgaan');
     expect(within(r).queryByText('Niet gecategoriseerd')).toBeNull();
     // One accessible name for the button, from the hidden text: the visible offer is not read a second time.
     expect(screen.getByRole('button', { name: /Voorstel van AI: Vrije tijd › Uitgaan/ })).toBe(r);
@@ -484,8 +486,9 @@ describe('Transacties · the suggestion on the row', () => {
     const split = { ...TRANSACTIONS[3], id: 200, counterparty: 'Split Winkel', splits: [{ category: { id: 2, name: 'Boodschappen', colour: 'c2' as const }, amount: -400 }, { category: { id: 3, name: 'Vrije tijd', colour: 'c3' as const }, amount: -440 }] };
     const transfer = { ...TRANSACTIONS[4], category: null }; // a transfer without a category: named by its kind, never "uncategorised"
     const sugs = ['Colruyt Laagste Prijzen', 'Naar spaarrekening', 'Split Winkel'].map((n) => bakery({ counterparty: n, counterpartyKey: n.toLowerCase() }));
-    await open({ transactions: [TRANSACTIONS[1], transfer, split, TRANSACTIONS[3]], suggestions: sugs });
-    await waitFor(() => expect(phoneSub(row('Bakkerij De Graankorrel'))).toBe('Niet gecategoriseerd'));
+    await open({ transactions: [TRANSACTIONS[1], transfer, split, TRANSACTIONS[3]], suggestions: [bakery(), ...sugs] });
+    // The positive control: once the bakery row offers, the suggestions and the tree have arrived, so the absences below can fail.
+    await waitFor(() => expect(phoneSub(row('Bakkerij De Graankorrel'))).toBe('Voorstel · Vrije tijd › Uitgaan'));
     for (const n of ['Colruyt Laagste Prijzen', 'Naar spaarrekening', 'Split Winkel']) expect(row(n).textContent).not.toContain('Voorstel');
     expect(phoneSub(row('Colruyt Laagste Prijzen'))).toBe('Boodschappen');
   });
@@ -515,6 +518,21 @@ describe('Transacties · the suggestion on the row', () => {
     expect(phoneSub(back)).toBe('Niet gecategoriseerd');
     expect(chip(back)).toBe('Niet gecategoriseerd');
     expect(back.querySelector('.tx-ai')).toBeNull();
+  });
+
+  // The server counts only editable rows as open, but the page matches by counterparty name: the detail of a read-only row
+  // (`ro`) offers nothing, so its row must not promise a "Voorstel" either.
+  it('offers nothing on a row of an account the viewer may only read, and still on an editable row of the same counterparty', async () => {
+    const shared = { ...TRANSACTIONS[3], id: 301, accountId: GEDEELD.id };
+    const readOnly = ACCOUNTS.map((a) => (a.id === GEDEELD.id ? { ...a, permission: 'read' as const, role: 'member' as const } : a));
+    await open({ accounts: readOnly, transactions: [TRANSACTIONS[3], shared], suggestions: [bakery()] });
+    const [mine, theirs] = screen.getAllByText('Bakkerij De Graankorrel', { selector: '.tx-name' }).map((n) => n.closest('.tx-row') as HTMLElement);
+    await waitFor(() => expect(phoneSub(mine)).toBe('Voorstel · Vrije tijd › Uitgaan'));
+    // The accounts have loaded too once the shared row names its account.
+    await waitFor(() => expect(within(theirs).getByText('Gedeeld')).toBeTruthy());
+    expect(phoneSub(theirs)).toBe('Niet gecategoriseerd');
+    expect(chip(theirs)).toBe('Niet gecategoriseerd');
+    expect(theirs.textContent).not.toContain('Voorstel');
   });
 });
 

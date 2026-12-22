@@ -341,6 +341,9 @@ describe.each(['phone', 'desktop'] as const)('Transactie detail · suggestion of
     expect(api.updateTransaction).toHaveBeenCalledTimes(1);
     expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 2 });
     expect(await d.findByText('Zelf gekozen')).toBeTruthy();
+    // The pressed button is gone: focus goes to the category field, not to <body> (a modal sheet on the phone).
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(fieldOf(el));
     // This row only: no suggestion confirmed, no rule made, nothing applied to other rows. The box does that, and it stays unchecked.
     expect(api.confirmSuggestion).not.toHaveBeenCalled();
     expect(api.createRule).not.toHaveBeenCalled();

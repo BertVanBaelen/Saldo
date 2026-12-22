@@ -265,7 +265,9 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   const pick = (id: number | null, said?: string) => {
     if (id === null || (id === catId && t.categoryOrigin === 'manual')) return;
     void run('pick', async () => {
-      onChange(await api.updateTransaction(t.id, { categoryId: id }), null);
+      const n = await api.updateTransaction(t.id, { categoryId: id });
+      if (said) focusKey.current = 'cat'; // the pressed "Gebruik voorstel" is gone now: the category field takes the focus
+      onChange(n, null);
       if (said) toast(said);
     });
   };

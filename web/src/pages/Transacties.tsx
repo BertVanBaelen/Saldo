@@ -73,7 +73,7 @@ function CatChip({ t, icon, offer }: { t: Transaction; icon: string | null | und
   if (offer) {
     // Hidden from assistive tech: the row's hidden text says it once, with the whole path.
     return (
-      <span className="tx-cat tx-cat--uncat tx-cat--offer" aria-hidden="true">
+      <span className="tx-cat tx-cat--uncat tx-cat--offer" title={offer.path} aria-hidden="true">
         <span className="tx-cat-text">Voorstel: {offer.name}</span>
         {offer.ai && <span className="tx-ai">AI</span>}
       </span>
@@ -380,8 +380,9 @@ export function Transacties() {
   const icons = useMemo(() => new Map((cats.data || []).map((c) => [c.id, c.icon])), [cats.data]);
   // The live categories (the pickers' set) by id: an offer needs one, and a live subcategory's top is in it for the path.
   const live = useMemo(() => new Map(offered(cats.data || []).map((c) => [c.id, c])), [cats.data]);
-  /** The offer of an uncategorised row (not a transfer, not a split); none while the tree or the suggestions have not loaded. */
+  /** The offer of an uncategorised row (not a transfer, not a split, not on a read-only account: the detail's `ro`); none while the tree or the suggestions have not loaded. */
   const offerOf = (t: Transaction): RowOffer | undefined => {
+    if (byId.get(t.accountId)?.permission === 'read') return undefined;
     const s = catView(t).uncat ? offerFor(sugg.data, t.counterparty, t.amount) : null;
     const c = s && live.get(s.categoryId);
     return c ? { path: categoryLabel(c, live), name: c.name, ai: s.source === 'ai' } : undefined;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.2
+- Version 1.4.2: **an import of one file over several accounts can no longer be split into two runs**. No database migration, no new option and no change to the Home AI contract, so no backup is needed for this update.
+- **What was wrong.** A file that goes to several accounts makes one batch per account, and the batches of one import form one "run" (the import history groups them, and "Alles ongedaan maken" removes all of them). A run is the batches with the same file, creator and creation second, and each batch took its time at its own insert. When the clock moved on to the next second between two of them, the import showed as two runs and undoing the run removed only part of the file. It was rare, and a heavily loaded machine (the CI with the race detector) made it likelier.
+- **The fix.** An import now reads the time once and gives it to every batch, so one import is always one run. Imports that were already split before this update stay as they are: no stored time is rewritten.
+- **What changes for existing users:** nothing you can see, except that a multi-account import is never shown as two runs any more.
+
 ## 1.4.1
 - Version 1.4.1 (design in docs/superpowers/specs/2026-12-22-saldo-1-4-1-design.md): **suggestions where you work**. No database migration, no new option and no change to the Home AI contract, so no backup is needed for this update.
 - **A rule only when you choose it.** Confirming a suggestion (Categorieën → Suggesties, and the strip on the Categorieën tab, now called "Voorgestelde categorieën") now only categorises the transactions that wait. Every suggestion has an unticked box "Ook een regel maken voor …": tick it and Bevestigen also makes the rule for new transactions, as it always did before. "Maak regel" is unchanged. **This is the one behaviour change for existing users:** Bevestigen no longer makes a rule unless the box is ticked.

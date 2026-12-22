@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strconv"
 	"testing"
@@ -144,6 +145,39 @@ func TestUndoRun(t *testing.T) {
 	batches, removed, err := s.Undo(ctx, 1, two[1].ID, true, undoNow)
 	if err != nil || batches != 2 || removed != 2 {
 		t.Fatalf("undo run: %d %d %v", batches, removed, err)
+	}
+}
+
+// The parts of one file get one creation time, read once: the clock moving on
+// to the next second between two inserts must not split the file into two runs
+// (the flake of TestUndoRun and TestImportRunIsPerViewer under the race
+// detector).
+func TestImportFilesStampEveryPartWithOneTime(t *testing.T) {
+	d := importDB(t)
+	s := New(d)
+	ctx := context.Background()
+	calls, was := 0, importTime
+	t.Cleanup(func() { importTime = was })
+	importTime = func(context.Context, *sql.Tx) (string, error) {
+		calls++
+		return "2026-11-10T09:00:0" + strconv.Itoa(calls) + "Z", nil // a later second at every call
+	}
+	two, _, err := s.ImportFiles(ctx, 1, []ImportFile{file(1, csvRow("2026-11-10", -350, "Koffiebar")), file(2, csvRow("2026-11-11", -1230, "Bakkerij"))}, nil, ImportOptions{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Errorf("the creation time was read %d times, want once", calls)
+	}
+	if n := count(t, d, `SELECT COUNT(*) FROM import_batches WHERE created_at = '2026-11-10T09:00:01Z'`); n != 2 {
+		t.Errorf("%d batches carry the time, want both", n)
+	}
+	list, _ := s.Batches(ctx, 1)
+	if len(list) != 2 || list[0].Run == 0 || list[0].Run != list[1].Run {
+		t.Errorf("run in the history: %+v", list)
+	}
+	if _, removed, err := s.Undo(ctx, 1, two[1].ID, true, undoNow); err != nil || removed != 2 {
+		t.Errorf("undo of the run removed %d rows: %v", removed, err)
 	}
 }
 

@@ -15,9 +15,12 @@ import (
 // are stored in category_suggestions (user_id = the viewer).
 
 // SuggestionInput is the body of POST /api/suggestions/confirm and /dismiss.
+// CreateRule (confirm only, default false) asks for the viewer's rule for the
+// counterparty as well; dismiss and the backfill ignore it.
 type SuggestionInput struct {
 	CounterpartyKey string `json:"counterpartyKey"`
 	CategoryID      int64  `json:"categoryId"`
+	CreateRule      bool   `json:"createRule"`
 }
 
 const (
@@ -130,7 +133,8 @@ func groups(ctx context.Context, q categorise.DB, query string, viewer int64) ([
 
 // SuggestionResult is the answer of POST /api/suggestions/confirm: the rows
 // categorised and the rule for the counterparty, nil when there is none to
-// report.
+// report: no rule was asked (SuggestionInput.CreateRule), a repeated request
+// or a name that rule text cannot hold.
 type SuggestionResult struct {
 	Updated int             `json:"updated"`
 	Rule    *SuggestionRule `json:"rule"`
@@ -144,12 +148,15 @@ type SuggestionRule struct {
 	Conflict bool  `json:"conflict"`
 }
 
-// DecideSuggestion stores the viewer's decision on an offered suggestion,
+// DecideSuggestion handles the viewer's decision on an offered suggestion,
 // state "confirmed" or "dismissed", in one database transaction. Confirming
 // first gives its open rows on the accounts the viewer may edit (of its
 // direction only, for an AI item) the category
-// (categorise.Confirm), then makes sure the viewer has a user rule for the
-// counterparty (confirmRule). A suggestion that is not offered is
+// (categorise.Confirm). Only with in.CreateRule it then makes sure the viewer
+// has a user rule for the counterparty (confirmRule) and stores the decision
+// "confirmed"; without a rule it stores nothing, so the counterparty is offered
+// again for a later row (and a repeated confirm is apperr.ErrNotFound).
+// Dismissing stores "dismissed". A suggestion that is not offered is
 // apperr.ErrNotFound, unless the same decision is stored already (a repeated
 // request changes nothing).
 func (s *Store) DecideSuggestion(ctx context.Context, viewer int64, in SuggestionInput, state string) (SuggestionResult, error) {
@@ -188,6 +195,9 @@ func (s *Store) DecideSuggestion(ctx context.Context, viewer int64, in Suggestio
 		}
 		if out.Updated, err = categorise.Confirm(ctx, tx, accounts, found.CounterpartyKey, found.CategoryID, found.Direction); err != nil {
 			return SuggestionResult{}, err
+		}
+		if !in.CreateRule {
+			return out, tx.Commit() // no decision either: it would hide the counterparty from every later row
 		}
 		if out.Rule, err = confirmRule(ctx, tx, viewer, *found); err != nil {
 			return SuggestionResult{}, err

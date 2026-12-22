@@ -1,10 +1,13 @@
+/// <reference types="node" />
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { CATEGORIES, renderAt, stubApi, TRANSACTIONS } from '../test/helpers';
+import { ACCOUNTS, CATEGORIES, GEDEELD, renderAt, stubApi, TRANSACTIONS } from '../test/helpers';
 import { ApiError } from '../lib/api';
 import { SAVED_NOTE } from '../lib/drilldown';
 import { columns, periodParam } from '../lib/reports';
-import type { Transaction, TreeCategory } from '../lib/types';
+import type { Suggestion, Transaction, TreeCategory } from '../lib/types';
 import { amountClass, catView, categoryFromParam, groupByDay, period, periodFromParam } from './Transacties';
 
 const days = () => Array.from(document.querySelectorAll<HTMLElement>('.tx-day'));
@@ -431,5 +434,141 @@ describe('Transacties · grouping by day', () => {
     expect(amountClass(bol)).toBe('muted');
     expect(amountClass(colruyt)).toBe('neg');
     expect(amountClass(saved)).toBe('');
+  });
+});
+
+// The offer of GET /api/suggestions on an uncategorised row (Saldo 1.4.1). `only-phone` and `only-desktop` are CSS, not DOM removal:
+// both parts are in the DOM here, so each test reads the phone sub line and the desktop chip.
+describe('Transacties · the suggestion on the row', () => {
+  const UITGAAN: TreeCategory = { id: 11, name: 'Uitgaan', type: 'expense', colour: 'c3', icon: null, parentId: 3, count: 0, saving: false };
+  const bakery = (extra: Partial<Suggestion> = {}): Suggestion => ({
+    counterpartyKey: 'bakkerij de graankorrel', counterparty: 'Bakkerij De Graankorrel', categoryId: 11, confidence: 90, level: 'high', seen: 5, open: 1, ...extra,
+  });
+  const ai = (extra: Partial<Suggestion> = {}) => bakery({ confidence: 0, level: 'low', seen: 0, source: 'ai', direction: 'out', ...extra });
+  const row = (name: string) => screen.getByText(name, { selector: '.tx-name' }).closest('.tx-row') as HTMLElement;
+  const phoneSub = (r: HTMLElement) => r.querySelector('.tx-row-sub > .only-phone:not(.visually-hidden):not(.tx-ai)')?.textContent;
+  const chip = (r: HTMLElement) => r.querySelector('.tx-catcell .tx-cat')?.textContent;
+  const open = async (opts: Parameters<typeof stubApi>[0], tweak?: (api: ReturnType<typeof stubApi>) => void) => {
+    const api = stubApi({ categories: [...CATEGORIES, UITGAAN], ...opts });
+    tweak?.(api);
+    renderAt('/transacties');
+    await screen.findAllByText('Bakkerij De Graankorrel', { selector: '.tx-name' });
+    return api;
+  };
+
+  it('shows an AI offer in the phone sub line and the desktop chip, with the AI mark', async () => {
+    await open({ suggestions: [ai()] });
+    const r = row('Bakkerij De Graankorrel');
+    await waitFor(() => expect(phoneSub(r)).toBe('Voorstel · Vrije tijd › Uitgaan'));
+    expect(r.querySelector('.tx-catcell .tx-cat-text')?.textContent).toBe('Voorstel: Uitgaan');
+    expect(Array.from(r.querySelectorAll('.tx-ai')).map((m) => m.textContent)).toEqual(['AI', 'AI']);
+    expect(r.querySelector('.tx-catcell .tx-cat')?.className).toContain('tx-cat--uncat');
+    // The desktop chip is cut at 150-180 px: the whole path is its title.
+    expect(r.querySelector('.tx-catcell .tx-cat')?.getAttribute('title')).toBe('Vrije tijd › Uitgaan');
+    expect(within(r).queryByText('Niet gecategoriseerd')).toBeNull();
+    // One accessible name for the button, from the hidden text: the visible offer is not read a second time.
+    expect(screen.getByRole('button', { name: /Voorstel van AI: Vrije tijd › Uitgaan/ })).toBe(r);
+    expect(r.querySelector('button')).toBeNull();
+  });
+
+  it('shows a frequency offer without the AI mark', async () => {
+    await open({ suggestions: [bakery()] });
+    const r = row('Bakkerij De Graankorrel');
+    await waitFor(() => expect(phoneSub(r)).toBe('Voorstel · Vrije tijd › Uitgaan'));
+    expect(chip(r)).toBe('Voorstel: Uitgaan');
+    expect(r.querySelector('.tx-ai')).toBeNull();
+    const name = screen.getByRole('button', { name: /Voorstel: Vrije tijd › Uitgaan/ });
+    expect(name).toBe(r);
+    expect(name.textContent).not.toContain('Voorstel van AI');
+  });
+
+  it('shows no offer on a categorised row, a transfer or a split row', async () => {
+    const split = { ...TRANSACTIONS[3], id: 200, counterparty: 'Split Winkel', splits: [{ category: { id: 2, name: 'Boodschappen', colour: 'c2' as const }, amount: -400 }, { category: { id: 3, name: 'Vrije tijd', colour: 'c3' as const }, amount: -440 }] };
+    const transfer = { ...TRANSACTIONS[4], category: null }; // a transfer without a category: named by its kind, never "uncategorised"
+    const sugs = ['Colruyt Laagste Prijzen', 'Naar spaarrekening', 'Split Winkel'].map((n) => bakery({ counterparty: n, counterpartyKey: n.toLowerCase() }));
+    await open({ transactions: [TRANSACTIONS[1], transfer, split, TRANSACTIONS[3]], suggestions: [bakery(), ...sugs] });
+    // The positive control: once the bakery row offers, the suggestions and the tree have arrived, so the absences below can fail.
+    await waitFor(() => expect(phoneSub(row('Bakkerij De Graankorrel'))).toBe('Voorstel · Vrije tijd › Uitgaan'));
+    for (const n of ['Colruyt Laagste Prijzen', 'Naar spaarrekening', 'Split Winkel']) expect(row(n).textContent).not.toContain('Voorstel');
+    expect(phoneSub(row('Colruyt Laagste Prijzen'))).toBe('Boodschappen');
+  });
+
+  it('says "Niet gecategoriseerd" while the suggestions load', async () => {
+    await open({}, (api) => api.suggestions.mockImplementation(() => new Promise(() => {})));
+    const r = row('Bakkerij De Graankorrel');
+    expect(phoneSub(r)).toBe('Niet gecategoriseerd');
+    expect(chip(r)).toBe('Niet gecategoriseerd');
+  });
+
+  it('says "Niet gecategoriseerd", and shows no error, when the suggestions fail', async () => {
+    const api = await open({}, (a) => a.suggestions.mockRejectedValue(new ApiError(500, 'internal', 'Er ging iets mis.')));
+    await waitFor(() => expect(api.suggestions).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20)); // the rejection has settled
+    const r = row('Bakkerij De Graankorrel');
+    expect(phoneSub(r)).toBe('Niet gecategoriseerd');
+    expect(chip(r)).toBe('Niet gecategoriseerd');
+    expect(screen.queryByText('Er ging iets mis.')).toBeNull();
+  });
+
+  it('offers an AI item of one direction only to the rows of that direction', async () => {
+    const refund = { ...TRANSACTIONS[3], id: 300, amount: 840 };
+    await open({ transactions: [TRANSACTIONS[3], refund], suggestions: [ai()] });
+    const [out, back] = screen.getAllByText('Bakkerij De Graankorrel', { selector: '.tx-name' }).map((n) => n.closest('.tx-row') as HTMLElement);
+    await waitFor(() => expect(phoneSub(out)).toBe('Voorstel · Vrije tijd › Uitgaan'));
+    expect(phoneSub(back)).toBe('Niet gecategoriseerd');
+    expect(chip(back)).toBe('Niet gecategoriseerd');
+    expect(back.querySelector('.tx-ai')).toBeNull();
+  });
+
+  // The server counts only editable rows as open, but the page matches by counterparty name: the detail of a read-only row
+  // (`ro`) offers nothing, so its row must not promise a "Voorstel" either.
+  it('offers nothing on a row of an account the viewer may only read, and still on an editable row of the same counterparty', async () => {
+    const shared = { ...TRANSACTIONS[3], id: 301, accountId: GEDEELD.id };
+    const readOnly = ACCOUNTS.map((a) => (a.id === GEDEELD.id ? { ...a, permission: 'read' as const, role: 'member' as const } : a));
+    await open({ accounts: readOnly, transactions: [TRANSACTIONS[3], shared], suggestions: [bakery()] });
+    const [mine, theirs] = screen.getAllByText('Bakkerij De Graankorrel', { selector: '.tx-name' }).map((n) => n.closest('.tx-row') as HTMLElement);
+    await waitFor(() => expect(phoneSub(mine)).toBe('Voorstel · Vrije tijd › Uitgaan'));
+    // The accounts have loaded too once the shared row names its account.
+    await waitFor(() => expect(within(theirs).getByText('Gedeeld')).toBeTruthy());
+    expect(phoneSub(theirs)).toBe('Niet gecategoriseerd');
+    expect(chip(theirs)).toBe('Niet gecategoriseerd');
+    expect(theirs.textContent).not.toContain('Voorstel');
+  });
+});
+
+// Layout is not testable in jsdom: this only pins that the rules exist (the demo shows the result, Task 7 of the 1.4.1 plan). Read from disk:
+// with `css: false` a `?raw` import of a stylesheet is an empty string (see styles/tokens.test.ts).
+describe('Transacties.css · Opslaan stays in view (save bar)', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/pages/Transacties.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  /** Every declaration of the rules that name `selector` (alone or in a list), at any depth. */
+  const declarations = (selector: string) =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => m[1].split(',').some((s) => s.trim() === selector))
+      .map((m) => m[2])
+      .join(';');
+
+  // `.tx-bar` wraps the save button of the detail and is the class of the split editor's `.tx-btns` (TransactieDetail.tsx).
+  it('keeps the save bar (.tx-bar) sticky at the bottom of the scroll container, on a solid surface that also fills the padding below it', () => {
+    const d = declarations('.tx-bar');
+    expect(d).toMatch(/position:\s*sticky/);
+    expect(d).toMatch(/(^|[\s;])bottom:\s*0/);
+    expect(d).toMatch(/background:\s*var\(--surface\)/);
+    expect(d).toMatch(/box-shadow:[^;]*var\(--surface\)/);
+  });
+
+  // The browser sticks the bar at the content edge of its scroll container: the container's own bottom padding (the sheet's
+  // includes the safe area of the phone's home bar) is what keeps it clear of the screen edge, so the panel's sits on .tx-panel.
+  it('leaves the home bar clear: the sheet pads its bottom by the safe area, the panel (not its inner box) pads its bottom', () => {
+    expect(declarations('.tx-sheet')).toMatch(/padding:[^;]*env\(safe-area-inset-bottom/);
+    expect(declarations('.tx-panel')).toMatch(/padding-bottom:\s*28px/);
+    expect(declarations('.tx-panel-inner')).not.toMatch(/padding:\s*\d+px \d+px 28px/);
+  });
+
+  it('leaves the save bar its scroll container: nothing between .tx-detail and the sheet or panel clips or scrolls', () => {
+    for (const selector of ['.tx-detail', '.tx-panel-inner']) expect(declarations(selector), selector).not.toMatch(/overflow|contain\s*:/);
+  });
+
+  it('keeps a field in focus clear of the save bar (scroll-padding-bottom on the sheet and the panel)', () => {
+    for (const selector of ['.tx-sheet', '.tx-panel']) expect(declarations(selector), selector).toMatch(/scroll-padding-bottom:[^;]*env\(safe-area-inset-bottom/);
   });
 });

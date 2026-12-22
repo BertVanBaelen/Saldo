@@ -1,5 +1,5 @@
 // The list of the Categorieën tab (0.9.2-10a): search, Uitgaven | Inkomsten | Gearchiveerd, the tree with a chevron, a ⋯ menu
-// and counts per row, Volgorde (up and down), the strip of suggested rules (0.9.2-10b) and the archived rows with Terugzetten. The page
+// and counts per row, Volgorde (up and down), the strip of suggested categories (0.9.2-10b, reworded in 1.4.1) and the archived rows with Terugzetten. The page
 // owns what must survive a tab or a sheet (the expansion, Volgorde, the writes); this file only draws and asks.
 // Design: plan/v0.9.2-improvements/design/Categorie-Beheer.dc.html (phone) and Desktop-Categorieen.dc.html:64-117 (desktop).
 import { useRef, useState } from 'react';
@@ -36,8 +36,11 @@ interface Props {
   suggestions: Suggestion[];
   /** The suggestionId being decided, or `null`. */
   busyKey: string | null;
-  /** The Suggesties tab's own `decide`: Bevestigen (rule and categorise) or Negeren. */
-  onDecide: (s: Suggestion, confirm: boolean) => void;
+  /** The suggestionIds whose box "Ook een regel maken" is ticked (the page's state, shared with the Suggesties tab) and how it is ticked. */
+  ruled: ReadonlySet<string>;
+  onRule: (s: Suggestion, on: boolean) => void;
+  /** The Suggesties tab's own `decide`: Bevestigen (categorise, a rule only with `rule`) or Negeren. */
+  onDecide: (s: Suggestion, confirm: boolean, rule?: boolean) => void;
   /** "Alle suggesties": the page's tab switch. */
   onAllSuggestions: () => void;
 }
@@ -135,7 +138,7 @@ export function CategorieenLijst(p: Props) {
       <section className="ct-group ct-strip anim-in" style={delay(40)} aria-labelledby="ct-g-sugg">
         <div className="ct-group-head">
           <h2 className="label" id="ct-g-sugg">
-            Voorgestelde regels · {p.suggestions.length}
+            Voorgestelde categorieën · {p.suggestions.length}
           </h2>
         </div>
         <ul className="ct-strip-list">
@@ -153,15 +156,19 @@ export function CategorieenLijst(p: Props) {
                     {categoryLabel(c, byId)} · {s.source === 'ai' ? 'Voorstel van AI' : s.seen + '×'}
                   </span>
                   {s.level === 'low' && <span className="ct-strip-note">Alleen bevestigen: Saldo past dit niet toe zonder jouw bevestiging.</span>}
+                  <label className="ct-strip-rule">
+                    <input type="checkbox" checked={p.ruled.has(suggestionId(s))} disabled={off} onChange={(e) => p.onRule(s, e.target.checked)} />
+                    <span>Ook een regel maken voor {s.counterparty}</span>
+                  </label>
                 </span>
                 <button
                   type="button"
                   className="ct-strip-yes"
                   data-key={'confirm-' + suggestionId(s)}
-                  aria-label={'Regel maken voor ' + s.counterparty}
+                  aria-label={'Bevestig voorstel voor ' + s.counterparty}
                   disabled={off}
                   aria-busy={p.busyKey === suggestionId(s) || undefined}
-                  onClick={() => p.onDecide(s, true)}
+                  onClick={() => p.onDecide(s, true, p.ruled.has(suggestionId(s)))}
                 >
                   Bevestigen
                 </button>

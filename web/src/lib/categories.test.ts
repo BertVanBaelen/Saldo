@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { catColours, categoryLabel, fold, groupTree, offered, plural, ruleConditions, ruleLabel, searchCategories, skippedText, splitState, suggestionFor, suggestionId, toParts } from './categories';
+import { catColours, categoryLabel, fold, groupTree, offered, offerFor, plural, ruleConditions, ruleLabel, searchCategories, skippedText, splitState, suggestionId, toParts } from './categories';
 import type { Rule, Suggestion, TreeCategory } from './types';
 
 const cat = (id: number, name: string, parentId: number | null = null, type: TreeCategory['type'] = 'expense'): TreeCategory => ({
@@ -174,31 +174,34 @@ const sug = (key: string, categoryId: number): Suggestion => ({ counterpartyKey:
 // home-ai (1.4): an add-on answer is per key and direction.
 const aiSug = (key: string, categoryId: number, direction: 'in' | 'out'): Suggestion => ({ ...sug(key, categoryId), confidence: 0, level: 'low', seen: 0, source: 'ai', direction });
 
-describe('suggestionFor', () => {
+// The item GET /api/suggestions offers for a counterparty and a row's direction: the list row and the detail both use it.
+describe('offerFor', () => {
   const list = [sug('cafe olcer', 4), sug('bakkerij de graankorrel', 2)];
 
-  it('finds the entry of a name that differs from its key in case, diacritics and spacing', () => {
-    expect(suggestionFor(list, 'Café  Ölçer', -450)).toBe(4);
-    expect(suggestionFor(list, ' Bakkerij  DE Graankörrel ', -450)).toBe(2);
+  it('returns the item of a name that differs from its key in case, diacritics and spacing', () => {
+    expect(offerFor(list, 'Café  Ölçer', -450)).toBe(list[0]);
+    expect(offerFor(list, ' Bakkerij  DE Graankörrel ', -450)).toBe(list[1]);
   });
 
   it('is null for no match, an empty name and no list', () => {
-    expect(suggestionFor(list, 'Colruyt', -450)).toBeNull();
-    expect(suggestionFor(list, '', -450)).toBeNull();
-    expect(suggestionFor(list, '   ', -450)).toBeNull();
-    expect(suggestionFor(undefined, 'Café Ölçer', -450)).toBeNull();
-    expect(suggestionFor([], 'Café Ölçer', -450)).toBeNull();
+    expect(offerFor(list, 'Colruyt', -450)).toBeNull();
+    expect(offerFor(list, '', -450)).toBeNull();
+    expect(offerFor(list, '   ', -450)).toBeNull();
+    expect(offerFor(undefined, 'Café Ölçer', -450)).toBeNull();
+    expect(offerFor([], 'Café Ölçer', -450)).toBeNull();
   });
 
-  // The sign of the amount is the direction (negative: out): an AI item of the other direction is not offered.
-  it('offers an AI item only for rows of its own direction, and a frequency item for either', () => {
-    const both = [aiSug('winkel proef', 2, 'out'), aiSug('winkel proef', 3, 'in')];
-    expect(suggestionFor(both, 'Winkel Proef', -450)).toBe(2);
-    expect(suggestionFor(both, 'Winkel Proef', 450)).toBe(3);
-    expect(suggestionFor([aiSug('winkel proef', 3, 'in')], 'Winkel Proef', -450)).toBeNull();
-    expect(suggestionFor([aiSug('winkel proef', 2, 'out')], 'Winkel Proef', 450)).toBeNull();
-    expect(suggestionFor([sug('winkel proef', 5)], 'Winkel Proef', -450)).toBe(5);
-    expect(suggestionFor([sug('winkel proef', 5)], 'Winkel Proef', 450)).toBe(5);
+  it('keeps the source of an AI item and matches its direction only; a frequency item fits both', () => {
+    const out = aiSug('winkel proef', 2, 'out');
+    const inn = aiSug('winkel proef', 3, 'in');
+    expect(offerFor([out, inn], 'Winkel Proef', -450)).toBe(out);
+    expect(offerFor([out, inn], 'Winkel Proef', -450)?.source).toBe('ai');
+    expect(offerFor([out, inn], 'Winkel Proef', 450)).toBe(inn);
+    expect(offerFor([inn], 'Winkel Proef', -450)).toBeNull();
+    expect(offerFor([out], 'Winkel Proef', 450)).toBeNull();
+    const freq = sug('winkel proef', 5);
+    expect(offerFor([freq], 'Winkel Proef', -450)).toBe(freq);
+    expect(offerFor([freq], 'Winkel Proef', 450)).toBe(freq);
   });
 });
 

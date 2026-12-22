@@ -235,6 +235,16 @@
   font-size: 13px; line-height: 1.4; color: var(--muted);
 }
 .ct-sugg-low svg { flex: none; margin-top: 2px; }
+/* The box that makes Bevestigen add a rule (1.4.1): the look of Transacties' .tx-rule; the strip's one is compact */
+.ct-sugg-rule {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--bg);
+  font-size: 14px; line-height: 1.4;
+  cursor: pointer;
+}
+.ct-sugg-rule input, .ct-strip-rule input { width: 20px; height: 20px; margin: 0; accent-color: var(--green); flex: none; }
 .ct-sugg-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .ct-sugg-actions .btn { padding: 0 8px; font-size: 14px; transition: opacity 160ms ease; }
 .ct-sugg-actions .btn:disabled { opacity: 0.45; }
@@ -569,6 +579,13 @@
   background: var(--surface); color: var(--text);
 }
 .ct-strip-yes:disabled, .ct-strip-no:disabled { opacity: 0.45; }
+/* 44 px target through the row's own padding (the negative margin), so the row does not grow by it */
+.ct-strip-rule {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 44px; margin: -6px 0;
+  font-size: 12px; line-height: 1.35; color: var(--muted);
+  overflow-wrap: anywhere; cursor: pointer;
+}
 .ct-strip-all {
   align-self: flex-start; min-height: 44px; padding: 0 4px;
   display: inline-flex; align-items: center;

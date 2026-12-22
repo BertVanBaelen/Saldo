@@ -691,9 +691,10 @@ export function stubApi(s: Stub = {}) {
     removeConnection: vi.spyOn(api, 'removeConnection').mockImplementation(async (_id, history) => (history === 'delete' ? { deleted: [1], kept: [4] } : { deleted: [], kept: [1, 4] })),
     // Categorieën en regels (0.4-4): answers like the server, from the stub's lists.
     suggestions: vi.spyOn(api, 'suggestions').mockImplementation(async () => structuredClone(s.suggestions ?? [])),
-    confirmSuggestion: vi.spyOn(api, 'confirmSuggestion').mockImplementation(async (key) => ({
+    // A rule only when asked for (1.4.1), as the server does.
+    confirmSuggestion: vi.spyOn(api, 'confirmSuggestion').mockImplementation(async (key, _categoryId, createRule = false) => ({
       updated: (s.suggestions ?? []).find((x) => x.counterpartyKey === key)?.open ?? 0,
-      rule: { id: 12, created: true, conflict: false },
+      rule: createRule ? { id: 12, created: true, conflict: false } : null,
     })),
     dismissSuggestion: vi.spyOn(api, 'dismissSuggestion').mockResolvedValue(null),
     aiStatus: vi.spyOn(api, 'aiStatus').mockImplementation(async () => structuredClone(s.aiStatus ?? { enabled: false })),

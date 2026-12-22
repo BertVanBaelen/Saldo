@@ -121,6 +121,19 @@ export function Categorieen() {
   const moving = useRef(false);
   const busySugg = useRef(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  // 1.4.1: the suggestions whose box "Ook een regel maken" is ticked (suggestionId). Bevestigen makes a rule only for those.
+  const [ruled, setRuled] = useState<ReadonlySet<string>>(new Set());
+  const tickRule = (s: Suggestion, on: boolean) =>
+    setRuled((r) => {
+      const n = new Set(r);
+      if (on) n.add(suggestionId(s));
+      else n.delete(suggestionId(s));
+      return n;
+    });
+  // A list read again may have changed under a tick (or hold the same suggestion once more): every box starts unticked.
+  useEffect(() => {
+    if (!sugg.loading) setRuled((r) => (r.size ? new Set() : r));
+  }, [sugg.loading]);
 
   const announce = (text: string) => {
     setLive('');
@@ -344,7 +357,9 @@ export function Categorieen() {
             onRestore={(c) => void restore(c)}
             suggestions={sugg.data ?? []}
             busyKey={busyKey}
-            onDecide={(s, confirm) => void decide(s, confirm)}
+            ruled={ruled}
+            onRule={tickRule}
+            onDecide={(s, confirm, rule) => void decide(s, confirm, rule)}
             onAllSuggestions={() => setTab('suggesties')}
           />
         ) : (
@@ -609,7 +624,7 @@ export function Categorieen() {
 
   // ---------- Suggesties ----------
 
-  const decide = async (s: Suggestion, confirm: boolean) => {
+  const decide = async (s: Suggestion, confirm: boolean, makeRule = false) => {
     if (busySugg.current) return;
     busySugg.current = true;
     setBusyKey(suggestionId(s));
@@ -617,7 +632,7 @@ export function Categorieen() {
     const i = list.indexOf(s);
     try {
       if (confirm) {
-        const { updated, rule } = await api.confirmSuggestion(s.counterpartyKey, s.categoryId);
+        const { updated, rule } = await api.confirmSuggestion(s.counterpartyKey, s.categoryId, makeRule);
         const cat = byId.get(s.categoryId)?.name ?? 'de categorie';
         const n = plural(updated, 'transactie', 'transacties');
         const head = !rule
@@ -628,13 +643,14 @@ export function Categorieen() {
         toast(head === null ? n + ' naar ' + cat : head + (updated ? ' · ' + n + ' gecategoriseerd' : ''), rule ? { label: 'Regel openen', to: '/categorieen?tab=regels&regel=' + rule.id } : undefined);
         refreshShell();
         cats.reload();
-        rules.reload();
+        if (rule) rules.reload();
       } else {
         await api.dismissSuggestion(s.counterpartyKey, s.categoryId);
         toast('Genegeerd');
       }
       const rest = list.filter((x) => x !== s);
       sugg.setData(rest);
+      tickRule(s, false);
       const next = rest[Math.min(i, rest.length - 1)];
       focusKey.current = next ? 'confirm-' + suggestionId(next) : 'tab-suggesties';
     } catch (e) {
@@ -651,7 +667,7 @@ export function Categorieen() {
     const list = sugg.data!;
     const intro = (
       <InlineNotice icon="spark" title="Saldo leert van je keuzes">
-        Een tegenpartij krijgt de categorie die je er het vaakst voor koos. Een suggestie met lage zekerheid wordt nooit toegepast zonder jouw bevestiging. Bevestigen categoriseert de transacties die nu wachten en maakt een regel voor nieuwe transacties op je persoonlijke rekeningen. Bij hoge zekerheid kan je met ‘Maak regel’ de regel eerst aanpassen.
+        Een tegenpartij krijgt de categorie die je er het vaakst voor koos. Een suggestie met lage zekerheid wordt nooit toegepast zonder jouw bevestiging. Bevestigen categoriseert de transacties die nu wachten. Met het vakje ‘Ook een regel maken’ krijgen ook nieuwe transacties op je persoonlijke rekeningen die categorie. Bij hoge zekerheid kan je met ‘Maak regel’ de regel eerst aanpassen.
       </InlineNotice>
     );
     if (!list.length) {
@@ -716,6 +732,10 @@ export function Categorieen() {
                     <span>Alleen bevestigen: Saldo past dit niet toe zonder jouw bevestiging.</span>
                   </p>
                 )}
+                <label className="ct-sugg-rule">
+                  <input type="checkbox" checked={ruled.has(suggestionId(s))} disabled={off} onChange={(e) => tickRule(s, e.target.checked)} />
+                  <span>Ook een regel maken voor {s.counterparty}</span>
+                </label>
                 <div className="ct-sugg-actions">
                   {high && (
                     <button
@@ -728,7 +748,7 @@ export function Categorieen() {
                       Maak regel
                     </button>
                   )}
-                  <button type="button" className={'btn ' + (high ? 'btn--secondary' : 'btn--primary')} data-key={'confirm-' + suggestionId(s)} disabled={off} aria-busy={busyKey === suggestionId(s) || undefined} onClick={() => void decide(s, true)}>
+                  <button type="button" className={'btn ' + (high ? 'btn--secondary' : 'btn--primary')} data-key={'confirm-' + suggestionId(s)} disabled={off} aria-busy={busyKey === suggestionId(s) || undefined} onClick={() => void decide(s, true, ruled.has(suggestionId(s)))}>
                     Bevestigen
                   </button>
                   <button type="button" className="btn btn--ghost" disabled={off} onClick={() => void decide(s, false)}>

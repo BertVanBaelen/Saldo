@@ -85,6 +85,8 @@
   white-space: nowrap; overflow: hidden;
 }
 .tx-row-sub-text { overflow: hidden; text-overflow: ellipsis; }
+/* "AI" mark of a suggestion on the row (phone sub line, desktop chip): it stays whole when the path before it is cut with an ellipsis */
+.tx-ai { flex: none; padding: 0 5px; border-radius: var(--r-pill); background: var(--soft); color: var(--greenText); font-size: 11px; font-weight: 700; letter-spacing: .04em; line-height: 16px; }
 /* "Jouw bijdrage" / "Bijdrage van Partner" on an incoming row of a shared account (also on the account page) */
 .tx-contrib { flex: none; display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: var(--r-pill); background: var(--sharedSoft); color: var(--sharedText); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .tx-row-name .tx-contrib { margin-right: 0; }
@@ -262,6 +264,8 @@
   }
   .tx-cat-ico { font-size: 12px; margin-right: 4px; }
   .tx-cat--uncat { border: 1px dashed var(--muted); color: var(--muted); }
+  /* A suggestion in the category column: the dashed chip, with the name cut by an ellipsis and the AI mark kept */
+  .tx-cat--offer { display: inline-flex; align-items: center; gap: 5px; }
   .tx-catcell { min-width: 0; }
 
   .tx-more { align-self: center; }

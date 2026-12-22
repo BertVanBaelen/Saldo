@@ -4,7 +4,7 @@ import { CATEGORIES, renderAt, stubApi, TRANSACTIONS } from '../test/helpers';
 import { ApiError } from '../lib/api';
 import { SAVED_NOTE } from '../lib/drilldown';
 import { columns, periodParam } from '../lib/reports';
-import type { Transaction, TreeCategory } from '../lib/types';
+import type { Suggestion, Transaction, TreeCategory } from '../lib/types';
 import { amountClass, catView, categoryFromParam, groupByDay, period, periodFromParam } from './Transacties';
 
 const days = () => Array.from(document.querySelectorAll<HTMLElement>('.tx-day'));
@@ -431,5 +431,86 @@ describe('Transacties · grouping by day', () => {
     expect(amountClass(bol)).toBe('muted');
     expect(amountClass(colruyt)).toBe('neg');
     expect(amountClass(saved)).toBe('');
+  });
+});
+
+// The offer of GET /api/suggestions on an uncategorised row (Saldo 1.4.1). `only-phone` and `only-desktop` are CSS, not DOM removal:
+// both parts are in the DOM here, so each test reads the phone sub line and the desktop chip.
+describe('Transacties · the suggestion on the row', () => {
+  const UITGAAN: TreeCategory = { id: 11, name: 'Uitgaan', type: 'expense', colour: 'c3', icon: null, parentId: 3, count: 0, saving: false };
+  const bakery = (extra: Partial<Suggestion> = {}): Suggestion => ({
+    counterpartyKey: 'bakkerij de graankorrel', counterparty: 'Bakkerij De Graankorrel', categoryId: 11, confidence: 90, level: 'high', seen: 5, open: 1, ...extra,
+  });
+  const ai = (extra: Partial<Suggestion> = {}) => bakery({ confidence: 0, level: 'low', seen: 0, source: 'ai', direction: 'out', ...extra });
+  const row = (name: string) => screen.getByText(name, { selector: '.tx-name' }).closest('.tx-row') as HTMLElement;
+  const phoneSub = (r: HTMLElement) => r.querySelector('.tx-row-sub > .only-phone:not(.visually-hidden):not(.tx-ai)')?.textContent;
+  const chip = (r: HTMLElement) => r.querySelector('.tx-catcell .tx-cat')?.textContent;
+  const open = async (opts: Parameters<typeof stubApi>[0], tweak?: (api: ReturnType<typeof stubApi>) => void) => {
+    const api = stubApi({ categories: [...CATEGORIES, UITGAAN], ...opts });
+    tweak?.(api);
+    renderAt('/transacties');
+    await screen.findAllByText('Bakkerij De Graankorrel', { selector: '.tx-name' });
+    return api;
+  };
+
+  it('shows an AI offer in the phone sub line and the desktop chip, with the AI mark', async () => {
+    await open({ suggestions: [ai()] });
+    const r = row('Bakkerij De Graankorrel');
+    await waitFor(() => expect(phoneSub(r)).toBe('Voorstel · Vrije tijd › Uitgaan'));
+    expect(r.querySelector('.tx-catcell .tx-cat-text')?.textContent).toBe('Voorstel: Uitgaan');
+    expect(Array.from(r.querySelectorAll('.tx-ai')).map((m) => m.textContent)).toEqual(['AI', 'AI']);
+    expect(r.querySelector('.tx-catcell .tx-cat')?.className).toContain('tx-cat--uncat');
+    expect(within(r).queryByText('Niet gecategoriseerd')).toBeNull();
+    // One accessible name for the button, from the hidden text: the visible offer is not read a second time.
+    expect(screen.getByRole('button', { name: /Voorstel van AI: Vrije tijd › Uitgaan/ })).toBe(r);
+    expect(r.querySelector('button')).toBeNull();
+  });
+
+  it('shows a frequency offer without the AI mark', async () => {
+    await open({ suggestions: [bakery()] });
+    const r = row('Bakkerij De Graankorrel');
+    await waitFor(() => expect(phoneSub(r)).toBe('Voorstel · Vrije tijd › Uitgaan'));
+    expect(chip(r)).toBe('Voorstel: Uitgaan');
+    expect(r.querySelector('.tx-ai')).toBeNull();
+    const name = screen.getByRole('button', { name: /Voorstel: Vrije tijd › Uitgaan/ });
+    expect(name).toBe(r);
+    expect(name.textContent).not.toContain('Voorstel van AI');
+  });
+
+  it('shows no offer on a categorised row, a transfer or a split row', async () => {
+    const split = { ...TRANSACTIONS[3], id: 200, counterparty: 'Split Winkel', splits: [{ category: { id: 2, name: 'Boodschappen', colour: 'c2' as const }, amount: -400 }, { category: { id: 3, name: 'Vrije tijd', colour: 'c3' as const }, amount: -440 }] };
+    const transfer = { ...TRANSACTIONS[4], category: null }; // a transfer without a category: named by its kind, never "uncategorised"
+    const sugs = ['Colruyt Laagste Prijzen', 'Naar spaarrekening', 'Split Winkel'].map((n) => bakery({ counterparty: n, counterpartyKey: n.toLowerCase() }));
+    await open({ transactions: [TRANSACTIONS[1], transfer, split, TRANSACTIONS[3]], suggestions: sugs });
+    await waitFor(() => expect(phoneSub(row('Bakkerij De Graankorrel'))).toBe('Niet gecategoriseerd'));
+    for (const n of ['Colruyt Laagste Prijzen', 'Naar spaarrekening', 'Split Winkel']) expect(row(n).textContent).not.toContain('Voorstel');
+    expect(phoneSub(row('Colruyt Laagste Prijzen'))).toBe('Boodschappen');
+  });
+
+  it('says "Niet gecategoriseerd" while the suggestions load', async () => {
+    await open({}, (api) => api.suggestions.mockImplementation(() => new Promise(() => {})));
+    const r = row('Bakkerij De Graankorrel');
+    expect(phoneSub(r)).toBe('Niet gecategoriseerd');
+    expect(chip(r)).toBe('Niet gecategoriseerd');
+  });
+
+  it('says "Niet gecategoriseerd", and shows no error, when the suggestions fail', async () => {
+    const api = await open({}, (a) => a.suggestions.mockRejectedValue(new ApiError(500, 'internal', 'Er ging iets mis.')));
+    await waitFor(() => expect(api.suggestions).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20)); // the rejection has settled
+    const r = row('Bakkerij De Graankorrel');
+    expect(phoneSub(r)).toBe('Niet gecategoriseerd');
+    expect(chip(r)).toBe('Niet gecategoriseerd');
+    expect(screen.queryByText('Er ging iets mis.')).toBeNull();
+  });
+
+  it('offers an AI item of one direction only to the rows of that direction', async () => {
+    const refund = { ...TRANSACTIONS[3], id: 300, amount: 840 };
+    await open({ transactions: [TRANSACTIONS[3], refund], suggestions: [ai()] });
+    const [out, back] = screen.getAllByText('Bakkerij De Graankorrel', { selector: '.tx-name' }).map((n) => n.closest('.tx-row') as HTMLElement);
+    await waitFor(() => expect(phoneSub(out)).toBe('Voorstel · Vrije tijd › Uitgaan'));
+    expect(phoneSub(back)).toBe('Niet gecategoriseerd');
+    expect(chip(back)).toBe('Niet gecategoriseerd');
+    expect(back.querySelector('.tx-ai')).toBeNull();
   });
 });

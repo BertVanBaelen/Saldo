@@ -106,14 +106,18 @@ export function searchCategories(list: TreeCategory[], query: string): TreeCateg
 }
 
 /**
- * The category GET /api/suggestions offers for a counterparty (its `counterpartyKey` is the fold of the name), or `null`.
+ * The item GET /api/suggestions offers for a counterparty (its `counterpartyKey` is the fold of the name), or `null`.
  * `amount` is the row's signed cents: an AI item is for one direction (negative: `out`), a frequency item has none and fits either.
+ * The list row needs the whole item (its `source`); the detail only the id (`suggestionFor`).
  */
-export function suggestionFor(list: Suggestion[] | undefined, counterparty: string, amount: number): number | null {
+export function offerFor(list: Suggestion[] | undefined, counterparty: string, amount: number): Suggestion | null {
   const key = fold(counterparty);
   const direction = amount < 0 ? 'out' : amount > 0 ? 'in' : undefined;
-  return key ? (list?.find((s) => s.counterpartyKey === key && (!s.direction || s.direction === direction))?.categoryId ?? null) : null;
+  return key ? (list?.find((s) => s.counterpartyKey === key && (!s.direction || s.direction === direction)) ?? null) : null;
 }
+
+/** The category of `offerFor`, or `null`. */
+export const suggestionFor = (list: Suggestion[] | undefined, counterparty: string, amount: number): number | null => offerFor(list, counterparty, amount)?.categoryId ?? null;
 
 /** "Wonen › Energie" for a subcategory, the plain name for a top category. */
 export function categoryLabel(c: Pick<Category, 'id' | 'name'>, byId: ReadonlyMap<number, TreeCategory>): string {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { catColours, categoryLabel, fold, groupTree, offered, plural, ruleConditions, ruleLabel, searchCategories, skippedText, splitState, suggestionFor, suggestionId, toParts } from './categories';
+import { catColours, categoryLabel, fold, groupTree, offered, offerFor, plural, ruleConditions, ruleLabel, searchCategories, skippedText, splitState, suggestionFor, suggestionId, toParts } from './categories';
 import type { Rule, Suggestion, TreeCategory } from './types';
 
 const cat = (id: number, name: string, parentId: number | null = null, type: TreeCategory['type'] = 'expense'): TreeCategory => ({
@@ -199,6 +199,38 @@ describe('suggestionFor', () => {
     expect(suggestionFor([aiSug('winkel proef', 2, 'out')], 'Winkel Proef', 450)).toBeNull();
     expect(suggestionFor([sug('winkel proef', 5)], 'Winkel Proef', -450)).toBe(5);
     expect(suggestionFor([sug('winkel proef', 5)], 'Winkel Proef', 450)).toBe(5);
+  });
+});
+
+// The row of the transaction list needs the whole item (its `source`), the detail only the id: same match, two answers.
+describe('offerFor', () => {
+  const list = [sug('cafe olcer', 4), sug('bakkerij de graankorrel', 2)];
+
+  it('returns the item where suggestionFor returns its id, whatever the spelling and spacing of the name', () => {
+    expect(offerFor(list, 'Café  Ölçer', -450)).toBe(list[0]);
+    expect(offerFor(list, ' Bakkerij  DE Graankörrel ', -450)).toBe(list[1]);
+    expect(offerFor(list, 'Café  Ölçer', -450)?.categoryId).toBe(suggestionFor(list, 'Café  Ölçer', -450));
+  });
+
+  it('is null where suggestionFor is null: no match, an empty name, no list', () => {
+    expect(offerFor(list, 'Colruyt', -450)).toBeNull();
+    expect(offerFor(list, '', -450)).toBeNull();
+    expect(offerFor(list, '   ', -450)).toBeNull();
+    expect(offerFor(undefined, 'Café Ölçer', -450)).toBeNull();
+    expect(offerFor([], 'Café Ölçer', -450)).toBeNull();
+  });
+
+  it('keeps the source of an AI item and matches its direction only; a frequency item fits both', () => {
+    const out = aiSug('winkel proef', 2, 'out');
+    const inn = aiSug('winkel proef', 3, 'in');
+    expect(offerFor([out, inn], 'Winkel Proef', -450)).toBe(out);
+    expect(offerFor([out, inn], 'Winkel Proef', -450)?.source).toBe('ai');
+    expect(offerFor([out, inn], 'Winkel Proef', 450)).toBe(inn);
+    expect(offerFor([inn], 'Winkel Proef', -450)).toBeNull();
+    expect(offerFor([out], 'Winkel Proef', 450)).toBeNull();
+    const freq = sug('winkel proef', 5);
+    expect(offerFor([freq], 'Winkel Proef', -450)).toBe(freq);
+    expect(offerFor([freq], 'Winkel Proef', 450)).toBe(freq);
   });
 });
 

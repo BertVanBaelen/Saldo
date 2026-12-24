@@ -26,4 +26,7 @@ The five decisions of the design, and these, made while building:
 ## Known and left
 1. A step after a bank sync that started before the user pressed "Vraag AI" can ask the same counterparty once more and replace the answer.
 2. The `400` of the two routes tells that an IBAN belongs to an account in Saldo, also one the viewer cannot see (the receivables do the same).
-3. Not checked: a real provider, Home Assistant's own time limit on a request, Safari and Firefox.
+3. Closing the detail while AI thinks and opening it again shows "AI heeft dit nog niet bekeken." until the answer is in: a second press is a second question.
+4. A transaction that was still pending when AI was asked, and that the bank booked before this version was installed, says "AI heeft dit nog niet bekeken." From this version on a booked transaction keeps the time its pending one arrived.
+5. Small things of the final review, not fixed: the line "AI deed al een voorstel" does not name the category the user refused; after an answer the button can be pressed again for the moment the suggestions reload; in Suggesties the focus skips one card after confirming an AI card that stood behind Saldo's card of the same counterparty, and "Nieuwe tegenpartij" returns on the AI card after "Negeren" on Saldo's; the two rows of one counterparty in the strip have the same accessible names; the result beside a suggestion may not be read aloud.
+6. Not checked: a real provider, Home Assistant's own time limit on a request, Safari and Firefox.

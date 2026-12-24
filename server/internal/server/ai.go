@@ -21,7 +21,7 @@ var aiAskTimeout = 45 * time.Second
 // GET /api/ai/status (1.4, docs/api.md "AI status"): whether the home-ai
 // add-on is on and which provider makes the suggestions. Every signed-in user
 // may ask; nothing in it is personal. No add-on, a failing one and a slow one
-// all answer {"enabled":false}: the status line is the only thing that notices.
+// all answer {"enabled":false}: the status line and "Vraag AI" then stay away.
 func (s *Server) getAIStatus(w http.ResponseWriter, r *http.Request) {
 	off := map[string]any{"enabled": false}
 	if s.opts.AI == nil {

@@ -75,6 +75,8 @@ hetzelfde voor (24 dec)."; for that the state holds the answer's category: `{"st
 
 - The state is `unasked` for a question of before the viewer had a row of that counterparty and direction: one answer is stored per household, and its
   date would tell one user that the other had such a row.
+- A booked row takes the arrival time of the pending row it replaces (same payment), so its state stays known.
+- When the state is an answer the page does not offer, the detail loads the suggestions once more: the step after a sync answers later than the page loads them.
 - The status call of an ask has the 10 s limit of the automatic step.
 - Two suggestions of one counterparty (decision 2) share their rows: in Suggesties, confirming one takes those rows off the other card.
 - Asking has its own busy state: the rest of the detail stays usable for the up to 45 s of an answer.

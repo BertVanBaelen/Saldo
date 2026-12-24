@@ -48,6 +48,7 @@ import type {
   ReportQuery,
   Receipt,
   ReceiptQuery,
+  ReceiptItem,
   ReceiptMatch,
   ReceiptView,
   Receivable,
@@ -351,6 +352,8 @@ export const api = {
     form.append('file', file);
     return request<ReceiptMatch>('POST', '/api/receipts/match', { form, signal });
   },
+  /** Asks AI about one line now (1.4.4); answers that line. */
+  askReceiptItem: (id: number, itemId: number) => request<ReceiptItem>('POST', txReceipt(id) + '/items/' + itemId + '/ai'),
   /** Removes the receipt and its PDF; a split it applied stays. */
   deleteReceipt: (id: number) => request<null>('DELETE', txReceipt(id)),
   /** `null` clears the line's category. */

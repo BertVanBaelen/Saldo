@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { commonRoot, isOpen, receiptFit, rootOf } from './till';
+import { RECEIPT_VIEW } from '../test/helpers';
+import { receiptAIText } from './ai';
+import { canAskAgain, commonRoot, isOpen, keepAI, needsAI, receiptFit, rootOf, withAnswer } from './till';
 import type { ReceiptItem, TreeCategory } from './types';
 
 const view = (over: { totalCents?: number | null; date?: string | null } = {}) => ({ totalCents: 1364, transactionCents: 1364, date: '2026-11-05', ...over });
@@ -21,7 +23,31 @@ describe('receiptFit', () => {
 });
 
 describe('lines and categories', () => {
-  const item = (over: Partial<ReceiptItem>): ReceiptItem => ({ id: 1, position: 1, text: 'x', quantity: 1, cents: 100, discountCents: 0, discountText: '', netCents: 100, categoryId: null, source: null, ...over });
+  const item = (over: Partial<ReceiptItem>): ReceiptItem => ({ id: 1, position: 1, text: 'x', quantity: 1, cents: 100, discountCents: 0, discountText: '', netCents: 100, categoryId: null, source: null, aiCategoryId: null, aiAsked: false, ...over });
+  it('asks AI only for lines without a category that were not asked', () => {
+    expect(needsAI(item({ categoryId: null, aiAsked: false }))).toBe(true);
+    expect(needsAI(item({ categoryId: null, aiAsked: true }))).toBe(false);
+    expect(needsAI(item({ categoryId: 2, source: 'gelijkaardig', aiAsked: false }))).toBe(false);
+  });
+  it('offers to ask again after "none" and beside a similar line, not once AI answered or the user chose', () => {
+    expect(canAskAgain(item({ categoryId: null, aiAsked: true }))).toBe(true);
+    expect(canAskAgain(item({ categoryId: null, aiAsked: false }))).toBe(false);
+    expect(canAskAgain(item({ categoryId: 2, source: 'gelijkaardig' }))).toBe(true);
+    expect(canAskAgain(item({ categoryId: 2, source: 'gelijkaardig', aiAsked: true, aiCategoryId: 5 }))).toBe(false);
+    expect(canAskAgain(item({ categoryId: 2, source: 'zelf', aiAsked: true }))).toBe(false);
+  });
+  it('a late AI answer does not undo a pick, and a late pick does not lose an AI answer', () => {
+    const picked = { ...RECEIPT_VIEW, items: RECEIPT_VIEW.items.map((i) => (i.id === 3 ? { ...i, categoryId: 10, source: 'zelf' as const } : i)) };
+    const late = withAnswer(picked, { ...RECEIPT_VIEW.items[2], aiAsked: true, aiCategoryId: 2 });
+    expect(late.items[2]).toMatchObject({ categoryId: 10, source: 'zelf', aiAsked: true, aiCategoryId: 2 });
+    expect(keepAI(picked, late).items[2]).toMatchObject({ categoryId: 10, aiAsked: true, aiCategoryId: 2 });
+    expect(keepAI(late, picked)).toEqual(late);
+  });
+  it('says where the shop and the lines go; unknown counts as leaving', () => {
+    expect(receiptAIText({ enabled: true, provider: 'gemini', leavesNetwork: true })).toBe('De winkelnaam en de tekst van deze regels gaan naar Google Gemini. Bedragen niet.');
+    expect(receiptAIText({ enabled: true, provider: 'openai' })).toBe('De winkelnaam en de tekst van deze regels gaan naar OpenAI. Bedragen niet.');
+    expect(receiptAIText({ enabled: true, provider: 'local', leavesNetwork: false })).toBe('De winkelnaam en de tekst van deze regels blijven op je eigen netwerk.');
+  });
   it('a line is open without a category or with a suggestion, not when learned or chosen', () => {
     expect(isOpen(item({}))).toBe(true);
     expect(isOpen(item({ categoryId: 2, source: 'gelijkaardig' }))).toBe(true);

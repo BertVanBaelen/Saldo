@@ -612,6 +612,10 @@ export interface ReceiptItem {
   categoryId: number | null;
   /** `null` while the line has no category. */
   source: ReceiptSource | null;
+  /** What AI proposed for the line (1.4.4), beside `categoryId` and never in it: it counts once the user chooses it. `null`: nothing, or the category is gone. */
+  aiCategoryId: number | null;
+  /** AI answered about this line, also "none". */
+  aiAsked: boolean;
 }
 
 /** GET /api/transactions/{id}/receipt and every change of it. The server computes `groups`, `applyBlocked` and `canApply`; the UI holds no rules. */

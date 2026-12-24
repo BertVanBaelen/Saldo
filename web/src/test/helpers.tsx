@@ -25,6 +25,7 @@ import type {
   Me,
   PendingJoinOffer,
   Permission,
+  ReceiptItem,
   ReceiptView,
   Receivable,
   ReceivableList,
@@ -182,10 +183,10 @@ export const RECEIPT_VIEW: ReceiptView = {
   transactionCents: 1000,
   warnings: ['De bedragen van de regels tellen niet op tot het totaal.'],
   items: [
-    { id: 1, position: 1, text: 'MELK HALFVOL 1L', quantity: 1, cents: 129, discountCents: 0, discountText: '', netCents: 129, categoryId: 2, source: 'geleerd' },
-    { id: 2, position: 2, text: 'BRUIN BROOD 800G', quantity: 1, cents: 289, discountCents: 0, discountText: '', netCents: 289, categoryId: 2, source: 'gelijkaardig' },
-    { id: 3, position: 3, text: 'BACON 125G', quantity: 1, cents: 570, discountCents: -285, discountText: 'Appel korting 4678 50%', netCents: 285, categoryId: null, source: null },
-    { id: 4, position: 4, text: 'LEEGGOED RETOUR', quantity: 1, cents: -50, discountCents: 0, discountText: '', netCents: -50, categoryId: null, source: null },
+    { id: 1, position: 1, text: 'MELK HALFVOL 1L', quantity: 1, cents: 129, discountCents: 0, discountText: '', netCents: 129, categoryId: 2, source: 'geleerd', aiCategoryId: null, aiAsked: false },
+    { id: 2, position: 2, text: 'BRUIN BROOD 800G', quantity: 1, cents: 289, discountCents: 0, discountText: '', netCents: 289, categoryId: 2, source: 'gelijkaardig', aiCategoryId: null, aiAsked: false },
+    { id: 3, position: 3, text: 'BACON 125G', quantity: 1, cents: 570, discountCents: -285, discountText: 'Appel korting 4678 50%', netCents: 285, categoryId: null, source: null, aiCategoryId: null, aiAsked: false },
+    { id: 4, position: 4, text: 'LEEGGOED RETOUR', quantity: 1, cents: -50, discountCents: 0, discountText: '', netCents: -50, categoryId: null, source: null, aiCategoryId: null, aiAsked: false },
   ],
   restCents: 347,
   restCategoryId: null,
@@ -477,6 +478,8 @@ interface Stub {
   aiState?: AIState;
   /** POST /api/transactions/{id}/ai; default "no suggestion", now. */
   askAI?: (id: number) => Promise<AIState>;
+  /** POST /api/transactions/{id}/receipt/items/{itemId}/ai; default "no suggestion" for a line of `RECEIPT_VIEW`. */
+  askReceiptItem?: (id: number, itemId: number) => Promise<ReceiptItem>;
   /** POST /api/rules/preview; default 14 matches, 3 changes. */
   preview?: Partial<RulePreview>;
   /** GET /api/accounts/{id}/transfers; default none. */
@@ -705,6 +708,7 @@ export function stubApi(s: Stub = {}) {
     aiStatus: vi.spyOn(api, 'aiStatus').mockImplementation(async () => structuredClone(s.aiStatus ?? { enabled: false })),
     aiState: vi.spyOn(api, 'aiState').mockImplementation(async () => structuredClone(s.aiState ?? { state: 'unasked', askedAt: null, categoryId: null })),
     askAI: vi.spyOn(api, 'askAI').mockImplementation(s.askAI ?? (async () => ({ state: 'none', askedAt: new Date().toISOString(), categoryId: null }))),
+    askReceiptItem: vi.spyOn(api, 'askReceiptItem').mockImplementation(s.askReceiptItem ?? (async (_id, itemId) => ({ ...(RECEIPT_VIEW.items.find((i) => i.id === itemId) as ReceiptItem), aiAsked: true }))),
     backfillPreview: vi.spyOn(api, 'backfillPreview').mockResolvedValue({ groups: [], rows: 0, left: 0, limit: 2000, groupLimit: 200 }),
     applyBackfill: vi.spyOn(api, 'applyBackfill').mockResolvedValue({ categorised: 0, groups: 0, stale: 0 }),
     createCategory: vi.spyOn(api, 'createCategory').mockImplementation(async (b) => {

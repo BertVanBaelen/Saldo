@@ -559,10 +559,13 @@ func (s *Store) SetReceiptItemCategory(ctx context.Context, viewer, txID, itemID
 }
 
 // ReceiptAIUnit is the question for Home AI about one line, for an editor of a
-// receipt in review: the shop and the text of the line, never an amount. It has no
-// Key: the answer belongs to the line (SaveReceiptItemAI), not to a counterparty.
+// receipt in review: the shop and the text of the line, never an amount. The shop
+// is sent only when the bank's name for the payment has it too: the PDF reader can
+// take a customer's name for it. It has no Key: the answer belongs to the line
+// (SaveReceiptItemAI), not to a counterparty.
 func (s *Store) ReceiptAIUnit(ctx context.Context, viewer, txID, itemID int64) (AIUnit, error) {
-	if _, err := editable(ctx, s.db, viewer, txID); err != nil {
+	t, err := editable(ctx, s.db, viewer, txID)
+	if err != nil {
 		return AIUnit{}, err
 	}
 	r, err := loadReceipt(ctx, s.db, txID)
@@ -572,7 +575,10 @@ func (s *Store) ReceiptAIUnit(ctx context.Context, viewer, txID, itemID int64) (
 	if r.state != "review" {
 		return AIUnit{}, apperr.Conflict(msgApplied)
 	}
-	u := AIUnit{Direction: "out", Counterparty: r.merchant}
+	u := AIUnit{Direction: "out"}
+	if k := till.MerchantKey(r.merchant); k != "" && strings.Contains(till.Norm(t.counterparty), k) {
+		u.Counterparty = r.merchant
+	}
 	err = s.db.QueryRowContext(ctx, `SELECT text FROM receipt_items WHERE id = ? AND receipt_id = ?`, itemID, r.id).Scan(&u.Communication)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AIUnit{}, apperr.ErrNotFound
@@ -584,11 +590,13 @@ func (s *Store) ReceiptAIUnit(ctx context.Context, viewer, txID, itemID int64) (
 }
 
 // SaveReceiptItemAI stores what Home AI said about a line (category 0, or one that
-// is gone by now: no answer) and never touches the line's own category.
-func (s *Store) SaveReceiptItemAI(ctx context.Context, viewer, txID, itemID, category int64) (ReceiptItem, error) {
+// is gone by now: no answer) and never touches the line's own category. text is what
+// was asked: SQLite reuses the ids of a removed receipt, so an id alone can be
+// another line by the time the answer comes.
+func (s *Store) SaveReceiptItemAI(ctx context.Context, viewer, txID, itemID int64, text string, category int64) (ReceiptItem, error) {
 	v, err := s.editReceipt(ctx, viewer, txID, func(tx *sql.Tx, r receiptRow) error {
 		res, err := tx.ExecContext(ctx, `UPDATE receipt_items SET ai_category_id = (SELECT id FROM categories WHERE id = ?),
-			ai_asked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? AND receipt_id = ?`, category, itemID, r.id)
+			ai_asked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? AND receipt_id = ? AND text = ?`, category, itemID, r.id, text)
 		return oneRow(res, err)
 	})
 	if err != nil {

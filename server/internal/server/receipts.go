@@ -368,7 +368,7 @@ func (s *Server) postReceiptItemAI(w http.ResponseWriter, r *http.Request) {
 		s.aiAskFailed(w, r, err)
 		return
 	}
-	line, err := s.store.SaveReceiptItemAI(r.Context(), viewerOf(r), id, item, category)
+	line, err := s.store.SaveReceiptItemAI(r.Context(), viewerOf(r), id, item, u.Communication, category)
 	if err != nil {
 		s.fail(w, r, err, msgReceiptNotFound)
 		return

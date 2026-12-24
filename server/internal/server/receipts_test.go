@@ -133,6 +133,8 @@ func TestReceiptFlow(t *testing.T) {
 	}
 }
 
+const twoLinesSoap = "Afwasmiddel proef"
+
 const twoLines = "OKAY VOORBEELDDORP\nBenaming Bedrag\nA 10001 Volkorenbrood proef 1 2,10 2,10\nA 10002 Afwasmiddel proef 1 3,15 3,15\nTotaal betaald € 5,25\n"
 
 // An AI answer is kept beside the category of a line (1.4.4): it survives, and it neither unblocks nor teaches anything.
@@ -142,6 +144,7 @@ func TestReceiptItemAI(t *testing.T) {
 	tx := w.receiptExpense("Okay AI", -525)
 	v := w.uploadReceipt(tx, twoLines)
 	bread, soap := v.Items[0].ID, v.Items[1].ID
+	text := map[int64]string{bread: v.Items[0].Text, soap: v.Items[1].Text}
 	line := func(i int) ledger.ReceiptItem {
 		t.Helper()
 		v, err := s.Receipt(ctx, w.bert, tx)
@@ -152,7 +155,7 @@ func TestReceiptItemAI(t *testing.T) {
 	}
 	save := func(item, category int64) ledger.ReceiptItem {
 		t.Helper()
-		i, err := s.SaveReceiptItemAI(ctx, w.bert, tx, item, category)
+		i, err := s.SaveReceiptItemAI(ctx, w.bert, tx, item, text[item], category)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,6 +166,16 @@ func TestReceiptItemAI(t *testing.T) {
 	}
 	u, err := s.ReceiptAIUnit(ctx, w.bert, tx, bread)
 	if want := (ledger.AIUnit{Direction: "out", Counterparty: v.Merchant, Communication: v.Items[0].Text}); err != nil || u != want || v.Merchant == "" {
+		t.Errorf("unit %+v %v, want %+v", u, err, want)
+	}
+	// The reader took the customer for the shop: only a name the bank also gives is sent.
+	person := w.receiptExpense("Apotheek Voorbeeld", -899)
+	pv := w.uploadReceipt(person, "Apotheek Voorbeeld\nKerkstraat 1\nPEETERS PROEF\nBenaming Bedrag\nA 10001 Neusspray proef 1 8,99 8,99\nTotaal betaald € 8,99\n")
+	if pv.Merchant != "PEETERS PROEF" {
+		t.Fatalf("merchant %q: the case needs another receipt", pv.Merchant)
+	}
+	u, err = s.ReceiptAIUnit(ctx, w.bert, person, pv.Items[0].ID)
+	if want := (ledger.AIUnit{Direction: "out", Communication: pv.Items[0].Text}); err != nil || u != want {
 		t.Errorf("unit %+v %v, want %+v", u, err, want)
 	}
 
@@ -191,7 +204,16 @@ func TestReceiptItemAI(t *testing.T) {
 	if i := line(0); i.AICategoryID == nil || *i.AICategoryID != 9202 {
 		t.Errorf("merged: %+v", i)
 	}
-	w.exec(`DELETE FROM categories WHERE id = 9202`)
+	w.exec(`INSERT INTO categories (id, name, type) VALUES (9203, 'Bakkerij Proef', 'expense')`)
+	w.ok(w.bert, "DELETE", "/api/categories/9202?moveTo=9203", "", 204)
+	if i := line(0); i.AICategoryID == nil || *i.AICategoryID != 9203 {
+		t.Errorf("deleted with a target: %+v", i)
+	}
+	w.exec(`UPDATE categories SET type = 'income' WHERE id = 9203`)
+	if i := line(0); i.AICategoryID != nil {
+		t.Errorf("an income category: %+v", i)
+	}
+	w.exec(`DELETE FROM categories WHERE id = 9203`)
 	if i := line(0); i.ID != bread || i.AICategoryID != nil {
 		t.Errorf("deleted: %+v", i)
 	}
@@ -206,13 +228,16 @@ func TestReceiptItemAI(t *testing.T) {
 		if u, err := s.ReceiptAIUnit(ctx, viewer, tx, item); !want(err) || u != (ledger.AIUnit{}) {
 			t.Errorf("%s: unit %+v %v", what, u, err)
 		}
-		if _, err := s.SaveReceiptItemAI(ctx, viewer, tx, item, 2); !want(err) {
+		if _, err := s.SaveReceiptItemAI(ctx, viewer, tx, item, twoLinesSoap, 2); !want(err) {
 			t.Errorf("%s: save %v", what, err)
 		}
 	}
 	notFound := func(err error) bool { return errors.Is(err, apperr.ErrNotFound) }
 	refused("Partner, hidden", w.partner, soap, notFound)
 	refused("a line of another receipt", w.bert, other.Items[1].ID, notFound)
+	if _, err := s.SaveReceiptItemAI(ctx, w.bert, tx, soap, "Schroevendraaier proef", 2); !notFound(err) { // a new receipt may reuse the id
+		t.Errorf("an answer about another line: %v", err)
+	}
 	if i := line(1); i.AIAsked {
 		t.Errorf("stored for a refused call: %+v", i)
 	}
@@ -221,6 +246,9 @@ func TestReceiptItemAI(t *testing.T) {
 	save(soap, 6)
 	for _, i := range []int64{bread, soap} {
 		w.ok(w.bert, "PATCH", txPath(tx, "/receipt/items/"+id(i)), `{"categoryId":2}`, 200)
+	}
+	if i := save(soap, 6); i.CategoryID == nil || *i.CategoryID != 2 || i.Source == nil || *i.Source != "zelf" { // a late answer leaves the pick
+		t.Errorf("answered after a pick: %+v", i)
 	}
 	w.ok(w.bert, "POST", txPath(tx, "/receipt/apply"), "", 200)
 	refused("applied", w.bert, soap, func(err error) bool { return err != nil && strings.Contains(err.Error(), "al toegepast") })

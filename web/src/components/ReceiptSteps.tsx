@@ -1,7 +1,7 @@
 // The receipt lines still to do, one at a time (1.2, docs/superpowers/specs/2026-12-10-receipts-learned-list-design.md, "E"): the text and the amount
 // of the line, the subcategories of the chosen main category under it as chips (one tap sets it and moves on), a bar with how many are done, and
 // Vorige / Volgende. Pure: the sheet owns the requests and the position.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { categoryLabel } from '../lib/categories';
 import { eur, MINUS } from '../lib/format';
 import { isSettled } from '../lib/till';
@@ -29,11 +29,13 @@ export interface ReceiptStepsProps {
   onPick: (itemId: number, categoryId: number) => void;
   onMain: (id: number | null) => void;
   onGo: (idx: number) => void;
+  /** What AI says about a line, between its text and its chips. */
+  aiLine: (item: ReceiptItem) => ReactNode;
   /** Leave the steps for the overview. */
   onOverview: () => void;
 }
 
-export function ReceiptSteps({ todo, idx, main, cats, byId, amount, disabled, saving, onPick, onMain, onGo, onOverview }: ReceiptStepsProps) {
+export function ReceiptSteps({ todo, idx, main, cats, byId, amount, disabled, saving, onPick, onMain, onGo, aiLine, onOverview }: ReceiptStepsProps) {
   const tree = cats.data;
   const done = todo.filter(isSettled).length;
   const cur = todo[idx];
@@ -107,6 +109,7 @@ export function ReceiptSteps({ todo, idx, main, cats, byId, amount, disabled, sa
           </span>
           <span className="mono rcp-cents">{eur(cur.netCents)}</span>
         </div>
+        {aiLine(cur)}
         <div className="rcp-chips" role="group" aria-label={'Subcategorie van ' + cur.text}>
           {subs.map((c) => chip(c, c.name, chosen === c.id, () => onPick(cur.id, c.id)))}
           {chip(mainCat, subs.length ? 'Geen subcategorie' : mainCat.name, chosen === mainCat.id, () => onPick(cur.id, mainCat.id))}

@@ -4,16 +4,19 @@
 // The server owns every rule: `groups`, `applyBlocked` and `canApply` are shown as they come. An applied receipt is read-only.
 // A fresh upload (`initial`) first checks that the ticket fits the transaction ("fit"), then walks the open lines one by one ("steps"),
 // then shows the overview ("review"); a stored receipt opens on the overview.
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+// "Vraag AI voor …" (1.4.4) asks Home AI about the lines nobody knows, only on a tap; its answers are suggestions until the user takes them.
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
+import { receiptAIText } from '../lib/ai';
 import { api, ApiError, errorMessage, receiptFileUrl } from '../lib/api';
 import { CATEGORY_ARCHIVED, categoryLabel } from '../lib/categories';
 import { dateFull, eur, MINUS } from '../lib/format';
-import { commonRoot, isOpen, isSettled, receiptFit, rootOf } from '../lib/till';
-import type { ReceiptView, Transaction, TreeCategory } from '../lib/types';
+import { canAskAgain, commonRoot, isOpen, isSettled, keepAI, needsAI, receiptFit, rootOf, withAnswer } from '../lib/till';
+import type { ReceiptItem, ReceiptView, Transaction, TreeCategory } from '../lib/types';
 import { useAsync, type AsyncState } from '../lib/useAsync';
 import { CategoryField } from './CategoryField';
 import { Icon } from './Icon';
+import { ReceiptAI } from './ReceiptAI';
 import { ReceiptSteps } from './ReceiptSteps';
 import { Sheet } from './Sheet';
 import { FormActions, FormError, InlineNotice, OfflineHint, SheetActions, SheetHeader, Skel, useIsDesktop } from './ui';
@@ -78,6 +81,14 @@ function Body({ transactionId, bookingDate, categoryId, cats, initial, onApplied
   const [mainPick, setMainPick] = useState<number | null | undefined>(undefined);
   const lock = useRef(false);
 
+  // Every change goes through `show`: a pick and an AI answer can cross, and `latest` is what the round below reads between two questions.
+  const latest = useRef(view);
+  latest.current = view;
+  const show = (next: ReceiptView) => {
+    latest.current = latest.current ? keepAI(next, latest.current) : next;
+    rec.setData(latest.current);
+  };
+
   // Focus follows the view: into the confirmation, back to its button, onto the lines after one was removed. A selector, set before the render that shows its target.
   const rootRef = useRef<HTMLDivElement>(null);
   const focusSel = useRef<string | null>(null);
@@ -108,13 +119,13 @@ function Body({ transactionId, bookingDate, categoryId, cats, initial, onApplied
       setSaving(null);
     }
   };
-  const pick = (itemId: number, categoryId: number) => run(itemId, async () => rec.setData(await api.setReceiptItemCategory(transactionId, itemId, categoryId)));
-  const pickRest = (categoryId: number) => run('rest', async () => rec.setData(await api.setReceiptRest(transactionId, categoryId)));
+  const pick = (itemId: number, categoryId: number) => run(itemId, async () => show(await api.setReceiptItemCategory(transactionId, itemId, categoryId)));
+  const pickRest = (categoryId: number) => run('rest', async () => show(await api.setReceiptRest(transactionId, categoryId)));
   // A pick in the steps: on to the next line still to do (after this one, else from the start); none left: the overview.
   const pickStep = (itemId: number, categoryId: number) =>
     run(itemId, async () => {
       const v = await api.setReceiptItemCategory(transactionId, itemId, categoryId);
-      rec.setData(v);
+      show(v);
       const left = todoIds.flatMap((id, i) => (v.items.some((x) => x.id === id && !isSettled(x)) ? [i] : []));
       const next = left.find((i) => i > idx) ?? left[0];
       if (next === undefined) setStep('review');
@@ -125,13 +136,13 @@ function Body({ transactionId, bookingDate, categoryId, cats, initial, onApplied
     });
   const dropItem = (itemId: number) =>
     run(null, async () => {
-      rec.setData(await api.deleteReceiptItem(transactionId, itemId));
+      show(await api.deleteReceiptItem(transactionId, itemId));
       focusSel.current = '[data-key="lines"]'; // the pressed button is gone
     });
   const apply = () =>
     run(null, async () => {
       const r = await api.applyReceipt(transactionId);
-      rec.setData(r.receipt);
+      show(r.receipt);
       onApplied(r.transaction);
       toast('Kassabon toegepast');
     });
@@ -140,6 +151,60 @@ function Body({ transactionId, bookingDate, categoryId, cats, initial, onApplied
       await api.deleteReceipt(transactionId);
       onRemoved();
     });
+
+  const ai = useAsync((signal) => api.aiStatus(signal), []);
+  const aiReady = !!(ai.data?.enabled && ai.data.ready);
+  /** The line AI thinks about now, and how far the round is. */
+  const [round, setRound] = useState<{ id: number; n: number; total: number } | null>(null);
+  /** Why the last round stopped: `at` is the line of ↻ AI, `null` the button for all lines. */
+  const [aiError, setAiError] = useState<{ at: number | null; text: string } | null>(null);
+  const asking = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  /**
+   * Asks AI about these lines, one after another. Not under `run`: a question can take 45 s and the review stays usable meanwhile. A line that got
+   * a category or was removed by then is skipped, the first error ends the round, and once the sheet or the review is over it ends in silence.
+   */
+  const askAI = async (ids: number[], at: number | null) => {
+    if (asking.current) return;
+    if (!online) return toast(OFFLINE_TOAST);
+    asking.current = true;
+    setAiError(null);
+    const over = () => !mounted.current || latest.current?.state !== 'review';
+    const lineNow = (id: number) => latest.current?.items.find((i) => i.id === id);
+    try {
+      for (const [i, id] of ids.entries()) {
+        if (over()) return;
+        const before = lineNow(id);
+        if (!before || !(needsAI(before) || canAskAgain(before))) continue;
+        setRound({ id, n: i + 1, total: ids.length });
+        try {
+          const answer = await api.askReceiptItem(transactionId, id);
+          if (over()) return;
+          show(withAnswer(latest.current as ReceiptView, answer));
+        } catch (e) {
+          if (over()) return;
+          if (!lineNow(id)) continue; // removed while AI thought: its 404 is no news
+          setAiError({ at, text: errorMessage(e) });
+          return;
+        }
+        // The button the user pressed may be gone with this answer: its focus goes to what came instead. A user who is elsewhere stays there.
+        const key = document.activeElement?.getAttribute('data-key');
+        const line = lineNow(id);
+        if (key === 'ask-ai' && !latest.current?.items.some(needsAI)) focusSel.current = '[data-key="step-line"], [data-key="lines"]';
+        else if (key === 'ask-' + id && line && !canAskAgain(line)) focusSel.current = `[data-key="${line.aiCategoryId === line.categoryId ? 'line' : 'use'}-${id}"]`;
+      }
+    } finally {
+      asking.current = false;
+      if (mounted.current) setRound(null);
+    }
+  };
 
   const header = (title: string, description?: string, aside?: number) => (
     <SheetHeader id={titleId} title={title} description={description} aside={aside === undefined ? undefined : <span className="mono rcp-total">{eur(aside)}</span>} busy={busy} onClose={onClose} />
@@ -215,6 +280,44 @@ function Body({ transactionId, bookingDate, categoryId, cats, initial, onApplied
     <CategoryField tree={cats.data} error={cats.error} onRetry={cats.reload} amount={-view.transactionCents} only={isExpense} value={value} label={label} onPick={onPick} disabled={off} busy={saving === key} />
   );
 
+  const unknown = view.items.filter(needsAI);
+  const aiBar = editable && aiReady && ai.data && unknown.length > 0 && (
+    <div className="rcp-ask">
+      <button
+        type="button"
+        className="btn btn--secondary"
+        data-key="ask-ai"
+        aria-disabled={!online || round !== null || undefined}
+        aria-busy={round !== null || undefined}
+        onClick={() =>
+          void askAI(
+            unknown.map((i) => i.id),
+            null,
+          )
+        }
+      >
+        {round ? `AI denkt na… ${round.n} van ${round.total}` : `Vraag AI voor ${unknown.length} ${unknown.length === 1 ? 'regel' : 'regels'}`}
+      </button>
+      <p className="rcp-help">{receiptAIText(ai.data)}</p>
+      {aiError?.at === null && <FormError>{aiError.text}</FormError>}
+    </div>
+  );
+  const aiLine = (item: ReceiptItem) =>
+    editable && (
+      <>
+        <ReceiptAI
+          item={item}
+          byId={byId}
+          ready={aiReady}
+          disabled={off || round !== null}
+          asking={round?.id === item.id}
+          onUse={(id) => void (step === 'steps' ? pickStep(item.id, id) : pick(item.id, id))}
+          onAsk={() => void askAI([item.id], item.id)}
+        />
+        {aiError?.at === item.id && <FormError>{aiError.text}</FormError>}
+      </>
+    );
+
   if (step === 'fit') {
     const fit = receiptFit(view, bookingDate);
     const diff = (on: boolean) => 'rcp-v' + (on ? ' rcp-diff' : '');
@@ -256,6 +359,7 @@ function Body({ transactionId, bookingDate, categoryId, cats, initial, onApplied
     return (
       <div className="rcp-root" ref={rootRef}>
         {header(title, view.date ? dateFull(view.date) : undefined, view.totalCents ?? undefined)}
+        {aiBar}
         <ReceiptSteps
           todo={todo}
           idx={Math.min(idx, todo.length - 1)}
@@ -268,6 +372,7 @@ function Body({ transactionId, bookingDate, categoryId, cats, initial, onApplied
           onPick={(itemId, id) => void pickStep(itemId, id)}
           onMain={setMainPick}
           onGo={setIdx}
+          aiLine={aiLine}
           onOverview={() => setStep('review')}
         />
         {error && <FormError>{error}</FormError>}
@@ -303,9 +408,10 @@ function Body({ transactionId, bookingDate, categoryId, cats, initial, onApplied
         </InlineNotice>
       )}
 
+      {aiBar}
       <ul className="rcp-lines" aria-label="Regels" tabIndex={-1} data-key="lines">
         {view.items.map((it) => (
-          <li className="rcp-line" key={it.id}>
+          <li className="rcp-line" key={it.id} tabIndex={-1} data-key={'line-' + it.id}>
             <div className="rcp-line-head">
               <span className="rcp-line-text">
                 <span className="rcp-line-name">{(it.quantity > 1 ? it.quantity + ' × ' : '') + it.text}</span>
@@ -324,6 +430,7 @@ function Body({ transactionId, bookingDate, categoryId, cats, initial, onApplied
                 </button>
               )}
             </div>
+            {aiLine(it)}
             {editable ? field(it.categoryId, it.id, 'Categorie van ' + it.text, (id) => void pick(it.id, id)) : <span className="rcp-cat">{catText(it.categoryId)}</span>}
           </li>
         ))}

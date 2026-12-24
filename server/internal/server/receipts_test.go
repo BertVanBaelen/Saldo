@@ -2,12 +2,14 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 	"github.com/BertVanBaelen/Saldo/server/internal/till"
 )
@@ -26,6 +28,23 @@ func fakeReadPDF(_ context.Context, path string) (till.Parsed, error) {
 	return till.Parse(text), nil
 }
 
+// receiptExpense is a booked expense on Bert's account.
+func (w *world) receiptExpense(name string, cents int64) int64 {
+	w.exec(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_name, status, dedupe_key)
+		VALUES (?, ?, '2026-12-15', ?, 'booked', ?)`, w.bertAcc, cents, name, "receipt-test:"+name)
+	return w.int(`SELECT id FROM transactions WHERE dedupe_key = ?`, "receipt-test:"+name)
+}
+
+// uploadReceipt is Bert's upload of a receipt with this text.
+func (w *world) uploadReceipt(tx int64, text string) ledger.ReceiptView {
+	w.t.Helper()
+	r := w.e.upload(w.bert, txPath(tx, "/receipt"), formPart{"file", "kassabon.pdf", fakePDF(text)})
+	if r.status != http.StatusCreated {
+		w.t.Fatalf("upload: %d %s", r.status, r.body)
+	}
+	return decode[ledger.ReceiptView](w.t, r.body)
+}
+
 type receiptApplied struct {
 	Transaction ledger.Transaction `json:"transaction"`
 	Receipt     ledger.ReceiptView `json:"receipt"`
@@ -41,19 +60,7 @@ func TestReceiptFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expense := func(name string, cents int64) int64 { // a booked expense on Bert's account
-		w.exec(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_name, status, dedupe_key)
-			VALUES (?, ?, '2026-12-15', ?, 'booked', ?)`, w.bertAcc, cents, name, "receipt-test:"+name)
-		return w.int(`SELECT id FROM transactions WHERE dedupe_key = ?`, "receipt-test:"+name)
-	}
-	upload := func(tx int64, text string) ledger.ReceiptView {
-		t.Helper()
-		r := w.e.upload(w.bert, txPath(tx, "/receipt"), formPart{"file", "kassabon.pdf", fakePDF(text)})
-		if r.status != http.StatusCreated {
-			t.Fatalf("upload: %d %s", r.status, r.body)
-		}
-		return decode[ledger.ReceiptView](t, r.body)
-	}
+	expense, upload := w.receiptExpense, w.uploadReceipt
 	pick := func(tx int64, v ledger.ReceiptView, item int, category int64) ledger.ReceiptView {
 		t.Helper()
 		r := w.ok(w.bert, "PATCH", txPath(tx, "/receipt/items/"+id(v.Items[item].ID)), `{"categoryId":`+id(category)+`}`, 200)
@@ -120,6 +127,102 @@ func TestReceiptFlow(t *testing.T) {
 	w.ok(w.bert, "GET", txPath(tx3, "/receipt"), "", 404)
 	if n := w.int(`SELECT COUNT(*) FROM receipts WHERE transaction_id = ?`, tx3); n != 0 {
 		t.Errorf("receipt rows left: %d", n)
+	}
+}
+
+const twoLines = "OKAY VOORBEELDDORP\nBenaming Bedrag\nA 10001 Volkorenbrood proef 1 2,10 2,10\nA 10002 Afwasmiddel proef 1 3,15 3,15\nTotaal betaald € 5,25\n"
+
+// An AI answer is kept beside the category of a line (1.4.4): it survives, and it neither unblocks nor teaches anything.
+func TestReceiptItemAI(t *testing.T) {
+	w := newWorld(t)
+	s, ctx := ledger.New(w.e.db), t.Context()
+	tx := w.receiptExpense("Okay AI", -525)
+	v := w.uploadReceipt(tx, twoLines)
+	bread, soap := v.Items[0].ID, v.Items[1].ID
+	line := func(i int) ledger.ReceiptItem {
+		t.Helper()
+		v, err := s.Receipt(ctx, w.bert, tx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Items[i]
+	}
+	save := func(item, category int64) ledger.ReceiptItem {
+		t.Helper()
+		i, err := s.SaveReceiptItemAI(ctx, w.bert, tx, item, category)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return i
+	}
+	if i := line(0); i.AIAsked || i.AICategoryID != nil {
+		t.Errorf("fresh line: %+v", i)
+	}
+	u, err := s.ReceiptAIUnit(ctx, w.bert, tx, bread)
+	if want := (ledger.AIUnit{Direction: "out", Counterparty: v.Merchant, Communication: v.Items[0].Text}); err != nil || u != want || v.Merchant == "" {
+		t.Errorf("unit %+v %v, want %+v", u, err, want)
+	}
+
+	// An answer is no choice: the line still waits.
+	if i := save(bread, 2); i.ID != bread || i.AICategoryID == nil || *i.AICategoryID != 2 || !i.AIAsked || i.CategoryID != nil || i.Source != nil {
+		t.Errorf("answered: %+v", i)
+	}
+	v, _ = s.Receipt(ctx, w.bert, tx)
+	if v.ApplyBlocked == nil || *v.ApplyBlocked != "Kies nog een categorie voor 2 regels." {
+		t.Errorf("blocked: %v", v.ApplyBlocked)
+	}
+	w.ok(w.bert, "POST", txPath(tx, "/receipt/apply"), "", 400)
+	if i := save(bread, 0); i.AICategoryID != nil || !i.AIAsked {
+		t.Errorf("none: %+v", i)
+	}
+
+	// The category goes away: archived, merged, deleted.
+	w.exec(`INSERT INTO categories (id, name, type) VALUES (9201, 'Bakker Proef', 'expense'), (9202, 'Brood Proef', 'expense')`)
+	save(bread, 9201)
+	w.exec(`UPDATE categories SET archived_at = '2026-12-01T00:00:00Z' WHERE id = 9201`)
+	if i := line(0); i.AICategoryID != nil || !i.AIAsked {
+		t.Errorf("archived: %+v", i)
+	}
+	w.exec(`UPDATE categories SET archived_at = NULL WHERE id = 9201`)
+	w.ok(w.bert, "POST", "/api/categories/9201/merge", `{"into":9202}`, 200)
+	if i := line(0); i.AICategoryID == nil || *i.AICategoryID != 9202 {
+		t.Errorf("merged: %+v", i)
+	}
+	w.exec(`DELETE FROM categories WHERE id = 9202`)
+	if i := line(0); i.ID != bread || i.AICategoryID != nil {
+		t.Errorf("deleted: %+v", i)
+	}
+	if i := save(bread, 9202); i.AICategoryID != nil || !i.AIAsked { // deleted while the question ran
+		t.Errorf("answer of a deleted category: %+v", i)
+	}
+
+	// Who may not: nothing is read, nothing is stored.
+	other := w.uploadReceipt(w.receiptExpense("Okay AI 2", -525), twoLines)
+	refused := func(what string, viewer, item int64, want func(error) bool) {
+		t.Helper()
+		if u, err := s.ReceiptAIUnit(ctx, viewer, tx, item); !want(err) || u != (ledger.AIUnit{}) {
+			t.Errorf("%s: unit %+v %v", what, u, err)
+		}
+		if _, err := s.SaveReceiptItemAI(ctx, viewer, tx, item, 2); !want(err) {
+			t.Errorf("%s: save %v", what, err)
+		}
+	}
+	notFound := func(err error) bool { return errors.Is(err, apperr.ErrNotFound) }
+	refused("Partner, hidden", w.partner, soap, notFound)
+	refused("a line of another receipt", w.bert, other.Items[1].ID, notFound)
+	if i := line(1); i.AIAsked {
+		t.Errorf("stored for a refused call: %+v", i)
+	}
+
+	// Applied: read-only, and only what the user chose is learned.
+	save(soap, 6)
+	for _, i := range []int64{bread, soap} {
+		w.ok(w.bert, "PATCH", txPath(tx, "/receipt/items/"+id(i)), `{"categoryId":2}`, 200)
+	}
+	w.ok(w.bert, "POST", txPath(tx, "/receipt/apply"), "", 200)
+	refused("applied", w.bert, soap, func(err error) bool { return err != nil && strings.Contains(err.Error(), "al toegepast") })
+	if n := w.int(`SELECT COUNT(*) FROM receipt_mappings WHERE category_id <> 2`); n != 0 {
+		t.Errorf("%d learned lines with a category nobody chose", n)
 	}
 }
 

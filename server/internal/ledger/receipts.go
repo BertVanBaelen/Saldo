@@ -44,6 +44,9 @@ type ReceiptItem struct {
 	NetCents      int64   `json:"netCents"`
 	CategoryID    *int64  `json:"categoryId"`
 	Source        *string `json:"source"` // geleerd, gelijkaardig or zelf; nil without a category
+	// What Home AI said (1.4.4), a suggestion beside CategoryID: nil when it found none or the category is not live any more.
+	AICategoryID *int64 `json:"aiCategoryId"`
+	AIAsked      bool   `json:"aiAsked"`
 }
 
 // ReceiptGroup is one part of the split a receipt would make.
@@ -114,7 +117,8 @@ func loadReceipt(ctx context.Context, q categorise.DB, txID int64) (receiptRow, 
 }
 
 func receiptItems(ctx context.Context, q categorise.DB, receiptID int64) ([]ReceiptItem, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, position, text, quantity, cents, discount_cents, discount_text, category_id, source
+	rows, err := q.QueryContext(ctx, `SELECT id, position, text, quantity, cents, discount_cents, discount_text, category_id, source,
+		    (SELECT c.id FROM categories c WHERE c.id = ai_category_id AND c.archived_at IS NULL AND c.type = 'expense'), ai_asked_at IS NOT NULL
 		FROM receipt_items WHERE receipt_id = ? ORDER BY position`, receiptID)
 	if err != nil {
 		return nil, err
@@ -125,7 +129,7 @@ func receiptItems(ctx context.Context, q categorise.DB, receiptID int64) ([]Rece
 		var i ReceiptItem
 		var cat sql.NullInt64
 		var src sql.NullString
-		if err := rows.Scan(&i.ID, &i.Position, &i.Text, &i.Quantity, &i.Cents, &i.DiscountCents, &i.DiscountText, &cat, &src); err != nil {
+		if err := rows.Scan(&i.ID, &i.Position, &i.Text, &i.Quantity, &i.Cents, &i.DiscountCents, &i.DiscountText, &cat, &src, &i.AICategoryID, &i.AIAsked); err != nil {
 			return nil, err
 		}
 		i.NetCents = i.Cents + i.DiscountCents
@@ -552,6 +556,50 @@ func (s *Store) SetReceiptItemCategory(ctx context.Context, viewer, txID, itemID
 		res, err := tx.ExecContext(ctx, `UPDATE receipt_items SET category_id = ?, source = ? WHERE id = ? AND receipt_id = ?`, nullable(category), src, itemID, r.id)
 		return oneRow(res, err)
 	})
+}
+
+// ReceiptAIUnit is the question for Home AI about one line, for an editor of a
+// receipt in review: the shop and the text of the line, never an amount. It has no
+// Key: the answer belongs to the line (SaveReceiptItemAI), not to a counterparty.
+func (s *Store) ReceiptAIUnit(ctx context.Context, viewer, txID, itemID int64) (AIUnit, error) {
+	if _, err := editable(ctx, s.db, viewer, txID); err != nil {
+		return AIUnit{}, err
+	}
+	r, err := loadReceipt(ctx, s.db, txID)
+	if err != nil {
+		return AIUnit{}, err
+	}
+	if r.state != "review" {
+		return AIUnit{}, apperr.Conflict(msgApplied)
+	}
+	u := AIUnit{Direction: "out", Counterparty: r.merchant}
+	err = s.db.QueryRowContext(ctx, `SELECT text FROM receipt_items WHERE id = ? AND receipt_id = ?`, itemID, r.id).Scan(&u.Communication)
+	if errors.Is(err, sql.ErrNoRows) {
+		return AIUnit{}, apperr.ErrNotFound
+	}
+	if err != nil {
+		return AIUnit{}, err
+	}
+	return u, nil
+}
+
+// SaveReceiptItemAI stores what Home AI said about a line (category 0, or one that
+// is gone by now: no answer) and never touches the line's own category.
+func (s *Store) SaveReceiptItemAI(ctx context.Context, viewer, txID, itemID, category int64) (ReceiptItem, error) {
+	v, err := s.editReceipt(ctx, viewer, txID, func(tx *sql.Tx, r receiptRow) error {
+		res, err := tx.ExecContext(ctx, `UPDATE receipt_items SET ai_category_id = (SELECT id FROM categories WHERE id = ?),
+			ai_asked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? AND receipt_id = ?`, category, itemID, r.id)
+		return oneRow(res, err)
+	})
+	if err != nil {
+		return ReceiptItem{}, err
+	}
+	for _, i := range v.Items {
+		if i.ID == itemID {
+			return i, nil
+		}
+	}
+	return ReceiptItem{}, apperr.ErrNotFound // removed right after the save
 }
 
 // DeleteReceiptItem removes a line that was read wrongly; the rest takes its amount.

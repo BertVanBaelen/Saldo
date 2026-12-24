@@ -1,6 +1,6 @@
 # Saldo 1.4.3: say what the AI did for a transaction, and let the owner ask it now (design)
 
-Status: approved by the owner on 22 December 2026 ("het is oke, geen aanpassing nodig"). A short design for a small change. The plan is
+Status: approved by the owner on 22 December 2026 ("het is oke, geen aanpassing nodig"); changed on 24 December 2026 at the owner's request, see "Change of 24 December". A short design for a small change. The plan is
 `docs/superpowers/plans/2026-12-22-saldo-1-4-3-ask-ai.md`. The owner said they would merge PR #46 (version 1.4.2) first; this work is version **1.4.3**
 on a branch from `main`, and its version bump is the last step so a late merge of #46 only costs one conflict resolution.
 
@@ -35,9 +35,23 @@ Pressing the button asks Home AI now, stores the answer and shows the result: th
 geen voorstel" line. While it runs the button reads "AI denkt na…" and is busy. A failure shows the server's one-line Dutch message and keeps the old
 state. Nothing is applied without the owner's tap, as before.
 
+## Change of 24 December
+
+The owner asked for a reload AI icon button when the suggestion on a transaction was not made by AI. So with a non-AI suggestion on the row the button is
+an icon button in that line, and the "AI heeft dit nog niet bekeken." line is left out there:
+
+```
+Categorie
+  Voorstel: Boodschappen          [↻ AI]  [Gebruik voorstel]
+```
+
+Without any suggestion the text button "Vraag AI" of the table stays: a lone icon is unclear there. After an answer the text of the table shows under the
+offer line, without its button. When AI answers the category that is already offered, the list shows it once (decision 2) and the line says "AI stelt
+hetzelfde voor (24 dec)."; for that the state holds the answer's category: `{"state":…,"askedAt":…,"categoryId":2|null}` (`null` unless `answer`).
+
 ## Decisions
 
-1. **Two routes, loaded when a detail opens.** `GET /api/transactions/{id}/ai` answers `{"state":"answer"|"none"|"unasked","askedAt":"…Z"|null}` and
+1. **Two routes, loaded when a detail opens.** `GET /api/transactions/{id}/ai` answers `{"state":"answer"|"none"|"unasked","askedAt":"…Z"|null,"categoryId":n|null}` and
    `POST /api/transactions/{id}/ai` (no body) asks the add-on and answers the new state in the same shape. Both need edit permission on the row's
    account (hidden: 404, read-only: 403) and refuse a row that cannot be asked about (categorised, split, amount 0, no counterparty name, own-account
    transfer) with `400` "Voor deze transactie kan AI geen voorstel doen.". Errors of the ask: `409 ai_off` "AI staat uit of is nu niet klaar." (no

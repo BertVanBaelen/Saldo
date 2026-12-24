@@ -480,7 +480,7 @@ describe.each(['phone', 'desktop'] as const)('Transactie detail · suggestion of
     it.each([
       ['unasked', { state: 'unasked', askedAt: null, categoryId: null }, 'AI heeft dit nog niet bekeken.', 'Vraag AI'],
       ['none', none, 'AI vond geen voorstel (22 dec).', 'Vraag AI opnieuw'],
-      ['answer', answer(2), 'AI deed al een voorstel (22 dec).', 'Vraag AI opnieuw'],
+      ['answer', answer(10), 'AI stelde Wonen › Energie voor (22 dec).', 'Vraag AI opnieuw'],
     ] as [string, AIState, string, string][])('says the state "%s" with one button', async (_state, aiState, line, button) => {
       const { api, el, d } = await asking({ aiState });
       expect(d.getByText(line)).toBeTruthy();
@@ -531,7 +531,7 @@ describe.each(['phone', 'desktop'] as const)('Transactie detail · suggestion of
 
     it('loads them once for an answer the user decided before', async () => {
       const { api, d } = await asking({ aiState: answer(2) });
-      expect(d.getByText('AI deed al een voorstel (22 dec).')).toBeTruthy();
+      expect(d.getByText('AI stelde Boodschappen voor (22 dec).')).toBeTruthy();
       await settled(api);
       const lists = api.suggestions.mock.calls.length;
       await settled(api);
@@ -612,11 +612,30 @@ describe.each(['phone', 'desktop'] as const)('Transactie detail · suggestion of
       expect(btn.textContent).toBe('AI');
       expect(btn.querySelector('svg')).toBeTruthy();
       expect(d.queryByText('AI heeft dit nog niet bekeken.')).toBeNull();
-      api.suggestions.mockResolvedValue([sugg('bakkerij de graankorrel', 2), ai(10, 'out')]);
+      btn.focus();
       fireEvent.click(btn);
+      // The list keeps Saldo's own suggestion: the answer replaces it in this detail only.
       expect(await d.findByText('Voorstel van AI: Wonen › Energie')).toBeTruthy();
       expect(d.queryByText('Voorstel: Boodschappen')).toBeNull();
       expect(askBtn(el)).toBeNull();
+      expect(document.activeElement).toBe(useOffer(d));
+      fireEvent.click(useOffer(d));
+      await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 10 }));
+    });
+
+    it("keeps Saldo's own suggestion first beside an earlier answer of AI, and names that one", async () => {
+      // Only this row has an answer: a desktop opens the first row by itself.
+      const { api, d } = await asking({ suggestions: [sugg('bakkerij de graankorrel', 2)] }, (a) => a.aiState.mockImplementation(async (id: number) => (id === 112 ? answer(10) : none)));
+      expect(d.getByText('Voorstel: Boodschappen')).toBeTruthy();
+      expect(d.getByText('AI stelde Wonen › Energie voor (22 dec).')).toBeTruthy();
+      await settled(api);
+      expect(api.suggestions).toHaveBeenCalledTimes(1); // nothing newer to expect: the list never holds both
+    });
+
+    it('offers a category the user refused before when AI gives it now', async () => {
+      const { el, d } = await asking({ askAI: async () => answer(10) }); // the list does not offer it
+      fireEvent.click(askBtn(el)!);
+      expect(await d.findByText('Voorstel van AI: Wonen › Energie')).toBeTruthy();
     });
 
     it('says so when AI agrees', async () => {

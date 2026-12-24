@@ -203,16 +203,6 @@ describe('offerFor', () => {
     expect(offerFor([freq], 'Winkel Proef', -450)).toBe(freq);
     expect(offerFor([freq], 'Winkel Proef', 450)).toBe(freq);
   });
-
-  it('prefers the AI item when a frequency item also fits the counterparty', () => {
-    const freq = sug('winkel proef', 5);
-    const out = aiSug('winkel proef', 2, 'out');
-    expect(offerFor([freq, out], 'Winkel Proef', -450)).toBe(out);
-    // The AI answer is about the other direction: the frequency item is the only one that fits.
-    expect(offerFor([freq, out], 'Winkel Proef', 450)).toBe(freq);
-    // An AI item of another counterparty does not count.
-    expect(offerFor([freq, aiSug('andere winkel', 2, 'out')], 'Winkel Proef', -450)).toBe(freq);
-  });
 });
 
 describe('suggestionId', () => {

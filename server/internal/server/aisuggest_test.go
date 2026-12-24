@@ -244,38 +244,28 @@ func TestAISuggestionIsOffered(t *testing.T) {
 	}
 }
 
-// Since 1.4.3 an AI answer is offered beside a frequency suggestion of another
-// category (the frequency one first), and never twice for one category.
-func TestAIAnswerBesideFrequency(t *testing.T) {
+func TestAISuggestionHiddenWhenFrequencyOffered(t *testing.T) {
 	p := newPair(t)
 	const key = "bakker beide proef"
 	p.addRow(1, "Bakker Beide Proef", -100, "booked", 16, "manual")
 	p.addRow(1, "Bakker Beide Proef", -100, "booked", 16, "manual")
 	p.addRow(1, "Bakker Beide Proef", -100, "booked", nil, nil)
 	p.exec(`INSERT INTO categories (id, name, type) VALUES (9101, 'AI Proef', 'expense')`)
-	offered := func() string {
-		t.Helper()
-		var out []string
-		for _, s := range decode[[]categorise.Suggestion](t, p.bert("GET", "/api/suggestions", "").body) {
-			if s.CounterpartyKey == key {
-				out = append(out, fmt.Sprintf("%s:%d", s.Source, s.CategoryID))
+	p.aiAnswer(key, "out", 9101, "fake/a")
+	r := p.bert("GET", "/api/suggestions", "")
+	n := 0
+	for _, s := range decode[[]categorise.Suggestion](t, r.body) {
+		if s.CounterpartyKey == key {
+			n++
+			if s.Source != "frequency" {
+				t.Errorf("item %+v", s)
 			}
 		}
-		return strings.Join(out, " ")
 	}
-	p.aiAnswer(key, "out", 9101, "fake/a")
-	if got := offered(); got != "frequency:16 ai:9101" {
-		t.Errorf("another category: %q", got)
+	if n != 1 {
+		t.Errorf("%d items for %s, want the frequency one", n, key)
 	}
-	p.exec(`UPDATE ai_suggestions SET category_id = 16 WHERE counterparty_key = ?`, key)
-	if got := offered(); got != "frequency:16" {
-		t.Errorf("the same category: %q", got)
-	}
-	p.exec(`UPDATE ai_suggestions SET category_id = 9101 WHERE counterparty_key = ?`, key)
-	p.exec(`INSERT INTO category_suggestions (user_id, counterparty_key, category_id, confidence, state) VALUES (1, ?, 9101, 0, 'dismissed')`, key)
-	if got := offered(); got != "frequency:16" {
-		t.Errorf("a decided category: %q", got)
-	}
+	expectError(t, p.bert("POST", "/api/suggestions/confirm", `{"counterpartyKey":"bakker beide proef","categoryId":9101}`), http.StatusNotFound, "not_found")
 }
 
 // AIUnitOf: the question about one row, for an editor of its account only.

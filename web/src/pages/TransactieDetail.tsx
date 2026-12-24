@@ -208,7 +208,10 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, aiRead
 
   // An uncategorised row: what GET /api/suggestions offers for its counterparty, said in a line with one button (no pill, no drawer chip for it).
   const open = !ro && !t.category && !t.splits && !t.transfer;
-  const offer = open ? offerFor(suggestions, t.counterparty, t.amount) : null;
+  const listed = open ? offerFor(suggestions, t.counterparty, t.amount) : null;
+  /** The category AI chose when asked in this detail: it takes the place of Saldo's own suggestion here, and only here. */
+  const [chosen, setChosen] = useState<number | null>(null);
+  const offer: Pick<Suggestion, 'source' | 'categoryId'> | null = open && chosen !== null && chosen !== listed?.categoryId ? { source: 'ai', categoryId: chosen } : listed;
   const offerCat = offer ? live.get(offer.categoryId) : undefined;
   // What AI did for the row, once everything that decides whether there is an AI offer has loaded. A failed read shows nothing.
   const askable = !!aiReady && open && !!suggestions && !!tree && offer?.source !== 'ai';
@@ -216,15 +219,13 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, aiRead
     async (signal) => {
       if (!askable) return null;
       const st = await api.aiState(t.id, signal);
-      // The page has its suggestions from before the step that asks after a sync: an answer it does not offer may be newer.
-      if (st.state === 'answer' && st.categoryId !== offer?.categoryId) onAsked?.();
+      // The page has its suggestions from before the step that asks after a sync: an answer to a row without any may be newer.
+      if (st.state === 'answer' && !offer) onAsked?.();
       return st;
     },
     [t.id, askable],
   );
   const [asking, setAsking] = useState(false);
-  /** The suggestions on screen when AI answered with a category: until the page has new ones, its offer is on the way. */
-  const askedOn = useRef<Suggestion[] | undefined>(undefined);
 
   const [note, setNote] = useState(t.note ?? '');
   const [rule, setRule] = useState(false);
@@ -254,11 +255,6 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, aiRead
   // A layout effect, so focus moves in the same commit that swaps the view: with useEffect it ran after paint,
   // leaving a moment where the removed button's focus had fallen back to <body>.
   useLayoutEffect(() => {
-    if (askedOn.current && askedOn.current !== suggestions) {
-      askedOn.current = undefined;
-      // "Vraag AI" made way for the offer and took the focus with it; a user who went elsewhere meanwhile stays there.
-      if (offer?.source === 'ai' && document.activeElement === document.body) focusKey.current = 'use-offer';
-    }
     const k = focusKey.current;
     if (!k) return;
     focusKey.current = null;
@@ -308,9 +304,12 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, aiRead
     setAsking(true);
     try {
       const st = await api.askAI(t.id);
-      if (st.state === 'answer') askedOn.current = suggestions;
-      ai.setData(st);
-      onAsked?.();
+      if (st.categoryId !== null && st.categoryId !== listed?.categoryId && live.has(st.categoryId)) {
+        setChosen(st.categoryId);
+        // "Vraag AI" makes way for the offer: its focus goes along, a user who went elsewhere meanwhile stays there.
+        if ((document.activeElement as HTMLElement | null)?.dataset.key === 'ask-ai') focusKey.current = 'use-offer';
+      } else ai.setData(st);
+      onAsked?.(); // for the list of transactions
     } catch (e) {
       toast(errorMessage(e));
     } finally {
@@ -721,7 +720,10 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, aiRead
     if (st?.state === 'unasked') aiLine = offerCat ? '' : 'AI heeft dit nog niet bekeken.';
     else if (st?.state === 'none') aiLine = 'AI vond geen voorstel' + when;
     else if (st && st.categoryId === offer?.categoryId) aiLine = 'AI stelt hetzelfde voor' + when;
-    else if (st && askedOn.current !== suggestions) aiLine = 'AI deed al een voorstel' + when;
+    else if (st) {
+      const c = live.get(st.categoryId!);
+      aiLine = (c ? 'AI stelde ' + categoryLabel(c, live) + ' voor' : 'AI deed al een voorstel') + when;
+    }
     const askLabel = asking ? 'AI denkt na…' : st?.state === 'unasked' ? 'Vraag AI' : 'Vraag AI opnieuw';
     // In the line of an offer it is a short button beside "Gebruik voorstel"; on its own it says what it does.
     const askBtn = st && (

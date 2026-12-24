@@ -216,9 +216,9 @@ func (s *Store) SaveAIAnswer(ctx context.Context, u AIUnit, categoryID int64, mo
 // aiSuggestions are the AI items offered to the viewer, newest row first: one
 // per (key, direction) of the open rows (no category, no split part, amount not
 // 0) on the accounts the viewer may edit, with a stored answer whose category is
-// live and of the direction's type, unless the frequency list freq offers the
-// same category for the key or the viewer decided (key, category) before. The
-// answer is stored viewer-free: only the viewer's own open rows reach it.
+// live and of the direction's type, for a key the frequency list freq does not
+// hold, unless the viewer decided (key, category) before. The answer is stored
+// viewer-free: only the viewer's own open rows reach it.
 func aiSuggestions(ctx context.Context, q categorise.DB, viewer int64, freq []categorise.Suggestion) ([]categorise.Suggestion, error) {
 	answers := map[string]int64{} // key + "\x00" + direction
 	if err := eachString(ctx, q, `SELECT a.counterparty_key, a.direction, a.category_id FROM ai_suggestions a WHERE `+validAnswer,
@@ -232,9 +232,9 @@ func aiSuggestions(ctx context.Context, q categorise.DB, viewer int64, freq []ca
 	if len(answers) == 0 {
 		return nil, nil
 	}
-	skip := map[string]bool{} // key + "\x00" + category: offered by the frequency list, or decided
+	skip := map[string]bool{} // a key the frequency list offers, or key + "\x00" + category decided
 	for _, sg := range freq {
-		skip[sg.CounterpartyKey+"\x00"+strconv.FormatInt(sg.CategoryID, 10)] = true
+		skip[sg.CounterpartyKey] = true
 	}
 	if err := eachString(ctx, q, `SELECT counterparty_key, category_id FROM category_suggestions
 		WHERE user_id = ? AND state IN ('confirmed', 'dismissed')`, func(v ...string) { skip[v[0]+"\x00"+v[1]] = true }, viewer); err != nil {
@@ -253,7 +253,7 @@ func aiSuggestions(ctx context.Context, q categorise.DB, viewer int64, freq []ca
 			return
 		}
 		category, ok := answers[id]
-		if key == "" || !ok || skip[key+"\x00"+strconv.FormatInt(category, 10)] {
+		if key == "" || !ok || skip[key] || skip[key+"\x00"+strconv.FormatInt(category, 10)] {
 			return
 		}
 		at[id] = len(out)

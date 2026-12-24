@@ -35,7 +35,7 @@ func (s *Store) Suggestions(ctx context.Context, viewer int64) ([]categorise.Sug
 }
 
 // suggestions are every suggestion offered to the viewer: the frequency ones,
-// then the AI ones that offer another category than those do (aiSuggestions).
+// then the AI ones for the keys those leave (aiSuggestions).
 func suggestions(ctx context.Context, q categorise.DB, viewer int64) ([]categorise.Suggestion, error) {
 	list, err := frequencySuggestions(ctx, q, viewer)
 	if err != nil {

@@ -2689,51 +2689,6 @@ describe('Categorieën en regels · Suggesties', () => {
     expect(card.getByRole('button', { name: 'Maak regel' })).toBeTruthy();
   });
 
-  // 1.4.3: an AI answer is listed beside a frequency suggestion of another category. Both are about the same waiting rows.
-  describe('two cards for one counterparty', () => {
-    const freq = SUGG[0]; // Bakkerij De Graankorrel, 2 rows wait
-    const same: Suggestion = { ...AI, counterpartyKey: freq.counterpartyKey, counterparty: freq.counterparty, categoryId: 3, open: 2 };
-    const cards = () => Array.from(document.querySelectorAll('article'));
-    const openCards = async (suggestions: Suggestion[]) => {
-      const api = stub({ suggestions });
-      renderAt('/categorieen?tab=suggesties');
-      await screen.findAllByText(freq.counterparty, { selector: '.ct-sugg-name' });
-      return api;
-    };
-
-    it('does not call the counterparty new on the AI card', async () => {
-      await openCards([freq, same]);
-      expect(within(cards()[0]).getByText('11 keer gezien · 2 transacties wachten')).toBeTruthy();
-      expect(within(cards()[1]).getByText('2 transacties wachten')).toBeTruthy();
-    });
-
-    it.each([
-      ['the frequency card', 0],
-      ['the AI card', 1],
-    ])('confirming %s takes the other one away when no row waits any more', async (_what, i) => {
-      await openCards([freq, same, AI]);
-      fireEvent.click(within(cards()[i]).getByRole('button', { name: 'Bevestigen' }));
-      await waitFor(() => expect(cards()).toHaveLength(1));
-      expect(within(cards()[0]).getByText(AI.counterparty)).toBeTruthy();
-      await waitFor(() => expect(document.activeElement).toBe(within(cards()[0]).getByRole('button', { name: 'Bevestigen' })));
-    });
-
-    it('keeps the frequency card for the rows of the other direction, with their count', async () => {
-      const api = await openCards([{ ...freq, open: 3 }, same]);
-      api.confirmSuggestion.mockResolvedValue({ updated: 2, rule: null });
-      fireEvent.click(within(cards()[1]).getByRole('button', { name: 'Bevestigen' }));
-      await waitFor(() => expect(cards()).toHaveLength(1));
-      expect(within(cards()[0]).getByText('11 keer gezien · 1 transactie wacht')).toBeTruthy();
-    });
-
-    it('ignoring one keeps the other', async () => {
-      await openCards([freq, same]);
-      fireEvent.click(within(cards()[1]).getByRole('button', { name: 'Negeren' }));
-      await waitFor(() => expect(cards()).toHaveLength(1));
-      expect(within(cards()[0]).getByText('11 keer gezien · 2 transacties wachten')).toBeTruthy();
-    });
-  });
-
   it('shows the empty state, and the error with retry', async () => {
     const api = stub({ suggestions: [] });
     api.suggestions.mockRejectedValueOnce(new ApiError(500, 'internal', 'Er ging iets mis op de server (500). Probeer het opnieuw.'));

@@ -29,7 +29,8 @@
 .rcp-ask { display: flex; flex-direction: column; gap: 8px; }
 .rcp-ask .btn[aria-disabled="true"], .rcp-ai-btn[aria-disabled="true"] { opacity: 0.6; }
 .rcp-ai { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px 8px; font-size: 13px; line-height: 1.4; color: var(--muted); }
-.rcp-ai--offer { padding: 4px 4px 4px 12px; border-radius: 14px; border: 1px dashed var(--green); background: var(--soft); color: var(--greenText); font-size: 14px; }
+/* An offer has one button: a long path takes more lines beside it */
+.rcp-ai--offer { flex-wrap: nowrap; padding: 4px 4px 4px 12px; border-radius: 14px; border: 1px dashed var(--green); background: var(--soft); color: var(--greenText); font-size: 14px; }
 .rcp-ai-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .rcp-ai--offer .rcp-ai-text { padding: 6px 0; font-weight: 600; }
 .rcp-ai-btn {

@@ -227,6 +227,19 @@ describe('AI on the lines of a receipt (1.4.4)', () => {
     expect(await screen.findByText('Regel 3 van 3')).toBeTruthy();
   });
 
+  it('uses a suggestion in the overview: the line keeps the focus of the button that is gone', async () => {
+    const view = { ...RECEIPT_VIEW, items: RECEIPT_VIEW.items.map((i) => (i.id === 3 ? answered(3, 2) : i)) };
+    const set = vi.spyOn(api, 'setReceiptItemCategory').mockImplementation(picked(view));
+    setup(view, { aiStatus: on });
+    const use = await screen.findByRole('button', { name: 'Gebruik voorstel' });
+    use.focus();
+    fireEvent.click(use);
+    expect(await within(line('BACON 125G')).findByText('zelf')).toBeTruthy();
+    expect(set).toHaveBeenCalledWith(112, 3, 2);
+    expect(screen.queryByRole('button', { name: 'Gebruik voorstel' })).toBeNull();
+    expect(document.activeElement).toBe(line('BACON 125G'));
+  });
+
   it('shows a stored suggestion when AI is off, and nothing for a category the tree does not know', async () => {
     setup({ ...RECEIPT_VIEW, items: RECEIPT_VIEW.items.map((i) => (i.id === 3 ? answered(3, 2) : i.id === 4 ? answered(4, 999) : i)) });
     expect(await screen.findByText('Voorstel van AI: Boodschappen')).toBeTruthy();

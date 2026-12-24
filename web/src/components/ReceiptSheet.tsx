@@ -120,6 +120,12 @@ function Body({ transactionId, bookingDate, categoryId, cats, initial, onApplied
     }
   };
   const pick = (itemId: number, categoryId: number) => run(itemId, async () => show(await api.setReceiptItemCategory(transactionId, itemId, categoryId)));
+  // "Gebruik voorstel" in the overview: the button is gone after it, so its line takes the focus.
+  const takeOffer = (itemId: number, categoryId: number) =>
+    run(itemId, async () => {
+      show(await api.setReceiptItemCategory(transactionId, itemId, categoryId));
+      focusSel.current = `[data-key="line-${itemId}"]`;
+    });
   const pickRest = (categoryId: number) => run('rest', async () => show(await api.setReceiptRest(transactionId, categoryId)));
   // A pick in the steps: on to the next line still to do (after this one, else from the start); none left: the overview.
   const pickStep = (itemId: number, categoryId: number) =>
@@ -311,7 +317,7 @@ function Body({ transactionId, bookingDate, categoryId, cats, initial, onApplied
           ready={aiReady}
           disabled={off || round !== null}
           asking={round?.id === item.id}
-          onUse={(id) => void (step === 'steps' ? pickStep(item.id, id) : pick(item.id, id))}
+          onUse={(id) => void (step === 'steps' ? pickStep(item.id, id) : takeOffer(item.id, id))}
           onAsk={() => void askAI([item.id], item.id)}
         />
         {aiError?.at === item.id && <FormError>{aiError.text}</FormError>}

@@ -2,11 +2,14 @@ package server
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
 	"github.com/BertVanBaelen/Saldo/server/internal/categorise"
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 )
@@ -241,28 +244,115 @@ func TestAISuggestionIsOffered(t *testing.T) {
 	}
 }
 
-func TestAISuggestionHiddenWhenFrequencyOffered(t *testing.T) {
+// Since 1.4.3 an AI answer is offered beside a frequency suggestion of another
+// category (the frequency one first), and never twice for one category.
+func TestAIAnswerBesideFrequency(t *testing.T) {
 	p := newPair(t)
 	const key = "bakker beide proef"
 	p.addRow(1, "Bakker Beide Proef", -100, "booked", 16, "manual")
 	p.addRow(1, "Bakker Beide Proef", -100, "booked", 16, "manual")
 	p.addRow(1, "Bakker Beide Proef", -100, "booked", nil, nil)
 	p.exec(`INSERT INTO categories (id, name, type) VALUES (9101, 'AI Proef', 'expense')`)
-	p.aiAnswer(key, "out", 9101, "fake/a")
-	r := p.bert("GET", "/api/suggestions", "")
-	n := 0
-	for _, s := range decode[[]categorise.Suggestion](t, r.body) {
-		if s.CounterpartyKey == key {
-			n++
-			if s.Source != "frequency" {
-				t.Errorf("item %+v", s)
+	offered := func() string {
+		t.Helper()
+		var out []string
+		for _, s := range decode[[]categorise.Suggestion](t, p.bert("GET", "/api/suggestions", "").body) {
+			if s.CounterpartyKey == key {
+				out = append(out, fmt.Sprintf("%s:%d", s.Source, s.CategoryID))
 			}
 		}
+		return strings.Join(out, " ")
 	}
-	if n != 1 {
-		t.Errorf("%d items for %s, want the frequency one", n, key)
+	p.aiAnswer(key, "out", 9101, "fake/a")
+	if got := offered(); got != "frequency:16 ai:9101" {
+		t.Errorf("another category: %q", got)
 	}
-	expectError(t, p.bert("POST", "/api/suggestions/confirm", `{"counterpartyKey":"bakker beide proef","categoryId":9101}`), http.StatusNotFound, "not_found")
+	p.exec(`UPDATE ai_suggestions SET category_id = 16 WHERE counterparty_key = ?`, key)
+	if got := offered(); got != "frequency:16" {
+		t.Errorf("the same category: %q", got)
+	}
+	p.exec(`UPDATE ai_suggestions SET category_id = 9101 WHERE counterparty_key = ?`, key)
+	p.exec(`INSERT INTO category_suggestions (user_id, counterparty_key, category_id, confidence, state) VALUES (1, ?, 9101, 0, 'dismissed')`, key)
+	if got := offered(); got != "frequency:16" {
+		t.Errorf("a decided category: %q", got)
+	}
+}
+
+// AIUnitOf: the question about one row, for an editor of its account only.
+func TestAIUnitOf(t *testing.T) {
+	p := newPair(t)
+	s, ctx := ledger.New(p.db), context.Background()
+	const day = "2025-01-15" // long before the 90 days of AIUnits: the owner asked, so its age does not matter
+	open := p.aiRow(1, "Winkel  ALFA Proef", -1200, day, "aankoop", "")
+	refund := p.aiRow(1, "Winkel Alfa Proef", 500, day, "terug", "")
+	shared := p.aiRow(4, "Gedeeld Proef", -100, day, "", "")
+	for id, want := range map[int64]ledger.AIUnit{
+		open:   {Key: "winkel alfa proef", Direction: "out", Counterparty: "Winkel  ALFA Proef", Communication: "aankoop"},
+		refund: {Key: "winkel alfa proef", Direction: "in", Counterparty: "Winkel Alfa Proef", Communication: "terug"},
+	} {
+		if u, err := s.AIUnitOf(ctx, 1, id); err != nil || u != want {
+			t.Errorf("unit %+v, %v, want %+v", u, err, want)
+		}
+	}
+
+	p.exec(`UPDATE account_access SET permission = 'read' WHERE account_id = 4 AND user_id = 2`)
+	if _, err := s.AIUnitOf(ctx, 2, open); !errors.Is(err, apperr.ErrNotFound) {
+		t.Errorf("a hidden row: %v", err)
+	}
+	if _, err := s.AIUnitOf(ctx, 2, shared); !errors.Is(err, apperr.ErrForbidden) {
+		t.Errorf("a read-only row: %v", err)
+	}
+
+	var ownIBAN string
+	if err := p.db.QueryRow(`SELECT iban FROM accounts WHERE id = 2`).Scan(&ownIBAN); err != nil {
+		t.Fatal(err)
+	}
+	categorised := p.aiRow(1, "Gecategoriseerd Proef", -100, day, "", "")
+	p.exec(`UPDATE transactions SET category_id = 16, category_origin = 'manual' WHERE id = ?`, categorised)
+	split := p.aiRow(1, "Gesplitst Proef", -350, day, "", "")
+	p.exec(`INSERT INTO transaction_splits (transaction_id, category_id, amount) VALUES (?, 2, -200), (?, 3, -150)`, split, split)
+	for name, id := range map[string]int64{
+		"categorised": categorised,
+		"split":       split,
+		"amount 0":    p.aiRow(1, "Nul Proef", 0, day, "", ""),
+		"nameless":    p.aiRow(1, "  ", -100, day, "mededeling proef", ""),
+		"own account": p.aiRow(1, "Eigen Rekening Proef", -100, day, "", " "+strings.ToLower(ownIBAN)+" "),
+	} {
+		var invalid *apperr.InvalidError
+		if _, err := s.AIUnitOf(ctx, 1, id); !errors.As(err, &invalid) || invalid.Message != "Voor deze transactie kan AI geen voorstel doen." {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// AIStateOf: what is stored for a unit, with the rule of what is offered (a live category of the direction's type).
+func TestAIStateOf(t *testing.T) {
+	p := newPair(t)
+	s := ledger.New(p.db)
+	p.exec(`INSERT INTO categories (id, name, type, archived_at) VALUES (9001, 'Weg Proef', 'expense', '2026-10-01T00:00:00Z')`)
+	p.exec(`INSERT INTO ai_suggestions (counterparty_key, direction, category_id, model, created_at) VALUES
+		('geen proef', 'out', NULL, 'fake/a', '2026-11-02T10:00:00Z'), ('archief proef', 'out', 9001, 'fake/a', '2026-11-02T10:00:00Z'),
+		('type proef', 'out', 7, 'fake/a', '2026-11-02T10:00:00Z'), ('wel proef', 'out', 16, 'fake/a', '2026-11-02T10:00:00Z')`)
+	for _, c := range []struct{ key, direction, want string }{
+		{"nooit proef", "out", "unasked - -"},
+		{"wel proef", "in", "unasked - -"},
+		{"geen proef", "out", "none 2026-11-02T10:00:00Z -"},
+		{"archief proef", "out", "none 2026-11-02T10:00:00Z -"},
+		{"type proef", "out", "none 2026-11-02T10:00:00Z -"},
+		{"wel proef", "out", "answer 2026-11-02T10:00:00Z 16"},
+	} {
+		st, err := s.AIStateOf(context.Background(), ledger.AIUnit{Key: c.key, Direction: c.direction})
+		at, category := "-", "-"
+		if st.AskedAt != nil {
+			at = *st.AskedAt
+		}
+		if st.CategoryID != nil {
+			category = fmt.Sprint(*st.CategoryID)
+		}
+		if got := st.State + " " + at + " " + category; err != nil || got != c.want {
+			t.Errorf("%s/%s: %q, %v, want %q", c.key, c.direction, got, err, c.want)
+		}
+	}
 }
 
 // Review Focus 5: an answer is stored viewer-free, the list is per viewer.

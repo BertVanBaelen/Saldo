@@ -2,16 +2,20 @@ package ledger
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strconv"
 	"time"
 
+	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
 	"github.com/BertVanBaelen/Saldo/server/internal/categorise"
 )
 
 // AI suggestions (the home-ai add-on; the Saldo side is described in docs/architecture.md, the add-on's contract in docs/contract-v1.md of the home-ai repository):
 // the job asks the add-on about units and stores one answer per unit in
-// ai_suggestions, user- and account-free.
+// ai_suggestions, user- and account-free. Since 1.4.3 an editor may also have it
+// asked about one row (AIUnitOf, ai.Service.Ask), and the detail of that row
+// says what is stored (AIStateOf).
 
 // AIUnit is what the add-on is asked about: a normalised counterparty key and
 // a direction ("in" or "out", the sign of the amount), with the newest open
@@ -40,13 +44,10 @@ const validAnswer = `EXISTS (SELECT 1 FROM categories c WHERE c.id = a.category_
 // of this model, or a "no answer" of this model younger than 30 days. An answer
 // whose category is archived or of the other type counts as "no answer".
 func (s *Store) AIUnits(ctx context.Context, now time.Time, model string, limit int) ([]AIUnit, error) {
-	own := map[string]bool{}
-	if err := eachString(ctx, s.db, `SELECT iban FROM accounts WHERE iban IS NOT NULL`, func(v ...string) {
-		own[NormalizeIBAN(v[0])] = true
-	}); err != nil {
+	own, err := ownIBANs(ctx, s.db)
+	if err != nil {
 		return nil, err
 	}
-	delete(own, "")
 	skip := map[string]bool{} // key, or key + "\x00" + direction
 	if err := eachString(ctx, s.db, `SELECT counterparty_key FROM category_suggestions WHERE state IN ('confirmed', 'dismissed')`,
 		func(v ...string) { skip[v[0]] = true }); err != nil {
@@ -73,7 +74,7 @@ func (s *Store) AIUnits(ctx context.Context, now time.Time, model string, limit 
 
 	var out []AIUnit
 	seen := map[string]bool{}
-	err := eachString(ctx, s.db, `SELECT t.counterparty_name, t.communication, COALESCE(t.counterparty_iban, ''),
+	err = eachString(ctx, s.db, `SELECT t.counterparty_name, t.communication, COALESCE(t.counterparty_iban, ''),
 		    CASE WHEN t.amount < 0 THEN 'out' ELSE 'in' END
 		FROM transactions t
 		WHERE t.category_id IS NULL AND `+noSplit+` AND t.amount <> 0 AND t.booking_date >= ?
@@ -88,6 +89,73 @@ func (s *Store) AIUnits(ctx context.Context, now time.Time, model string, limit 
 		out = append(out, u)
 	}, now.AddDate(0, 0, -90).Format("2006-01-02"))
 	return out, err
+}
+
+// ownIBANs are the normalised IBANs of every account in Saldo: a row to or from
+// one is a transfer, never a question for the add-on.
+func ownIBANs(ctx context.Context, q categorise.DB) (map[string]bool, error) {
+	own := map[string]bool{}
+	err := eachString(ctx, q, `SELECT iban FROM accounts WHERE iban IS NOT NULL`, func(v ...string) { own[NormalizeIBAN(v[0])] = true })
+	delete(own, "")
+	return own, err
+}
+
+// AIUnitOf is the question about one row, for a viewer who may edit it
+// (ErrNotFound for a hidden row, ErrForbidden for a read-only one). A row AIUnits
+// would never ask about (categorised, split, amount 0, no counterparty name, an
+// own-account transfer) is invalid; its age, a frequency suggestion and an
+// earlier answer do not matter here, because the user asked.
+func (s *Store) AIUnitOf(ctx context.Context, viewer, id int64) (AIUnit, error) {
+	t, err := editable(ctx, s.db, viewer, id)
+	if err != nil {
+		return AIUnit{}, err
+	}
+	u := AIUnit{Key: categorise.Normalise(t.counterparty), Direction: "in", Counterparty: t.counterparty}
+	if t.amount < 0 {
+		u.Direction = "out"
+	}
+	var iban string
+	if err := s.db.QueryRowContext(ctx, `SELECT communication, COALESCE(counterparty_iban, '') FROM transactions WHERE id = ?`, id).
+		Scan(&u.Communication, &iban); err != nil {
+		return AIUnit{}, err
+	}
+	own, err := ownIBANs(ctx, s.db)
+	if err != nil {
+		return AIUnit{}, err
+	}
+	if t.category.Valid || t.split || t.amount == 0 || u.Key == "" || own[NormalizeIBAN(iban)] {
+		return AIUnit{}, apperr.Invalid("Voor deze transactie kan AI geen voorstel doen.")
+	}
+	return u, nil
+}
+
+// AIState is what is stored for a unit: "answer" (a category that may be
+// offered), "none" (no answer, or one whose category is archived or of the other
+// type) or "unasked". AskedAt is nil when unasked, CategoryID unless "answer".
+type AIState struct {
+	State      string  `json:"state"`
+	AskedAt    *string `json:"askedAt"`
+	CategoryID *int64  `json:"categoryId"`
+}
+
+// AIStateOf reads the state of a unit. The caller has checked the access to the
+// row the unit came from (AIUnitOf).
+func (s *Store) AIStateOf(ctx context.Context, u AIUnit) (AIState, error) {
+	st := AIState{State: "none"}
+	var valid bool
+	err := s.db.QueryRowContext(ctx, `SELECT created_at, category_id, `+validAnswer+` FROM ai_suggestions a
+		WHERE counterparty_key = ? AND direction = ?`, u.Key, u.Direction).Scan(&st.AskedAt, &st.CategoryID, &valid)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return AIState{State: "unasked"}, nil
+	case err != nil:
+		return AIState{}, err
+	case valid:
+		st.State = "answer"
+	default:
+		st.CategoryID = nil
+	}
+	return st, nil
 }
 
 // AICandidates are the live categories of the type of direction ("income" for
@@ -135,9 +203,9 @@ func (s *Store) SaveAIAnswer(ctx context.Context, u AIUnit, categoryID int64, mo
 // aiSuggestions are the AI items offered to the viewer, newest row first: one
 // per (key, direction) of the open rows (no category, no split part, amount not
 // 0) on the accounts the viewer may edit, with a stored answer whose category is
-// live and of the direction's type, for a key the frequency list freq does not
-// hold, unless the viewer decided (key, category) before. The answer is stored
-// viewer-free: only the viewer's own open rows reach it.
+// live and of the direction's type, unless the frequency list freq offers the
+// same category for the key or the viewer decided (key, category) before. The
+// answer is stored viewer-free: only the viewer's own open rows reach it.
 func aiSuggestions(ctx context.Context, q categorise.DB, viewer int64, freq []categorise.Suggestion) ([]categorise.Suggestion, error) {
 	answers := map[string]int64{} // key + "\x00" + direction
 	if err := eachString(ctx, q, `SELECT a.counterparty_key, a.direction, a.category_id FROM ai_suggestions a WHERE `+validAnswer,
@@ -151,9 +219,9 @@ func aiSuggestions(ctx context.Context, q categorise.DB, viewer int64, freq []ca
 	if len(answers) == 0 {
 		return nil, nil
 	}
-	skip := map[string]bool{} // a key the frequency list offers, or key + "\x00" + category decided
+	skip := map[string]bool{} // key + "\x00" + category: offered by the frequency list, or decided
 	for _, sg := range freq {
-		skip[sg.CounterpartyKey] = true
+		skip[sg.CounterpartyKey+"\x00"+strconv.FormatInt(sg.CategoryID, 10)] = true
 	}
 	if err := eachString(ctx, q, `SELECT counterparty_key, category_id FROM category_suggestions
 		WHERE user_id = ? AND state IN ('confirmed', 'dismissed')`, func(v ...string) { skip[v[0]+"\x00"+v[1]] = true }, viewer); err != nil {
@@ -172,7 +240,7 @@ func aiSuggestions(ctx context.Context, q categorise.DB, viewer int64, freq []ca
 			return
 		}
 		category, ok := answers[id]
-		if key == "" || !ok || skip[key] || skip[key+"\x00"+strconv.FormatInt(category, 10)] {
+		if key == "" || !ok || skip[key+"\x00"+strconv.FormatInt(category, 10)] {
 			return
 		}
 		at[id] = len(out)

@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/ai"
+	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 )
 
 // deadlineAI notes the deadline Status was given.
@@ -103,4 +106,145 @@ func TestAIStatus(t *testing.T) {
 		t.Errorf("the add-on was sent %q", auth)
 	}
 	get(ai.HTTP{Host: host, Secret: "een-andere-sleutel-12345", Client: to}, off)
+}
+
+// aiPair is newPair with an add-on; its log comes back too.
+func aiPair(t *testing.T, c ai.Classifier) (*pair, *bytes.Buffer) {
+	t.Helper()
+	log := &bytes.Buffer{}
+	set := func(o *Options) { o.AI, o.Logger = c, slog.New(slog.NewTextHandler(log, nil)) }
+	h, d := demoServer(t, set)
+	o := Options{DB: d, Version: "test", Demo: true, Clock: demoClock}
+	set(&o)
+	asPartner(&o)
+	return &pair{t: t, db: d, bertH: h, partnerH: New(o)}, log
+}
+
+// refused are the rows neither AI route answers for: another user's, a row that
+// does not exist, a read-only member's and one AI has nothing to say about.
+func (p *pair) refused(method string) {
+	p.t.Helper()
+	p.exec(`UPDATE account_access SET permission = 'read' WHERE account_id = 4 AND user_id = 2`)
+	expectError(p.t, p.partner(method, txPath(p.addRow(1, "Verborgen Proef", -100, "booked", nil, nil), "/ai"), ""), http.StatusNotFound, "not_found")
+	expectError(p.t, p.bert(method, txPath(999999, "/ai"), ""), http.StatusNotFound, "not_found")
+	expectError(p.t, p.partner(method, txPath(p.addRow(4, "Alleen Lezen Proef", -100, "booked", nil, nil), "/ai"), ""), http.StatusForbidden, "forbidden")
+	msg := expectError(p.t, p.bert(method, txPath(p.addRow(1, "Gecategoriseerd Proef", -100, "booked", 16, "manual"), "/ai"), ""), http.StatusBadRequest, "invalid")
+	if msg != "Voor deze transactie kan AI geen voorstel doen." {
+		p.t.Errorf("message %q", msg)
+	}
+}
+
+// GET /api/transactions/{id}/ai (1.4.3): what is stored for the row, asking nobody.
+func TestTransactionAIState(t *testing.T) {
+	fake := &ai.Fake{}
+	fake.SetStatus(ai.Status{Enabled: true, Provider: "fake", Model: "m", Ready: true})
+	p, _ := aiPair(t, fake)
+	path := txPath(p.addRow(1, "Winkel Proef", -100, "booked", nil, nil), "/ai")
+	state := func(want string) {
+		t.Helper()
+		r := p.bert("GET", path, "")
+		if r.status != http.StatusOK {
+			t.Fatalf("%d %s", r.status, r.body)
+		}
+		equalJSON(t, r.body, want)
+	}
+	state(`{"state":"unasked","askedAt":null,"categoryId":null}`)
+	p.exec(`INSERT INTO ai_suggestions (counterparty_key, direction, category_id, model, created_at) VALUES ('winkel proef', 'out', NULL, 'fake/m', '2026-11-02T10:00:00Z')`)
+	state(`{"state":"none","askedAt":"2026-11-02T10:00:00Z","categoryId":null}`)
+	p.exec(`UPDATE ai_suggestions SET category_id = 16`)
+	state(`{"state":"answer","askedAt":"2026-11-02T10:00:00Z","categoryId":16}`)
+	p.refused("GET")
+	if n := len(fake.Reqs()); n != 0 {
+		t.Errorf("the add-on was asked %d times", n)
+	}
+	expectError(t, newEnv(t).get("/api/transactions/1/ai", ""), http.StatusUnauthorized, "unauthorized")
+}
+
+// POST /api/transactions/{id}/ai (1.4.3): one question now.
+func TestAskAI(t *testing.T) {
+	on := ai.Status{Enabled: true, Provider: "fake", Model: "m", Ready: true}
+	fake := &ai.Fake{}
+	fake.SetStatus(on)
+	p, log := aiPair(t, fake)
+	path := txPath(p.addRow(1, "Winkel Proef", -100, "booked", nil, nil), "/ai")
+	ask := func(category int64, wantState string) {
+		t.Helper()
+		fake.Func = func(ai.Req) (ai.Answer, error) { return ai.Answer{CategoryID: category}, nil }
+		r := p.bert("POST", path, "")
+		if r.status != http.StatusOK {
+			t.Fatalf("%d %s", r.status, r.body)
+		}
+		st := decode[ledger.AIState](t, r.body)
+		if st.State != wantState || st.AskedAt == nil || (wantState == "answer") != (st.CategoryID != nil && *st.CategoryID == category) {
+			t.Errorf("state %s, want %s of %d", r.body, wantState, category)
+		}
+	}
+	ask(16, "answer")
+	ask(2, "answer") // asked again: the newer answer counts
+	ask(0, "none")
+	ask(16, "answer")
+
+	// What goes wrong keeps the stored answer, says one fixed sentence and logs no name.
+	fails := func(err error, status int, code, message string) {
+		t.Helper()
+		log.Reset()
+		fake.Func = func(ai.Req) (ai.Answer, error) { return ai.Answer{}, err }
+		if msg := expectError(t, p.bert("POST", path, ""), status, code); msg != message {
+			t.Errorf("message %q, want %q", msg, message)
+		}
+		if strings.Contains(strings.ToLower(log.String()), "winkel") {
+			t.Errorf("the log names the counterparty: %s", log)
+		}
+		if p.count(`SELECT COUNT(*) FROM ai_suggestions WHERE counterparty_key = 'winkel proef' AND category_id = 16`) != 1 {
+			t.Error("the stored answer changed")
+		}
+	}
+	const off, down = "AI staat uit of is nu niet klaar.", "AI antwoordt nu niet. Probeer het later opnieuw."
+	fails(ai.ErrDailyLimit, http.StatusTooManyRequests, "ai_limit", "De daglimiet van AI is bereikt. Probeer het morgen opnieuw.")
+	fails(errors.New("ai: add-on returned status 502"), http.StatusBadGateway, "ai_unavailable", down)
+	if !strings.Contains(log.String(), "ai: ask failed") {
+		t.Errorf("an outage is not logged: %s", log)
+	}
+
+	asked := len(fake.Reqs())
+	fake.SetStatus(ai.Status{Provider: "fake", Model: "m", Ready: true})
+	fails(nil, http.StatusConflict, "ai_off", off)
+	fake.SetStatus(ai.Status{Enabled: true, Provider: "fake", Model: "m"})
+	fails(nil, http.StatusConflict, "ai_off", off)
+	fake.SetStatus(on)
+	p.refused("POST")
+	if n := len(fake.Reqs()); n != asked {
+		t.Errorf("the add-on was asked %d times for rows or states it may not see", n-asked)
+	}
+
+	// No add-on configured. The row still comes first: a hidden one is 404.
+	none, _ := aiPair(t, nil)
+	expectError(t, none.bert("POST", txPath(none.addRow(1, "Winkel Proef", -100, "booked", nil, nil), "/ai"), ""), http.StatusConflict, "ai_off")
+	none.refused("POST")
+}
+
+// hangingAI answers no question until the question is given up.
+type hangingAI struct{ *ai.Fake }
+
+func (hangingAI) Classify(ctx context.Context, _ ai.Req) (ai.Answer, error) {
+	<-ctx.Done()
+	return ai.Answer{}, ctx.Err()
+}
+
+// A slow provider is given up before the server's write timeout would cut the answer.
+func TestAskAITimesOut(t *testing.T) {
+	old := aiAskTimeout
+	aiAskTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { aiAskTimeout = old })
+	if old >= 60*time.Second {
+		t.Errorf("aiAskTimeout %v is not under the 60 s WriteTimeout", old)
+	}
+	fake := &ai.Fake{}
+	fake.SetStatus(ai.Status{Enabled: true, Provider: "fake", Model: "m", Ready: true})
+	p, _ := aiPair(t, hangingAI{fake})
+	id := p.addRow(1, "Winkel Proef", -100, "booked", nil, nil)
+	expectError(t, p.bert("POST", txPath(id, "/ai"), ""), http.StatusBadGateway, "ai_unavailable")
+	if p.count(`SELECT COUNT(*) FROM ai_suggestions WHERE counterparty_key = 'winkel proef'`) != 0 {
+		t.Error("a given-up question stored an answer")
+	}
 }

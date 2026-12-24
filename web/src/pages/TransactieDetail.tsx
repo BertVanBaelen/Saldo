@@ -760,21 +760,23 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, aiRead
             <span className="tx-offer-text" id={offerId}>
               {(offer.source === 'ai' ? 'Voorstel van AI: ' : 'Voorstel: ') + offerPath}
             </span>
-            {askBtn}
-            <button
-              type="button"
-              className="tx-offer-btn"
-              data-key="use-offer"
-              aria-describedby={offerId}
-              aria-disabled={off || undefined}
-              aria-busy={busy === 'pick' || undefined}
-              onClick={() => {
-                pick(offerCat.id, 'Suggestie bevestigd · ' + offerPath);
-                if (!off) rememberCategory(me.user.id, offerCat.id); // the drawer's recents, as a pick there does
-              }}
-            >
-              Gebruik voorstel
-            </button>
+            <span className="tx-offer-btns">
+              {askBtn}
+              <button
+                type="button"
+                className="tx-offer-btn"
+                data-key="use-offer"
+                aria-describedby={offerId}
+                aria-disabled={off || undefined}
+                aria-busy={busy === 'pick' || undefined}
+                onClick={() => {
+                  pick(offerCat.id, 'Suggestie bevestigd · ' + offerPath);
+                  if (!off) rememberCategory(me.user.id, offerCat.id); // the drawer's recents, as a pick there does
+                }}
+              >
+                Gebruik voorstel
+              </button>
+            </span>
           </div>
         )}
         {st && (!offerCat || aiLine) && (

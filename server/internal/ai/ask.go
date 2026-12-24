@@ -15,10 +15,13 @@ var ErrOff = errors.New("ai: add-on is off or not ready")
 
 // Ask asks the add-on about one unit now and stores the answer, replacing the
 // earlier one: the twin of runBatch for a user who presses the button. It sends
-// the same masked text and candidates. ErrOff, ErrDailyLimit, the end of ctx and
-// any other error of the client are returned as they are and store nothing.
+// the same masked text and candidates. ErrOff, ErrDailyLimit, the end of ctx
+// during the question and any other error of the client are returned as they are
+// and store nothing.
 func (s *Service) Ask(ctx context.Context, u ledger.AIUnit) error {
-	st, err := s.C.Status(ctx)
+	sctx, cancel := context.WithTimeout(ctx, statusTimeout)
+	defer cancel()
+	st, err := s.C.Status(sctx)
 	if err != nil || !usable(st) {
 		return ErrOff
 	}

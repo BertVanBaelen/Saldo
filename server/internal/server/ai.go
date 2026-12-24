@@ -85,7 +85,7 @@ func (s *Server) postTransactionAI(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) writeAIState(w http.ResponseWriter, r *http.Request, u ledger.AIUnit) {
-	st, err := s.store.AIStateOf(r.Context(), u)
+	st, err := s.store.AIStateOf(r.Context(), viewerOf(r), u)
 	if err != nil {
 		s.fail(w, r, err, msgTxNotFound)
 		return

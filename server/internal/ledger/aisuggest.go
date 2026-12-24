@@ -138,11 +138,13 @@ type AIState struct {
 	CategoryID *int64  `json:"categoryId"`
 }
 
-// AIStateOf reads the state of a unit. The caller has checked the access to the
-// row the unit came from (AIUnitOf).
-func (s *Store) AIStateOf(ctx context.Context, u AIUnit) (AIState, error) {
+// AIStateOf reads the state of a unit for a viewer who may ask it (AIUnitOf). The
+// answer is stored for the household, so a question of before the viewer had a row
+// of that counterparty and direction is "unasked" to them: its date would tell that
+// somebody else had one.
+func (s *Store) AIStateOf(ctx context.Context, viewer int64, u AIUnit) (AIState, error) {
 	st := AIState{State: "none"}
-	var valid bool
+	var valid, had bool
 	err := s.db.QueryRowContext(ctx, `SELECT created_at, category_id, `+validAnswer+` FROM ai_suggestions a
 		WHERE counterparty_key = ? AND direction = ?`, u.Key, u.Direction).Scan(&st.AskedAt, &st.CategoryID, &valid)
 	switch {
@@ -150,6 +152,17 @@ func (s *Store) AIStateOf(ctx context.Context, u AIUnit) (AIState, error) {
 		return AIState{State: "unasked"}, nil
 	case err != nil:
 		return AIState{}, err
+	}
+	if err := eachString(ctx, s.db, `SELECT DISTINCT t.counterparty_name FROM transactions t
+		JOIN account_access me ON me.account_id = t.account_id AND me.user_id = ?
+		WHERE t.created_at <= ? AND CASE WHEN t.amount < 0 THEN 'out' ELSE 'in' END = ?`, func(v ...string) {
+		had = had || categorise.Normalise(v[0]) == u.Key
+	}, viewer, *st.AskedAt, u.Direction); err != nil {
+		return AIState{}, err
+	}
+	switch {
+	case !had:
+		return AIState{State: "unasked"}, nil
 	case valid:
 		st.State = "answer"
 	default:

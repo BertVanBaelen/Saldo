@@ -139,7 +139,9 @@ func TestTransactionAIState(t *testing.T) {
 	fake := &ai.Fake{}
 	fake.SetStatus(ai.Status{Enabled: true, Provider: "fake", Model: "m", Ready: true})
 	p, _ := aiPair(t, fake)
-	path := txPath(p.addRow(1, "Winkel Proef", -100, "booked", nil, nil), "/ai")
+	id := p.addRow(1, "Winkel Proef", -100, "booked", nil, nil)
+	p.exec(`UPDATE transactions SET created_at = '2026-11-02T10:00:00Z' WHERE id = ?`, id) // there when AI was asked
+	path := txPath(id, "/ai")
 	state := func(want string) {
 		t.Helper()
 		r := p.bert("GET", path, "")

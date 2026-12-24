@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 )
@@ -71,6 +72,15 @@ func TestServiceAsk(t *testing.T) {
 		})
 	}
 
+	// The status call has the short limit of the pass: a hanging add-on must not cost the user the whole question.
+	d := &statusDeadline{Fake: ready()}
+	if err := newWorld(t).service(d, 0).Ask(context.Background(), u); err != nil {
+		t.Fatal(err)
+	}
+	if d.left <= 0 || d.left > statusTimeout {
+		t.Errorf("Status got %v, want at most %v", d.left, statusTimeout)
+	}
+
 	// No category of the direction's type: nothing to pick from, so "none" without a question.
 	w := newWorld(t)
 	w.exec(`UPDATE categories SET archived_at = '2026-10-01T00:00:00Z' WHERE type = 'income'`)
@@ -81,4 +91,17 @@ func TestServiceAsk(t *testing.T) {
 	if got := strings.Join(w.answers(), " "); got != "winkel proef/in=0@fake/m1" || len(f.Reqs()) != 0 {
 		t.Errorf("no candidates: stored %s, %d questions", got, len(f.Reqs()))
 	}
+}
+
+// statusDeadline notes how long Status may take (0: no limit).
+type statusDeadline struct {
+	*Fake
+	left time.Duration
+}
+
+func (d *statusDeadline) Status(ctx context.Context) (Status, error) {
+	if dl, ok := ctx.Deadline(); ok {
+		d.left = time.Until(dl)
+	}
+	return d.Fake.Status(ctx)
 }

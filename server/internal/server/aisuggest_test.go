@@ -330,6 +330,9 @@ func TestAIStateOf(t *testing.T) {
 	p := newPair(t)
 	s := ledger.New(p.db)
 	p.exec(`INSERT INTO categories (id, name, type, archived_at) VALUES (9001, 'Weg Proef', 'expense', '2026-10-01T00:00:00Z')`)
+	for _, name := range []string{"Geen Proef", "Archief Proef", "Type Proef", "Wel Proef"} {
+		p.exec(`UPDATE transactions SET created_at = '2026-11-02T09:00:00Z' WHERE id = ?`, p.addRow(1, name, -100, "booked", nil, nil))
+	}
 	p.exec(`INSERT INTO ai_suggestions (counterparty_key, direction, category_id, model, created_at) VALUES
 		('geen proef', 'out', NULL, 'fake/a', '2026-11-02T10:00:00Z'), ('archief proef', 'out', 9001, 'fake/a', '2026-11-02T10:00:00Z'),
 		('type proef', 'out', 7, 'fake/a', '2026-11-02T10:00:00Z'), ('wel proef', 'out', 16, 'fake/a', '2026-11-02T10:00:00Z')`)
@@ -341,7 +344,7 @@ func TestAIStateOf(t *testing.T) {
 		{"type proef", "out", "none 2026-11-02T10:00:00Z -"},
 		{"wel proef", "out", "answer 2026-11-02T10:00:00Z 16"},
 	} {
-		st, err := s.AIStateOf(context.Background(), ledger.AIUnit{Key: c.key, Direction: c.direction})
+		st, err := s.AIStateOf(context.Background(), 1, ledger.AIUnit{Key: c.key, Direction: c.direction})
 		at, category := "-", "-"
 		if st.AskedAt != nil {
 			at = *st.AskedAt
@@ -352,6 +355,36 @@ func TestAIStateOf(t *testing.T) {
 		if got := st.State + " " + at + " " + category; err != nil || got != c.want {
 			t.Errorf("%s/%s: %q, %v, want %q", c.key, c.direction, got, err, c.want)
 		}
+	}
+}
+
+// One answer per household, but its state tells nobody that somebody else had such a row: a question of before the
+// viewer had one themselves is "unasked" to them.
+func TestAIStateIsPerViewer(t *testing.T) {
+	p := newPair(t)
+	s := ledger.New(p.db)
+	row := func(account int64, amount int64, created string) {
+		t.Helper()
+		p.exec(`UPDATE transactions SET created_at = ? WHERE id = ?`, created, p.addRow(account, "Juwelier Proef", amount, "booked", nil, nil))
+	}
+	state := func(viewer int64) string {
+		t.Helper()
+		st, err := s.AIStateOf(context.Background(), viewer, ledger.AIUnit{Key: "juwelier proef", Direction: "out"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.State
+	}
+	p.exec(`INSERT INTO ai_suggestions (counterparty_key, direction, model, created_at) VALUES ('juwelier proef', 'out', 'fake/a', '2026-11-03T04:12:09Z')`)
+	row(1, -100, "2026-11-01T10:00:00Z") // Bert's own account
+	row(5, 100, "2026-11-01T10:00:00Z")  // Partner's own: money in, another question
+	row(5, -100, "2026-11-10T10:00:00Z") // Partner's own, a week after the question
+	if b, partner := state(1), state(2); b != "none" || partner != "unasked" {
+		t.Errorf("Bert %s, want none; Partner %s, want unasked", b, partner)
+	}
+	row(4, -100, "2026-11-03T04:12:09Z") // the shared account, at the latest when it was asked
+	if got := state(2); got != "none" {
+		t.Errorf("Partner with a row of that time: %s, want none", got)
 	}
 }
 

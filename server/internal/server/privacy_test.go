@@ -1042,6 +1042,10 @@ func privacyRows() []privacyRow {
 			return []probe{hidden("partner", "PATCH", txPath(w.bertSplit, "/receipt/items/"+id(w.bertReceiptItem)), `{"categoryId":2}`,
 				txPath(999999, "/receipt/items/"+none), `{"categoryId":2}`, "bert")}
 		}, []string{"TestReceiptFlow"}},
+		{"POST /api/transactions/{id}/receipt/items/{itemId}/ai", "byid", "ReceiptAIUnit: editable(), and the line must belong to the transaction's receipt, before the add-on is asked", func(w *world) []probe {
+			return []probe{hidden("partner", "POST", txPath(w.bertSplit, "/receipt/items/"+id(w.bertReceiptItem)+"/ai"), "",
+				txPath(999999, "/receipt/items/"+none+"/ai"), "", "bert")}
+		}, []string{"TestAskReceiptItem"}},
 		{"DELETE /api/transactions/{id}/receipt/items/{itemId}", "byid", "editable(); the line must belong to the transaction's receipt", func(w *world) []probe {
 			return []probe{hidden("partner", "DELETE", txPath(w.bertSplit, "/receipt/items/"+id(w.bertReceiptItem)), "",
 				txPath(999999, "/receipt/items/"+none), "", "bert")}

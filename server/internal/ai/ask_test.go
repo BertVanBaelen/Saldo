@@ -93,6 +93,35 @@ func TestServiceAsk(t *testing.T) {
 	}
 }
 
+// Pick: the question of a receipt line. The same question as Ask's, stored nowhere.
+func TestServicePick(t *testing.T) {
+	u := ledger.AIUnit{Direction: "out", Counterparty: "Winkel Proef", Communication: "Volkorenbrood proef 45,00 EUR"}
+	w, f := newWorld(t), ready()
+	pick := func(a Answer) (int64, string) {
+		t.Helper()
+		f.Func = func(Req) (Answer, error) { return a, nil }
+		category, model, err := w.service(f, 0).Pick(t.Context(), u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return category, model
+	}
+	if c, m := pick(Answer{2}); c != 2 || m != "fake/m1" {
+		t.Errorf("picked %d by %s", c, m)
+	}
+	if c, _ := pick(Answer{10}); c != 0 {
+		t.Errorf("a category that was not offered: %d", c)
+	}
+	if got := w.answers(); len(got) != 0 {
+		t.Errorf("stored %v", got)
+	}
+	for _, r := range f.Reqs() {
+		if r.Counterparty != Mask(u.Counterparty) || r.Communication != Mask(u.Communication) || r.Direction != "out" || len(r.Candidates) != len(outCands) || strings.Contains(r.Communication, "45") {
+			t.Errorf("sent %+v", r)
+		}
+	}
+}
+
 // statusDeadline notes how long Status may take (0: no limit).
 type statusDeadline struct {
 	*Fake

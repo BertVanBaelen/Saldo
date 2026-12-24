@@ -1,14 +1,17 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/BertVanBaelen/Saldo/server/internal/ai"
 	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 	"github.com/BertVanBaelen/Saldo/server/internal/till"
@@ -224,6 +227,87 @@ func TestReceiptItemAI(t *testing.T) {
 	if n := w.int(`SELECT COUNT(*) FROM receipt_mappings WHERE category_id <> 2`); n != 0 {
 		t.Errorf("%d learned lines with a category nobody chose", n)
 	}
+}
+
+// POST …/receipt/items/{itemId}/ai (1.4.4) asks about one line. An upload asks nothing by itself, only the shop and the
+// text of the line leave, and what goes wrong is one fixed sentence with nothing stored.
+func TestAskReceiptItem(t *testing.T) {
+	w := newWorld(t)
+	log, fake := &bytes.Buffer{}, &ai.Fake{}
+	on := ai.Status{Enabled: true, Provider: "fake", Model: "m", Ready: true}
+	fake.SetStatus(on)
+	w.e.s.opts.AI, w.e.s.log = fake, slog.New(slog.NewTextHandler(log, nil))
+	okay, err := os.ReadFile("../till/testdata/okay.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx := w.receiptExpense("Okay vraag", -2971)
+	v := w.uploadReceipt(tx, string(okay))
+	w.ok(w.bert, "GET", txPath(tx, "/receipt"), "", 200)
+	if n := len(fake.Reqs()); n != 0 {
+		t.Fatalf("an upload asked %d questions", n)
+	}
+	path := func(i int) string { return txPath(tx, "/receipt/items/"+id(v.Items[i].ID)+"/ai") }
+	ask := func(i int, category int64) ledger.ReceiptItem {
+		t.Helper()
+		fake.Func = func(ai.Req) (ai.Answer, error) { return ai.Answer{CategoryID: category}, nil }
+		return decode[ledger.ReceiptItem](t, w.ok(w.bert, "POST", path(i), "", 200).body)
+	}
+	if i := ask(2, 2); i.ID != v.Items[2].ID || i.AICategoryID == nil || *i.AICategoryID != 2 || !i.AIAsked || i.CategoryID != nil {
+		t.Errorf("answered: %+v", i)
+	}
+	if i := ask(3, 0); i.AICategoryID != nil || !i.AIAsked {
+		t.Errorf("none: %+v", i)
+	}
+	sent := fake.Reqs()[0]
+	if sent.Counterparty != ai.Mask(v.Merchant) || sent.Communication != ai.Mask(v.Items[2].Text) || sent.Direction != "out" || len(sent.Candidates) == 0 {
+		t.Errorf("sent %+v", sent)
+	}
+	for _, secret := range []string{"285", "570", "2,85", "5,70", "orting", "kassabon", "2026"} {
+		if strings.Contains(sent.Counterparty+sent.Communication, secret) {
+			t.Errorf("sent %q: %+v", secret, sent)
+		}
+	}
+
+	line := func(i int) ledger.ReceiptItem {
+		t.Helper()
+		return decode[ledger.ReceiptView](t, w.ok(w.bert, "GET", txPath(tx, "/receipt"), "", 200).body).Items[i]
+	}
+	fails := func(err error, status int, code string) {
+		t.Helper()
+		log.Reset()
+		fake.Func = func(ai.Req) (ai.Answer, error) { return ai.Answer{}, err }
+		r := w.ok(w.bert, "POST", path(0), "", status)
+		expectError(t, r, status, code)
+		if s := strings.ToLower(r.body + log.String()); strings.Contains(s, "okay") || strings.Contains(s, "brood") {
+			t.Errorf("names the shop or the line: %s", s)
+		}
+		if i := line(0); i.AIAsked {
+			t.Errorf("stored after %s: %+v", code, i)
+		}
+	}
+	fails(ai.ErrDailyLimit, http.StatusTooManyRequests, "ai_limit")
+	fails(errors.New("ai: add-on returned status 502"), http.StatusBadGateway, "ai_unavailable")
+	asked := len(fake.Reqs())
+	fake.SetStatus(ai.Status{Provider: "fake", Model: "m", Ready: true})
+	fails(nil, http.StatusConflict, "ai_off")
+	fake.SetStatus(on)
+
+	// The line comes first: refused before the add-on is asked.
+	w.ok(w.partner, "POST", path(0), "", http.StatusNotFound)
+	w.ok(w.bert, "POST", txPath(tx, "/receipt/items/999999/ai"), "", http.StatusNotFound)
+	w.exec(`INSERT INTO account_access (account_id, user_id, role, permission) VALUES (?, ?, 'member', 'read')`, w.bertAcc, w.partner)
+	w.ok(w.partner, "POST", path(0), "", http.StatusForbidden)
+	w.exec(`UPDATE receipts SET state = 'applied' WHERE transaction_id = ?`, tx)
+	expectError(t, w.ok(w.bert, "POST", path(0), "", http.StatusConflict), http.StatusConflict, "conflict")
+	if n := len(fake.Reqs()); n != asked {
+		t.Errorf("the add-on was asked %d times for a refused line", n-asked)
+	}
+
+	// No add-on configured.
+	w.exec(`UPDATE receipts SET state = 'review' WHERE transaction_id = ?`, tx)
+	w.e.s.opts.AI = nil
+	expectError(t, w.ok(w.bert, "POST", path(0), "", http.StatusConflict), http.StatusConflict, "ai_off")
 }
 
 // POST /api/receipts/match reads a PDF without keeping it and offers the booked

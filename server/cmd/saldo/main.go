@@ -193,9 +193,11 @@ func serve() error {
 	case cfg.Demo:
 		fake := &ai.Fake{}
 		fake.SetStatus(ai.Status{Enabled: true, Provider: "demo", Model: "demo", Ready: true})
-		fake.Func = func(r ai.Req) (ai.Answer, error) { // "Vraag AI" has one answer to show
+		fake.Func = func(r ai.Req) (ai.Answer, error) { // "Vraag AI" has one answer to show, a till receipt a few
+			text := strings.ToLower(r.Communication)
+			food := r.Counterparty == "Bakkerij De Graankorrel" || strings.Contains(text, "brood") || strings.Contains(text, "melk") || strings.Contains(text, "koekjes")
 			for _, c := range r.Candidates {
-				if r.Counterparty == "Bakkerij De Graankorrel" && c.Path == "Boodschappen" {
+				if food && c.Path == "Boodschappen" {
 					return ai.Answer{CategoryID: c.ID}, nil
 				}
 			}

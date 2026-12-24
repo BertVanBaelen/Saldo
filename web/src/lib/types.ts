@@ -507,6 +507,16 @@ export interface AIStatus {
   ready?: boolean;
 }
 
+/**
+ * GET and POST /api/transactions/{id}/ai (1.4.3): what the add-on said about the row's counterparty and direction. `unasked`: never
+ * asked (`askedAt` null). `none`: no category fits, or the one it gave is gone. `answer`: `categoryId` is offered as an AI suggestion.
+ */
+export interface AIState {
+  state: 'answer' | 'none' | 'unasked';
+  askedAt: string | null;
+  categoryId: number | null;
+}
+
 /** POST /api/suggestions/confirm: the rows categorised, and the rule Saldo made or found (null: nothing to report). */
 export interface SuggestionConfirmed {
   updated: number;

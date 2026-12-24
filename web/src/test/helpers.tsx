@@ -10,6 +10,7 @@ import type { ImportBatch, ImportCounts, ImportPreview, ImportResult, RowError }
 import type { Planning, PlannedItem } from '../lib/planning';
 import type { RecurringItem, RecurringSuggestion } from '../lib/planningItems';
 import type {
+  AIState,
   AIStatus,
   Account,
   AccountTransfer,
@@ -472,6 +473,10 @@ interface Stub {
   suggestions?: Suggestion[];
   /** GET /api/ai/status (home-ai, 1.4); default off, so Meer shows no line. */
   aiStatus?: AIStatus;
+  /** GET /api/transactions/{id}/ai (1.4.3); default never asked. */
+  aiState?: AIState;
+  /** POST /api/transactions/{id}/ai; default "no suggestion", now. */
+  askAI?: (id: number) => Promise<AIState>;
   /** POST /api/rules/preview; default 14 matches, 3 changes. */
   preview?: Partial<RulePreview>;
   /** GET /api/accounts/{id}/transfers; default none. */
@@ -698,6 +703,8 @@ export function stubApi(s: Stub = {}) {
     })),
     dismissSuggestion: vi.spyOn(api, 'dismissSuggestion').mockResolvedValue(null),
     aiStatus: vi.spyOn(api, 'aiStatus').mockImplementation(async () => structuredClone(s.aiStatus ?? { enabled: false })),
+    aiState: vi.spyOn(api, 'aiState').mockImplementation(async () => structuredClone(s.aiState ?? { state: 'unasked', askedAt: null, categoryId: null })),
+    askAI: vi.spyOn(api, 'askAI').mockImplementation(s.askAI ?? (async () => ({ state: 'none', askedAt: new Date().toISOString(), categoryId: null }))),
     backfillPreview: vi.spyOn(api, 'backfillPreview').mockResolvedValue({ groups: [], rows: 0, left: 0, limit: 2000, groupLimit: 200 }),
     applyBackfill: vi.spyOn(api, 'applyBackfill').mockResolvedValue({ categorised: 0, groups: 0, stale: 0 }),
     createCategory: vi.spyOn(api, 'createCategory').mockImplementation(async (b) => {

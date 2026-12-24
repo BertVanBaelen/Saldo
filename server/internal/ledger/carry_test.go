@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/bank"
+	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 )
 
 // edit is what the user set on a stored row before the next fetch.
@@ -154,5 +155,37 @@ func TestCarryPendingToBooked(t *testing.T) {
 				t.Errorf("a repeated fetch changed rows\n%q\nwas\n%q", again, got)
 			}
 		})
+	}
+}
+
+// The booked row is the payment of the pending row it replaces: what AI did for that one stays known (1.4.3).
+func TestBookedRowKeepsAIState(t *testing.T) {
+	d := carryDB(t)
+	row := bank.Transaction{BookingDate: "2026-11-10", Amount: -1000, CounterpartyName: "Juwelier Proef", Status: bank.StatusPending}
+	storeFetch(t, d, fetch{txs: []bank.Transaction{row}})
+	for _, q := range []string{
+		`INSERT INTO account_access (account_id, user_id, role, permission) VALUES (1, 1, 'manager', 'edit')`,
+		`UPDATE transactions SET created_at = '2026-11-10T04:00:00Z' WHERE counterparty_name = 'Juwelier Proef'`,
+		`INSERT INTO ai_suggestions (counterparty_key, direction, model, created_at) VALUES ('juwelier proef', 'out', 'fake/a', '2026-11-10T04:01:00Z')`,
+	} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func() string {
+		t.Helper()
+		st, err := ledger.New(d).AIStateOf(t.Context(), 1, ledger.AIUnit{Key: "juwelier proef", Direction: "out"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.State
+	}
+	if got := state(); got != "none" {
+		t.Fatalf("pending row: %s, want none", got)
+	}
+	row.EntryReference, row.BookingDate, row.Status = "R1", "2026-11-12", bank.StatusBooked
+	storeFetch(t, d, fetch{txs: []bank.Transaction{row}})
+	if got := state(); got != "none" {
+		t.Errorf("booked row: %s, want none", got)
 	}
 }

@@ -78,10 +78,11 @@ hetzelfde voor (24 dec)."; for that the state holds the answer's category: `{"st
 - A booked row takes the arrival time of the pending row it replaces (same payment), so its state stays known.
 - When the state is an answer the page does not offer, the detail loads the suggestions once more: the step after a sync answers later than the page loads them.
 - The status call of an ask has the 10 s limit of the automatic step.
-- Two suggestions of one counterparty (decision 2) share their rows: in Suggesties, confirming one takes those rows off the other card.
 - Asking has its own busy state: the rest of the detail stays usable for the up to 45 s of an answer.
-- Decision 2's accepted side effect is common, not rare: every counterparty where the owner chose otherwise than an earlier automatic answer now shows the
-  AI one first until "Negeren". Whether only an asked answer may win is a question for the owner.
+- **Decision 2 is replaced (the owner's choice, 24 December).** Its side effect is common: every counterparty where the owner chose otherwise than an
+  earlier automatic answer showed the AI one first. Saldo's own suggestion now wins everywhere, as in 1.4. The answer to a question of now is shown by the
+  detail that asked (page state, nothing stored), also for a category refused before. Later the line names it: "AI stelde Wonen › Energie voor (22 dec).",
+  which replaces "AI deed al een voorstel".
 
 ## Approaches considered
 

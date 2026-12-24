@@ -287,25 +287,28 @@ function Body({ transactionId, bookingDate, categoryId, cats, initial, onApplied
   );
 
   const unknown = view.items.filter(needsAI);
-  const aiBar = editable && aiReady && ai.data && unknown.length > 0 && (
+  // As long as a line can be asked, also only with its own ↻ AI, the sentence says where its text goes.
+  const aiBar = editable && aiReady && ai.data && (unknown.length > 0 || view.items.some(canAskAgain)) && (
     <div className="rcp-ask">
-      <button
-        type="button"
-        className="btn btn--secondary"
-        data-key="ask-ai"
-        aria-disabled={!online || round !== null || undefined}
-        aria-busy={round !== null || undefined}
-        onClick={() =>
-          void askAI(
-            unknown.map((i) => i.id),
-            null,
-          )
-        }
-      >
-        {round ? `AI denkt na… ${round.n} van ${round.total}` : `Vraag AI voor ${unknown.length} ${unknown.length === 1 ? 'regel' : 'regels'}`}
-      </button>
-      <p className="rcp-help">{receiptAIText(ai.data)}</p>
-      {aiError?.at === null && <FormError>{aiError.text}</FormError>}
+      {unknown.length > 0 && (
+        <button
+          type="button"
+          className="btn btn--secondary"
+          data-key="ask-ai"
+          aria-disabled={!online || round !== null || undefined}
+          aria-busy={round !== null || undefined}
+          onClick={() =>
+            void askAI(
+              unknown.map((i) => i.id),
+              null,
+            )
+          }
+        >
+          {round ? `AI denkt na… ${round.n} van ${round.total}` : `Vraag AI voor ${unknown.length} ${unknown.length === 1 ? 'regel' : 'regels'}`}
+        </button>
+      )}
+      <p className="rcp-help">{receiptAIText(ai.data, unknown.length === 0)}</p>
+      {unknown.length > 0 && aiError?.at === null && <FormError>{aiError.text}</FormError>}
     </div>
   );
   const aiLine = (item: ReceiptItem) =>
@@ -315,7 +318,8 @@ function Body({ transactionId, bookingDate, categoryId, cats, initial, onApplied
           item={item}
           byId={byId}
           ready={aiReady}
-          disabled={off || round !== null}
+          disabled={off}
+          round={round !== null}
           asking={round?.id === item.id}
           onUse={(id) => void (step === 'steps' ? pickStep(item.id, id) : takeOffer(item.id, id))}
           onAsk={() => void askAI([item.id], item.id)}

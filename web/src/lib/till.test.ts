@@ -47,6 +47,7 @@ describe('lines and categories', () => {
     expect(receiptAIText({ enabled: true, provider: 'gemini', leavesNetwork: true })).toBe('De winkelnaam en de tekst van deze regels gaan naar Google Gemini. Bedragen niet.');
     expect(receiptAIText({ enabled: true, provider: 'openai' })).toBe('De winkelnaam en de tekst van deze regels gaan naar OpenAI. Bedragen niet.');
     expect(receiptAIText({ enabled: true, provider: 'local', leavesNetwork: false })).toBe('De winkelnaam en de tekst van deze regels blijven op je eigen netwerk.');
+    expect(receiptAIText({ enabled: true, provider: 'local', leavesNetwork: false }, true)).toBe('Met de AI-knop blijven de winkelnaam en de tekst van die regel op je eigen netwerk.');
   });
   it('a line is open without a category or with a suggestion, not when learned or chosen', () => {
     expect(isOpen(item({}))).toBe(true);

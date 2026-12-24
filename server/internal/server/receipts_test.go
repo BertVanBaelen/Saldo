@@ -165,18 +165,24 @@ func TestReceiptItemAI(t *testing.T) {
 		t.Errorf("fresh line: %+v", i)
 	}
 	u, err := s.ReceiptAIUnit(ctx, w.bert, tx, bread)
-	if want := (ledger.AIUnit{Direction: "out", Counterparty: v.Merchant, Communication: v.Items[0].Text}); err != nil || u != want || v.Merchant == "" {
+	if want := (ledger.AIUnit{Direction: "out", Counterparty: "okay", Communication: v.Items[0].Text}); err != nil || u != want {
 		t.Errorf("unit %+v %v, want %+v", u, err, want)
 	}
-	// The reader took the customer for the shop: only a name the bank also gives is sent.
-	person := w.receiptExpense("Apotheek Voorbeeld", -899)
-	pv := w.uploadReceipt(person, "Apotheek Voorbeeld\nKerkstraat 1\nPEETERS PROEF\nBenaming Bedrag\nA 10001 Neusspray proef 1 8,99 8,99\nTotaal betaald € 8,99\n")
-	if pv.Merchant != "PEETERS PROEF" {
-		t.Fatalf("merchant %q: the case needs another receipt", pv.Merchant)
-	}
-	u, err = s.ReceiptAIUnit(ctx, w.bert, person, pv.Items[0].ID)
-	if want := (ledger.AIUnit{Direction: "out", Communication: pv.Items[0].Text}); err != nil || u != want {
-		t.Errorf("unit %+v %v, want %+v", u, err, want)
+	// The reader took the customer for the shop: only the words the bank also gives are sent, as whole words.
+	for _, c := range []struct{ bank, customer, sent string }{
+		{"Apotheek Voorbeeld", "PEETERS PROEF", ""},
+		{"Apotheek Janssens", "JAN PROEFMANS", ""},
+		{"Apotheek Van Hove", "VAN DEN BERGHE PROEF", "van"},
+	} {
+		person := w.receiptExpense(c.bank, -899)
+		pv := w.uploadReceipt(person, c.bank+"\nKerkstraat 1\n"+c.customer+"\nBenaming Bedrag\nA 10001 Neusspray proef 1 8,99 8,99\nTotaal betaald € 8,99\n")
+		if pv.Merchant != c.customer {
+			t.Fatalf("merchant %q: the case needs another receipt", pv.Merchant)
+		}
+		u, err = s.ReceiptAIUnit(ctx, w.bert, person, pv.Items[0].ID)
+		if want := (ledger.AIUnit{Direction: "out", Counterparty: c.sent, Communication: pv.Items[0].Text}); err != nil || u != want {
+			t.Errorf("%s: unit %+v %v, want %+v", c.bank, u, err, want)
+		}
 	}
 
 	// An answer is no choice: the line still waits.
@@ -288,7 +294,7 @@ func TestAskReceiptItem(t *testing.T) {
 		t.Errorf("none: %+v", i)
 	}
 	sent := fake.Reqs()[0]
-	if sent.Counterparty != ai.Mask(v.Merchant) || sent.Communication != ai.Mask(v.Items[2].Text) || sent.Direction != "out" || len(sent.Candidates) == 0 {
+	if sent.Counterparty != "okay" || sent.Communication != ai.Mask(v.Items[2].Text) || sent.Direction != "out" || len(sent.Candidates) == 0 {
 		t.Errorf("sent %+v", sent)
 	}
 	for _, secret := range []string{"285", "570", "2,85", "5,70", "orting", "kassabon", "2026"} {

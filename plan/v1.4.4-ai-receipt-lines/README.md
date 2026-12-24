@@ -21,16 +21,19 @@ The six decisions of the design, and these, made while building:
 
 | # | Decision |
 |---|---|
-| D1 | The shop name is sent only when the bank's name for the payment has its first word too. The PDF reader takes the first line in capitals for the shop, and on another shop's receipt that can be the customer. The bank's name is not sent instead: the payee can be a friend who paid the bill. |
+| D1 | Of the shop name only the words are sent that the bank's name for the payment has too, as whole words ("okay"). The PDF reader takes the first line in capitals for the shop, and on another shop's receipt that can be the customer: "JAN PROEFMANS" at "Apotheek Janssens" sends nothing. The bank's name is not sent instead: the payee can be a friend who paid the bill. |
 | D2 | An answer is stored with the text that was asked about: SQLite reuses the ids of a removed receipt. |
 | D3 | An AI answer follows its category when that is merged, or deleted with a target. |
 | D4 | Why a round of questions stopped shows beside the button (or on the line of ↻ AI): with a long receipt the sheet's own error line is off screen. |
+| D5 | The sentence that says where the text goes stays as long as a line can be asked, also only with its own ↻ AI, and the line on Meer names the receipt lines too. |
 
 ## Trial with a real model (open)
 Twenty invented lines go to the owner's provider before this version is released. Pass: at least 14 right and at most 3 wrong. Not passed: Home AI needs a profile for receipt lines first (its instruction speaks of a bank transaction). Result: not run yet.
 
 ## Known and left
-1. What a shop prints inside a line goes along: a cashier's name, a number of fewer than six digits.
+1. What a shop prints inside a line goes along: a cashier's name, a number of fewer than six digits. A receipt in the name of a friend you paid back sends that name: the bank gives it too.
 2. A line AI found nothing for is asked again only with ↻ AI, one at a time.
 3. Two people who ask about the same line: the last answer stays.
 4. Not checked: a real provider, Home Assistant's own time limit on a request, Safari and Firefox.
+5. Small points of the final review, not fixed: a category archived while the sheet is open is still offered (the server refuses it); an answer to ↻ AI can disappear from the screen until the sheet is opened again when another pick is saved at that moment; the keyboard focus is lost in the steps after "AI stelt hetzelfde voor."; the AI buttons do not name their line for a screen reader.
+6. A line that always fails stops every round at that line: give it a category by hand and the rest can be asked.

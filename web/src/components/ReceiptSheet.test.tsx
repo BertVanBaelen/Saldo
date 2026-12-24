@@ -256,6 +256,31 @@ describe('AI on the lines of a receipt (1.4.4)', () => {
     expect(screen.getByText('Voorstel van AI: Boodschappen')).toBeTruthy();
   });
 
+  it('uses a suggestion while AI still thinks about the next line', async () => {
+    const set = vi.spyOn(api, 'setReceiptItemCategory').mockImplementation(picked(RECEIPT_VIEW));
+    const second = held();
+    setup(RECEIPT_VIEW, { aiStatus: on, ask: (_id, itemId) => (itemId === 3 ? Promise.resolve(answered(3, 2)) : second.promise) });
+    fireEvent.click(await askAll(2));
+    const use = await within(line('BACON 125G')).findByRole('button', { name: 'Gebruik voorstel' });
+    expect(screen.getByRole('button', { name: 'AI denkt na… 2 van 2' })).toBeTruthy();
+    expect(within(line('BRUIN BROOD 800G')).getByRole('button', { name: 'Vraag AI opnieuw' }).getAttribute('aria-disabled')).toBe('true');
+    expect(use.getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(use);
+    expect(await within(line('BACON 125G')).findByText('zelf')).toBeTruthy();
+    expect(set).toHaveBeenCalledWith(112, 3, 2);
+    second.done(answered(4, null));
+    expect(await within(line('LEEGGOED RETOUR')).findByText('AI vond geen voorstel.')).toBeTruthy();
+    expect(within(line('BACON 125G')).getByText('zelf')).toBeTruthy();
+  });
+
+  it('says where a line goes when only the small AI button is left', async () => {
+    const known = { ...RECEIPT_VIEW, items: RECEIPT_VIEW.items.map((i) => (i.id === 2 ? i : { ...i, categoryId: 2, source: 'geleerd' as const })) };
+    setup(known, { aiStatus: on });
+    await screen.findByRole('button', { name: 'Vraag AI opnieuw' });
+    expect(screen.getByText('Met de AI-knop gaan de winkelnaam en de tekst van die regel naar Google Gemini. Bedragen niet.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Vraag AI voor/ })).toBeNull();
+  });
+
   it('a pick during the round stays, and that line is not asked any more', async () => {
     vi.spyOn(api, 'setReceiptItemCategory').mockImplementation(picked(RECEIPT_VIEW));
     const first = held();

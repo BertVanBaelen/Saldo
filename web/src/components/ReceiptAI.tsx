@@ -12,13 +12,15 @@ export interface ReceiptAIProps {
   /** Home AI can be asked now; a stored suggestion shows without it. */
   ready: boolean;
   disabled: boolean;
+  /** Another question runs: ↻ AI waits, "Gebruik voorstel" does not. */
+  round: boolean;
   /** AI is thinking about this line. */
   asking: boolean;
   onUse: (categoryId: number) => void;
   onAsk: () => void;
 }
 
-export function ReceiptAI({ item, byId, ready, disabled, asking, onUse, onAsk }: ReceiptAIProps) {
+export function ReceiptAI({ item, byId, ready, disabled, round, asking, onUse, onAsk }: ReceiptAIProps) {
   if (!isOpen(item)) return null;
   const cat = item.aiCategoryId === null ? undefined : byId.get(item.aiCategoryId);
   const same = cat !== undefined && cat.id === item.categoryId;
@@ -39,9 +41,9 @@ export function ReceiptAI({ item, byId, ready, disabled, asking, onUse, onAsk }:
           data-key={'ask-' + item.id}
           aria-label={asking ? 'AI denkt na…' : 'Vraag AI opnieuw'}
           title="Vraag AI opnieuw"
-          aria-disabled={disabled || asking || undefined}
+          aria-disabled={disabled || round || undefined}
           aria-busy={asking || undefined}
-          onClick={() => !disabled && onAsk()}
+          onClick={() => !disabled && !round && onAsk()}
         >
           <span className={asking ? 'spin' : undefined}>
             <Icon name="sync" size={16} stroke={2.2} />

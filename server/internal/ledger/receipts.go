@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
@@ -559,9 +560,9 @@ func (s *Store) SetReceiptItemCategory(ctx context.Context, viewer, txID, itemID
 }
 
 // ReceiptAIUnit is the question for Home AI about one line, for an editor of a
-// receipt in review: the shop and the text of the line, never an amount. The shop
-// is sent only when the bank's name for the payment has it too: the PDF reader can
-// take a customer's name for it. It has no Key: the answer belongs to the line
+// receipt in review: the shop and the text of the line, never an amount. Of the shop
+// only the words the bank's name for the payment has too: the PDF reader can take a
+// customer's name for it. It has no Key: the answer belongs to the line
 // (SaveReceiptItemAI), not to a counterparty.
 func (s *Store) ReceiptAIUnit(ctx context.Context, viewer, txID, itemID int64) (AIUnit, error) {
 	t, err := editable(ctx, s.db, viewer, txID)
@@ -575,10 +576,9 @@ func (s *Store) ReceiptAIUnit(ctx context.Context, viewer, txID, itemID int64) (
 	if r.state != "review" {
 		return AIUnit{}, apperr.Conflict(msgApplied)
 	}
-	u := AIUnit{Direction: "out"}
-	if k := till.MerchantKey(r.merchant); k != "" && strings.Contains(till.Norm(t.counterparty), k) {
-		u.Counterparty = r.merchant
-	}
+	bank := strings.Fields(till.Norm(t.counterparty))
+	shop := slices.DeleteFunc(strings.Fields(till.Norm(r.merchant)), func(w string) bool { return !slices.Contains(bank, w) })
+	u := AIUnit{Direction: "out", Counterparty: strings.Join(shop, " ")}
 	err = s.db.QueryRowContext(ctx, `SELECT text FROM receipt_items WHERE id = ? AND receipt_id = ?`, itemID, r.id).Scan(&u.Communication)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AIUnit{}, apperr.ErrNotFound

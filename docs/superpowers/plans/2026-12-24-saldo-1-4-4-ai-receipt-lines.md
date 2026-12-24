@@ -16,7 +16,7 @@
 
 - Version **1.4.4**, set only in Task 6 (four files + `## 1.4.4` in `saldo/CHANGELOG.md`, which says: migration 0031 adds two empty columns, no option changes, no contract change).
 - Contract v1 with Home AI is untouched: `ai.Classifier` and `ai.Req` do not change; the golden files in `server/internal/ai/testdata/contract/v1` stay byte for byte.
-- Sent per line: `ai.Mask(merchant)` (empty when the bank's name for the payment does not have it; added after the server review), `ai.Mask(text)`, direction `out`, the live expense categories. Never an amount, discount, quantity, date, file name or the PDF.
+- Sent per line: `ai.Mask` of the words of the merchant that the bank's name for the payment has too (changed after the two reviews), `ai.Mask(text)`, direction `out`, the live expense categories. Never an amount, discount, quantity, date, file name or the PDF.
 - Nothing is asked without a tap. An AI answer never sets `category_id`, never unblocks "Toepassen" and is never learned until the user confirms it.
 - Errors and logs hold fixed phrases only: never a merchant, line, secret, host or the add-on's text.
 - Dutch copy, exactly: "Vraag AI voor 1 regel", "Vraag AI voor 7 regels", "AI denkt na… 3 van 7", "De winkelnaam en de tekst van deze regels gaan naar {dienst}. Bedragen niet.", "De winkelnaam en de tekst van deze regels blijven op je eigen netwerk.", "Voorstel van AI: {pad}", "Gebruik voorstel", "AI vond geen voorstel.", "AI stelt hetzelfde voor.".

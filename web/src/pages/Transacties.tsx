@@ -377,6 +377,9 @@ export function Transacties() {
   const rules = useAsync((signal) => api.rules(signal), [dataVersion]);
   // The "Voorstel" of an uncategorised row (on the row and in the detail): one fetch for the page. Loading, a failure and an empty answer all mean no offer, never an error.
   const sugg = useAsync((signal) => api.suggestions(signal), [dataVersion]);
+  // Whether the home-ai add-on can be asked (1.4.3); once for the page, and a failure means no "Vraag AI".
+  const ai = useAsync((signal) => api.aiStatus(signal), []);
+  const aiReady = !!(ai.data?.enabled && ai.data.ready);
   const icons = useMemo(() => new Map((cats.data || []).map((c) => [c.id, c.icon])), [cats.data]);
   // The live categories (the pickers' set) by id: an offer needs one, and a live subcategory's top is in it for the path.
   const live = useMemo(() => new Map(offered(cats.data || []).map((c) => [c.id, c])), [cats.data]);
@@ -688,7 +691,7 @@ export function Transacties() {
     );
   }
 
-  const detailProps = (t: Transaction) => ({ cats, rules: rules.data, suggestions: sugg.data, newRule: justRule && justRule.txId === t.id ? justRule : null, onChange, onReload });
+  const detailProps = (t: Transaction) => ({ cats, rules: rules.data, suggestions: sugg.data, aiReady, onAsked: sugg.reload, newRule: justRule && justRule.txId === t.id ? justRule : null, onChange, onReload });
 
   let dropBody: React.ReactNode = null;
   if (ddOpen === 'rekening') dropBody = <Options items={accountOptions(inView)} value={account === undefined ? '' : String(account)} onPick={(k) => pick('rekening', k)} />;

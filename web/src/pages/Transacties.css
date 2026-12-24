@@ -178,6 +178,14 @@
   background: var(--surface); color: var(--greenText);
   font-size: 14px; font-weight: 600;
 }
+/* The offer of a suggestion that is not from AI has two buttons: on a phone the text comes first, both buttons on the line below */
+.tx-offer--ask { flex-wrap: wrap; }
+.tx-offer--ask .tx-offer-text { flex: 1 1 auto; }
+.tx-offer--ask .tx-offer-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.tx-offer-btn .spin { display: flex; animation: sSpin 0.9s linear infinite; }
+/* What AI did for the row, and "Vraag AI" when no suggestion is on it */
+.tx-ask { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.tx-ask .tx-offer-btn { background: var(--soft); }
 .tx-rule {
   display: flex; align-items: flex-start; gap: 10px;
   padding: 12px;

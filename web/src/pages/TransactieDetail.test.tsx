@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_TABS } from '../app/nav';
 import { api as client, ApiError } from '../lib/api';
 import { readRecents } from '../lib/recentCategories';
-import type { Me, Split, Suggestion, Transaction } from '../lib/types';
+import type { AIState, Me, Split, Suggestion, Transaction } from '../lib/types';
 import { ACCOUNTS, CATEGORIES, GEDEELD, ME, RECEIPT_VIEW, renderAt, RULES, stubApi, TRANSACTIONS } from '../test/helpers';
 
 const toast = () => document.querySelector('.toast')?.textContent;
@@ -458,6 +458,165 @@ describe.each(['phone', 'desktop'] as const)('Transactie detail · suggestion of
     fireEvent.click(await within(el).findByRole('button', { name: 'Gebruik voorstel' }));
     expect(toast()).toBe('Je bent offline · wijzigen kan weer zodra je verbinding hebt');
     expect(readRecents(1)).toEqual([]);
+  });
+
+  // 1.4.3: what AI said about the row, and asking it now. Only for a row that has no AI offer, while the add-on is on and ready.
+  describe('Vraag AI', () => {
+    const NAME = 'Bakkerij De Graankorrel';
+    const on = { enabled: true, provider: 'gemini', model: 'm', leavesNetwork: true, ready: true };
+    const at = '2026-12-21T23:30:00Z'; // 22 December in Brussels
+    const none: AIState = { state: 'none', askedAt: at, categoryId: null };
+    const answer = (categoryId: number): AIState => ({ state: 'answer', askedAt: at, categoryId });
+    const askBtn = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-key="ask-ai"]');
+    /** How often the state of a row was read: a desktop opens the first row by itself, which reads its own. */
+    const reads = (api: ReturnType<typeof stubApi>, name: string) => api.aiState.mock.calls.filter(([id]) => id === TRANSACTIONS.find((t) => t.counterparty === name)!.id).length;
+    /** The detail with its ask button on screen. */
+    const asking = async (state: Parameters<typeof stubApi>[0] = {}, tweak?: (api: ReturnType<typeof stubApi>) => void) => {
+      const r = await show(NAME, { aiStatus: on, ...state }, tweak);
+      await waitFor(() => expect(askBtn(r.el)).toBeTruthy());
+      return { ...r, d: within(r.el) };
+    };
+
+    it.each([
+      ['unasked', { state: 'unasked', askedAt: null, categoryId: null }, 'AI heeft dit nog niet bekeken.', 'Vraag AI'],
+      ['none', none, 'AI vond geen voorstel (22 dec).', 'Vraag AI opnieuw'],
+      ['answer', answer(2), 'AI deed al een voorstel (22 dec).', 'Vraag AI opnieuw'],
+    ] as [string, AIState, string, string][])('says the state "%s" with one button', async (_state, aiState, line, button) => {
+      const { api, el, d } = await asking({ aiState });
+      expect(d.getByText(line)).toBeTruthy();
+      expect(askBtn(el)).toBe(d.getByRole('button', { name: button }));
+      expect(askBtn(el)?.textContent).toBe(button);
+      expect(reads(api, NAME)).toBe(1);
+      expect(api.askAI).not.toHaveBeenCalled();
+    });
+
+    const absent: [string, string, () => Parameters<typeof stubApi>[0]][] = [
+      ['AI that is off', NAME, () => ({ aiStatus: { enabled: false } })],
+      ['AI that is not ready', NAME, () => ({ aiStatus: { ...on, ready: false } })],
+      ['an AI offer on the row', NAME, () => ({ suggestions: [ai(2, 'out')] })],
+      ['a categorised row', 'TotalEnergies', () => ({})],
+      ['an uncategorised transfer', 'Naar spaarrekening', () => ({ transactions: withRow(111, { category: null, categoryOrigin: null }) })],
+      [
+        'a read-only row',
+        'Colruyt Laagste Prijzen',
+        () => ({
+          accounts: ACCOUNTS.map((a) => (a.id === GEDEELD.id ? { ...a, permission: 'read' as const, role: 'member' as const } : a)),
+          transactions: withRow(115, { category: null, categoryOrigin: null, ruleId: null }),
+        }),
+      ],
+    ];
+    it.each(absent)('shows nothing for %s and does not read a state', async (_what, name, state) => {
+      const { api, el } = await show(name, { aiStatus: on, ...state() });
+      await waitFor(() => expect(api.aiStatus).toHaveBeenCalled());
+      await settled(api);
+      expect(askBtn(el)).toBeNull();
+      expect(within(el).queryByText(/^AI /)).toBeNull();
+      expect(reads(api, name)).toBe(0);
+    });
+
+    it('shows nothing when the state cannot be read', async () => {
+      const { api, el } = await show(NAME, { aiStatus: on }, (a) => a.aiState.mockRejectedValue(new ApiError(400, 'invalid', 'Voor deze transactie kan AI geen voorstel doen.')));
+      await waitFor(() => expect(api.aiState).toHaveBeenCalled());
+      await settled(api);
+      expect(askBtn(el)).toBeNull();
+      expect(screen.queryByText('Voor deze transactie kan AI geen voorstel doen.')).toBeNull();
+    });
+
+    it('asks once, says it is busy, then shows the offer with the focus on "Gebruik voorstel"', async () => {
+      let reply!: (s: AIState) => void;
+      const { api, el, d } = await asking({ askAI: () => new Promise((r) => (reply = r)) });
+      const btn = askBtn(el)!;
+      btn.focus();
+      fireEvent.click(btn);
+      fireEvent.click(btn); // a double tap
+      expect(api.askAI).toHaveBeenCalledTimes(1);
+      expect(api.askAI).toHaveBeenCalledWith(112);
+      expect(btn.textContent).toBe('AI denkt na…');
+      expect(btn.getAttribute('aria-busy')).toBe('true');
+      expect(btn.getAttribute('aria-disabled')).toBe('true');
+      // A question can take long: the rest of the detail stays usable.
+      expect(fieldOf(el).getAttribute('aria-disabled')).toBeNull();
+
+      const lists = api.suggestions.mock.calls.length;
+      api.suggestions.mockResolvedValue([ai(10, 'out')]);
+      await act(async () => reply(answer(10)));
+      expect(await d.findByText('Voorstel van AI: Wonen › Energie')).toBeTruthy();
+      expect(api.suggestions).toHaveBeenCalledTimes(lists + 1);
+      expect(askBtn(el)).toBeNull();
+      expect(d.queryByText(/^AI /)).toBeNull();
+      expect(document.activeElement).toBe(useOffer(d));
+    });
+
+    it('leaves the focus where the user went meanwhile', async () => {
+      let reply!: (s: AIState) => void;
+      const { api, el, d } = await asking({ askAI: () => new Promise((r) => (reply = r)) });
+      fireEvent.click(askBtn(el)!);
+      fieldOf(el).focus();
+      api.suggestions.mockResolvedValue([ai(10, 'out')]);
+      await act(async () => reply(answer(10)));
+      await d.findByText('Voorstel van AI: Wonen › Energie');
+      expect(document.activeElement).toBe(fieldOf(el));
+    });
+
+    it('says so when AI finds nothing, and can be asked again', async () => {
+      const { api, el, d } = await asking({ askAI: async () => none });
+      fireEvent.click(askBtn(el)!);
+      expect(await d.findByText('AI vond geen voorstel (22 dec).')).toBeTruthy();
+      expect(askBtn(el)?.textContent).toBe('Vraag AI opnieuw');
+      fireEvent.click(askBtn(el)!);
+      await waitFor(() => expect(api.askAI).toHaveBeenCalledTimes(2));
+    });
+
+    it('keeps the line and shows the message when asking fails', async () => {
+      const { api, el, d } = await asking({ aiState: none, askAI: async () => Promise.reject(new ApiError(429, 'ai_limit', 'De daglimiet van AI is bereikt. Probeer het morgen opnieuw.')) });
+      const lists = api.suggestions.mock.calls.length;
+      fireEvent.click(askBtn(el)!);
+      await waitFor(() => expect(toast()).toBe('De daglimiet van AI is bereikt. Probeer het morgen opnieuw.'));
+      expect(d.getByText('AI vond geen voorstel (22 dec).')).toBeTruthy();
+      expect(askBtn(el)?.textContent).toBe('Vraag AI opnieuw');
+      expect(askBtn(el)?.getAttribute('aria-busy')).toBeNull();
+      expect(api.suggestions).toHaveBeenCalledTimes(lists);
+    });
+
+    it('asks nothing offline', async () => {
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      const { api, el } = await asking();
+      expect(askBtn(el)?.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(askBtn(el)!);
+      expect(toast()).toBe('Je bent offline · wijzigen kan weer zodra je verbinding hebt');
+      expect(api.askAI).not.toHaveBeenCalled();
+    });
+
+    it('asks AI from the suggestion line', async () => {
+      const { api, el, d } = await asking({ suggestions: [sugg('bakkerij de graankorrel', 2)], askAI: async () => answer(10) });
+      const line = d.getByText('Voorstel: Boodschappen').closest('.tx-offer') as HTMLElement;
+      const btn = within(line).getByRole('button', { name: 'Vraag AI' });
+      expect(btn).toBe(askBtn(el));
+      expect(btn.textContent).toBe('AI');
+      expect(btn.querySelector('svg')).toBeTruthy();
+      expect(d.queryByText('AI heeft dit nog niet bekeken.')).toBeNull();
+      api.suggestions.mockResolvedValue([sugg('bakkerij de graankorrel', 2), ai(10, 'out')]);
+      fireEvent.click(btn);
+      expect(await d.findByText('Voorstel van AI: Wonen › Energie')).toBeTruthy();
+      expect(d.queryByText('Voorstel: Boodschappen')).toBeNull();
+      expect(askBtn(el)).toBeNull();
+    });
+
+    it('says so when AI agrees', async () => {
+      const { api, el, d } = await asking({ suggestions: [sugg('bakkerij de graankorrel', 2)], askAI: async () => answer(2) });
+      fireEvent.click(askBtn(el)!);
+      expect(await d.findByText('AI stelt hetzelfde voor (22 dec).')).toBeTruthy();
+      expect(d.getByText('Voorstel: Boodschappen')).toBeTruthy();
+      expect(askBtn(el)).toBe(d.getByRole('button', { name: 'Vraag AI opnieuw' }));
+      fireEvent.click(useOffer(d));
+      await waitFor(() => expect(api.updateTransaction).toHaveBeenCalledWith(112, { categoryId: 2 }));
+    });
+
+    it('says under the suggestion line that AI found nothing', async () => {
+      const { d } = await asking({ suggestions: [sugg('bakkerij de graankorrel', 2)], aiState: none });
+      expect(d.getByText('AI vond geen voorstel (22 dec).')).toBeTruthy();
+      expect(d.getAllByRole('button', { name: /Vraag AI/ })).toHaveLength(1);
+    });
   });
 });
 

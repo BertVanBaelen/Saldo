@@ -522,6 +522,23 @@ describe.each(['phone', 'desktop'] as const)('Transactie detail · suggestion of
       expect(screen.queryByText('Voor deze transactie kan AI geen voorstel doen.')).toBeNull();
     });
 
+    it('loads the suggestions again when AI answered after the page had them (the step after a sync), and leaves the focus alone', async () => {
+      const { api, d } = await show(NAME, { aiStatus: on, aiState: answer(10) }, (a) => a.suggestions.mockResolvedValueOnce([]).mockResolvedValue([ai(10, 'out')])).then((r) => ({ ...r, d: within(r.el) }));
+      expect(await d.findByText('Voorstel van AI: Wonen › Energie')).toBeTruthy();
+      expect(document.activeElement).not.toBe(useOffer(d));
+      expect(api.askAI).not.toHaveBeenCalled();
+    });
+
+    it('loads them once for an answer the user decided before', async () => {
+      const { api, d } = await asking({ aiState: answer(2) });
+      expect(d.getByText('AI deed al een voorstel (22 dec).')).toBeTruthy();
+      await settled(api);
+      const lists = api.suggestions.mock.calls.length;
+      await settled(api);
+      expect(api.suggestions).toHaveBeenCalledTimes(lists);
+      expect(reads(api, NAME)).toBe(1);
+    });
+
     it('asks once, says it is busy, then shows the offer with the focus on "Gebruik voorstel"', async () => {
       let reply!: (s: AIState) => void;
       const { api, el, d } = await asking({ askAI: () => new Promise((r) => (reply = r)) });

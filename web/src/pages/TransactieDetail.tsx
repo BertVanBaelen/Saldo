@@ -212,7 +212,16 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, aiRead
   const offerCat = offer ? live.get(offer.categoryId) : undefined;
   // What AI did for the row, once everything that decides whether there is an AI offer has loaded. A failed read shows nothing.
   const askable = !!aiReady && open && !!suggestions && !!tree && offer?.source !== 'ai';
-  const ai = useAsync<AIState | null>((signal) => (askable ? api.aiState(t.id, signal) : Promise.resolve(null)), [t.id, askable]);
+  const ai = useAsync<AIState | null>(
+    async (signal) => {
+      if (!askable) return null;
+      const st = await api.aiState(t.id, signal);
+      // The page has its suggestions from before the step that asks after a sync: an answer it does not offer may be newer.
+      if (st.state === 'answer' && st.categoryId !== offer?.categoryId) onAsked?.();
+      return st;
+    },
+    [t.id, askable],
+  );
   const [asking, setAsking] = useState(false);
   /** The suggestions on screen when AI answered with a category: until the page has new ones, its offer is on the way. */
   const askedOn = useRef<Suggestion[] | undefined>(undefined);

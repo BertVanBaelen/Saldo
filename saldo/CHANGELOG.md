@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.3
+- Version 1.4.3 (design in docs/superpowers/specs/2026-12-22-saldo-1-4-3-ask-ai-design.md): **ask AI about one transaction**. No database migration and no new option. It works with the Home AI you have: nothing changes in what Saldo and Home AI say to each other.
+- **What AI did.** An uncategorised transaction without an AI suggestion now says so in its detail: "AI heeft dit nog niet bekeken.", "AI vond geen voorstel (22 dec)." or "AI deed al een voorstel (22 dec).". You see it only while Home AI is on and ready.
+- **Vraag AI.** The button beside that line asks Home AI about the counterparty now, also for a transaction of more than 90 days ago. When Saldo suggests a category itself, the button is a small "↻ AI" beside "Gebruik voorstel". Nothing is applied until you press "Gebruik voorstel". Each press is one question of Home AI's daily limit, and sends the same masked text as the step after a bank sync.
+- **An AI suggestion now shows beside Saldo's own when the two differ**, also one that AI gave earlier; on the transaction the AI one is shown. In Suggesties the counterparty then has two cards; confirming one takes its transactions off the other. "Negeren" on the AI card brings Saldo's own suggestion back on the transaction.
+- Known limits: a question that takes more than 45 seconds is given up, with a message. Not checked: a real provider's answer time through Home Assistant's own page, Safari on an iPhone and Firefox.
+
 ## 1.4.1
 - Version 1.4.1 (design in docs/superpowers/specs/2026-12-22-saldo-1-4-1-design.md): **suggestions where you work**. No database migration, no new option and no change to the Home AI contract, so no backup is needed for this update.
 - **A rule only when you choose it.** Confirming a suggestion (Categorieën → Suggesties, and the strip on the Categorieën tab, now called "Voorgestelde categorieën") now only categorises the transactions that wait. Every suggestion has an unticked box "Ook een regel maken voor …": tick it and Bevestigen also makes the rule for new transactions, as it always did before. "Maak regel" is unchanged. **This is the one behaviour change for existing users:** Bevestigen no longer makes a rule unless the box is ticked.

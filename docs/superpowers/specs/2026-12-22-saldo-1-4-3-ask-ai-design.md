@@ -71,6 +71,16 @@ hetzelfde voor (24 dec)."; for that the state holds the answer's category: `{"st
 5. **Demo mode answers one counterparty** ("Bakkerij De Graankorrel" gets "Boodschappen") from its fake add-on, so the feature can be shown and tested
    in the demo. The demo's fake still stores no key and sends nothing anywhere.
 
+## Changes while building (24 December, after a review of the server part)
+
+- The state is `unasked` for a question of before the viewer had a row of that counterparty and direction: one answer is stored per household, and its
+  date would tell one user that the other had such a row.
+- The status call of an ask has the 10 s limit of the automatic step.
+- Two suggestions of one counterparty (decision 2) share their rows: in Suggesties, confirming one takes those rows off the other card.
+- Asking has its own busy state: the rest of the detail stays usable for the up to 45 s of an answer.
+- Decision 2's accepted side effect is common, not rare: every counterparty where the owner chose otherwise than an earlier automatic answer now shows the
+  AI one first until "Negeren". Whether only an asked answer may win is a question for the owner.
+
 ## Approaches considered
 
 - **Where the state lives.** (A, chosen) A route pair read when a detail opens: smallest, costs nothing on the list. (B) Put the states in `GET

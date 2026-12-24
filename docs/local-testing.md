@@ -479,6 +479,15 @@ Features on and off, the first-sign-in choice and the Vorderingen card (plan: `p
 
 **By eye (not covered by tests).** the Onderdelen screen at 375 and 360 px in light and dark (the handle, the drag itself with a finger on a real phone, the lifted row while dragging), the one-column Start on desktop, the "staat uit" card, the first-sign-in page at 360 px and desktop, and the dimmed Meldingen rows.
 
+## Vraag AI on a transaction (1.4.3)
+
+A fresh demo (`pwsh -File scripts/dev.ps1 -Fresh`) has a fake add-on that knows one counterparty (Bakkerij De Graankorrel) and sends nothing anywhere. At 375 px and on desktop:
+
+1. **Never asked.** Transacties → Bakkerij De Graankorrel: under "Categorie" the line "AI heeft dit nog niet bekeken." with the button "Vraag AI".
+2. **An answer.** Press it: the line becomes "Voorstel van AI: Boodschappen" with "Gebruik voorstel", and with a keyboard the focus is on that button. The list row says "Voorstel · Boodschappen" with the mark "AI". Nothing is categorised yet.
+3. **No answer.** Open Apotheek Van Damme and press "Vraag AI": "AI vond geen voorstel (dag)." with "Vraag AI opnieuw".
+4. **Beside a suggestion of Saldo.** Import `valid.csv` (see "Bilance import") and open an uncategorised Delhaize row: the box says "Voorstel: …" with "↻ AI" and "Gebruik voorstel". Press "↻ AI": the box stays, and under it "AI vond geen voorstel (dag).".
+
 ## Suggestions on the transaction (1.4.1, about ten minutes, fresh demo: `pwsh -File scripts/dev.ps1 -Fresh`)
 What 1.4.1 changed (plan: `plan/v1.4.1-improvements/README.md`; API: `docs/api.md`, `POST /api/suggestions/confirm`, field `createRule`): a suggestion shows on the transaction itself, "Gebruik voorstel" uses it for that one transaction, Bevestigen on the Suggesties tab makes a rule only when you tick a box, and "Opslaan" stays in view. The demo date is 18 Nov 2026, signed in as Bert, at 375 px and on desktop. The one suggestion of a fresh demo is the AI one (Brasserie De Gouden Leeuw, see "Demo mode"); the learned ones (Colruyt, Delhaize, …) exist only after `valid.csv` is imported, and steps 1 to 4 of "Suggesties" above show Bevestigen with and without the rule.
 

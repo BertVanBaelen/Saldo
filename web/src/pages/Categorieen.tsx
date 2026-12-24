@@ -630,9 +630,13 @@ export function Categorieen() {
     setBusyKey(suggestionId(s));
     const list = sugg.data ?? [];
     const i = list.indexOf(s);
+    let rest = list.filter((x) => x !== s);
     try {
       if (confirm) {
         const { updated, rule } = await api.confirmSuggestion(s.counterpartyKey, s.categoryId, makeRule);
+        // An AI item and a frequency item of one counterparty are about the same rows (1.4.3): the other card loses the ones that just got a category.
+        const sameRows = (x: Suggestion) => x.counterpartyKey === s.counterpartyKey && (!x.direction || !s.direction);
+        rest = rest.map((x) => (sameRows(x) ? { ...x, open: x.open - updated } : x)).filter((x) => x.open > 0);
         const cat = byId.get(s.categoryId)?.name ?? 'de categorie';
         const n = plural(updated, 'transactie', 'transacties');
         const head = !rule
@@ -648,7 +652,6 @@ export function Categorieen() {
         await api.dismissSuggestion(s.counterpartyKey, s.categoryId);
         toast('Genegeerd');
       }
-      const rest = list.filter((x) => x !== s);
       sugg.setData(rest);
       tickRule(s, false);
       const next = rest[Math.min(i, rest.length - 1)];
@@ -707,7 +710,8 @@ export function Categorieen() {
                       {s.counterparty}
                     </span>
                     <span className="ct-sugg-sub">
-                      {ai ? 'Nieuwe tegenpartij' : s.seen + ' keer gezien'} · {plural(s.open, 'transactie wacht', 'transacties wachten')}
+                      {(!ai ? s.seen + ' keer gezien · ' : list.some((x) => x.counterpartyKey === s.counterpartyKey && !x.direction) ? '' : 'Nieuwe tegenpartij · ') +
+                        plural(s.open, 'transactie wacht', 'transacties wachten')}
                     </span>
                   </span>
                 </div>

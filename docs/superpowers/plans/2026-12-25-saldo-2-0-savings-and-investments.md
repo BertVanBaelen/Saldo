@@ -133,7 +133,7 @@ Both live in `.superpowers/sdd/2026-12-25-saldo-2-0-savings-and-investments/`, w
   type Transfer struct { Date string; Amount int64; Count int } // one per day; positive is into the account
   ```
 
-- [ ] **Step 1:** Cut the branch, commit the spec and this plan (`docs: design and plan of 2.0`). Copy the seven boards from the canvas (artifact `d673bb6a-400c-407d-b0ee-283d4d0e3fc8`) to `design/project/sparen-en-beleggen/`, so every later task can see them; add a line to `design/README.md`.
+- [ ] **Step 1:** Cut the branch, commit the spec and this plan (`docs: design and plan of 2.0`). (Done by the controller on 25 December 2026, boards included.) Copy the seven boards from the canvas (artifact `d673bb6a-400c-407d-b0ee-283d4d0e3fc8`) to `design/project/sparen-en-beleggen/`, so every later task can see them; add a line to `design/README.md`.
 - [ ] **Step 2: Write the failing tests** (`c` is a helper that returns a pointer).
 
 ```go
@@ -200,13 +200,13 @@ func TestTyped(t *testing.T) {
 - Test: `server/internal/server/wealth_test.go`
 
 **Interfaces:**
-- Consumes: `Store.Wealth`, `wealth.*`.
+- Consumes: `Store.Wealth`, `wealth.*`. A savings account of a bank takes part with its balances only: no recognised transfers, growth 0.
 - Produces:
-  - `GET /api/accounts/{id}/growth?period=6m|1y|all` → `{period, from, value, own, growth, percentTenths, points: [{date, value, own}], transfers: [{date, amount, count}], pricesFrom}`. `from` is the first day of the period, or the account's start when that is later; null while there is nothing. `percentTenths` is over the whole life, null for savings. `transfers` are the recognised ones per day. `pricesFrom` is null here (Task 13 fills it).
-  - `GET /api/wealth?scope=&period=` → `{period, from, value, own, growth, points, investments: {value, growth, percentTenths}, savings: {value, growth}, accounts: [{id, value, growth}]}`; the growth in both groups and per account is over the period. `scope` as on the other routes ("", `alles`, `persoonlijk`, `gedeeld`).
+  - `GET /api/accounts/{id}/growth?period=6m|1y|all` → `{period, from, value, own, growth, total, percentTenths, points: [{date, value, own}], transfers: [{date, amount, count}], pricesFrom}`. `growth` is over the period, `total` since the beginning. `from` is the first day of the period, or the account's start when that is later; null while there is nothing. `percentTenths` is over the whole life, null for savings. `transfers` are the recognised ones per day, all of them whatever the period (the form proposes from them for old rows too). `pricesFrom` is null here (Task 13 fills it).
+  - `GET /api/wealth?scope=&period=` → `{period, from, value, own, growth, total, points, investments: {value, growth, total, percentTenths}, savings: {value, growth, total}, accounts: [{id, value, total, percentTenths}]}`. Everywhere `growth` is over the period and `total` since the beginning; `percentTenths` belongs to `total`, and is null for savings. `scope` as on the other routes ("", `alles`, `persoonlijk`, `gedeeld`).
   - A current account: `400 invalid` "Groei bestaat alleen voor sparen en beleggen." A wrong period: `400 invalid` "Kies 6 maanden, 1 jaar of alles."
 
-- [ ] **Step 1: Write the failing tests.** `TestWealthRoute`: a savings account with € 36 interest and a fund with € 200 opening gain; "all" gives growth 23600 and "6m" (both began inside it) 3600; `value` equals the sum of `balance` in `GET /api/accounts`; `gedeeld` leaves both out and answers zeros and empty lists, not null. `TestGrowthRoute`: the shape above, `percentTenths` null for savings, the two refusals. In `privacyRows` a row per route: the partner gets `404` for Bert's account, exactly like an unknown id, and `/api/wealth` holds none of the other user's names or amounts.
+- [ ] **Step 1: Write the failing tests.** `TestWealthRoute`: a savings account with € 36 interest and a fund with € 200 opening gain; "all" gives growth 23600 and "6m" (both began inside it) 3600; `total` is 23600 in both, and so are the sums of `total` in the two groups and over the accounts; `value` equals the sum of `balance` in `GET /api/accounts`; `gedeeld` leaves both out and answers zeros and empty lists, not null. `TestGrowthRoute`: the shape above, `percentTenths` null for savings, the two refusals. In `privacyRows` a row per route: the partner gets `404` for Bert's account, exactly like an unknown id, and `/api/wealth` holds none of the other user's names or amounts.
 - [ ] **Step 2: Run** `cd server && go test ./internal/server -run 'TestWealthRoute|TestGrowthRoute|TestEveryRoute|TestPrivacy' -count=1`. Expected: FAIL.
 - [ ] **Step 3: Implement** both handlers, register them, describe them in `docs/api.md`, with `ownIn`, `tracking` and `estimate`.
 - [ ] **Step 4: Run** the same command. Expected: PASS.
@@ -225,7 +225,7 @@ func TestTyped(t *testing.T) {
   - Types `Growth`, `Wealth`, `GrowthPeriod = '6m' | '1y' | 'all'`; `Account.type` gains `'investment'`; `Account.tracking`, `Account.estimate`; `BalancePoint.ownIn: number | null`.
   - `api.growth(id, period, signal?)`, `api.wealth(scope, period, signal?)`, `api.setBalance(id, {balance, date, ownIn})`.
   - `lib/wealth.ts`: `proposal(transfers, after: string | null, through: string): number | null` (the sum with `after` < date ≤ `through`; null without any), `interest(balance, previous, ownIn: number | null): number | null`, `gainLine(cents, kind: 'savings' | 'investment'): string`, `percentText(tenths): string` ("+ 10,4 %"), `PERIODS: {id, label}[]` ("6 mnd", "1 jaar", "Alles").
-  - `BalanceLine` gains `compare?: BalanceLinePoint[]`: a second, dashed line in `--muted` on the same scale (own money). Used by Tasks 7 and 16.
+  - `BalanceLine` gains `compare?: BalanceLinePoint[]`: a second, dashed line in `--muted` on the same scale (own money), with the band between the two filled lightly, as on the boards. Used by Tasks 7 and 16.
   - `RekeningSparen.tsx`: `GrowthCard({a, growth})` and `UpdateCard({a, points, transfers, onSaved})`.
 
 - [ ] **Step 1: Write the failing tests.** `wealth.test.ts`: `proposal` counts the end day and not the begin day; `interest(163600, 100000, 60000)` is 3600 and null with an unknown own amount; `gainLine(3600, 'savings')` is "Dat geeft € 36,00 rente.", of −1200 "Dat is € 12,00 minder dan je zelf stortte.", of 0 "Dat geeft geen rente."; for an investment "Dat geeft € 36,00 winst." and "Dat geeft € 12,00 verlies."
@@ -237,7 +237,7 @@ func TestTyped(t *testing.T) {
   - "Belegging" in Rekening toevoegen shows "Waarde vandaag" and "Zelf ingelegd", no buffer, and sends `type: 'investment', tracking: 'total'`.
   - An investment has no "Recente transacties" and no "Delen"; "Geschat · 2 overschrijvingen sinds 2 okt" stands under a balance with an estimate.
 - [ ] **Step 2: Run** `cd web && npx vitest run src/lib/wealth.test.ts src/pages/Rekening.test.tsx`. Expected: FAIL.
-- [ ] **Step 3: Implement**, after the boards `Telefoon-Spaarrekening` and `Telefoon-Rekening-Toevoegen`. A manual savings account gets a card "Rente" and a fund a card "Groei", in place of "Saldoverloop"; both show value against own money with the period switch. A row of Geschiedenis opens the same form in a `Sheet`, filled in with that row; its date is fixed. The hero chip of an investment says "Telt niet mee in de planning" and "Beleggingen hebben geen buffer". The proposal for a date uses the typed point before that date.
+- [ ] **Step 3: Implement**, after the boards `Telefoon-Spaarrekening` and `Telefoon-Rekening-Toevoegen`. A manual savings account gets a card "Rente" and a fund a card "Groei", in place of "Saldoverloop"; both show value against own money with the period switch, the growth over that period, and what you put in over it (own money of the last point minus that of the first). "Per ETF of aandeel" is not offered yet: Task 15 adds it. A row of Geschiedenis opens the same form in a `Sheet`, filled in with that row; its date is fixed. The hero chip of an investment says "Telt niet mee in de planning" and "Beleggingen hebben geen buffer". The proposal for a date uses the typed point before that date.
 - [ ] **Step 4: Run** `npm run typecheck && npx vitest run src/lib src/pages/Rekening.test.tsx src/pages/Rekeningen.test.tsx`. Expected: PASS.
 - [ ] **Step 5: Commit** `web: interest apart from what you put in, and funds by their total value`.
 
@@ -252,9 +252,9 @@ func TestTyped(t *testing.T) {
 - Consumes: `api.wealth`, `api.accounts`, `BalanceLine` with `compare`, `PERIODS`, `percentText`, `AppPageHeader` with `scope`.
 - Produces: `export function Vermogen()` at the path `/vermogen`.
 
-- [ ] **Step 1: Write the failing tests:** the total with "Samen, ter info", Beleggen with euro and percent, Sparen with "rente" in euro only; choosing "1 jaar" asks `period=1y` and keeps the old figures on screen while loading; the scope switch asks the new scope; a loss has a minus and a word, not colour alone; the chart has a text alternative with the first and last value; without accounts the empty state explains both kinds and leads to `/rekeningen?toevoegen=handmatig`, which opens the form of a manual account and cleans the address when it closes (read beside `uitnodiging` in `Rekeningen.tsx`).
+- [ ] **Step 1: Write the failing tests:** the total with "Samen, ter info", Beleggen with euro and percent, Sparen with "rente" in euro only, all since the beginning (`total`), also while a period is chosen; the card "Gegroeid" over the period, with "Zelf ingelegd", "Koerswinst" and "Rente" below it; opening on "1 jaar"; choosing "6 mnd" asks `period=6m` and keeps the old figures on screen while loading; the scope switch asks the new scope; a loss has a minus and a word, not colour alone; the chart has a text alternative with the first and last value; without accounts the empty state explains both kinds and leads to `/rekeningen?toevoegen=handmatig`, which opens the form of a manual account and cleans the address when it closes (read beside `uitnodiging` in `Rekeningen.tsx`).
 - [ ] **Step 2: Run** `cd web && npx vitest run src/pages/Vermogen.test.tsx src/pages/Rekeningen.test.tsx`. Expected: FAIL.
-- [ ] **Step 3: Implement** after the boards `Main` and `Desktop-Vermogen`, with the Alles / Persoonlijk / Gedeeld switch of the other main tabs. An account row leads to `/rekeningen/{id}`; its line below the name says "Bijgewerkt 2 okt" or "Geschat · …".
+- [ ] **Step 3: Implement** after the boards `Main` and `Desktop-Vermogen`, with the Alles / Persoonlijk / Gedeeld switch of the other main tabs, and without the board's back arrow (it is a main tab). "+" leads to the same address as the empty state. An account row leads to `/rekeningen/{id}`; its line below the name says "Bijgewerkt 2 okt" or "Geschat · …".
 - [ ] **Step 4: Run** `npm run typecheck` and the same test. Expected: PASS.
 - [ ] **Step 5: Commit** `web: Vermogen, what you save and invest and how much it grew`.
 
@@ -281,10 +281,10 @@ func TestTyped(t *testing.T) {
 - Test: `web/src/pages/Start.test.tsx`
 
 **Interfaces:**
-- Consumes: `api.wealth(scope, '1y')`, `featureOn('vermogen')`.
+- Consumes: `api.wealth(scope, 'all')`, `featureOn('vermogen')`.
 - Produces: `WealthCard({scope})`.
 
-- [ ] **Step 1: Write the failing tests:** with Vermogen on, a savings account stands in the card "Sparen en beleggen" and not in "Persoonlijke rekeningen", and the card's total equals Vermogen's for the same scope; with it off, Start is exactly as today; a failed request shows the card with "Opnieuw", and the rest of Start stays; the hero says "Samen, ter info · zonder sparen en beleggen".
+- [ ] **Step 1: Write the failing tests:** with Vermogen on, a savings account stands in the card "Sparen en beleggen" and not in "Persoonlijke rekeningen", and the card's total equals Vermogen's for the same scope, with the growth since the beginning (`total`) in total and per kind; with it off, Start is exactly as today; a failed request shows the card with "Opnieuw", and the rest of Start stays; the hero says "Samen, ter info · zonder sparen en beleggen".
 - [ ] **Step 2: Run** `cd web && npx vitest run src/pages/Start.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Implement** the card after the board `Start-Kaart`, then go through `git grep -n -i spaarrekening -- 'web/src/*.ts' 'web/src/*.tsx' server/internal/receipt` line by line. A text that now also covers an investment names both: "Naar sparen en beleggen", "Overschrijving naar je spaarrekening of belegging. Telt als gespaard, niet als uitgave.", "Spaarrekeningen en beleggingen tellen niet mee als beschikbaar geld in je planning. Daarom hebben ze geen buffer." Texts about one savings account, and Bankkoppelingen's about Argenta, stay.
 - [ ] **Step 4: Run** `npm run typecheck && npx vitest run src/pages/Start.test.tsx src/pages/Transacties.test.tsx src/pages/TransactieDetail.test.tsx src/lib` and `cd ../server && go test ./internal/receipt -count=1`. Expected: PASS.

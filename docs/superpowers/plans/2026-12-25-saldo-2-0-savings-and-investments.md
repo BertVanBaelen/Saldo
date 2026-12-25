@@ -96,9 +96,9 @@ Both live in `.superpowers/sdd/2026-12-25-saldo-2-0-savings-and-investments/`, w
 | b | Lifetime of access and session | about 20 and 40 minutes; Saldo goes by the times in the answer | renew at a quarter of the session's life instead of every 10 minutes |
 | c | Is a used renewal token refused? | yes | nothing changes |
 | d | How far back do trades go? | to the first purchase | "Beginstand" is used more often; nothing changes |
-| e | Is commission and tax in the booked amount? | yes: `costs` stays 0 | own money = booked amount + the cost fields, stored in `costs` |
-| f | A split, a corrected and a cancelled trade | corrected: same trade number; cancelled: gone from the list | match on what the answer shows; ask the owner if nothing identifies it |
-| g | Names of instrument types and exchanges | `Stock`, `Etf`, `Fund`; exchanges AMS, FSE, PAR, BRU, MIL | put the real names in the two lists of Task 18 |
+| e | Is commission and tax in the booked amount? (the trade report has no field for them, only for spread costs) | yes: `costs` stays 0 | own money = booked amount + the cost fields, stored in `costs` |
+| f | A split, a corrected and a cancelled trade | corrected: same trade number; cancelled: gone from the list. Saxo's pages name the kinds `Bought`, `Sold`, `Cancel`, `Rebook`, `TransferIn` and `TransferOut`, so a cancelled trade may be a row of its own | a `Cancel` row takes its trade away and a `Rebook` row replaces it; match on what the answer shows; ask the owner if nothing identifies it |
+| g | Names of instrument types and exchanges | `Stock`, `Etf`, `Etc`, `Etn`, `Fund`, `MutualFund`; exchanges AMS, FSE, PAR, BRU, MIL | put the real names in the two lists of Task 18 |
 | h | Is the account kept in euro? | yes | trades of an account in another currency are skipped and named |
 
 ---
@@ -353,7 +353,7 @@ func TestTyped(t *testing.T) {
   type Fake struct{ … } // canned listings and closes, counts calls, returns a set error
   ```
 
-- [ ] **Step 1: Write the failing tests** against `httptest`, with the field names seen in trial 1 and invented values: a year of closes in order; `null`, `0` and `"NA"` as close are skipped; each status gives its error; an answer over 1 MB, one that is no JSON, a redirect and a refused connection give `ErrOffline`; a code outside `^[A-Z0-9-]{1,20}\.[A-Z0-9]{1,10}$` is never requested and never returned by `Search`; a name of 300 characters is cut to 100; `Pick` takes Amsterdam over Xetra, refuses dollars, another ISIN and a price of 11 days old; `ValidISIN` accepts IE00B4L5Y983 and refuses IE00B4L5Y984. `TestKeyStaysSecret`: for every error above, neither the key nor `api_token` is in `err.Error()`, `%+v` or a `slog` line of it.
+- [ ] **Step 1: Write the failing tests** against `httptest`, with the field names seen in trial 1 and invented values: a year of closes in order; `null`, `0` and `"NA"` as close are skipped; each status gives its error; an answer over 1 MB, one that is no JSON, a redirect and a refused connection give `ErrOffline`; a code outside `^[A-Z0-9-]{1,20}\.[A-Z0-9]{1,10}$` is never requested and never returned by `Search`; a name of 300 characters is cut to 100; `Search` asks `limit=50` (without it EODHD answers 15 listings and Amsterdam can be missing); `Pick` takes Amsterdam over Xetra, refuses dollars, another ISIN and a price of 11 days old; `ValidISIN` accepts IE00B4L5Y983 and refuses IE00B4L5Y984. `TestKeyStaysSecret`: for every error above, neither the key nor `api_token` is in `err.Error()`, `%+v` or a `slog` line of it.
 - [ ] **Step 2: Run** `cd server && go test ./internal/prices -count=1`. Expected: build failure.
 - [ ] **Step 3: Implement.** Read numbers with `json.Decoder.UseNumber`, never through a float. Errors are fixed phrases, as in `ai/client.go`: the `*url.Error` of Go holds the address with the key, so it is dropped, not wrapped (cancel and deadline stay recognisable).
 - [ ] **Step 4: Run** the same command. Expected: PASS.
@@ -524,7 +524,7 @@ func TestTyped(t *testing.T) {
   - `TestRenew`: due 10 minutes after the last one and at once after a start; the new session is in the database, sealed, before the renewal returns; key, secret and session are in no log, error or printed value.
   - `TestRenewOneAtATime`: `Keep`, a fetch and `Complete` at the same moment make one renewal, and the session stored last is the newest; a renewal that returns after `Remove` or after a new sign-in changes nothing.
   - `TestStopWaits`: a renewal under way when the context ends is still stored, and `Wait` returns after it.
-  - `TestSessionEnds`: `ErrRefused` gives `ended`; `ErrOffline` keeps trying every minute until `RefreshUntil`, then `ended`; an answer lost on the way ends with `ended` at the next renewal, not in a loop.
+  - `TestSessionEnds`: `ErrRefused` gives `ended` at once, without another try (Saxo switches off apps that go on after errors; a 429 waits for the next round); `ErrOffline` keeps trying every minute until `RefreshUntil`, then `ended`; an answer lost on the way ends with `ended` at the next renewal, not in a loop.
   - `TestReturn`: a wrong, used, expired or foreign state gives one text, "Deze aanmelding is verlopen of ongeldig. Begin opnieuw."; posting the same code twice leaves the link `on`; signing in again works from `ended`.
   - `TestReadOnly`: no Go file of `internal/saxo` holds `/trade/` and the client sends only `GET`, besides `POST` to the sign-in host.
   - Routes: the rows of the privacy suite; saving in demo mode is refused; the bank link's tests still pass after the move.
@@ -611,6 +611,7 @@ func TestTyped(t *testing.T) {
 
 ## Decided here, not in the spec
 
+- Trials written on 25 December 2026, not run yet: `proef-koersen.ps1`, `proef-saxo.ps1`, `saxo-app-aanvragen.md`, with the sources per fact in `task-1-2-report.md`. The used renewal token is tried last, and the years go back until two in a row are empty.
 - "Verschil toevoegen" uses `POST /api/accounts/{id}/trades`; the price proposal for a Saxo position uses the lookup route. No extra routes.
 - When neither a closing price of the first day nor a later trade exists, "Beginstand" takes the first closing price known.
 - "Geen nieuwe koers sinds …" appears after 6 days, so a long weekend stays quiet.

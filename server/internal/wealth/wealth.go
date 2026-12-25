@@ -22,6 +22,17 @@ type Point struct {
 	Own   int64  `json:"own"`
 }
 
+// Start is the first day of any line, "" while there is nothing.
+func Start(lines []Line) string {
+	first := ""
+	for _, l := range lines {
+		if s := l.Start(); s != "" && (first == "" || s < first) {
+			first = s
+		}
+	}
+	return first
+}
+
 // At is the value and own money of all lines together at the end of a day.
 func At(lines []Line, day string) (value, own int64) {
 	for _, l := range lines {
@@ -83,12 +94,7 @@ func Percent(lines []Line, to string) *int64 {
 // Chart gives from and then a point every 7 days, counted back from to. An empty
 // from is the first day of any line.
 func Chart(lines []Line, from, to string) []Point {
-	first := ""
-	for _, l := range lines {
-		if s := l.Start(); s != "" && (first == "" || s < first) {
-			first = s
-		}
-	}
+	first := Start(lines)
 	if from == "" {
 		from = first
 	}

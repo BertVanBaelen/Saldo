@@ -56,12 +56,7 @@ type (
 
 // figures are those of lines over a period that starts on start ("" is all).
 func figures(lines []wealth.Line, period, start, today string) wealthFigures {
-	first := ""
-	for _, l := range lines {
-		if s := l.Start(); s != "" && (first == "" || s < first) {
-			first = s
-		}
-	}
+	first := wealth.Start(lines)
 	f := wealthFigures{Period: period, Points: []wealth.Point{}}
 	if first != "" {
 		from := max(start, first)

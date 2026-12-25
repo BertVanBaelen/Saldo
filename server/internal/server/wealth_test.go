@@ -40,16 +40,31 @@ func (e *bankEnv) getOK(path string) string {
 	return r.body
 }
 
+// transferToPot books € 50 from account from to the pot, after its last typed balance.
+func (e *bankEnv) transferToPot(from int64) {
+	e.t.Helper()
+	if _, err := e.db.Exec(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_iban, status, dedupe_key)
+		VALUES (?, -5000, '2026-11-02', 'BE83363012345615', 'booked', 'w-1')`, from); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func TestWealthRoute(t *testing.T) {
 	e, pot, fund := wealthFixture(t)
-	if r := e.as(e.bert, "POST", "/api/accounts", `{"name":"Contant","type":"current","balance":500}`); r.status != http.StatusCreated {
+	r := e.as(e.bert, "POST", "/api/accounts", `{"name":"Contant","type":"current","balance":500}`)
+	if r.status != http.StatusCreated {
 		t.Fatalf("create: %d %s", r.status, r.body)
 	}
+	// € 50 to the pot after its last typed balance: value and own money, no growth
+	e.transferToPot(decode[ledger.Account](t, r.body).ID)
 	var balances int64
 	for _, a := range decode[[]ledger.Account](t, e.getOK("/api/accounts")) {
 		if a.Type != "current" {
 			balances += a.Balance
 		}
+	}
+	if balances != 228600 { // 103600 + 5000 + 120000
+		t.Fatalf("balances %d", balances)
 	}
 	for period, want := range map[string]struct {
 		from   string
@@ -82,6 +97,19 @@ func TestWealthRoute(t *testing.T) {
 	if got := decode[wealthBody](t, e.getOK("/api/wealth?scope=persoonlijk&period=all")); got.Value != balances {
 		t.Errorf("persoonlijk: %+v", got)
 	}
+	r = e.as(e.bert, "POST", "/api/accounts", `{"name":"Samen","type":"savings","balance":4000}`)
+	shared := decode[ledger.Account](t, r.body).ID
+	if r := e.as(e.bert, "PATCH", "/api/accounts/"+id(shared), `{"shared":true}`); r.status != http.StatusOK {
+		t.Fatalf("share: %d %s", r.status, r.body)
+	}
+	if got := decode[wealthBody](t, e.getOK("/api/wealth?scope=gedeeld&period=all")); got.Value != 4000 || got.Total != 0 ||
+		len(got.Accounts) != 1 || got.Accounts[0].ID != shared {
+		t.Errorf("gedeeld with a shared pot: %+v", got)
+	}
+	if got := decode[wealthBody](t, e.getOK("/api/wealth?scope=persoonlijk&period=all")); got.Value != balances ||
+		len(got.Accounts) != 2 || got.Accounts[0].ID != pot || got.Accounts[1].ID != fund {
+		t.Errorf("persoonlijk without it: %+v", got)
+	}
 	expectError(t, e.as(e.bert, "GET", "/api/wealth?period=2y", ""), http.StatusBadRequest, "invalid")
 	expectError(t, e.as(e.bert, "GET", "/api/wealth?period=all&scope=x", ""), http.StatusBadRequest, "invalid")
 }
@@ -89,11 +117,7 @@ func TestWealthRoute(t *testing.T) {
 func TestGrowthRoute(t *testing.T) {
 	e, pot, fund := wealthFixture(t)
 	cur := decode[ledger.Account](t, e.as(e.bert, "POST", "/api/accounts", `{"name":"Contant","type":"current"}`).body).ID
-	// a transfer to the pot after its last typed balance
-	if _, err := e.db.Exec(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_iban, status, dedupe_key)
-		VALUES (?, -5000, '2026-11-02', 'BE83363012345615', 'booked', 'w-1')`, cur); err != nil {
-		t.Fatal(err)
-	}
+	e.transferToPot(cur)
 	path := func(a int64, period string) string { return "/api/accounts/" + id(a) + "/growth?period=" + period }
 
 	got := decode[growthBody](t, e.getOK(path(pot, "6m")))

@@ -78,6 +78,42 @@ func TestBalanceFollowsTransfers(t *testing.T) {
 	wantBalance(t, s, "money back", pot, 115000, "2026-10-02", 2)
 }
 
+// On a shared account a member's estimate holds their own transfers only; once
+// a balance with its own money is typed, the growth is the same for both.
+func TestSharedSavings(t *testing.T) {
+	ctx := context.Background()
+	d, s := seeded(t)
+	iban := potIBAN
+	pot := newPot(t, s, ledger.NewAccount{Type: "savings", IBAN: &iban})
+	if _, err := d.Exec(`INSERT INTO account_access (account_id, user_id, role, permission) VALUES (?, ?, 'member', 'edit')`, pot, partner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetBalance(ctx, bert, pot, 100000, nil, "2026-10-02", demoNow); err != nil {
+		t.Fatal(err)
+	}
+	recvTx(t, d, 1, -20000, "2026-10-05", "booked", iban) // Bert's own account
+	recvTx(t, d, 5, -30000, "2026-10-06", "booked", iban) // Partner's
+	for viewer, balance := range map[int64]int64{bert: 120000, partner: 130000} {
+		a := recvMust[ledger.Account](t)(s.Account(ctx, viewer, pot, demoNow))
+		if a.Balance != balance || a.Estimate == nil || *a.Estimate != (ledger.Estimate{Since: "2026-10-02", Transfers: 1}) {
+			t.Errorf("viewer %d: %d %+v, want %d", viewer, a.Balance, a.Estimate, balance)
+		}
+	}
+
+	put := int64(50000)
+	if _, err := s.SetBalance(ctx, partner, pot, 160000, &put, "2026-11-01", demoNow); err != nil {
+		t.Fatal(err)
+	}
+	for _, viewer := range []int64{bert, partner} {
+		list := recvMust[[]ledger.WealthAccount](t)(s.Wealth(ctx, viewer, pot, demoNow))
+		lines := []wealth.Line{list[0].Line}
+		// 160000 - (100000 + 50000)
+		if value, growth := list[0].Account.Balance, wealth.Growth(lines, "", "2026-11-18"); value != 160000 || growth != 10000 || list[0].Account.Estimate != nil {
+			t.Errorf("viewer %d: value %d, growth %d, estimate %+v", viewer, value, growth, list[0].Account.Estimate)
+		}
+	}
+}
+
 func TestSetBalanceOwnMoney(t *testing.T) {
 	ctx := context.Background()
 	_, s := seeded(t)

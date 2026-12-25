@@ -155,17 +155,6 @@
 .rkg-figure { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .rkg-figure small { font-size: 13px; color: var(--muted); }
 .rkg-big { font-size: 30px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
-/* The amounts of the scale stand at the right of the figure, over a hairline behind it. */
-.rkg-plot { padding-right: 66px; }
-.rkg-plot-in { position: relative; height: 170px; }
-@media (min-width: 1024px) { .rkg-plot-in { height: 220px; } }
-.rkg-plot-in svg { position: relative; display: block; overflow: visible; }
-.rkg-tick { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
-.rkg-tick span { position: absolute; left: calc(100% + 8px); top: -8px; font: 500 11px/16px var(--mono); color: var(--muted); white-space: nowrap; }
-.rkg-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px var(--surface); }
-.rkg-axis { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: var(--muted); }
-.rkd-legend i.rkg-key-line { width: 14px; height: 0; border-radius: 0; border-top: 2.5px solid var(--acc); }
-.rkd-legend i.rkg-key-gap { width: 12px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--acc) 20%, var(--surface)); }
 .rkg-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* ---------- Saldo bijwerken ---------- */

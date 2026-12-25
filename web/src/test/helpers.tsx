@@ -21,6 +21,7 @@ import type {
   Device,
   EnableBanking,
   Growth,
+  GrowthPeriod,
   InvitableUser,
   JoinOffer,
   Me,
@@ -48,6 +49,7 @@ import type {
   TreeCategory,
   UserList,
   UserRemovalPreview,
+  Wealth,
 } from '../lib/types';
 
 export const ME: Me = {
@@ -325,6 +327,19 @@ export const GROWTH: Growth = {
 };
 /** The same for an account without a balance. */
 export const NO_GROWTH: Growth = { ...GROWTH, from: null, value: 0, own: 0, points: [], transfers: [] };
+/** GET /api/wealth without a savings or investment account in the scope. */
+export const NO_WEALTH: Wealth = {
+  period: '1y',
+  from: null,
+  value: 0,
+  own: 0,
+  growth: 0,
+  total: 0,
+  points: [],
+  investments: { value: 0, growth: 0, total: 0, percentTenths: null },
+  savings: { value: 0, growth: 0, total: 0 },
+  accounts: [],
+};
 
 /**
  * GET /api/reports/balances (0.8.1-5) for Eigen oktober – november 2026, today 18 Nov: the Zichtrekening (buffer € 900) and the Gedeelde rekening (buffer € 600).
@@ -486,6 +501,8 @@ interface Stub {
   balances?: Record<number, BalancePoint[]>;
   /** GET /api/accounts/{id}/growth, over what `GROWTH` (account 2) or `NO_GROWTH` (any other) says. */
   growth?: Partial<Growth>;
+  /** GET /api/wealth, per scope and period; default nothing saved or invested. */
+  wealth?: (scope: Scope, period: GrowthPeriod) => Wealth;
   devices?: Device[];
   enableBanking?: EnableBanking;
   /** GET /api/users/{id}/removal-preview; default `REMOVAL`. */
@@ -680,6 +697,7 @@ export function stubApi(s: Stub = {}) {
     enableBanking: vi.spyOn(api, 'enableBanking').mockImplementation(async () => structuredClone(s.enableBanking ?? EB_ON)),
     balances: vi.spyOn(api, 'balances').mockImplementation(async (id) => structuredClone((s.balances ?? BALANCES)[id] ?? [])),
     growth: vi.spyOn(api, 'growth').mockImplementation(async (id, period) => structuredClone({ ...(id === SPAAR.id ? GROWTH : NO_GROWTH), ...s.growth, period })),
+    wealth: vi.spyOn(api, 'wealth').mockImplementation(async (scope, period) => structuredClone(s.wealth?.(scope, period) ?? { ...NO_WEALTH, period })),
     createAccount: vi.spyOn(api, 'createAccount').mockImplementation(async (b) => ({
       ...NEW_MANUAL,
       id: 9,

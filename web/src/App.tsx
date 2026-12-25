@@ -22,6 +22,7 @@ import { Importeren } from './pages/Importeren';
 import { Vorderingen } from './pages/Vorderingen';
 import { Kassabon } from './pages/Kassabon';
 import { Categorieen } from './pages/Categorieen';
+import { Vermogen } from './pages/Vermogen';
 import { LinkPage, SignIn } from './pages/Inloggen';
 
 // Planning brings the UI library (React Aria, ~70 kB gzipped): its own chunk, loaded when the screen opens. The service worker
@@ -76,6 +77,7 @@ export function AppRoutes() {
         <Route path="rekeningen" element={<Rekeningen />} />
         <Route path="rekeningen/:id" element={<Rekening />} />
         <Route path="meer" element={<Meer />} />
+        <Route path="vermogen" element={<Vermogen />} />
         <Route element={<FeatureGuard />}>
           <Route path="overzicht" element={<Overzicht />} />
           <Route

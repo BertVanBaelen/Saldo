@@ -500,9 +500,9 @@ describe('Rekening · interest apart from what you put in', () => {
     expect(screen.queryByRole('heading', { name: 'Delen' })).toBeNull();
     expect(api.transactions).not.toHaveBeenCalledWith(expect.objectContaining({ account: 6 }), expect.anything());
 
-    // A loss has a minus and a word, not a colour alone.
+    // A loss has a minus and a word, not a colour alone. The account began inside the year.
     const groei = within(card('Groei'));
-    expect(await groei.findByText('in 1 jaar, minder dan wat je zelf inlegde')).toBeTruthy();
+    expect(await groei.findByText('sinds 2 september 2026, minder dan wat je zelf inlegde')).toBeTruthy();
     expect(groei.getAllByText('−€ 100,00')).toHaveLength(2);
     expect(groei.getByText('Sinds het begin: +€ 100,00 · + 12,5 %')).toBeTruthy();
 

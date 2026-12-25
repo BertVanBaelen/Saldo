@@ -462,7 +462,16 @@ export function Rekeningen() {
   const [params, setParams] = useSearchParams();
   const inviteId = Number(params.get('uitnodiging')) || 0;
   const invite = inviteId && alerts ? alerts.find((x) => x.type === 'invite' && x.invitationId === inviteId) : undefined;
-  const closeInvite = () => setParams({}, { replace: true });
+  /** Takes a parameter out of the address, so that going back or reloading does not open its dialog again. */
+  const drop = (name: string) =>
+    setParams(
+      (p) => {
+        p.delete(name);
+        return p;
+      },
+      { replace: true },
+    );
+  const closeInvite = () => drop('uitnodiging');
   useEffect(() => {
     if (inviteId && alerts && !invite) {
       toast('Deze uitnodiging bestaat niet meer.');
@@ -510,10 +519,15 @@ export function Rekeningen() {
     setDraft(d);
     setError(null);
   };
-  const [adding, setAdding] = useState<'kies' | 'handmatig' | null>(null);
+  // Vermogen leads here for a new account (/rekeningen?toevoegen=handmatig).
+  const [adding, setAdding] = useState<'kies' | 'handmatig' | null>(params.get('toevoegen') === 'handmatig' ? 'handmatig' : null);
+  const closeAdd = () => {
+    setAdding(null);
+    if (params.has('toevoegen')) drop('toevoegen');
+  };
   const created = (a: Account) => {
     accounts.setData([...(list || []), a]);
-    setAdding(null);
+    closeAdd();
     choose(a.id);
   };
 
@@ -671,7 +685,8 @@ export function Rekeningen() {
           <Editor a={cur} detail draft={draft} setDraft={changeDraft} mode="p" saving={saving} error={error} onSave={save} onClose={closeSheet} onShare={share} />
         </Sheet>
       )}
-      {adding && <AddAccount step={adding} used={(list || []).map((a) => a.colour)} onClose={() => setAdding(null)} onCreated={created} />}
+      {/* It waits for the list: a new account gets a colour that is not in use. */}
+      {adding && list && <AddAccount step={adding} used={list.map((a) => a.colour)} onClose={closeAdd} onCreated={created} />}
       {invite && (
         <InviteeDialog
           id={inviteId}

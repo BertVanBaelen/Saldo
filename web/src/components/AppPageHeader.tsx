@@ -4,7 +4,7 @@ import { useApp } from '../app/AppContext';
 import { ScopeSwitch } from './ui';
 
 /**
- * The head of Start, Overzicht and Planning: the title, a date or subtitle (desktop), the scope switch unless `scope={false}`,
+ * The head of Start, Overzicht, Planning and Vermogen: the title, a date or subtitle (desktop), the scope switch unless `scope={false}`,
  * `children` after it (Overzicht's period), the page's tools and, on a phone, the profile link to Meer.
  */
 export function AppPageHeader({ title, subtitle, actions, scope = true, className, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; scope?: boolean; className?: string; children?: ReactNode }) {

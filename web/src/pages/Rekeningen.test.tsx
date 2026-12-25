@@ -148,6 +148,33 @@ describe('Rekeningen · add an account', () => {
   });
 });
 
+describe('Rekeningen · /rekeningen?toevoegen=handmatig', () => {
+  const address = () => screen.getByTestId('location').textContent;
+
+  it('opens the form of a manual account, and cleans the address when it closes', async () => {
+    stubApi();
+    renderAt('/rekeningen?toevoegen=handmatig');
+    const sheet = await screen.findByRole('dialog', { name: 'Handmatige rekening' });
+    expect(within(sheet).getByLabelText('Naam')).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Sluiten' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(address()).toBe('/rekeningen'));
+  });
+
+  it('cleans the address when the account was made', async () => {
+    const api = stubApi();
+    renderAt('/rekeningen?toevoegen=handmatig');
+    const sheet = await screen.findByRole('dialog', { name: 'Handmatige rekening' });
+    fireEvent.change(within(sheet).getByLabelText('Naam'), { target: { value: 'Vakantiepot' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Toevoegen' }));
+    expect(await screen.findByText('Vakantiepot', { selector: '.rk-row-name' })).toBeTruthy();
+    // The form waited for the list: its colour is one that is not in use yet.
+    expect(api.createAccount).toHaveBeenCalledWith(expect.objectContaining({ colour: 'blue' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(address()).toBe('/rekeningen'));
+  });
+});
+
 describe('Rekeningen · the IBAN of a manual account', () => {
   it('sends a new IBAN, an empty string to remove it, and nothing when untouched', () => {
     expect(patchOf(SPAAR, values(SPAAR, {}))).toEqual({});

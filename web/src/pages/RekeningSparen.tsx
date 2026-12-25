@@ -4,16 +4,15 @@
 // Design: design/project/sparen-en-beleggen/Telefoon-Spaarrekening; spec: docs/superpowers/specs/2026-12-25-sparen-en-beleggen-design.md, 1 and 2.
 import { useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
-import { BalanceLine } from '../components/BalanceLine';
+import { GrowthChart } from '../components/GrowthChart';
 import { Sheet } from '../components/Sheet';
 import { AsyncButton, delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel } from '../components/ui';
 import { canManage, grows, isCurrent, isShared } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
-import { amountTicks, plotPercent, plotRange } from '../lib/balanceChart';
-import { dateShort, dateYear, dayMonth, eur, eur0, parseMoney } from '../lib/format';
+import { dateYear, dayMonth, eur, parseMoney } from '../lib/format';
 import type { Account, BalancePoint, DayTransfers, Growth, GrowthPeriod } from '../lib/types';
 import { useAsync, type AsyncState } from '../lib/useAsync';
-import { gainLine, interest, percentText, PERIODS, proposal } from '../lib/wealth';
+import { gainLine, interest, overText, percentText, PERIODS, proposal } from '../lib/wealth';
 import { SegmentedControl } from '../ui';
 
 /** What the page calls things: you save on a savings account and put in on an investment, alone or together. */
@@ -47,54 +46,6 @@ export function useGrowth(a: Account | undefined) {
 
 const signed = (cents: number) => (cents > 0 ? ' pos' : cents < 0 ? ' neg' : '');
 
-/** Value against own money, one point a week. The figures it rests on are its text alternative. */
-function GrowthChart({ a, g }: { a: Account; g: Growth }) {
-  const w = words(a);
-  const value = g.points.map((p) => ({ date: p.date, balance: p.value }));
-  const own = g.points.map((p) => ({ date: p.date, balance: p.own }));
-  const ends = [g.points[0], g.points[g.points.length - 1]];
-  const [lo, hi] = plotRange([...value, ...own].map((p) => p.balance));
-  const top = (cents: number) => ((hi - cents) / (hi - lo)) * 100 + '%';
-  return (
-    <>
-      <div className="rkg-plot">
-        <div
-          className="rkg-plot-in"
-          role="img"
-          aria-label={w.value + ' tegenover wat ' + w.did + '. ' + ends.map((p) => dateYear(p.date) + ': ' + eur(p.value) + ', waarvan ' + eur(p.own) + ' ' + w.own.toLowerCase() + '.').join(' ')}
-        >
-          {amountTicks(lo, hi).map((c) => (
-            <span className="rkg-tick" style={{ top: top(c) }} key={c}>
-              <span>{eur0(c)}</span>
-            </span>
-          ))}
-          <BalanceLine points={value} compare={own} start={ends[0].date} end={ends[1].date} buffer={null} />
-          <span className="rkg-dot" style={{ left: plotPercent(1) + '%', top: top(ends[1].value) }} />
-        </div>
-        <div className="rkg-axis" aria-hidden="true">
-          {ends.map((p) => (
-            <span key={p.date}>{dateShort(p.date) + ' ' + p.date.slice(0, 4)}</span>
-          ))}
-        </div>
-      </div>
-      <div className="legend rkd-legend">
-        <span>
-          <i className="rkg-key-line" />
-          {w.value}
-        </span>
-        <span>
-          <i className="rkd-key-dash" />
-          {w.own}
-        </span>
-        <span>
-          <i className="rkg-key-gap" />
-          {w.growth}
-        </span>
-      </div>
-    </>
-  );
-}
-
 export function GrowthCard({ a, growth }: { a: Account; growth: ReturnType<typeof useGrowth> }) {
   const w = words(a);
   const g = growth.data;
@@ -110,26 +61,20 @@ export function GrowthCard({ a, growth }: { a: Account; growth: ReturnType<typeo
       </div>
     );
   } else {
-    const put = g.points[g.points.length - 1].own - g.points[0].own;
-    // The period of the figures on screen, which stay until those of a newly chosen one are in.
-    const over = { '6m': 'in 6 maanden', '1y': 'in 1 jaar', all: 'sinds ' + dateYear(g.from) }[g.period];
+    const last = g.points[g.points.length - 1];
+    const put = last.own - g.points[0].own;
     figure = (
       <>
         <span className={'mono rkg-big' + signed(g.growth)}>{eur(g.growth, true)}</span>
-        <small>{over + (g.growth < 0 ? ', minder dan wat ' : ', boven op wat ') + w.did}</small>
+        {/* The period of the figures on screen, which stay until those of a newly chosen one are in. */}
+        <small>{overText(g.period, g.from, last.date) + (g.growth < 0 ? ', minder dan wat ' : ', boven op wat ') + w.did}</small>
         {/* Growth lands on the day you typed the balance. */}
         {a.balanceDate && <small>Laatst bijgewerkt op {dateYear(a.balanceDate)}</small>}
       </>
     );
     body = (
       <>
-        {g.points.length > 1 ? (
-          <GrowthChart a={a} g={g} />
-        ) : (
-          <div className="rkd-empty">
-            <p>Na je volgende update zie je hier het verloop.</p>
-          </div>
-        )}
+        <GrowthChart points={g.points} label={w.value + ' tegenover wat ' + w.did} value={w.value} own={w.own} growth={w.growth} />
         <div className="rkd-stats rkg-stats">
           <span className="rkd-stat">
             <span className="rkd-stat-label">{w.own}</span>

@@ -21,9 +21,9 @@ type TypedPoint struct {
 
 // Transfer is the net of one day; positive is into the account.
 type Transfer struct {
-	Date   string
-	Amount int64
-	Count  int
+	Date   string `json:"date"`
+	Amount int64  `json:"amount"`
+	Count  int    `json:"count"`
 }
 
 func (t Typed) Start() string {

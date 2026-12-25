@@ -65,12 +65,12 @@ type world struct {
 // Strings only one user's personal data holds; each is rendered somewhere
 // in its owner's own answers (TestPrivacySentinels checks that too).
 var (
-	bertSecrets = []string{"Zichtrekening", "7034", "Koffiebar", "Bakkerij Voorbeeld", "Werkgever NV", "Loon november", "196882",
+	bertSecrets = []string{"Zichtrekening", "7034", "Koffiebar", "Bakkerij Voorbeeld", "Werkgever NV", "Loon november", "196882", "1250000",
 		"Spaarpot", "5615", "Geheimbakker", "bert-geheim.csv", "Geheimnotitie", "Geheimwinkel", "0071", "Geheimloon",
 		"Geheimcat", "Runwinkel Prive", "bert@jouw-domein.be", "Chrome op Windows", "nieuw@example.com", "BERTFOUT_X",
 		"7193",                                                                                                    // the masked IBAN of the contributor Bert added: the creator and the manager only
 		"Geheimvriend", "vriend-bert@example.com", "7215", "Geheimkassabon", "Geheimbrood", "Geheimkassa-uitgave"} // receivables (1.1-5): a person and e-mail of his, and the masked sender learned for the person
-	partnerSecrets = []string{"Eigen rekening", "7061", "Werkgever BV", "246000", "143215", "Potje Partner", "Partnerbakker",
+	partnerSecrets = []string{"Eigen rekening", "7061", "Werkgever BV", "246000", "143215", "Potje Partner", "770707", "Partnerbakker",
 		"partner-geheim.csv", "Partnergeheim", "Partnerwinkel", "0082", "Partnerloon", "Partnercat", "Partnerzaak",
 		"partner@jouw-domein.be", "Safari op iPhone", "Overschrijving Bert", "PARTNERFOUT_Y",
 		"246001", "246002", "246003", "246004", // planning: an item, a budget, a planned item and a monthly extra on her own account
@@ -123,7 +123,7 @@ func newWorld(t *testing.T) *world {
 
 	// Manual accounts.
 	w.bertManual = decode[ledger.Account](t, w.ok(w.bert, "POST", "/api/accounts", `{"name":"Spaarpot","type":"savings","colour":"orange","iban":"BE83 3630 1234 5615","balance":1250000}`, 201).body).ID
-	w.partnerManual = decode[ledger.Account](t, w.ok(w.partner, "POST", "/api/accounts", `{"name":"Potje Partner","type":"savings","colour":"teal","balance":7700}`, 201).body).ID
+	w.partnerManual = decode[ledger.Account](t, w.ok(w.partner, "POST", "/api/accounts", `{"name":"Potje Partner","type":"savings","colour":"teal","balance":770707}`, 201).body).ID
 
 	// Rows: categories, notes, a split, a transfer override.
 	row := func(name string) int64 {
@@ -773,6 +773,23 @@ func privacyRows() []privacyRow {
 				hidden("bert", "GET", "/api/accounts/"+id(w.partnerAcc)+"/balances", "", "/api/accounts/"+none+"/balances", "", "partner"),
 			}
 		}, nil},
+		{"GET /api/accounts/{id}/growth", "byid", "accessOf (the account list's): another user's account is a missing one, before its type is looked at; values and recognised transfers from the viewer's own accounts only", func(w *world) []probe {
+			path := func(account string) string { return "/api/accounts/" + account + "/growth?period=all" }
+			return []probe{
+				{as: "bert", method: "GET", path: path(id(w.bertManual)), status: 200},
+				{as: "partner", method: "GET", path: path(id(w.partnerManual)), status: 200},
+				hidden("partner", "GET", path(id(w.bertManual)), "", path(none), "", "bert"),
+				hidden("partner", "GET", path(id(w.bertAcc)), "", path(none), "", ""),
+				hidden("bert", "GET", path(id(w.partnerManual)), "", path(none), "", "partner"),
+			}
+		}, []string{"TestGrowthRoute"}},
+		{"GET /api/wealth", "list", "the viewer's own accounts (the account list) and nothing else: ids and amounts of those, sums over them only", func(w *world) []probe {
+			ps := []probe{}
+			for _, q := range []string{"?period=all", "?period=6m&scope=persoonlijk", "?period=1y&scope=gedeeld"} {
+				ps = append(ps, read("/api/wealth"+q, 200))
+			}
+			return ps
+		}, []string{"TestWealthRoute"}},
 		{"GET /api/accounts/{id}/transfers", "byid", "accessOf; the rows of the viewer's own other accounts only", func(w *world) []probe {
 			return []probe{
 				read("/api/accounts/"+id(w.shared)+"/transfers", 200),

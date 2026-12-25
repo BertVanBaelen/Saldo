@@ -1,0 +1,119 @@
+package server
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
+)
+
+// wealthFixture is a savings account with € 36 interest (opened 1 January) and
+// a fund that already had € 200 gain when it was added (1 August).
+func wealthFixture(t *testing.T) (e *bankEnv, pot, fund int64) {
+	t.Helper()
+	e = newBankEnv(t)
+	add := func(body string, balances ...string) int64 {
+		r := e.as(e.bert, "POST", "/api/accounts", body)
+		if r.status != http.StatusCreated {
+			t.Fatalf("create: %d %s", r.status, r.body)
+		}
+		a := decode[ledger.Account](t, r.body).ID
+		for _, b := range balances {
+			if r := e.as(e.bert, "PUT", "/api/accounts/"+id(a)+"/balance", b); r.status != http.StatusOK {
+				t.Fatalf("balance: %d %s", r.status, r.body)
+			}
+		}
+		return a
+	}
+	pot = add(`{"name":"Potje","type":"savings","iban":"BE83363012345615"}`,
+		`{"balance":100000,"ownIn":100000,"date":"2026-01-01"}`, `{"balance":103600,"ownIn":0,"date":"2026-10-01"}`)
+	fund = add(`{"name":"Fonds","type":"investment","tracking":"total"}`, `{"balance":120000,"ownIn":100000,"date":"2026-08-01"}`)
+	return e, pot, fund
+}
+
+func (e *bankEnv) getOK(path string) string {
+	e.t.Helper()
+	r := e.as(e.bert, "GET", path, "")
+	if r.status != http.StatusOK {
+		e.t.Fatalf("GET %s: %d %s", path, r.status, r.body)
+	}
+	return r.body
+}
+
+func TestWealthRoute(t *testing.T) {
+	e, pot, fund := wealthFixture(t)
+	if r := e.as(e.bert, "POST", "/api/accounts", `{"name":"Contant","type":"current","balance":500}`); r.status != http.StatusCreated {
+		t.Fatalf("create: %d %s", r.status, r.body)
+	}
+	var balances int64
+	for _, a := range decode[[]ledger.Account](t, e.getOK("/api/accounts")) {
+		if a.Type != "current" {
+			balances += a.Balance
+		}
+	}
+	for period, want := range map[string]struct {
+		from   string
+		growth int64
+	}{"all": {"2026-01-01", 23600}, "1y": {"2026-01-01", 3600}, "6m": {"2026-05-18", 3600}} {
+		got := decode[wealthBody](t, e.getOK("/api/wealth?period="+period))
+		if got.Period != period || got.From == nil || *got.From != want.from || got.Growth != want.growth || got.Total != 23600 {
+			t.Errorf("%s: %+v", period, got)
+		}
+		if got.Value != balances || got.Value-got.Own != 23600 {
+			t.Errorf("%s: value %d own %d, balances %d", period, got.Value, got.Own, balances)
+		}
+		if got.Investments.Total+got.Savings.Total != 23600 || got.Investments.Value+got.Savings.Value != balances ||
+			got.Investments.Growth+got.Savings.Growth != want.growth {
+			t.Errorf("%s groups: %+v %+v", period, got.Investments, got.Savings)
+		}
+		if p := got.Investments.PercentTenths; p == nil || *p != 200 {
+			t.Errorf("%s: percent %v", period, p)
+		}
+		if len(got.Accounts) != 2 || got.Accounts[0].Total+got.Accounts[1].Total != 23600 ||
+			got.Accounts[0].ID != pot || got.Accounts[0].PercentTenths != nil || got.Accounts[1].ID != fund || got.Accounts[1].PercentTenths == nil {
+			t.Errorf("%s accounts: %+v", period, got.Accounts)
+		}
+		if n := len(got.Points); n == 0 || got.Points[0].Date != want.from || got.Points[n-1].Value != balances {
+			t.Errorf("%s points: %+v", period, got.Points)
+		}
+	}
+	equalJSON(t, e.getOK("/api/wealth?scope=gedeeld&period=6m"), `{"period":"6m","from":null,"value":0,"own":0,"growth":0,"total":0,"points":[],
+		"investments":{"value":0,"growth":0,"total":0,"percentTenths":null},"savings":{"value":0,"growth":0,"total":0},"accounts":[]}`)
+	if got := decode[wealthBody](t, e.getOK("/api/wealth?scope=persoonlijk&period=all")); got.Value != balances {
+		t.Errorf("persoonlijk: %+v", got)
+	}
+	expectError(t, e.as(e.bert, "GET", "/api/wealth?period=2y", ""), http.StatusBadRequest, "invalid")
+	expectError(t, e.as(e.bert, "GET", "/api/wealth?period=all&scope=x", ""), http.StatusBadRequest, "invalid")
+}
+
+func TestGrowthRoute(t *testing.T) {
+	e, pot, fund := wealthFixture(t)
+	cur := decode[ledger.Account](t, e.as(e.bert, "POST", "/api/accounts", `{"name":"Contant","type":"current"}`).body).ID
+	// a transfer to the pot after its last typed balance
+	if _, err := e.db.Exec(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_iban, status, dedupe_key)
+		VALUES (?, -5000, '2026-11-02', 'BE83363012345615', 'booked', 'w-1')`, cur); err != nil {
+		t.Fatal(err)
+	}
+	path := func(a int64, period string) string { return "/api/accounts/" + id(a) + "/growth?period=" + period }
+
+	got := decode[growthBody](t, e.getOK(path(pot, "6m")))
+	if got.From == nil || *got.From != "2026-05-18" || got.Value != 108600 || got.Own != 105000 || got.Growth != 3600 || got.Total != 3600 ||
+		got.PercentTenths != nil || got.PricesFrom != nil {
+		t.Errorf("pot: %+v", got)
+	}
+	if len(got.Transfers) != 1 || got.Transfers[0].Date != "2026-11-02" || got.Transfers[0].Amount != 5000 || got.Transfers[0].Count != 1 {
+		t.Errorf("transfers: %+v", got.Transfers)
+	}
+	equalJSON(t, e.getOK(path(fund, "6m")), `{"period":"6m","from":"2026-08-01","value":120000,"own":100000,"growth":0,"total":20000,
+		"percentTenths":200,"transfers":[],"pricesFrom":null,"points":`+jsonBody(decode[growthBody](t, e.getOK(path(fund, "6m"))).Points)+`}`)
+	if got := decode[growthBody](t, e.getOK(path(fund, "all"))); got.Growth != 20000 || len(got.Points) == 0 || got.Points[0].Date != "2026-08-01" {
+		t.Errorf("fund since the beginning: %+v", got)
+	}
+
+	r := e.as(e.bert, "GET", path(cur, "all"), "")
+	expectError(t, r, http.StatusBadRequest, "invalid")
+	equalJSON(t, r.body, `{"error":{"code":"invalid","message":"Groei bestaat alleen voor sparen en beleggen."}}`)
+	r = e.as(e.bert, "GET", path(pot, ""), "")
+	equalJSON(t, r.body, `{"error":{"code":"invalid","message":"Kies 6 maanden, 1 jaar of alles."}}`)
+	expectError(t, e.as(e.partner, "GET", path(pot, "all"), ""), http.StatusNotFound, "not_found")
+}

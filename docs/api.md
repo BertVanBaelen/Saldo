@@ -72,11 +72,13 @@ Every account the viewer can see.
     "sourceRole": "primary",
     "carriedBy": {"name": "Bert", "me": true},
     "viaReserve": false,
-    "invitations": []
+    "invitations": [],
+    "tracking": null,
+    "estimate": null
   }
 ]
 ```
-- `type`: `current` | `savings`. `source`: `bank` | `manual`. `kind`: `personal` | `shared` (0.8-0b: the account is declared shared with `PATCH /api/accounts/{id}`, or it has more than one member; a flagged account stays `shared` while it has one member).
+- `type`: `current` | `savings` | `investment` (2.0). `source`: `bank` | `manual`. `kind`: `personal` | `shared` (0.8-0b: the account is declared shared with `PATCH /api/accounts/{id}`, or it has more than one member; a flagged account stays `shared` while it has one member).
 - `colour`: one of `green`, `violet`, `blue`, `teal`, `orange`, `pink`, `yellow`, `gray`.
 - `buffer`: cents, current accounts only (`0` for savings).
 - `state` (current accounts only, else `null`): `ok` (balance ≥ buffer), `buffer` (0 ≤ balance < buffer), `neg` (balance < 0).
@@ -88,6 +90,8 @@ Every account the viewer can see.
 - `sourceRole`, `carriedBy`, `viaReserve` (0.6-1d, always present). `sourceRole` is the role of the viewer's own link on this account: `"primary"`, `"reserve"` (a fallback) or `null` (no link of the viewer feeds it, and for manual and unlinked accounts). `carriedBy` is whose link fetches the account now, `{"name": "<display name>", "me": <the viewer's own link>}`, or `null` (manual, unlinked, or no link can). `viaReserve` is `true` while a fallback carries it, else `false`. For an account with more than one link, `syncStatus`, `lastSync`, `syncError` and `syncReport` are the carrier's: an idle fallback, or a fallback whose own row failed (`not_shared`, a broken consent), never makes the account `stale` or `failed` and raises no account alert; its owner sees that failure only on their own connection (`GET /api/connections`, `GET /api/sync`, connection alerts and mails, which go to the owner only), other members never. See "Primary and fallback sources" for which link carries.
 - `convertibleRules` (0.6-1a, always present): for the manager of a shared account, the number of the manager's user rules that have no equal rule of this account yet (equal: the same conditions and category, priority aside). A user rule only applies to an account with one member, so these no longer categorise this account; `POST /api/accounts/{id}/convert-rules` copies them. `0` for everyone else and for personal accounts.
 - `invitations` (0.8-0b, always present): for the account's manager, the open invitations of the account, oldest first, `[{"id": 7, "userId": 2, "name": "Partner", "createdAt": "2026-11-18T20:00:00+01:00"}]` (invitations older than 30 days are not listed); `[]` for everyone else. See "Invitations".
+- `tracking` (2.0, always present): how an investment is kept, `"total"`; `null` for the other types.
+- `estimate` (2.0, always present): for a savings or investment account kept by hand, `balance` is the last typed amount plus the transfers recognised since (booked euro rows on the viewer's other accounts with this account's IBAN). While there are such transfers, `estimate` is `{"since": "2026-10-02", "transfers": 2}` (the date of the typed amount and how many are on top of it), else `null`. See "Savings and investments".
 
 ### `POST /api/accounts/{id}/convert-rules` (0.6-1a)
 Manager of a shared account only. Copies the viewer's user rules counted in `convertibleRules` as rules of this account (same conditions, category and priority, in one database transaction) and answers `200 {"converted": 3}`; running it again converts `0`. The user rules stay, for the viewer's personal accounts. It does not apply them: `POST /api/rules/apply` does. A hidden account `404`, a member `403 forbidden`, a personal account (one member) `400 invalid`, more than 200 rules on the account `400 invalid`.
@@ -104,11 +108,15 @@ Every write needs `permission: edit` on the account it changes, checked by one h
 ### `POST /api/accounts` (0.3-4)
 Creates a **manual account**: a savings account or a current account without a bank link. Body `{"name": "Spaarpot", "type": "savings" | "current", "colour": "orange", "buffer": 50000, "iban": "BE83 3630 1234 5615", "balance": 1250000}`; only `name` and `type` are required (`colour` defaults to `green`, `buffer` to 0 and is for `current` only, a multiple of 100). `iban` is optional and checked (shape and check digits); it only recognises transfers to this account (the `transfer` flag of transactions), it never matches, groups or joins a bank account, and several users may register the same one. `balance` (cents) is stored as today's manual balance. The account is private to its creator (`role: manager`, `permission: edit`; never shared in v1). Answers `201` with the account as in `GET /api/accounts`, IBAN masked.
 
+2.0: `type` can also be `investment`, which needs `"tracking": "total"` (else `400` "Kies hoe je de belegging bijhoudt."; `tracking` on another type: "Alleen bij een belegging kies je hoe je ze bijhoudt."; another type: "Kies een spaarrekening, een zichtrekening of een belegging."). An investment is never shared (`PATCH` `shared: true` and invitations: `400` "Een belegging kun je niet delen.") and takes no CSV import (`400` "In een belegging kun je geen CSV-bestand importeren."). `ownIn` (cents, optional) is what of `balance` the owner put in themselves; absent or `null` is unknown, which counts as own money, never as growth. It is refused on a current account (`400` "Een zichtrekening houdt niet bij wat je zelf stortte.") and above the balance limit ("Dit bedrag is te groot.").
+
 ### `PUT /api/accounts/{id}/balance` (0.3-4)
 Body `{"balance": 1275000, "date": "2026-11-18"}`; `date` is optional (default today, never in the future). Manual accounts only (a bank account answers `400`); needs `permission: edit` (`403`). One balance per account and day: a second update of the same day replaces it. Answers the account.
 
+2.0: `ownIn` (cents, optional, may be negative) is what the owner put in since the balance before this one (on the first: up to and including its day); `null` or absent is unknown. Its refusals are those of `POST /api/accounts`. A new balance dated before a later one takes its own money off that later one, so the total stays; if that later one has a known `ownIn` and the new one has none, the answer is `400` "Vul in hoeveel je zelf stortte. Er staat al een later saldo." and nothing changes. Correcting the balance of a day that already has one changes that balance only.
+
 ### `GET /api/accounts/{id}/balances` (0.3-4)
-The balance history, oldest first, one point per date: `[{"date": "2026-10-02", "balance": 1200000, "origin": "manual"}]` (`origin`: `bank` | `manual`; a manual balance wins over the bank's on the same date). `[]` without history. An account the viewer cannot see answers `404`.
+The balance history, oldest first, one point per date: `[{"date": "2026-10-02", "balance": 1200000, "origin": "manual", "ownIn": null}]` (`origin`: `bank` | `manual`; a manual balance wins over the bank's on the same date; `ownIn` (2.0) is the own money put in since the previous point, `null` when unknown). `[]` without history. An account the viewer cannot see answers `404`.
 
 ### `DELETE /api/accounts/{id}[?confirm=<account name>]` (0.3-4, 0.6-1c)
 Deletes an account for everyone, with its transactions, splits, balances, sources, join offers and notices; `204`. The members' connections keep their other accounts. Only its manager: a member gets `403` "Alleen de beheerder kan dit wijzigen.", someone without access `404`.
@@ -1312,6 +1320,28 @@ The type `receivables` ("Openstaande vorderingen", group `transacties`; push on 
 - **Once per week:** the dedupe key is `receivables:<the Monday of the due moment's week>` per user and channel (`notification_log`), so the same week is never sent twice, whatever the user changes afterwards, and the next week gets a new key. The chips, the e-mail switch, quiet hours (a push inside 22:00-07:00 waits for 07:00, its e-mail goes at once) and the suppressed rows of a channel that is off work as for every other type. A receivable that is made after the moment, but still inside the 3 days, is reminded of that same week.
 - **Push:** title "Nog € 65,00 open", body "Bij 3 personen · tik om te bekijken", `url` `/vorderingen`, tag `receivables`: the **total and the number of people only**, no person's name and no account or counterparty (at the generic lock-screen level the title is "Openstaande vorderingen" with the generic line). The count is the number of distinct people with an open share.
 - **E-mail:** subject "Nog € 65,00 open bij 3 personen", one row per open share ("Anna: € 20,00 · Restaurant De Gans, 2 december"), grouped under a heading row per account when more than one account is involved, with a button "Open Vorderingen" (`/vorderingen`) and the note that Saldo sends nothing to these people itself.
+
+## Savings and investments (2.0)
+
+Both routes read only. An amount for an account is the same here as `balance` in `GET /api/accounts`. All amounts are cents. `value` is what the account is worth today, `own` the owner's own money in it; `growth` is value minus own money earned over the period, `total` the same since the beginning (a gain an account already had when it was added counts in `total` and in `all`, never in `6m` or `1y`). `period` is `6m`, `1y` or `all`, required (`400` "Kies 6 maanden, 1 jaar of alles."). `from` is the first day of the period, or the first day of the earliest account when that is later; `null` while there is nothing. `points` are `{"date", "value", "own"}`: `from`, then every 7 days counted back from today. A savings account of a bank has its bank balances only: no recognised transfers, growth 0.
+
+### `GET /api/accounts/{id}/growth?period=6m|1y|all`
+```json
+{"period": "6m", "from": "2026-05-18", "value": 108600, "own": 105000, "growth": 3600, "total": 3600,
+ "percentTenths": null, "points": [{"date": "2026-05-18", "value": 100000, "own": 100000}],
+ "transfers": [{"date": "2026-11-02", "amount": 5000, "count": 1}], "pricesFrom": null}
+```
+`percentTenths` is `total` against the most own money that was ever in, in tenths of a percent; `null` for savings (and while no own money was in). `transfers` are the recognised ones per day (net, positive is into the account), all of them whatever the period. `pricesFrom` is always `null` for now. An account the viewer cannot see answers `404`; a current account `400` "Groei bestaat alleen voor sparen en beleggen.".
+
+### `GET /api/wealth?scope=&period=6m|1y|all`
+The viewer's savings and investment accounts together; `scope` is `alles` (default), `persoonlijk` or `gedeeld` (else `400` "Kies alles, persoonlijk of gedeeld.").
+```json
+{"period": "all", "from": "2026-01-01", "value": 223600, "own": 200000, "growth": 23600, "total": 23600, "points": [],
+ "investments": {"value": 120000, "growth": 20000, "total": 20000, "percentTenths": 200},
+ "savings": {"value": 103600, "growth": 3600, "total": 3600},
+ "accounts": [{"id": 3, "value": 103600, "total": 3600, "percentTenths": null}]}
+```
+`growth` is over the period everywhere, `total` since the beginning, and `percentTenths` belongs to `total` (`null` for savings). Without accounts in the scope: zeros, `from: null` and empty lists.
 
 ## Export (1.0-1)
 

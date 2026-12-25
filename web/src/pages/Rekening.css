@@ -149,6 +149,25 @@
 .rkd-legend i.rkd-key-box--neg { background: color-mix(in srgb, var(--neg) 30%, var(--surface)); }
 .rkd-legend i.rkd-key-dot { width: 10px; height: 10px; background: var(--surface); border: 2.5px solid var(--acc); }
 
+/* ---------- Rente / Groei (2.0, RekeningSparen.tsx): value against your own money ---------- */
+
+.rkg-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.rkg-figure { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rkg-figure small { font-size: 13px; color: var(--muted); }
+.rkg-big { font-size: 30px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+/* The amounts of the scale stand at the right of the figure, over a hairline behind it. */
+.rkg-plot { padding-right: 66px; }
+.rkg-plot-in { position: relative; height: 170px; }
+@media (min-width: 1024px) { .rkg-plot-in { height: 220px; } }
+.rkg-plot-in svg { position: relative; display: block; overflow: visible; }
+.rkg-tick { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+.rkg-tick span { position: absolute; left: calc(100% + 8px); top: -8px; font: 500 11px/16px var(--mono); color: var(--muted); white-space: nowrap; }
+.rkg-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px var(--surface); }
+.rkg-axis { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: var(--muted); }
+.rkd-legend i.rkg-key-line { width: 14px; height: 0; border-radius: 0; border-top: 2.5px solid var(--acc); }
+.rkd-legend i.rkg-key-gap { width: 12px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--acc) 20%, var(--surface)); }
+.rkg-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
 /* ---------- Saldo bijwerken ---------- */
 
 .rkd-hint {
@@ -181,8 +200,18 @@
 }
 
 .rkd-upd-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.rkd-upd-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 96px; gap: 10px; align-items: baseline; padding: 9px 0; font-size: 14px; }
-.rkd-upd-row + .rkd-upd-row { border-top: 1px solid var(--line); }
+.rkd-upd-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 96px; gap: 10px; align-items: baseline; width: 100%; padding: 9px 0; font-size: 14px; }
+.rkd-upd-list > li + li { border-top: 1px solid var(--line); }
+button.rkd-upd-row { min-height: 44px; border: none; background: transparent; color: var(--text); font-family: inherit; text-align: left; align-items: center; }
+button.rkd-upd-row:hover { background: var(--bg); }
+/* The own money of a new balance (2.0): a row of its own, and what follows from it below. A tapped row has its date in the title. */
+.rkd-upd-wide { grid-column: 1 / -1; }
+.rkd-upd-form--row { grid-template-columns: minmax(0, 1fr); margin: 14px 0 18px; }
+.rkd-gain { font-size: 14px; font-weight: 600; }
+@media (min-width: 1280px) {
+  .rkd-upd-form--own:not(.rkd-upd-form--row) { grid-template-columns: minmax(0, 1fr) 180px; }
+  .rkd-upd-form--own .rkd-upd-save { grid-column: 1 / -1; }
+}
 .rkd-upd-amount { font-weight: 500; text-align: right; }
 .rkd-upd-diff { font-size: 13px; text-align: right; }
 

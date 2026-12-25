@@ -28,10 +28,12 @@ export function inScope(a: Account, scope: Scope): boolean {
 
 export const isShared = (a: Account) => a.kind === 'shared';
 export const isCurrent = (a: Account) => a.type === 'current';
+/** Savings and investments kept by hand: Saldo tells what they earned from what you put in (2.0). A bank's savings account has its balance only. */
+export const grows = (a: Account) => a.source === 'manual' && !isCurrent(a);
 
 export function accountIcon(a: Account): IconName {
   if (a.kind === 'shared') return 'people';
-  return a.type === 'savings' ? 'coins' : 'card';
+  return a.type === 'savings' ? 'coins' : a.type === 'investment' ? 'chart' : 'card';
 }
 
 /** State of a current account against its own buffer (analysis/concepts/buffer-and-states.md). */
@@ -71,10 +73,12 @@ export type Tone = '' | 'warn' | 'neg';
 
 /**
  * Subline for an account's source: "Argenta · vandaag 04:02", "Argenta · laatst bijgewerkt zondag 04:02",
- * "Argenta · synchronisatie mislukt" or "Handmatig · bijgewerkt 2 okt".
+ * "Argenta · synchronisatie mislukt", "Handmatig · bijgewerkt 2 okt" or, with transfers on top of the typed amount,
+ * "Geschat · 2 overschrijvingen sinds 2 okt".
  */
 export function syncLine(a: Account, today: string): { text: string; tone: Tone; manual: boolean } {
   if (a.source === 'manual') {
+    if (a.estimate) return { text: 'Geschat · ' + plural(a.estimate.transfers, 'overschrijving', 'overschrijvingen') + ' sinds ' + dateShort(a.estimate.since), tone: '', manual: true };
     return { text: 'Handmatig · bijgewerkt ' + (a.balanceDate ? dateShort(a.balanceDate) : 'nog niet'), tone: '', manual: true };
   }
   const bank = a.bank || 'Bank';

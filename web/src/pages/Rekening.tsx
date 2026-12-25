@@ -1,5 +1,5 @@
 // Rekening: the page of one account (/rekeningen/:id). Balance and state against its own buffer, balance history,
-// "Saldo bijwerken" (manual accounts), the transfers recognised into a manual account with an IBAN, recent transactions, Synchronisatie (bank accounts: source, consent,
+// for savings and investments kept by hand their growth instead, and "Saldo bijwerken" (manual accounts; both in RekeningSparen.tsx), the transfers recognised into a manual account with an IBAN, recent transactions, Synchronisatie (bank accounts: source, consent,
 // re-authorise, remove the link), Leden (shared accounts: the manager sets Lezen or Bewerken per member),
 // Instellen (the Rekeningen form), Delen (manager: declare the account shared and invite people, RekeningUitnodigen.tsx),
 // deleting a manual account, and for a shared account leaving it or (manager) deleting it for everyone.
@@ -14,16 +14,17 @@ import { AccountMark } from '../components/AccountMark';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { AsyncButton, delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel, SkelList, useTitle } from '../components/ui';
-import { accColour, accountIcon, accountState, canManage, carrier, contributionLabel, isCurrent, isShared, manager, memberTint, nextManager, others, STATE_CHIP, staleNote, syncLine, syncProblem, syncReportLine } from '../lib/accounts';
+import { accColour, accountIcon, accountState, canManage, carrier, contributionLabel, grows, isCurrent, isShared, manager, memberTint, nextManager, others, STATE_CHIP, staleNote, syncLine, syncProblem, syncReportLine } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { plural } from '../lib/categories';
 import { dayNo } from '../lib/balanceChart';
-import { dateRelative, dateShort, dateYear, eur, momentLabel, names, parseMoney } from '../lib/format';
+import { dateRelative, dateShort, dateYear, eur, momentLabel, names } from '../lib/format';
 import type { Account, BalancePoint, Connection, Member, Permission, Transaction } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import { ContributionsCard } from './Bijdragen';
 import { amountClass, catView } from './Transacties';
 import { Editor, patchOf, values, type Draft } from './Rekeningen';
+import { GrowthCard, UpdateCard, useGrowth } from './RekeningSparen';
 import { SharedCard } from './RekeningUitnodigen';
 import './Rekeningen.css';
 import './Rekening.css';
@@ -37,6 +38,8 @@ export function bufferText(a: Account): string {
 }
 
 const TONE = { ok: 'ok', buffer: 'warn', neg: 'neg' } as const;
+
+const KIND: Record<Account['type'], string> = { current: 'Zichtrekening', savings: 'Spaarrekening', investment: 'Belegging' };
 
 function CardHead({ id, title, meta, extra }: { id: string; title: string; meta?: string; extra?: React.ReactNode }) {
   return (
@@ -84,7 +87,7 @@ function Hero({ a, today }: { a: Account; today: string }) {
           </span>
         )}
         <span className="rkd-kind">
-          {(a.type === 'savings' ? 'Spaarrekening' : 'Zichtrekening') + ' · ' + (manual ? 'handmatig' : a.bank || 'bank')}
+          {KIND[a.type] + ' · ' + (manual ? 'handmatig' : a.bank || 'bank')}
         </span>
         {a.permission === 'read' && (
           <span className="chip chip--readonly rkd-ro-chip">
@@ -94,7 +97,7 @@ function Hero({ a, today }: { a: Account; today: string }) {
         )}
       </div>
       <div className="rkd-hero-bal">
-        <span className="rkd-bal-label">{manual ? 'Saldo · handmatig' : 'Saldo nu'}</span>
+        <span className="rkd-bal-label">{manual ? (a.type === 'investment' ? 'Waarde' : 'Saldo') + ' · handmatig' : 'Saldo nu'}</span>
         <span className={'mono rkd-bal' + (a.balance < 0 ? ' neg' : '')}>{eur(a.balance)}</span>
         {st ? (
           <span className="rkd-state">
@@ -104,12 +107,12 @@ function Hero({ a, today }: { a: Account; today: string }) {
         ) : (
           <span className="rkd-state">
             <span className="chip rkd-chip-plain">Telt niet mee in de planning</span>
-            <span className="rkd-state-text">Spaarrekeningen hebben geen buffer</span>
+            <span className="rkd-state-text">{a.type === 'investment' ? 'Beleggingen' : 'Spaarrekeningen'} hebben geen buffer</span>
           </span>
         )}
         <span className={'rkd-sync' + (s.tone ? ' rkd-sync--' + s.tone : '')}>
           <Icon name={manual ? 'edit' : s.tone === 'neg' ? 'warning' : s.tone ? 'clock' : 'sync'} size={14} stroke={2.2} />
-          <span>{manual ? 'Handmatig · ' + (a.balanceDate ? 'bijgewerkt op ' + dateYear(a.balanceDate) : 'nog geen saldo') : stale ? s.text + ' · ' + stale.toLowerCase() : s.text}</span>
+          <span>{a.estimate ? s.text : manual ? 'Handmatig · ' + (a.balanceDate ? 'bijgewerkt op ' + dateYear(a.balanceDate) : 'nog geen ' + (a.type === 'investment' ? 'waarde' : 'saldo')) : stale ? s.text + ' · ' + stale.toLowerCase() : s.text}</span>
         </span>
       </div>
     </section>
@@ -253,114 +256,6 @@ function HistoryCard({ a, points, error, onRetry, today }: { a: Account; points:
         meta={manual ? (a.balanceDate ? 'Handmatig · bijgewerkt op ' + dateYear(a.balanceDate) : 'Handmatig') : 'Laatste 6 maanden · saldo per dag'}
       />
       {body}
-    </section>
-  );
-}
-
-// ---------- Saldo bijwerken (manual accounts) ----------
-
-function UpdateCard({ a, points, onSaved }: { a: Account; points: BalancePoint[]; onSaved: (a: Account) => void }) {
-  const { today, online, toast } = useApp();
-  const ro = a.permission === 'read';
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(today);
-  const [err, setErr] = useState<{ amount?: string; date?: string; save?: string }>({});
-  const save = () => {
-    const v = parseMoney(amount);
-    const e: typeof err = {};
-    if (!amount.trim() || isNaN(v)) e.amount = 'Vul het saldo in, bijvoorbeeld 12.900,00.';
-    if (!date || date > today) e.date = 'Kies vandaag of een dag in het verleden.';
-    setErr(e);
-    if (Object.keys(e).length) return;
-    return api.setBalance(a.id, v, date).then(
-      (x) => {
-        setAmount('');
-        setDate(today);
-        toast('Saldo bijgewerkt · ' + eur(v));
-        onSaved(x);
-      },
-      (x) => setErr({ save: errorMessage(x) }),
-    );
-  };
-  const rows = points.slice().reverse();
-  return (
-    <section className="card rkd-card anim-in" style={delay(80)} id="bijwerken" aria-labelledby="rkd-h-upd">
-      <CardHead id="rkd-h-upd" title="Saldo bijwerken" meta={a.balanceDate ? 'Laatst bijgewerkt op ' + dateYear(a.balanceDate) : 'Nog niet bijgewerkt'} />
-      <div className="rkd-upd-form">
-        <div className="rk-field rk-field--tight">
-          <label className="rk-label" htmlFor="rkd-upd-amount">
-            Saldo
-          </label>
-          <div className="rk-money">
-            <span aria-hidden="true">€</span>
-            <input
-              className={'input rk-money-input rk-money-input--left' + (err.amount ? ' rk-input--err' : '')}
-              id="rkd-upd-amount"
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder={a.balanceDate ? eur(a.balance).replace('€ ', '') : '0,00'}
-              value={amount}
-              disabled={ro}
-              aria-invalid={err.amount ? true : undefined}
-              aria-describedby={err.amount ? 'rkd-upd-amount-err' : undefined}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </div>
-          {err.amount && (
-            <span className="rk-err" id="rkd-upd-amount-err">
-              {err.amount}
-            </span>
-          )}
-        </div>
-        <div className="rk-field rk-field--tight">
-          <label className="rk-label" htmlFor="rkd-upd-date">
-            Datum
-          </label>
-          <input
-            className={'input rkd-date' + (err.date ? ' rk-input--err' : '')}
-            type="date"
-            id="rkd-upd-date"
-            max={today}
-            value={date}
-            disabled={ro}
-            aria-invalid={err.date ? true : undefined}
-            aria-describedby={err.date ? 'rkd-upd-date-err' : undefined}
-            onChange={(e) => setDate(e.target.value)}
-          />
-          {err.date && (
-            <span className="rk-err" id="rkd-upd-date-err">
-              {err.date}
-            </span>
-          )}
-        </div>
-        <AsyncButton className="btn btn--primary rkd-upd-save" disabled={!online || ro} onClick={save}>
-          Opslaan
-        </AsyncButton>
-      </div>
-      {err.save && (
-        <FormError>
-          {err.save}
-        </FormError>
-      )}
-      <OfflineHint action="Bijwerken" />
-      {rows.length > 0 && (
-        <div className="rkd-sub">
-          <h3 className="label rkd-sub-label">Geschiedenis</h3>
-          <ul className="rkd-upd-list">
-            {rows.map((p, i) => {
-              const prev = rows[i + 1];
-              const diff = prev ? p.balance - prev.balance : null;
-              return (
-                <li className="rkd-upd-row" key={p.date}>
-                  <span className="rkd-upd-date">{dateYear(p.date)}</span>
-                  <span className="mono rkd-upd-amount">{eur(p.balance)}</span>
-                  <span className={'mono rkd-upd-diff' + (diff === null ? ' muted' : diff >= 0 ? ' pos' : ' neg')}>{diff === null ? 'begin' : eur(diff, true)}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
     </section>
   );
 }
@@ -1034,8 +929,11 @@ export function Rekening() {
   useTitle(a ? a.name : 'Rekening');
   const found = !!a;
   const bank = a?.source === 'bank';
+  // An investment has no transactions of its own.
+  const hasTxs = found && a.type !== 'investment';
   const balances = useAsync((signal) => (found ? api.balances(id, signal) : Promise.resolve([])), [id, found, dataVersion]);
-  const txs = useAsync((signal) => (found ? api.transactions({ account: id, limit: 5 }, signal).then((p) => p.items) : Promise.resolve([])), [id, found, dataVersion]);
+  const txs = useAsync((signal) => (hasTxs ? api.transactions({ account: id, limit: 5 }, signal).then((p) => p.items) : Promise.resolve([])), [id, hasTxs, dataVersion]);
+  const growth = useGrowth(a);
   const conns = useAsync((signal) => (bank ? api.connections(signal) : Promise.resolve([] as Connection[])), [bank, dataVersion]);
   const conn = conns.data?.find((c) => c.accounts.includes(id));
 
@@ -1098,6 +996,11 @@ export function Rekening() {
     );
   };
   const manual = a.source === 'manual';
+  const saved = (x: Account) => {
+    replace(x);
+    balances.reload();
+    growth.reload();
+  };
   const removed = (deleted: number[]) => {
     setDialog(null);
     if (deleted.includes(a.id)) navigate('/rekeningen', { replace: true });
@@ -1116,19 +1019,26 @@ export function Rekening() {
           <SyncAlert a={a} today={today} />
         </div>
         <div className="rkd-col rkd-col--main">
-          <HistoryCard a={a} points={balances.data} error={balances.error} onRetry={balances.reload} today={today} />
-          {manual && canManage(a) && (
-            <UpdateCard
-              a={a}
-              points={balances.data || []}
-              onSaved={(x) => {
-                replace(x);
-                balances.reload();
-              }}
-            />
+          {grows(a) ? (
+            <>
+              <GrowthCard a={a} growth={growth} />
+              {/* The form rests on both: without them it would ask for the wrong own money. No growth (an error, shown above) is no proposal. */}
+              {balances.data && (growth.data || growth.error) ? (
+                <UpdateCard a={a} points={balances.data} transfers={growth.data?.transfers ?? []} onSaved={saved} />
+              ) : balances.error ? (
+                <ErrorState message={balances.error} onRetry={balances.reload} />
+              ) : (
+                <SkelList rows={2} label="Geschiedenis laden" />
+              )}
+            </>
+          ) : (
+            <>
+              <HistoryCard a={a} points={balances.data} error={balances.error} onRetry={balances.reload} today={today} />
+              {manual && canManage(a) && <UpdateCard a={a} points={balances.data || []} transfers={[]} onSaved={saved} />}
+            </>
           )}
           {manual && a.iban && <TransfersCard a={a} today={today} />}
-          <TxCard a={a} page={txs.data} error={txs.error} onRetry={txs.reload} today={today} />
+          {hasTxs && <TxCard a={a} page={txs.data} error={txs.error} onRetry={txs.reload} today={today} />}
           {/* Bijdragen belongs to every shared account (the derived kind), also one whose partner is not on Saldo yet; Leden needs more than one member. */}
           {isShared(a) && <ContributionsCard a={a} accounts={accounts.data} onChanged={txs.reload} />}
           {a.members.length > 1 && <MembersCard a={a} onChanged={replace} onExit={(all) => setDialog(all ? 'deleteAll' : 'leave')} />}
@@ -1156,7 +1066,7 @@ export function Rekening() {
               onSave={save}
             />
           </section>
-          {canManage(a) && <SharedCard a={a} onAccount={replace} onInvitations={accounts.reload} />}
+          {canManage(a) && a.type !== 'investment' && <SharedCard a={a} onAccount={replace} onInvitations={accounts.reload} />}
           {manual && a.role === 'manager' && a.members.length <= 1 && (
             <section className="card rkd-card anim-in" style={delay(110)} aria-labelledby="rkd-h-del">
               <CardHead id="rkd-h-del" title="Rekening verwijderen" />

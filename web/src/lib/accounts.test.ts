@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { nextManager, syncReportLine } from './accounts';
+import { SPAAR } from '../test/helpers';
+import { accountIcon, nextManager, syncLine, syncReportLine } from './accounts';
 import type { Account, Member, SyncReport } from './types';
 
 const report: SyncReport = { at: '2026-11-18T04:02:00+01:00', from: '2026-11-02', fetched: 12, added: 0, newest: '2026-11-18', balanceDate: '2026-11-18', idTail: 'a3f9' };
@@ -34,6 +35,20 @@ describe('syncReportLine', () => {
     expect(syncReportLine(report, true)).toBe('De bank gaf 12 transacties, 0 nieuw · bank-id …a3f9');
     expect(syncReportLine({ ...report, fetched: 1, added: 1 }, true)).toBe('De bank gaf 1 transactie, 1 nieuw · bank-id …a3f9');
     expect(syncReportLine({ ...report, fetched: 0 }, true)).toBe('De bank gaf geen transacties terug · bank-id …a3f9');
+  });
+});
+
+describe('syncLine', () => {
+  it('says that a balance is an estimate, and since when', () => {
+    expect(syncLine(SPAAR, '2026-11-18').text).toBe('Geschat · 2 overschrijvingen sinds 2 okt');
+    expect(syncLine({ ...SPAAR, estimate: { since: '2026-10-02', transfers: 1 } }, '2026-11-18').text).toBe('Geschat · 1 overschrijving sinds 2 okt');
+    expect(syncLine({ ...SPAAR, estimate: null }, '2026-11-18').text).toBe('Handmatig · bijgewerkt 2 okt');
+  });
+});
+
+describe('accountIcon', () => {
+  it('has one of its own for an investment', () => {
+    expect(accountIcon({ ...SPAAR, type: 'investment', tracking: 'total' })).toBe('chart');
   });
 });
 

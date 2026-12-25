@@ -257,6 +257,7 @@ function SyncSub({ a, today }: { a: Account; today: string }) {
   const { syncing } = useApp();
   const s = syncLine(a, today);
   if (s.manual) {
+    if (a.estimate) return <span className="row-sub">{s.text}</span>;
     const date = s.text.replace('Handmatig · bijgewerkt ', '');
     return (
       <span className="row-sub">

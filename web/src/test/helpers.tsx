@@ -20,6 +20,7 @@ import type {
   Contributions,
   Device,
   EnableBanking,
+  Growth,
   InvitableUser,
   JoinOffer,
   Me,
@@ -69,9 +70,12 @@ const base: Omit<Account, 'id' | 'name' | 'type' | 'iban' | 'colour' | 'buffer' 
   sourceRole: 'primary',
   carriedBy: { name: 'Bert', me: true },
   viaReserve: false,
+  tracking: null,
+  estimate: null,
 };
 
 export const ZICHT: Account = { ...base, id: 1, name: 'Zichtrekening', type: 'current', iban: 'BE68 •••• •••• 4821', colour: 'green', buffer: 90000, balance: 196882, state: 'ok' };
+/** Typed € 12.500,00 on 2 October, with two transfers of € 200,00 recognised since. */
 export const SPAAR: Account = {
   ...base,
   id: 2,
@@ -81,8 +85,9 @@ export const SPAAR: Account = {
   iban: 'BE41 •••• •••• 1196',
   colour: 'orange',
   buffer: 0,
-  balance: 1250000,
+  balance: 1290000,
   balanceDate: '2026-10-02',
+  estimate: { since: '2026-10-02', transfers: 2 },
   state: null,
   bank: null,
   lastSync: null,
@@ -280,21 +285,46 @@ export const CONNECTIONS: Connection[] = [
 /** Credentials stored, consent not given: no dates, no accounts. */
 export const PENDING: Connection = { id: 3, bank: 'Argenta', since: null, validUntil: null, daysLeft: null, lastSync: null, status: 'pending', accounts: [] };
 /** A manual account without a balance yet. */
-export const NEW_MANUAL: Account = { ...SPAAR, id: 7, name: 'Vakantiepot', iban: null, balance: 0, balanceDate: null };
+export const NEW_MANUAL: Account = { ...SPAAR, id: 7, name: 'Vakantiepot', iban: null, balance: 0, balanceDate: null, estimate: null };
+/** An investment kept by its total value: € 1.200,00 typed on 2 October. */
+export const FONDS: Account = { ...SPAAR, id: 6, name: 'Pensioenfonds', type: 'investment', tracking: 'total', colour: 'blue', iban: null, balance: 120000, estimate: null };
 /** A bank account whose link was removed with "keep history". */
 export const UNLINKED: Account = { ...ZICHT, syncStatus: 'unlinked', lastSync: null, balanceDate: '2026-11-17', sourceRole: null, carriedBy: null };
 
 export const BALANCES: Record<number, BalancePoint[]> = {
   1: [
-    { date: '2026-11-16', balance: 210000, origin: 'bank' },
-    { date: '2026-11-17', balance: 85000, origin: 'bank' },
-    { date: '2026-11-18', balance: 196882, origin: 'bank' },
+    { date: '2026-11-16', balance: 210000, origin: 'bank', ownIn: null },
+    { date: '2026-11-17', balance: 85000, origin: 'bank', ownIn: null },
+    { date: '2026-11-18', balance: 196882, origin: 'bank', ownIn: null },
   ],
   2: [
-    { date: '2026-09-02', balance: 1230000, origin: 'manual' },
-    { date: '2026-10-02', balance: 1250000, origin: 'manual' },
+    { date: '2026-09-02', balance: 1230000, origin: 'manual', ownIn: null },
+    { date: '2026-10-02', balance: 1250000, origin: 'manual', ownIn: null },
   ],
 };
+
+/** GET /api/accounts/2/growth: both balances were typed before 2.0, so all of it is own money. */
+export const GROWTH: Growth = {
+  period: '1y',
+  from: '2026-09-02',
+  value: 1290000,
+  own: 1290000,
+  growth: 0,
+  total: 0,
+  points: [
+    { date: '2026-09-02', value: 1230000, own: 1230000 },
+    { date: '2026-10-07', value: 1270000, own: 1270000 },
+    { date: '2026-11-18', value: 1290000, own: 1290000 },
+  ],
+  percentTenths: null,
+  transfers: [
+    { date: '2026-10-05', amount: 20000, count: 1 },
+    { date: '2026-11-05', amount: 20000, count: 1 },
+  ],
+  pricesFrom: null,
+};
+/** The same for an account without a balance. */
+export const NO_GROWTH: Growth = { ...GROWTH, from: null, value: 0, own: 0, points: [], transfers: [] };
 
 /**
  * GET /api/reports/balances (0.8.1-5) for Eigen oktober – november 2026, today 18 Nov: the Zichtrekening (buffer € 900) and the Gedeelde rekening (buffer € 600).
@@ -454,6 +484,8 @@ interface Stub {
   alerts?: Alert[] | ((scope: Scope) => Alert[]);
   connections?: Connection[];
   balances?: Record<number, BalancePoint[]>;
+  /** GET /api/accounts/{id}/growth, over what `GROWTH` (account 2) or `NO_GROWTH` (any other) says. */
+  growth?: Partial<Growth>;
   devices?: Device[];
   enableBanking?: EnableBanking;
   /** GET /api/users/{id}/removal-preview; default `REMOVAL`. */
@@ -647,6 +679,7 @@ export function stubApi(s: Stub = {}) {
     users: vi.spyOn(api, 'users').mockImplementation(async () => structuredClone(USERS)),
     enableBanking: vi.spyOn(api, 'enableBanking').mockImplementation(async () => structuredClone(s.enableBanking ?? EB_ON)),
     balances: vi.spyOn(api, 'balances').mockImplementation(async (id) => structuredClone((s.balances ?? BALANCES)[id] ?? [])),
+    growth: vi.spyOn(api, 'growth').mockImplementation(async (id, period) => structuredClone({ ...(id === SPAAR.id ? GROWTH : NO_GROWTH), ...s.growth, period })),
     createAccount: vi.spyOn(api, 'createAccount').mockImplementation(async (b) => ({
       ...NEW_MANUAL,
       id: 9,
@@ -657,8 +690,9 @@ export function stubApi(s: Stub = {}) {
       balance: b.balance ?? 0,
       balanceDate: b.balance === undefined ? null : ME.today,
       state: b.type === 'current' ? 'ok' : null,
+      tracking: b.tracking ?? null,
     })),
-    setBalance: vi.spyOn(api, 'setBalance').mockImplementation(async (id, balance, date) => ({ ...(s.accounts ?? ACCOUNTS).find((a) => a.id === id)!, balance, balanceDate: date ?? ME.today })),
+    setBalance: vi.spyOn(api, 'setBalance').mockImplementation(async (id, { balance, date }) => ({ ...(s.accounts ?? ACCOUNTS).find((a) => a.id === id)!, balance, balanceDate: date, estimate: null })),
     deleteAccount: vi.spyOn(api, 'deleteAccount').mockResolvedValue(null),
     // Joining (0.6-1a): accepting answers the shared account, like the server.
     joinOffers: vi.spyOn(api, 'joinOffers').mockImplementation(async () => structuredClone(s.joinOffers ?? [])),

@@ -131,7 +131,7 @@ export interface SyncReport {
 export interface Account {
   id: number;
   name: string;
-  type: 'current' | 'savings';
+  type: 'current' | 'savings' | 'investment';
   source: 'bank' | 'manual';
   kind: 'personal' | 'shared';
   /** Masked: `BE68 •••• •••• 4821`. */
@@ -139,7 +139,7 @@ export interface Account {
   colour: AccountColour;
   /** Cents; current accounts only (`0` for savings). */
   buffer: number;
-  /** Cents. */
+  /** Cents; an estimate while `estimate` is set. */
   balance: number;
   balanceDate: string | null;
   /** Current accounts only, else `null`. */
@@ -167,6 +167,10 @@ export interface Account {
   convertibleRules: number;
   /** The open invitations of the account for its manager, oldest first; `[]` for everyone else. Always sent; optional here so older fixtures compile. */
   invitations?: AccountInvitation[];
+  /** How an investment is kept, by its total value; `null` for the other types (2.0). */
+  tracking: 'total' | null;
+  /** While `balance` is the amount typed on `since` plus this many recognised transfers, else `null` (2.0; savings and investments kept by hand). */
+  estimate: { since: string; transfers: number } | null;
 }
 
 /** An open invitation to an account (0.8-0b), as the manager sees it. */
@@ -201,7 +205,9 @@ export interface AccountPatch {
 /** POST /api/accounts: a manual account. */
 export interface NewAccount {
   name: string;
-  type: 'current' | 'savings';
+  type: Account['type'];
+  /** An investment needs it, the other types may not have it. */
+  tracking?: 'total';
   colour?: AccountColour;
   /** Cents, current accounts only. */
   buffer?: number;
@@ -209,6 +215,8 @@ export interface NewAccount {
   iban?: string;
   /** Cents: today's balance. */
   balance?: number;
+  /** Cents: what of `balance` you put in yourself; never on a current account, nor without a balance. */
+  ownIn?: number;
 }
 
 /** A point of GET /api/accounts/{id}/balances. */
@@ -217,6 +225,46 @@ export interface BalancePoint {
   /** Cents. */
   balance: number;
   origin: 'bank' | 'manual';
+  /** Cents of your own put in since the previous point; `null`: unknown, which counts as own money. */
+  ownIn: number | null;
+}
+
+export type GrowthPeriod = '6m' | '1y' | 'all';
+
+/** The recognised transfers of one day, net; positive is into the account. */
+export interface DayTransfers {
+  date: string;
+  /** Cents. */
+  amount: number;
+  count: number;
+}
+
+/** Value against own money (2.0, docs/api.md "Savings and investments"); cents. `growth` is over the period, `total` since the beginning. */
+interface WealthFigures {
+  period: GrowthPeriod;
+  /** The first day; `null` while there is nothing. */
+  from: string | null;
+  value: number;
+  own: number;
+  growth: number;
+  total: number;
+  points: { date: string; value: number; own: number }[];
+}
+
+/** GET /api/accounts/{id}/growth. */
+export interface Growth extends WealthFigures {
+  /** `total` in tenths of a percent; `null` for savings. */
+  percentTenths: number | null;
+  /** Every recognised transfer, whatever the period. */
+  transfers: DayTransfers[];
+  pricesFrom: string | null;
+}
+
+/** GET /api/wealth. */
+export interface Wealth extends WealthFigures {
+  investments: { value: number; growth: number; total: number; percentTenths: number | null };
+  savings: { value: number; growth: number; total: number };
+  accounts: { id: number; value: number; total: number; percentTenths: number | null }[];
 }
 
 /** Answer of DELETE /api/connections/{id}: account ids. */

@@ -49,6 +49,51 @@ describe('Rekeningen · add an account', () => {
     await waitFor(() => expect(api.createAccount).toHaveBeenCalledWith(expect.objectContaining({ name: 'Contant', type: 'current', buffer: 25000, balance: undefined })));
   });
 
+  it('adds an investment by its total value: what it is worth and what you put in, without a buffer', async () => {
+    const api = stubApi();
+    renderAt('/rekeningen');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Rekening toevoegen' }))[0]);
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('button', { name: /Handmatige rekening/ }));
+    fireEvent.change(await within(sheet).findByLabelText('Naam'), { target: { value: 'Pensioenfonds' } });
+    // The arrows go through the three kinds.
+    fireEvent.keyDown(within(sheet).getByRole('radio', { name: /Spaarrekening/ }), { key: 'ArrowDown' });
+    expect(within(sheet).getByRole('radio', { name: /Belegging/ }).getAttribute('aria-checked')).toBe('true');
+    expect(within(sheet).queryByLabelText('Saldo vandaag')).toBeNull();
+    expect(within(sheet).queryByLabelText('Minimumbuffer')).toBeNull();
+
+    // The server refuses own money without a value.
+    fireEvent.change(within(sheet).getByLabelText('Zelf ingelegd'), { target: { value: '1.000' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Toevoegen' }));
+    expect(within(sheet).getByText('Vul ook de waarde van vandaag in.')).toBeTruthy();
+    expect(api.createAccount).not.toHaveBeenCalled();
+
+    fireEvent.change(within(sheet).getByLabelText('Waarde vandaag'), { target: { value: '1.200,50' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Toevoegen' }));
+    await waitFor(() =>
+      expect(api.createAccount).toHaveBeenCalledWith({ name: 'Pensioenfonds', type: 'investment', tracking: 'total', colour: 'blue', buffer: 0, iban: undefined, balance: 120050, ownIn: 100000 }),
+    );
+  });
+
+  it('never sends own money for another kind, also after it was typed for an investment', async () => {
+    const api = stubApi();
+    renderAt('/rekeningen');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Rekening toevoegen' }))[0]);
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('button', { name: /Handmatige rekening/ }));
+    fireEvent.change(await within(sheet).findByLabelText('Naam'), { target: { value: 'Pot' } });
+    fireEvent.click(within(sheet).getByRole('radio', { name: /Belegging/ }));
+    fireEvent.change(within(sheet).getByLabelText('Zelf ingelegd'), { target: { value: '1.000' } });
+    fireEvent.click(within(sheet).getByRole('radio', { name: /Spaarrekening/ }));
+    expect(within(sheet).queryByLabelText('Zelf ingelegd')).toBeNull();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Toevoegen' }));
+    await waitFor(() => expect(api.createAccount).toHaveBeenCalledTimes(1));
+    const body = api.createAccount.mock.calls[0][0];
+    expect(body.type).toBe('savings');
+    expect(body.ownIn).toBeUndefined();
+    expect(body.tracking).toBeUndefined();
+  });
+
   it('picks the colour with the arrow keys', async () => {
     const api = stubApi();
     renderAt('/rekeningen');

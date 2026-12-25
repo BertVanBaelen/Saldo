@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { axisTicks, columnStats, dayNo, monthLast, plotPercent, statLines, type StepPoint } from './balanceChart';
+import { amountTicks, axisTicks, columnStats, dayNo, monthLast, plotPercent, statLines, type StepPoint } from './balanceChart';
 
 // The demo's Zichtrekening (buffer € 900) for Eigen oktober – november 2026, today 18 Nov: the November points are the plan's goldens
 // (0.8.1-5), the October ones are invented, as in test/helpers.tsx BALANCE_LINES.
@@ -120,5 +120,15 @@ describe('plotPercent', () => {
     expect(plotPercent(0)).toBeCloseTo((4 / 600) * 100, 8);
     expect(plotPercent(1)).toBeCloseTo((596 / 600) * 100, 8);
     expect(plotPercent(0.5)).toBe(50);
+  });
+});
+
+describe('amountTicks', () => {
+  it('gives a few round amounts within the scale', () => {
+    // € 10.436 to € 13.059, a small balance, and one around zero.
+    expect(amountTicks(1043600, 1305900)).toEqual([1100000, 1200000, 1300000]);
+    expect(amountTicks(3000, 7000)).toEqual([3000, 4000, 5000, 6000, 7000]);
+    expect(amountTicks(-160000, 150000)).toEqual([-100000, 0, 100000]);
+    expect(amountTicks(-60000, 150000)).toEqual([0, 100000]);
   });
 });

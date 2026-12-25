@@ -27,9 +27,10 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
   const { today, online, toast, refreshShell } = useApp();
   const [step, setStep] = useState(first);
   const [name, setName] = useState('');
-  const [type, setType] = useState<'savings' | 'current'>('savings');
+  const [type, setType] = useState<Account['type']>('savings');
   const [iban, setIban] = useState('');
   const [bal, setBal] = useState('');
+  const [own, setOwn] = useState('');
   const [colour, setColour] = useState<AccountColour>(() => COLOURS.find((c) => !used.includes(c.key))?.key ?? 'green');
   const [buf, setBuf] = useState('500');
   const [err, setErr] = useState<Record<string, string>>({});
@@ -45,6 +46,7 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
     document.querySelector<HTMLElement>(step === 'kies' ? '.rk-choice' : '#rk-n-name')?.focus();
   }, [step]);
 
+  const fund = type === 'investment';
   const save = () => {
     const e: Record<string, string> = {};
     const balance = bal.trim() ? parseMoney(bal) : undefined;
@@ -52,6 +54,10 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
     if (!name.trim()) e.name = 'Geef de rekening een naam.';
     if (iban.trim() && !looksLikeIban(iban)) e.iban = 'Dit lijkt geen geldig IBAN. Kijk het na of laat het leeg.';
     if (balance !== undefined && isNaN(balance)) e.bal = 'Vul een bedrag in, bijvoorbeeld 1.250,00.';
+    // Only a fund asks what you put in; the server refuses it without a value.
+    const ownIn = fund && own.trim() ? parseMoney(own) : undefined;
+    if (ownIn !== undefined && isNaN(ownIn)) e.own = 'Vul een bedrag in, bijvoorbeeld 1.000,00.';
+    else if (ownIn !== undefined && balance === undefined) e.bal = 'Vul ook de waarde van vandaag in.';
     if (isNaN(buffer) || buffer < 0) e.buf = 'Vul een bedrag in hele euro in, bijvoorbeeld 500.';
     setErr(e);
     if (Object.keys(e).length) {
@@ -59,7 +65,7 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
       return;
     }
     setSaving(true);
-    api.createAccount({ name: name.trim(), type, colour, buffer, iban: iban.trim() || undefined, balance }).then(
+    api.createAccount({ name: name.trim(), type, tracking: fund ? 'total' : undefined, colour, buffer, iban: iban.trim() || undefined, balance, ownIn }).then(
       (a) => {
         toast(a.name + ' toegevoegd');
         // An IBAN makes payments to it transfers: the uncategorised count changes.
@@ -73,14 +79,16 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
     );
   };
 
-  const kinds: { key: 'savings' | 'current'; title: string; sub: string }[] = [
+  const kinds: { key: Account['type']; title: string; sub: string }[] = [
     { key: 'savings', title: 'Spaarrekening', sub: 'Telt niet mee in de planning. Geen buffer.' },
+    { key: 'investment', title: 'Belegging', sub: 'ETF’s, aandelen of fondsen, met hun totale waarde. Telt niet mee in de planning.' },
     { key: 'current', title: 'Zichtrekening zonder bankkoppeling', sub: 'Telt mee in de planning, met een eigen buffer. Transacties importeer je zelf.' },
   ];
   const onKindKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key];
+    if (!step) return;
     e.preventDefault();
-    const next = type === 'savings' ? 'current' : 'savings';
+    const next = kinds[(kinds.findIndex((k) => k.key === type) + step + kinds.length) % kinds.length].key;
     setType(next);
     requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[data-kind="' + next + '"]')?.focus());
   };
@@ -120,7 +128,7 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
               </span>
               <span className="rk-choice-main">
                 <span className="rk-choice-title">Handmatige rekening</span>
-                <span className="rk-choice-sub">Een spaarrekening of een rekening zonder bankkoppeling. Je houdt het saldo zelf bij.</span>
+                <span className="rk-choice-sub">Een spaarrekening, een belegging of een rekening zonder bankkoppeling. Je houdt het saldo zelf bij.</span>
               </span>
               <span className="rk-chev">
                 <Icon name="chevron" size={18} stroke={2.2} />
@@ -199,7 +207,7 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
             </div>
             <div className="rk-field rk-field--tight">
               <label className="rk-label" htmlFor="rk-n-bal">
-                Saldo vandaag
+                {fund ? 'Waarde vandaag' : 'Saldo vandaag'}
               </label>
               <div className="rk-money">
                 <span aria-hidden="true">€</span>
@@ -216,10 +224,35 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
               </div>
               {errLine('bal') || (
                 <span className="rk-help" id="rk-n-bal-help">
-                  {dateLong(today)}. Later werk je het bij op de pagina van de rekening.
+                  {dateLong(today)}. Later werk je {fund ? 'ze' : 'het'} bij op de pagina van de rekening.
                 </span>
               )}
             </div>
+            {fund && (
+              <div className="rk-field rk-field--tight">
+                <label className="rk-label" htmlFor="rk-n-own">
+                  Zelf ingelegd
+                </label>
+                <div className="rk-money">
+                  <span aria-hidden="true">€</span>
+                  <input
+                    {...field('own', 'help')}
+                    className={field('own').className + ' rk-money-input rk-money-input--left'}
+                    id="rk-n-own"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="0,00"
+                    value={own}
+                    onChange={(e) => setOwn(e.target.value)}
+                  />
+                </div>
+                {errLine('own') || (
+                  <span className="rk-help" id="rk-n-own-help">
+                    Alles wat je tot en met vandaag inlegde. Wat de waarde meer is, telt als groei. Weet je het niet, laat het dan leeg.
+                  </span>
+                )}
+              </div>
+            )}
             <div className="rk-field">
               <span className="rk-label" id="rk-n-kleur">
                 Kleur

@@ -385,20 +385,20 @@ describe('Start · sync states', () => {
     );
     renderAt('/');
     await screen.findByText('Saldo nu · alle rekeningen');
-    expect(subs()).toEqual(['Argenta · vandaag 04:02', 'Handmatig · bijgewerkt 2 okt', 'Argenta · vandaag 04:02']);
+    expect(subs()).toEqual(['Argenta · vandaag 04:02', 'Geschat · 2 overschrijvingen sinds 2 okt', 'Argenta · vandaag 04:02']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Nu synchroniseren' }));
     const busy = await screen.findByRole('button', { name: 'Bezig met synchroniseren' });
     expect(busy.querySelector('.spin')).not.toBeNull();
     expect(document.querySelector('.progress')).not.toBeNull();
     // Bank accounts sync; the manual savings account keeps its own line.
-    expect(subs()).toEqual(['Synchroniseren…', 'Handmatig · bijgewerkt 2 okt', 'Synchroniseren…']);
+    expect(subs()).toEqual(['Synchroniseren…', 'Geschat · 2 overschrijvingen sinds 2 okt', 'Synchroniseren…']);
 
     api.accounts.mockImplementation(async () => [{ ...ZICHT, balance: 200000 }, SPAAR, GEDEELD]);
     await act(async () => finish());
     expect(await screen.findByRole('button', { name: 'Nu synchroniseren' })).toBeTruthy();
     expect(document.querySelector('.progress')).toBeNull();
-    expect(subs()).toEqual(['Argenta · vandaag 04:02', 'Handmatig · bijgewerkt 2 okt', 'Argenta · vandaag 04:02']);
+    expect(subs()).toEqual(['Argenta · vandaag 04:02', 'Geschat · 2 overschrijvingen sinds 2 okt', 'Argenta · vandaag 04:02']);
     expect(api.sync).toHaveBeenCalledTimes(1);
     expect(api.accounts).toHaveBeenCalledTimes(2);
     expect(screen.getAllByText('€ 2.000,00').length).toBeGreaterThan(0);
@@ -446,7 +446,7 @@ describe('Start · without a current account in view', () => {
     expect(document.querySelector('.hero')).toBeNull();
     expect(screen.queryByText('Komende maanden')).toBeNull();
     expect(screen.getByText('Spaarrekening')).toBeTruthy();
-    expect(screen.getByText('€ 12.500,00')).toBeTruthy();
+    expect(screen.getByText('€ 12.900,00')).toBeTruthy();
     // The alerts above it stay.
     expect(await screen.findByText(CONSENT_ALERT.title)).toBeTruthy();
   });

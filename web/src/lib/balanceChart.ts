@@ -104,3 +104,22 @@ export function axisTicks(fromMonth: string, toMonth: string, start: string, end
   }
   return ticks;
 }
+
+/** The lowest and the highest amount of `BalanceLine`'s scale: those drawn, with room above and below as a share of the range (at least 2.000 cents). */
+export function plotRange(values: number[], room = 0.08): [lo: number, hi: number] {
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const pad = Math.max((hi - lo) * room, 2000);
+  return [lo - pad, hi + pad];
+}
+
+/** The round amounts on a scale from `lo` to `hi`, one to five of them, in steps of 1, 2 or 5 times a power of ten. */
+export function amountTicks(lo: number, hi: number): number[] {
+  const least = (hi - lo) / 4;
+  const power = 10 ** Math.floor(Math.log10(least));
+  const step = [1, 2, 5, 10].map((n) => n * power).find((n) => n >= least)!;
+  const ticks: number[] = [];
+  // + 0: a scale that starts just below zero would begin at -0.
+  for (let c = Math.ceil(lo / step) * step + 0; c <= hi; c += step) ticks.push(c);
+  return ticks;
+}

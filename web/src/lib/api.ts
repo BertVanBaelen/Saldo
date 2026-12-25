@@ -23,6 +23,8 @@ import type {
   ContributorPatch,
   Device,
   EnableBanking,
+  Growth,
+  GrowthPeriod,
   Health,
   InvitableUser,
   Invitation,
@@ -80,6 +82,7 @@ import type {
   User,
   UserList,
   UserRemovalPreview,
+  Wealth,
 } from './types';
 import type { BudgetExtra, Horizon, NewBudget, NewPlanned, Planning, PlannedItem, PlannedPatch, SavedBudget } from './planning';
 import type { ItemPatch, NewItem, RecurringItem, RecurringSuggestion } from './planningItems';
@@ -277,9 +280,13 @@ export const api = {
   accounts: (signal?: AbortSignal) => request<Account[]>('GET', '/api/accounts', { signal }),
   updateAccount: (id: number, patch: AccountPatch) => request<Account>('PATCH', '/api/accounts/' + id, { body: patch }),
   createAccount: (body: NewAccount) => request<Account>('POST', '/api/accounts', { body }),
-  /** Manual accounts: the balance on `date` (default today). */
-  setBalance: (id: number, balance: number, date?: string) => request<Account>('PUT', '/api/accounts/' + id + '/balance', { body: date ? { balance, date } : { balance } }),
+  /** Manual accounts: the balance on `date`. `ownIn`: your own money since the balance before it, `null` when unknown; not for a current account. */
+  setBalance: (id: number, body: { balance: number; date: string; ownIn?: number | null }) => request<Account>('PUT', '/api/accounts/' + id + '/balance', { body }),
   balances: (id: number, signal?: AbortSignal) => request<BalancePoint[]>('GET', '/api/accounts/' + id + '/balances', { signal }),
+  /** Value against own money of a savings or investment account (2.0). */
+  growth: (id: number, period: GrowthPeriod, signal?: AbortSignal) => request<Growth>('GET', '/api/accounts/' + id + '/growth?period=' + period, { signal }),
+  /** The same for all of them in the scope together. */
+  wealth: (scope: Scope, period: GrowthPeriod, signal?: AbortSignal) => request<Wealth>('GET', '/api/wealth?scope=' + scope + '&period=' + period, { signal }),
   /** Manager only. A single-member manual account needs no `confirm`; one with more members is deleted for everyone and needs its exact name. */
   deleteAccount: (id: number, confirm?: string) => request<null>('DELETE', '/api/accounts/' + id + (confirm === undefined ? '' : '?confirm=' + encodeURIComponent(confirm))),
   /** A member of a shared account leaves it (the manager hands the role over); the last member is refused. */

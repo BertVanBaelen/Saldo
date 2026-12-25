@@ -21,7 +21,7 @@ func TestManualAccounts(t *testing.T) {
 	a := decode[ledger.Account](t, r.body)
 	equalJSON(t, r.body, `{"id": `+strconv.FormatInt(a.ID, 10)+`, "name": "Spaarpot", "type": "savings", "source": "manual", "kind": "personal",
 		"iban": "BE83 •••• •••• 5615", "colour": "orange", "buffer": 0, "balance": 1250000, "balanceDate": "2026-11-18",
-		"state": null, "bank": null, "lastSync": null, "syncStatus": null, "syncError": null, "lastAttempt": null, "syncReport": null, "permission": "edit", "role": "manager", "members": [], "convertibleRules": 0, "sourceRole": null, "carriedBy": null, "viaReserve": false, "invitations": []}`)
+		"state": null, "bank": null, "lastSync": null, "syncStatus": null, "syncError": null, "lastAttempt": null, "syncReport": null, "permission": "edit", "role": "manager", "members": [], "convertibleRules": 0, "sourceRole": null, "carriedBy": null, "viaReserve": false, "invitations": [], "tracking": null, "estimate": null}`)
 	path := "/api/accounts/" + strconv.FormatInt(a.ID, 10)
 
 	// A current account without a link: buffer and state, no balance yet.
@@ -54,13 +54,13 @@ func TestManualAccounts(t *testing.T) {
 			t.Fatalf("balance %s: %d %s", body, r.status, r.body)
 		}
 	}
-	a = decode[ledger.Account](t, e.as(e.bert, "PUT", path+"/balance", `{"balance":1275000,"date":"2026-11-18"}`).body)
+	a = decode[ledger.Account](t, e.as(e.bert, "PUT", path+"/balance", `{"balance":1275000,"date":"2026-11-18","ownIn":70000}`).body)
 	if a.Balance != 1275000 || *a.BalanceDate != "2026-11-18" {
 		t.Errorf("after the update: %d on %v", a.Balance, a.BalanceDate)
 	}
 	equalJSON(t, e.as(e.bert, "GET", path+"/balances", "").body, `[
-		{"date": "2026-10-02", "balance": 1200000, "origin": "manual"},
-		{"date": "2026-11-18", "balance": 1275000, "origin": "manual"}]`)
+		{"date": "2026-10-02", "balance": 1200000, "origin": "manual", "ownIn": null},
+		{"date": "2026-11-18", "balance": 1275000, "origin": "manual", "ownIn": 70000}]`)
 	expectError(t, e.as(e.bert, "PUT", path+"/balance", `{"balance":1,"date":"2026-11-19"}`), http.StatusBadRequest, "invalid")
 	expectError(t, e.as(e.bert, "PUT", path+"/balance", `{"balance":1,"date":"18-11-2026"}`), http.StatusBadRequest, "invalid")
 	expectError(t, e.as(e.bert, "PUT", path+"/balance", `{"date":"2026-11-18"}`), http.StatusBadRequest, "invalid")

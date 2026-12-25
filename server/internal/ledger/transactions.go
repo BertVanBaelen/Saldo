@@ -160,12 +160,12 @@ WITH vis AS (
 )`
 
 // transferKind is the kind of a transfer (docs/api.md): saved when money
-// leaves a non-savings account for a savings account, shared when it leaves
-// a personal account for a shared one (IsShared: the flag or more than one
-// member), else internal. The other side's type and shared come from vis, so
-// only from an account the viewer can see.
+// leaves a current account for a savings or investment account, shared when it
+// leaves a personal account for a shared one (IsShared: the flag or more than
+// one member), else internal. The other side's type and shared come from vis,
+// so only from an account the viewer can see.
 const transferKind = `CASE WHEN tx.is_transfer = 0 THEN NULL
-    WHEN tx.amount < 0 AND ov.type = 'savings' AND tx.account_type <> 'savings' THEN 'saved'
+    WHEN tx.amount < 0 AND ov.type IN ('savings', 'investment') AND tx.account_type = 'current' THEN 'saved'
     WHEN tx.amount < 0 AND tx.shared = 0 AND ov.shared = 1 THEN 'shared'
     ELSE 'internal' END`
 

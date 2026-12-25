@@ -11,6 +11,7 @@ import (
 
 	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
 	"github.com/BertVanBaelen/Saldo/server/internal/users"
+	"github.com/BertVanBaelen/Saldo/server/internal/wealth"
 )
 
 // Colours are the eight account colours (analysis/concepts/account.md).
@@ -62,8 +63,14 @@ type Account struct {
 	// Invitations are the open invitations of the account, for its manager
 	// only (0.8-0b); [] for everyone else.
 	Invitations []Invitation `json:"invitations"`
+	// Tracking is how an investment is kept ("total"), nil for other types.
+	Tracking *string `json:"tracking"`
+	// Estimate is set while Balance holds transfers recognised after the last
+	// typed amount (savings and investments kept by hand).
+	Estimate *Estimate `json:"estimate"`
 
-	sources []int64 // connections whose failure explains this account's state
+	sources []int64      // connections whose failure explains this account's state
+	line    wealth.Typed // savings and investments: the balances and recognised transfers
 }
 
 // CarriedBy names the owner of the link that carries an account.
@@ -142,7 +149,7 @@ func (s *Store) Account(ctx context.Context, viewer, id int64, now time.Time) (A
 func (s *Store) accounts(ctx context.Context, viewer, only int64, now time.Time) ([]Account, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT a.id, a.name, a.type, a.source, COALESCE(a.iban, ''), a.colour, a.buffer,
-		       COALESCE(a.bank_name, ''), me.role, me.permission, a.shared = 1,
+		       COALESCE(a.bank_name, ''), a.tracking, me.role, me.permission, a.shared = 1,
 		       (SELECT COUNT(*) FROM account_access m WHERE m.account_id = a.id),
 		       bs.balance, bs.date
 		FROM account_access me
@@ -167,7 +174,7 @@ func (s *Store) accounts(ctx context.Context, viewer, only int64, now time.Time)
 		var balance sql.NullInt64
 		var balanceDate sql.NullString
 		if err := rows.Scan(&a.ID, &a.Name, &a.Type, &a.Source, &iban, &a.Colour, &a.Buffer,
-			&bankName, &a.Role, &a.Permission, &flag, &members, &balance, &balanceDate); err != nil {
+			&bankName, &a.Tracking, &a.Role, &a.Permission, &flag, &members, &balance, &balanceDate); err != nil {
 			return nil, err
 		}
 		if m := MaskIBAN(iban); m != "" {
@@ -199,6 +206,9 @@ func (s *Store) accounts(ctx context.Context, viewer, only int64, now time.Time)
 	rows.Close()
 	if len(list) == 0 {
 		return list, nil
+	}
+	if err := s.loadLines(ctx, viewer, list, now); err != nil {
+		return nil, err
 	}
 	if err := s.loadMembers(ctx, viewer, list, index); err != nil {
 		return nil, err

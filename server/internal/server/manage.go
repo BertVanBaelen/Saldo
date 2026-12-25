@@ -37,6 +37,7 @@ func (s *Server) putBalance(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Balance *int64 `json:"balance"`
+		OwnIn   *int64 `json:"ownIn"` // null or absent (an app of before 2.0) is unknown
 		Date    string `json:"date"`
 	}
 	if err := decodeJSON(w, r, &body); err != nil {
@@ -47,7 +48,7 @@ func (s *Server) putBalance(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid", "Vul het saldo in.")
 		return
 	}
-	a, err := s.store.SetBalance(r.Context(), viewerOf(r), id, *body.Balance, body.Date, s.now())
+	a, err := s.store.SetBalance(r.Context(), viewerOf(r), id, *body.Balance, body.OwnIn, body.Date, s.now())
 	if err != nil {
 		s.fail(w, r, err, msgAccountNotFound)
 		return

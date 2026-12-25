@@ -1,0 +1,133 @@
+package ledger
+
+import (
+	"context"
+	"time"
+
+	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
+	"github.com/BertVanBaelen/Saldo/server/internal/clock"
+	"github.com/BertVanBaelen/Saldo/server/internal/wealth"
+)
+
+// Savings and investments (2.0): what was typed, plus the transfers Saldo
+// recognises. Nothing derived is stored.
+
+// Estimate says how many recognised transfers a balance holds on top of the
+// amount typed on Since.
+type Estimate struct {
+	Since     string `json:"since"`
+	Transfers int    `json:"transfers"`
+}
+
+// WealthAccount is a savings or investment account over time. Transfers are all
+// the recognised ones up to today, also those before the first typed amount.
+type WealthAccount struct {
+	Account   Account
+	Line      wealth.Line
+	Transfers []wealth.Transfer
+}
+
+// Wealth returns the viewer's accounts that are not current accounts, oldest
+// first; only is an account id or 0 for all. A hidden account is
+// apperr.ErrNotFound, a current one gives an empty list.
+func (s *Store) Wealth(ctx context.Context, viewer, only int64, now time.Time) ([]WealthAccount, error) {
+	list, err := s.accounts(ctx, viewer, only, now)
+	if err != nil {
+		return nil, err
+	}
+	if only != 0 && len(list) == 0 {
+		return nil, apperr.ErrNotFound
+	}
+	out := []WealthAccount{}
+	for _, a := range list {
+		if a.Type != "current" {
+			out = append(out, WealthAccount{Account: a, Line: a.line, Transfers: a.line.Transfers})
+		}
+	}
+	return out, nil
+}
+
+// loadLines sets the line of every account that is not a current account, and
+// moves the balance of those kept by hand along with the recognised transfers.
+func (s *Store) loadLines(ctx context.Context, viewer int64, list []Account, now time.Time) error {
+	var all, manual []int64
+	for _, a := range list {
+		if a.Type == "current" {
+			continue
+		}
+		all = append(all, a.ID)
+		if a.Source == "manual" {
+			manual = append(manual, a.ID)
+		}
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	points, err := s.balances(ctx, all)
+	if err != nil {
+		return err
+	}
+	today := now.In(clock.Brussels).Format(time.DateOnly)
+	transfers, err := s.recognisedTransfers(ctx, viewer, manual, today)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		a := &list[i]
+		a.line.Transfers = transfers[a.ID]
+		for _, p := range points[a.ID] {
+			a.line.Points = append(a.line.Points, wealth.TypedPoint{Date: p.Date, Balance: p.Balance, OwnIn: p.OwnIn})
+		}
+		if a.Source != "manual" || len(a.line.Points) == 0 {
+			continue
+		}
+		a.Balance, _ = a.line.At(today)
+		e := Estimate{Since: a.line.Points[len(a.line.Points)-1].Date}
+		for _, t := range a.line.Transfers {
+			if t.Date > e.Since {
+				e.Transfers += t.Count
+			}
+		}
+		if e.Transfers > 0 {
+			a.Estimate = &e
+		}
+	}
+	return nil
+}
+
+// recognisedTransfers are the transfers up to today to and from the accounts
+// ids, per account and day, oldest first: booked euro rows on the viewer's
+// other accounts with the account's IBAN, unless the viewer said a row is no
+// transfer. As in visibleTx the viewer's oldest account with an IBAN gets the
+// row, but that query reads every transaction and this one runs on every screen:
+// CROSS JOIN keeps SQLite on the index of counterparty_iban.
+func (s *Store) recognisedTransfers(ctx context.Context, viewer int64, ids []int64, today string) (map[int64][]wealth.Transfer, error) {
+	out := map[int64][]wealth.Transfer{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT a.id, t.booking_date, SUM(-t.amount), COUNT(*)
+		FROM accounts a
+		CROSS JOIN transactions t ON t.counterparty_iban = a.iban AND t.account_id <> a.id
+		JOIN account_access x ON x.account_id = t.account_id AND x.user_id = ?1
+		WHERE a.id IN `+idList(ids)+` AND a.iban <> ''
+		  AND t.status = 'booked' AND t.currency = 'EUR' AND t.booking_date <= ?2
+		  AND a.id = (SELECT MIN(o.id) FROM accounts o JOIN account_access m ON m.account_id = o.id AND m.user_id = ?1
+		              WHERE o.iban = a.iban AND o.id <> t.account_id)
+		  AND NOT EXISTS (SELECT 1 FROM transfer_overrides v WHERE v.user_id = ?1 AND v.transaction_id = t.id AND v.is_transfer = 0)
+		GROUP BY a.id, t.booking_date ORDER BY a.id, t.booking_date`, viewer, today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var t wealth.Transfer
+		if err := rows.Scan(&id, &t.Date, &t.Amount, &t.Count); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], t)
+	}
+	return out, rows.Err()
+}

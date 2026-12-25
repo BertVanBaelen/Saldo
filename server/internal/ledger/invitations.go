@@ -39,6 +39,8 @@ type InvitableUser struct {
 	InvitationID *int64 `json:"invitationId"`
 }
 
+const msgInvestmentPrivate = "Een belegging kun je niet delen."
+
 // openSince is the oldest created_at of an open invitation at now.
 func openSince(now time.Time) string {
 	return now.Add(-InvitationTTL).UTC().Format(time.RFC3339)
@@ -54,6 +56,9 @@ func pruneInvitations(ctx context.Context, tx *sql.Tx, account int64, now time.T
 // it off is refused while another member or an open invitation exists; the
 // flag stays when the last other member leaves (only this switches it off).
 func setShared(ctx context.Context, tx *sql.Tx, a access, account int64, on bool, now time.Time) error {
+	if on && a.typ == "investment" {
+		return apperr.Invalid(msgInvestmentPrivate)
+	}
 	if err := pruneInvitations(ctx, tx, account, now); err != nil {
 		return err
 	}
@@ -165,6 +170,9 @@ func (s *Store) Invite(ctx context.Context, viewer, account, user int64, now tim
 	}
 	if err := a.manage(); err != nil {
 		return Invitation{}, err
+	}
+	if a.typ == "investment" {
+		return Invitation{}, apperr.Invalid(msgInvestmentPrivate)
 	}
 	if !a.shared() {
 		return Invitation{}, apperr.Invalid("Zet de rekening eerst op gedeeld.")

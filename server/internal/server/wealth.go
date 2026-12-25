@@ -14,7 +14,8 @@ const (
 	msgWealthType   = "Groei bestaat alleen voor sparen en beleggen."
 )
 
-// The wire shape. Growth is over the period, Total since the beginning.
+// The wire shape. Growth is over the period, Total since the beginning; Unknown
+// says that a later amount has no own money filled in, so neither is the full story.
 type (
 	wealthFigures struct {
 		Period string         `json:"period"`
@@ -27,14 +28,16 @@ type (
 	}
 	growthBody struct {
 		wealthFigures
+		Unknown       bool              `json:"unknown"`
 		PercentTenths *int64            `json:"percentTenths"` // of Total; nil for savings
 		Transfers     []wealth.Transfer `json:"transfers"`
 		PricesFrom    *string           `json:"pricesFrom"` // nil until there are prices (2.0 part C)
 	}
 	savingsFigures struct {
-		Value  int64 `json:"value"`
-		Growth int64 `json:"growth"`
-		Total  int64 `json:"total"`
+		Value   int64 `json:"value"`
+		Growth  int64 `json:"growth"`
+		Total   int64 `json:"total"`
+		Unknown bool  `json:"unknown"`
 	}
 	investmentFigures struct {
 		savingsFigures
@@ -44,6 +47,7 @@ type (
 		ID            int64  `json:"id"`
 		Value         int64  `json:"value"`
 		Total         int64  `json:"total"`
+		Unknown       bool   `json:"unknown"`
 		PercentTenths *int64 `json:"percentTenths"`
 	}
 	wealthBody struct {
@@ -99,7 +103,7 @@ func (s *Server) getGrowth(w http.ResponseWriter, r *http.Request) {
 	}
 	a := list[0]
 	lines := []wealth.Line{a.Line}
-	out := growthBody{wealthFigures: figures(lines, period, start, today), Transfers: append([]wealth.Transfer{}, a.Transfers...)}
+	out := growthBody{wealthFigures: figures(lines, period, start, today), Unknown: wealth.Unknown(lines), Transfers: append([]wealth.Transfer{}, a.Transfers...)}
 	if a.Account.Type == "investment" {
 		out.PercentTenths = wealth.Percent(lines, today)
 	}
@@ -128,7 +132,7 @@ func (s *Server) getWealth(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		one := []wealth.Line{a.Line}
-		row := wealthAccountFigures{ID: a.Account.ID, Total: wealth.Growth(one, "", today)}
+		row := wealthAccountFigures{ID: a.Account.ID, Total: wealth.Growth(one, "", today), Unknown: wealth.Unknown(one)}
 		row.Value, _ = wealth.At(one, today)
 		all = append(all, a.Line)
 		if a.Account.Type == "investment" {
@@ -141,7 +145,7 @@ func (s *Server) getWealth(w http.ResponseWriter, r *http.Request) {
 	}
 	group := func(lines []wealth.Line) savingsFigures {
 		value, _ := wealth.At(lines, today)
-		return savingsFigures{Value: value, Growth: wealth.Growth(lines, start, today), Total: wealth.Growth(lines, "", today)}
+		return savingsFigures{Value: value, Growth: wealth.Growth(lines, start, today), Total: wealth.Growth(lines, "", today), Unknown: wealth.Unknown(lines)}
 	}
 	out.wealthFigures = figures(all, period, start, today)
 	out.Investments = investmentFigures{group(investments), wealth.Percent(investments, today)}

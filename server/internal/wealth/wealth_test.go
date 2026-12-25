@@ -86,6 +86,19 @@ func TestTypedUnknown(t *testing.T) {
 	checkGrowth(t, []Line{l}, "", "2026-02-10", 0)
 }
 
+// The first amount says nothing about growth; any later one without own money leaves it unknown.
+func TestUnknown(t *testing.T) {
+	first, later, filled := TypedPoint{"2026-01-10", 1000, nil}, TypedPoint{"2026-02-10", 2000, nil}, TypedPoint{"2026-03-10", 2100, c(0)}
+	for _, tc := range []struct {
+		points []TypedPoint
+		want   bool
+	}{{nil, false}, {[]TypedPoint{first}, false}, {[]TypedPoint{first, filled}, false}, {[]TypedPoint{first, later, filled}, true}} {
+		if got := Unknown([]Line{Typed{}, Typed{Points: tc.points}}); got != tc.want {
+			t.Errorf("Unknown(%v) = %v", tc.points, got)
+		}
+	}
+}
+
 func TestTypedFund(t *testing.T) {
 	l := Typed{Points: []TypedPoint{{"2026-01-10", 1200, c(1000)}, {"2026-02-10", 1300, c(0)}}}
 	if got := l.Opening(); got != 200 {

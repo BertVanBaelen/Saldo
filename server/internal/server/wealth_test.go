@@ -93,7 +93,8 @@ func TestWealthRoute(t *testing.T) {
 		}
 	}
 	equalJSON(t, e.getOK("/api/wealth?scope=gedeeld&period=6m"), `{"period":"6m","from":null,"value":0,"own":0,"growth":0,"total":0,"points":[],
-		"investments":{"value":0,"growth":0,"total":0,"percentTenths":null},"savings":{"value":0,"growth":0,"total":0},"accounts":[]}`)
+		"investments":{"value":0,"growth":0,"total":0,"unknown":false,"percentTenths":null},
+		"savings":{"value":0,"growth":0,"total":0,"unknown":false},"accounts":[]}`)
 	if got := decode[wealthBody](t, e.getOK("/api/wealth?scope=persoonlijk&period=all")); got.Value != balances {
 		t.Errorf("persoonlijk: %+v", got)
 	}
@@ -109,6 +110,20 @@ func TestWealthRoute(t *testing.T) {
 	if got := decode[wealthBody](t, e.getOK("/api/wealth?scope=persoonlijk&period=all")); got.Value != balances ||
 		len(got.Accounts) != 2 || got.Accounts[0].ID != pot || got.Accounts[1].ID != fund {
 		t.Errorf("persoonlijk without it: %+v", got)
+	}
+	// a second balance without own money: what the pot earned with it is unknown, and so is the interest of the group
+	if got := decode[wealthBody](t, e.getOK("/api/wealth?period=all")); got.Savings.Unknown || got.Accounts[0].Unknown || got.Accounts[2].Unknown {
+		t.Errorf("nothing is unknown yet: %+v", got)
+	}
+	if r := e.as(e.bert, "PUT", "/api/accounts/"+id(pot)+"/balance", `{"balance":110000,"date":"2026-11-10"}`); r.status != http.StatusOK {
+		t.Fatalf("balance: %d %s", r.status, r.body)
+	}
+	got := decode[wealthBody](t, e.getOK("/api/wealth?period=all"))
+	if !got.Savings.Unknown || got.Investments.Unknown || !got.Accounts[0].Unknown || got.Accounts[1].Unknown || got.Accounts[2].Unknown || got.Total != 23600 {
+		t.Errorf("unknown: %+v", got)
+	}
+	if g := decode[growthBody](t, e.getOK("/api/accounts/"+id(pot)+"/growth?period=all")); !g.Unknown || g.Growth != 3600 {
+		t.Errorf("unknown of the pot: %+v", g)
 	}
 	expectError(t, e.as(e.bert, "GET", "/api/wealth?period=2y", ""), http.StatusBadRequest, "invalid")
 	expectError(t, e.as(e.bert, "GET", "/api/wealth?period=all&scope=x", ""), http.StatusBadRequest, "invalid")
@@ -129,7 +144,7 @@ func TestGrowthRoute(t *testing.T) {
 		t.Errorf("transfers: %+v", got.Transfers)
 	}
 	equalJSON(t, e.getOK(path(fund, "6m")), `{"period":"6m","from":"2026-08-01","value":120000,"own":100000,"growth":0,"total":20000,
-		"percentTenths":200,"transfers":[],"pricesFrom":null,"points":`+jsonBody(decode[growthBody](t, e.getOK(path(fund, "6m"))).Points)+`}`)
+		"unknown":false,"percentTenths":200,"transfers":[],"pricesFrom":null,"points":`+jsonBody(decode[growthBody](t, e.getOK(path(fund, "6m"))).Points)+`}`)
 	if got := decode[growthBody](t, e.getOK(path(fund, "all"))); got.Growth != 20000 || len(got.Points) == 0 || got.Points[0].Date != "2026-08-01" {
 		t.Errorf("fund since the beginning: %+v", got)
 	}

@@ -15,7 +15,7 @@ import { api } from '../lib/api';
 import { dateShort, eur } from '../lib/format';
 import type { Account, GrowthPeriod, Scope, Wealth } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
-import { overText, PERIODS, totalText } from '../lib/wealth';
+import { overText, ownOver, PERIODS, totalText } from '../lib/wealth';
 import { SegmentedControl } from '../ui';
 // The hero of Start, the rows of Rekeningen and the growth card of Rekening.
 import './Start.css';
@@ -30,7 +30,11 @@ interface Row {
   a: Account;
   total: number;
   percentTenths: number | null;
+  unknown: boolean;
 }
+
+/** Whether there is something to say about its growth: not for the savings account of a bank with only one balance. */
+const earns = ({ a, unknown }: Row) => unknown || grows(a);
 
 const signed = (cents: number) => (cents > 0 ? ' pos' : cents < 0 ? ' neg' : '');
 
@@ -48,6 +52,10 @@ function Tile({ label, value, note }: { label: string; value: number; note: stri
 
 /** "Gegroeid": the growth over the chosen period. `error`: the figures of that period could not be loaded. */
 function GrowthCard({ w, rows, period, setPeriod, error, reload }: { w: Wealth; rows: Row[]; period: GrowthPeriod; setPeriod: (p: GrowthPeriod) => void; error: string | null; reload: () => void }) {
+  const { scope } = useApp();
+  const shared = scope === 'gedeeld';
+  const own = shared ? 'Samen ingelegd' : 'Zelf ingelegd';
+  const did = shared ? 'jullie samen inlegden' : 'je zelf inlegde';
   let figure;
   let body;
   if (error) body = <ErrorState message={error} onRetry={reload} />;
@@ -55,24 +63,28 @@ function GrowthCard({ w, rows, period, setPeriod, error, reload }: { w: Wealth; 
   else {
     const last = w.points[w.points.length - 1];
     const koers = w.investments.growth;
-    const stats: [label: string, cents: number][] = [['Zelf ingelegd', last.own - w.points[0].own]];
-    if (rows.some(({ a }) => a.type === 'investment')) stats.push([koers < 0 ? 'Koersverlies' : 'Koerswinst', koers]);
-    if (rows.some(({ a }) => a.type === 'savings' && grows(a))) stats.push(['Rente', w.savings.growth]);
+    const known = (cents: number, unknown: boolean) => (unknown && cents === 0 ? 'onbekend' : eur(cents, true));
+    const stats = [[own, eur(ownOver(w.period, w.points), true)]];
+    if (rows.some(({ a }) => a.type === 'investment')) stats.push([koers < 0 ? 'Koersverlies' : 'Koerswinst', known(koers, w.investments.unknown)]);
+    if (rows.some((r) => r.a.type === 'savings' && earns(r))) stats.push(['Rente', known(w.savings.growth, w.savings.unknown)]);
+    const over = overText(w.period, w.from, last.date);
+    // A 0 that rests on a balance without own money is not known.
+    const unknown = w.growth === 0 && (w.investments.unknown || w.savings.unknown);
     figure = (
       <>
-        <span className={'mono rkg-big' + signed(w.growth)}>{eur(w.growth, true)}</span>
+        <span className={(unknown ? '' : 'mono ') + 'rkg-big' + signed(w.growth)}>{unknown ? 'groei onbekend' : eur(w.growth, true)}</span>
         {/* The period of the figures on screen, which stay until those of a newly chosen one are in. */}
-        <small>{overText(w.period, w.from, last.date) + (w.growth < 0 ? ' verloren' : '') + ', zonder wat je zelf inlegde'}</small>
+        <small>{unknown ? over : over + (w.growth < 0 ? ' verloren, los van wat ' : ', zonder wat ') + did}</small>
       </>
     );
     body = (
       <>
-        <GrowthChart points={w.points} label="Waarde van je spaargeld en beleggingen tegenover wat je zelf inlegde" value="Waarde" own="Zelf ingelegd" growth="Groei" />
+        <GrowthChart points={w.points} label={'Waarde van je spaargeld en beleggingen tegenover wat ' + did} value="Waarde" own={own} growth="Groei" />
         <div className="rkd-stats vm-stats">
-          {stats.map(([label, cents]) => (
+          {stats.map(([label, text]) => (
             <span className="rkd-stat" key={label}>
               <span className="rkd-stat-label">{label}</span>
-              <span className="mono rkd-stat-value">{eur(cents, true)}</span>
+              <span className="mono rkd-stat-value">{text}</span>
             </span>
           ))}
         </div>
@@ -114,7 +126,8 @@ function Accounts({ kind, value, rows }: { kind: 'savings' | 'investment'; value
         <span className="mono vm-group-value">{eur(value)}</span>
       </div>
       <div className="rk-list">
-        {rows.map(({ a, total, percentTenths }) => {
+        {rows.map((r) => {
+          const { a, total, percentTenths, unknown } = r;
           const sub = subline(a, today);
           return (
             <Link className="rk-row vm-row" to={'/rekeningen/' + a.id} key={a.id}>
@@ -127,8 +140,8 @@ function Accounts({ kind, value, rows }: { kind: 'savings' | 'investment'; value
                 </span>
                 <span className="vm-row-line vm-row-line--wrap">
                   <span className={'rk-row-sub' + (sub.tone ? ' rk-sub--' + sub.tone : '')}>{sub.text}</span>
-                  {/* What a bank's savings account earned is not known, and without an amount there is nothing to earn on. */}
-                  {grows(a) && a.balanceDate && <span className={'mono vm-gain' + (signed(total) || ' muted')}>{totalText(total, percentTenths, kind)}</span>}
+                  {/* Without an amount there is nothing to earn on. */}
+                  {earns(r) && a.balanceDate && <span className={'mono vm-gain' + (signed(total) || ' muted')}>{totalText(total, percentTenths, kind, unknown)}</span>}
                 </span>
               </span>
               <span className="rk-chev">
@@ -198,9 +211,9 @@ export function Vermogen() {
   if (!data) body = load.error ? <ErrorState message={load.error} onRetry={load.reload} /> : <Skeleton />;
   else {
     const { accounts, w } = data;
-    const rows: Row[] = w.accounts.flatMap(({ id, total, percentTenths }) => {
+    const rows: Row[] = w.accounts.flatMap(({ id, total, percentTenths, unknown }) => {
       const a = accounts.find((x) => x.id === id);
-      return a ? [{ a, total, percentTenths }] : [];
+      return a ? [{ a, total, percentTenths, unknown }] : [];
     });
     const investments = rows.filter(({ a }) => a.type === 'investment');
     const savings = rows.filter(({ a }) => a.type !== 'investment');
@@ -217,8 +230,8 @@ export function Vermogen() {
             <span className="hero-info">Samen, ter info · zonder zichtrekeningen</span>
           </div>
           <div className="hero-tiles">
-            {investments.length > 0 && <Tile label="Beleggen" value={w.investments.value} note={totalText(w.investments.total, w.investments.percentTenths, 'investment')} />}
-            {savings.length > 0 && <Tile label="Sparen" value={w.savings.value} note={savings.some(({ a }) => grows(a)) && totalText(w.savings.total, null, 'savings')} />}
+            {investments.length > 0 && <Tile label="Beleggen" value={w.investments.value} note={totalText(w.investments.total, w.investments.percentTenths, 'investment', w.investments.unknown)} />}
+            {savings.length > 0 && <Tile label="Sparen" value={w.savings.value} note={savings.some(earns) && totalText(w.savings.total, null, 'savings', w.savings.unknown)} />}
           </div>
         </section>
         <div className="vm-cols">

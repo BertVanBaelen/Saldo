@@ -313,6 +313,7 @@ export const GROWTH: Growth = {
   own: 1290000,
   growth: 0,
   total: 0,
+  unknown: true,
   points: [
     { date: '2026-09-02', value: 1230000, own: 1230000 },
     { date: '2026-10-07', value: 1270000, own: 1270000 },
@@ -326,7 +327,7 @@ export const GROWTH: Growth = {
   pricesFrom: null,
 };
 /** The same for an account without a balance. */
-export const NO_GROWTH: Growth = { ...GROWTH, from: null, value: 0, own: 0, points: [], transfers: [] };
+export const NO_GROWTH: Growth = { ...GROWTH, from: null, value: 0, own: 0, unknown: false, points: [], transfers: [] };
 /** GET /api/wealth without a savings or investment account in the scope. */
 export const NO_WEALTH: Wealth = {
   period: '1y',
@@ -336,8 +337,8 @@ export const NO_WEALTH: Wealth = {
   growth: 0,
   total: 0,
   points: [],
-  investments: { value: 0, growth: 0, total: 0, percentTenths: null },
-  savings: { value: 0, growth: 0, total: 0 },
+  investments: { value: 0, growth: 0, total: 0, unknown: false, percentTenths: null },
+  savings: { value: 0, growth: 0, total: 0, unknown: false },
   accounts: [],
 };
 

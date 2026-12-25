@@ -62,6 +62,11 @@ func (t Typed) Opening() int64 {
 	return value - own
 }
 
+// Unknown: the first amount does not count, there was nothing before it to grow.
+func (t Typed) Unknown() bool {
+	return len(t.Points) > 0 && slices.ContainsFunc(t.Points[1:], func(p TypedPoint) bool { return p.OwnIn == nil })
+}
+
 func (t Typed) OwnDays() []string {
 	var days []string
 	for _, p := range t.Points {

@@ -1,7 +1,7 @@
 // Savings and investments (2.0): what the update form proposes and says, and the wording of growth. Amounts are whole cents.
 // The figures themselves come from the server (GET /api/accounts/{id}/growth, GET /api/wealth); nothing here is stored.
 import { dateYear, eur, MINUS } from './format';
-import type { DayTransfers, GrowthPeriod } from './types';
+import type { DayTransfers, Growth, GrowthPeriod } from './types';
 
 export const PERIODS: { id: GrowthPeriod; label: string }[] = [
   { id: '6m', label: '6 mnd' },
@@ -15,14 +15,22 @@ function monthsBack(today: string, months: number): string {
   return new Date(Math.min(Date.UTC(y, m - 1 - months, d), Date.UTC(y, m - months, 0))).toISOString().slice(0, 10);
 }
 
+/** Whether there was nothing before `from`: always for everything, and for a period the first account began in. */
+const fromNothing = (period: GrowthPeriod, from: string, today: string) => period === 'all' || from > monthsBack(today, period === '6m' ? 6 : 12);
+
 /**
  * What a growth is over: "in 1 jaar", or "sinds 3 juni 2026" for everything and for an account that began only later.
  * `from` and `today`: the first day of the figures and their last, the server's today.
  */
 export function overText(period: GrowthPeriod, from: string, today: string): string {
-  if (period === '6m' && from <= monthsBack(today, 6)) return 'in 6 maanden';
-  if (period === '1y' && from <= monthsBack(today, 12)) return 'in 1 jaar';
-  return 'sinds ' + dateYear(from);
+  if (fromNothing(period, from, today)) return 'sinds ' + dateYear(from);
+  return period === '6m' ? 'in 6 maanden' : 'in 1 jaar';
+}
+
+/** Your own money put in over the same time, from the points of the chart: all of it when there was nothing before. */
+export function ownOver(period: GrowthPeriod, points: Growth['points']): number {
+  const last = points[points.length - 1];
+  return last.own - (fromNothing(period, points[0].date, last.date) ? 0 : points[0].own);
 }
 
 /**
@@ -52,8 +60,12 @@ export function percentText(tenths: number): string {
   return (tenths > 0 ? '+ ' : tenths < 0 ? MINUS + ' ' : '') + Math.floor(a / 10) + ',' + (a % 10) + ' %';
 }
 
-/** What was earned since the beginning: "+€ 300,00 rente", "+€ 460,00 · + 9,2 %", "−€ 50,00 verlies · − 4,5 %". The percentage never breaks over two lines. */
-export function totalText(total: number, percentTenths: number | null, kind: 'savings' | 'investment'): string {
+/**
+ * What was earned since the beginning: "+€ 300,00 rente", "+€ 460,00 · + 9,2 %", "−€ 50,00 verlies · − 4,5 %", or "rente onbekend" instead of
+ * a 0 that Saldo does not know (`unknown` of the server). The percentage never breaks over two lines.
+ */
+export function totalText(total: number, percentTenths: number | null, kind: 'savings' | 'investment', unknown: boolean): string {
+  if (unknown && total === 0) return kind === 'savings' ? 'rente onbekend' : 'groei onbekend';
   if (kind === 'savings') return eur(total, true) + ' rente';
   return eur(total, true) + (total < 0 ? ' verlies' : '') + (percentTenths === null ? '' : ' · ' + percentText(percentTenths).replaceAll(' ', '\u00a0'));
 }

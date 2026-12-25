@@ -253,6 +253,8 @@ interface WealthFigures {
 
 /** GET /api/accounts/{id}/growth. */
 export interface Growth extends WealthFigures {
+  /** A balance after the first has no own money filled in: a growth of 0 is then not known, not nothing. Also on `Wealth`. */
+  unknown: boolean;
   /** `total` in tenths of a percent; `null` for savings. */
   percentTenths: number | null;
   /** Every recognised transfer, whatever the period. */
@@ -262,9 +264,9 @@ export interface Growth extends WealthFigures {
 
 /** GET /api/wealth. */
 export interface Wealth extends WealthFigures {
-  investments: { value: number; growth: number; total: number; percentTenths: number | null };
-  savings: { value: number; growth: number; total: number };
-  accounts: { id: number; value: number; total: number; percentTenths: number | null }[];
+  investments: { value: number; growth: number; total: number; unknown: boolean; percentTenths: number | null };
+  savings: { value: number; growth: number; total: number; unknown: boolean };
+  accounts: { id: number; value: number; total: number; unknown: boolean; percentTenths: number | null }[];
 }
 
 /** Answer of DELETE /api/connections/{id}: account ids. */

@@ -11,8 +11,8 @@ const TOTALS = {
   own: 1370000,
   total: 40000,
   accounts: [
-    { id: 6, value: 120000, total: 10000, percentTenths: 91 },
-    { id: 2, value: 1290000, total: 30000, percentTenths: null },
+    { id: 6, value: 120000, total: 10000, unknown: false, percentTenths: 91 },
+    { id: 2, value: 1290000, total: 30000, unknown: false, percentTenths: null },
   ],
 };
 /** What each period says of its own: over six months the fund lost money. */
@@ -28,8 +28,8 @@ const wealth = (_scope: Scope, period: GrowthPeriod): Wealth => {
     period,
     from,
     growth,
-    investments: { value: 120000, growth: koers, total: 10000, percentTenths: 91 },
-    savings: { value: 1290000, growth: rente, total: 30000 },
+    investments: { value: 120000, growth: koers, total: 10000, unknown: false, percentTenths: 91 },
+    savings: { value: 1290000, growth: rente, total: 30000, unknown: false },
     points: [
       { date: from, value: start[0], own: start[1] },
       { date: '2026-11-11', value: 1390000, own: 1365000 },
@@ -105,6 +105,8 @@ describe('Vermogen', () => {
     expect((await hero()).getByText('€ 14.100,00')).toBeTruthy();
     fireEvent.click(box.getByRole('button', { name: /Opnieuw/ }));
     expect(await box.findByText('sinds 1 januari 2024, zonder wat je zelf inlegde')).toBeTruthy();
+    // Everything adds up to the value: 13.700 + 100 + 300 = 14.100.
+    expect(figures('.rkd-stat')).toEqual(['Zelf ingelegd+€ 13.700,00', 'Koerswinst+€ 100,00', 'Rente+€ 300,00']);
   });
 
   it('asks the chosen scope, and never shows the figures of another one', async () => {
@@ -120,13 +122,13 @@ describe('Vermogen', () => {
 
   it('lists the accounts per kind with their balance, the day of it and their growth', async () => {
     const spare: Account = { ...NEW_MANUAL, id: 8, name: 'Reserve', balance: 420000, balanceDate: '2026-10-02' };
-    // A savings account of a bank: its interest is not known, so nothing is said about it.
+    // A savings account of a bank, with a second balance: its interest is not known.
     const bank: Account = { ...ZICHT, id: 9, name: 'Bankspaarpot', type: 'savings', buffer: 0, state: null };
     stubApi({
       accounts: [...BOTH, spare, bank, NEW_MANUAL],
       wealth: (scope, period) => ({
         ...wealth(scope, period),
-        accounts: [...TOTALS.accounts, { id: 8, value: 420000, total: -1200, percentTenths: null }, { id: 9, value: 196882, total: 0, percentTenths: null }, { id: 7, value: 0, total: 0, percentTenths: null }],
+        accounts: [...TOTALS.accounts, { id: 8, value: 420000, total: -1200, unknown: false, percentTenths: null }, { id: 9, value: 196882, total: 0, unknown: true, percentTenths: null }, { id: 7, value: 0, total: 0, unknown: false, percentTenths: null }],
       }),
     });
     renderAt('/vermogen');
@@ -137,7 +139,7 @@ describe('Vermogen', () => {
     expect(text(row(/Pensioenfonds/))).toBe('Pensioenfonds€ 1.200,00Bijgewerkt 2 okt+€ 100,00 · + 9,1 %');
     expect(text(row(/Spaarrekening/))).toBe('Spaarrekening€ 12.900,00Geschat · 2 overschrijvingen sinds 2 okt+€ 300,00 rente');
     expect(text(row(/Reserve/))).toBe('Reserve€ 4.200,00Bijgewerkt 2 okt−€ 12,00 rente');
-    expect(text(row(/Bankspaarpot/))).toBe('Bankspaarpot€ 1.968,82Argenta · vandaag 04:02');
+    expect(text(row(/Bankspaarpot/))).toBe('Bankspaarpot€ 1.968,82Argenta · vandaag 04:02rente onbekend');
     expect(text(row(/Vakantiepot/))).toBe('Vakantiepot€ 0,00Nog geen saldo');
   });
 
@@ -147,23 +149,55 @@ describe('Vermogen', () => {
       wealth: (_scope, period) => ({
         ...wealth('alles', period),
         growth: -5000,
-        investments: { value: 120000, growth: -5000, total: -5000, percentTenths: -40 },
-        savings: { value: 0, growth: 0, total: 0 },
-        accounts: [{ id: 6, value: 120000, total: -5000, percentTenths: -40 }],
+        investments: { value: 120000, growth: -5000, total: -5000, unknown: false, percentTenths: -40 },
+        savings: { value: 0, growth: 0, total: 0, unknown: false },
+        accounts: [{ id: 6, value: 120000, total: -5000, unknown: false, percentTenths: -40 }],
       }),
     });
     renderAt('/vermogen');
     const box = await grown();
-    expect(box.getByText('in 1 jaar verloren, zonder wat je zelf inlegde')).toBeTruthy();
+    expect(box.getByText('in 1 jaar verloren, los van wat je zelf inlegde')).toBeTruthy();
     // Nothing about interest without a savings account.
     expect(figures('.rkd-stat')).toEqual(['Zelf ingelegd+€ 3.790,00', 'Koersverlies−€ 50,00']);
     expect(figures('.hero-tile')).toEqual(['Beleggen€ 1.200,00−€ 50,00 verlies · − 4,0 %']);
     expect(text(row(/Pensioenfonds/))).toContain('−€ 50,00 verlies · − 4,0 %');
   });
 
+  it('says that the interest is unknown instead of 0 while a balance has no own money filled in', async () => {
+    stubApi({
+      accounts: [SPAAR],
+      wealth: (scope, period) => ({
+        ...wealth(scope, period),
+        growth: 0,
+        investments: { value: 0, growth: 0, total: 0, unknown: false, percentTenths: null },
+        savings: { value: 1290000, growth: 0, total: 0, unknown: true },
+        accounts: [{ id: 2, value: 1290000, total: 0, unknown: true, percentTenths: null }],
+      }),
+    });
+    renderAt('/vermogen');
+    const box = await grown();
+    expect(figures('.hero-tile')).toEqual(['Sparen€ 12.900,00rente onbekend']);
+    expect(text(row(/Spaarrekening/))).toContain('sinds 2 oktrente onbekend');
+    expect(box.getByText('groei onbekend')).toBeTruthy();
+    expect(figures('.rkd-stat')).toEqual(['Zelf ingelegd+€ 3.790,00', 'Renteonbekend']);
+    expect(document.body.textContent).not.toContain('€ 0,00');
+  });
+
+  it('says "Samen ingelegd" under Gedeeld', async () => {
+    const shared: Account = { ...SPAAR, kind: 'shared', members: GEDEELD.members };
+    stubApi({ accounts: [FONDS, shared], wealth });
+    renderAt('/vermogen');
+    await hero();
+    fireEvent.click(screen.getByRole('button', { name: 'Gedeeld' }));
+    const box = await grown();
+    expect(await box.findByText('in 1 jaar, zonder wat jullie samen inlegden')).toBeTruthy();
+    expect(figures('.rkd-stat')[0]).toBe('Samen ingelegd+€ 3.790,00');
+    expect(figures('.legend > span')).toEqual(['Waarde', 'Samen ingelegd', 'Groei']);
+  });
+
   it('asks for a first amount while no account has one', async () => {
     const fund: Account = { ...FONDS, balance: 0, balanceDate: null };
-    stubApi({ accounts: [fund], wealth: (_scope, period) => ({ ...wealth('alles', period), from: null, growth: 0, points: [], accounts: [{ id: 6, value: 0, total: 0, percentTenths: null }] }) });
+    stubApi({ accounts: [fund], wealth: (_scope, period) => ({ ...wealth('alles', period), from: null, growth: 0, points: [], accounts: [{ id: 6, value: 0, total: 0, unknown: false, percentTenths: null }] }) });
     renderAt('/vermogen');
     const box = await grown();
     expect(box.getByText('Open een rekening en vul in hoeveel erop staat. Daarna zie je hier hoeveel het groeit.')).toBeTruthy();

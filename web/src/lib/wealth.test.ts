@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gainLine, interest, overText, percentText, proposal, totalText } from './wealth';
+import { gainLine, interest, overText, ownOver, percentText, proposal, totalText } from './wealth';
 
 const transfers = [
   { date: '2026-10-02', amount: 5000, count: 1 },
@@ -69,12 +69,38 @@ describe('overText', () => {
   });
 });
 
+describe('ownOver', () => {
+  const points = (first: string) => [
+    { date: first, value: 500000, own: 450000 },
+    { date: '2026-11-18', value: 800000, own: 700000 },
+  ];
+
+  it('is the own money at the end minus that at the start of the period', () => {
+    expect(ownOver('1y', points('2025-11-18'))).toBe(250000);
+    expect(ownOver('6m', points('2026-05-18'))).toBe(250000);
+  });
+
+  it('is all of it when nothing came before: everything, or a first account that began inside the period', () => {
+    expect(ownOver('all', points('2024-01-01'))).toBe(700000);
+    expect(ownOver('1y', points('2026-06-03'))).toBe(700000);
+    // The first day itself, with one point.
+    expect(ownOver('6m', points('2026-11-18').slice(1))).toBe(700000);
+  });
+});
+
 describe('totalText', () => {
   it('gives savings in euro and an investment in percent too, with a word for a loss', () => {
-    expect(totalText(30000, null, 'savings')).toBe('+€ 300,00 rente');
-    expect(totalText(10000, 91, 'investment')).toBe('+€ 100,00 · +\u00a09,1\u00a0%');
-    expect(totalText(-5000, -45, 'investment')).toBe('−€ 50,00 verlies · −\u00a04,5\u00a0%');
+    expect(totalText(30000, null, 'savings', false)).toBe('+€ 300,00 rente');
+    expect(totalText(10000, 91, 'investment', false)).toBe('+€ 100,00 · +\u00a09,1\u00a0%');
+    expect(totalText(-5000, -45, 'investment', false)).toBe('−€ 50,00 verlies · −\u00a04,5\u00a0%');
     // No own money was ever in: there is nothing to take a percentage of.
-    expect(totalText(5000, null, 'investment')).toBe('+€ 50,00');
+    expect(totalText(5000, null, 'investment', false)).toBe('+€ 50,00');
+  });
+
+  it('says unknown instead of 0 when a balance has no own money filled in', () => {
+    expect(totalText(0, null, 'savings', true)).toBe('rente onbekend');
+    expect(totalText(0, 0, 'investment', true)).toBe('groei onbekend');
+    expect(totalText(3600, null, 'savings', true)).toBe('+€ 36,00 rente');
+    expect(totalText(0, null, 'savings', false)).toBe('€ 0,00 rente');
   });
 });

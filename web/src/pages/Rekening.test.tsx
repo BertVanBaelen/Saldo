@@ -475,6 +475,24 @@ describe('Rekening · interest apart from what you put in', () => {
     expect(api.growth).toHaveBeenLastCalledWith(2, '6m', expect.anything());
   });
 
+  it('says that the interest is unknown while a balance has no own money, and where to fill it in', async () => {
+    stubApi();
+    const first = renderAt('/rekeningen/2');
+    await screen.findByRole('heading', { level: 1, name: 'Spaarrekening' });
+    const box = within(card('Rente'));
+    expect(await box.findByText('rente onbekend')).toBeTruthy();
+    expect(box.getByText('Vul bij Geschiedenis in wat je zelf stortte.')).toBeTruthy();
+    expect([...document.querySelectorAll('.rkd-stat')].map((s) => s.textContent)).toEqual(['Zelf gespaard+€ 12.900,00', 'Renteonbekend']);
+    first.unmount();
+
+    // A fund, and who may not fill it in: no percentage of nothing, and no line that sends you to rows without a button.
+    stubApi({ accounts: [{ ...FONDS, role: 'member', permission: 'read' }], growth: { ...GROWTH, percentTenths: 0 } });
+    renderAt('/rekeningen/6');
+    await screen.findByRole('heading', { level: 1, name: 'Pensioenfonds' });
+    expect(await within(card('Groei')).findByText('groei onbekend')).toBeTruthy();
+    expect(screen.queryByText(/Vul bij Geschiedenis in|Sinds het begin/)).toBeNull();
+  });
+
   it('says that a balance is estimated from the transfers since', async () => {
     stubApi();
     renderAt('/rekeningen/2');
@@ -502,8 +520,10 @@ describe('Rekening · interest apart from what you put in', () => {
 
     // A loss has a minus and a word, not a colour alone. The account began inside the year.
     const groei = within(card('Groei'));
-    expect(await groei.findByText('sinds 2 september 2026, minder dan wat je zelf inlegde')).toBeTruthy();
+    expect(await groei.findByText('sinds 2 september 2026 verloren, los van wat je zelf inlegde')).toBeTruthy();
     expect(groei.getAllByText('−€ 100,00')).toHaveLength(2);
+    // Before that day there was nothing, so what was in on it counts too.
+    expect(groei.getByText('+€ 800,00')).toBeTruthy();
     expect(groei.getByText('Sinds het begin: +€ 100,00 · + 12,5 %')).toBeTruthy();
 
     const box = await update('Waarde bijwerken');

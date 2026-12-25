@@ -18,3 +18,5 @@ An export of the canvas page "Overzicht" (*Saldo – ontwerp.html*, 3 Nov 2026) 
 | Telefoon-Meldingen | [meldingen](../analysis/screens/meldingen.md) |
 | E-mail-Berichten | [emails](../analysis/screens/emails.md) |
 | Meldingen-Android, Meldingen-Icoon | [pushmeldingen](../analysis/screens/pushmeldingen.md) |
+
+`project/sparen-en-beleggen/` is a copy of a second canvas, **Saldo – sparen en beleggen** (artifact `d673bb6a-400c-407d-b0ee-283d4d0e3fc8`, version 1798192492-9580, downloaded 25 Dec 2026): seven boards for savings and investments (2.0), with invented figures. Without its `saldo-app.css`, which is only the built stylesheet of Saldo 1.4.4. Where a board and the [design document](../docs/superpowers/specs/2026-12-25-sparen-en-beleggen-design.md) differ, the document wins.

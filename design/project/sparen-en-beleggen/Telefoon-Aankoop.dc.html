@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="nl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Telefoon · Aankoop toevoegen</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="saldo-app.css">
+<link rel="stylesheet" href="vermogen.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&amp;family=Geist+Mono:wght@100..900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="t-{{theme}} demo-frame" data-theme="{{theme}}" style="position: relative; width: 390px; min-height: 844px; overflow: hidden; transform: translateZ(0)">
+<div id="root"><div class="app"><div class="vm-sheet sheet-backdrop"><div class="sheet" role="dialog" aria-label="Aankoop toevoegen"><div class="sheet-grip" aria-hidden="true"></div><div class="sheet-head"><div class="sheet-head-text"><h2 class="sheet-title">Aankoop toevoegen</h2><div class="sheet-desc">Saxo</div></div><a class="sheet-close" aria-label="Sluiten" href="Telefoon-Belegging.dc.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"></path></svg></a></div><div class="vm-seg vm-seg--full" role="radiogroup" aria-label="Soort"><button type="button" role="radio" aria-checked="{{ak}}" onClick="{{setAk}}">Aankoop</button><button type="button" role="radio" aria-checked="{{vk}}" onClick="{{setVk}}">Verkoop</button></div>
+<div class="rk-field rk-field--tight"><label class="rk-label" for="vm-isin">ISIN of naam</label><input class="input mono" id="vm-isin" value="IE00B4L5Y983"></div>
+<div class="vm-found"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12 5 5 9-10"></path></svg><span class="vm-found-main"><strong>iShares Core MSCI World</strong><span>IWDA · Euronext Amsterdam</span></span><span class="mono" style="font-weight: 600">€ 118,40</span></div>
+<div class="vm-two"><div class="rk-field rk-field--tight"><label class="rk-label" for="vm-date">Datum</label><input class="input" id="vm-date" value="18/11/2026"></div><div class="rk-field rk-field--tight"><label class="rk-label" for="vm-n">Aantal</label><input class="input mono" id="vm-n" inputmode="decimal" value="5"></div></div>
+<div class="vm-two"><div class="rk-field rk-field--tight"><label class="rk-label" for="vm-p">Prijs per stuk</label><div class="rk-money"><span aria-hidden="true">€</span><input class="input rk-money-input rk-money-input--left" id="vm-p" inputmode="decimal" value="118,40"></div></div><div class="rk-field rk-field--tight"><label class="rk-label" for="vm-k">Kosten</label><div class="rk-money"><span aria-hidden="true">€</span><input class="input rk-money-input rk-money-input--left" id="vm-k" inputmode="decimal" value="3,00"></div></div></div>
+<div class="vm-total"><span>Totaal</span><span class="mono">€ 595,00</span></div>
+<p class="rk-note" style="margin: 0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg> Voor de koers vraagt Saldo alleen deze ISIN op. Aantallen en bedragen blijven op je eigen server.</p>
+<div class="sheet-actions"><a class="btn btn--ghost" style="border: 1px solid var(--line)" href="Telefoon-Belegging.dc.html">Annuleren</a><a class="btn btn--primary" style="color: var(--onGreen)" href="Telefoon-Belegging.dc.html">Toevoegen</a></div></div></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"thema": {"editor": "enum", "options": ["licht", "donker"], "default": "licht"}, "$preview": {"width": 390, "height": 844}}'>
+class Component extends DCLogic {
+
+  constructor(p) { super(p); this.state = { per: '1j', at: null, open: true, wijze: 'etf', soort: 'aankoop' }; }
+  eur(c, sign) { const a = Math.abs(Math.round(c)); return (c < 0 ? '−' : sign ? '+' : '') + '€ ' + String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+$)/g, '.') + ',' + String(a % 100).padStart(2, '0'); }
+  chart() {
+    const D = this.D, per = this.state.per, end = D.d.length - 1;
+    const back = { '6m': 26, '1j': 52, alles: end }[per], s0 = end - back;
+    const MO = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+    const v = D.v.slice(s0), n = D.i.slice(s0), d = D.d.slice(s0), last = v.length - 1;
+    const step = [10000, 20000, 25000, 50000, 100000, 200000, 250000, 500000, 1000000].find((x) => (Math.max(...v) - Math.min(...v, ...n)) / x <= 3.4) || 1000000;
+    const lo = Math.max(0, Math.floor((Math.min(...v, ...n) - step * 0.1) / step) * step), hi = Math.max(Math.max(...v) + step * 0.12, lo + step);
+    const X = (k) => (k / last) * 600, Y = (c) => 200 - ((c - lo) / (hi - lo)) * 200;
+    const path = (a) => a.map((c, k) => (k ? 'L' : 'M') + X(k).toFixed(1) + ' ' + Y(c).toFixed(1)).join('');
+    const back2 = n.map((c, k) => [k, c]).reverse().map(([k, c]) => 'L' + X(k).toFixed(1) + ' ' + Y(c).toFixed(1)).join('');
+    const ticks = []; for (let c = lo; c <= hi; c += step) ticks.push({ y: (100 - ((c - lo) / (hi - lo)) * 100).toFixed(2) + '%', label: c ? '€ ' + (c / 100000).toLocaleString('nl-BE', { maximumFractionDigits: 1 }) + 'k' : '€ 0' });
+    const every = per === '6m' ? 1 : per === '1j' ? 2 : 4, xs = []; let count = 0;
+    d.forEach((x, k) => { if (k && x.slice(0, 7) !== d[k - 1].slice(0, 7)) { if (count++ % every === 0 && k / last < 0.96 && k / last > 0.03) { const m = +x.slice(5, 7) - 1; xs.push({ x: (k / last * 100).toFixed(2) + '%', label: MO[m] + (per === 'alles' ? " '" + x.slice(2, 4) : '') }); } } });
+    const at = this.state.at === null ? null : Math.min(last, Math.max(0, Math.round(this.state.at * last))), k = at === null ? last : at;
+    const g = (a, b) => (a[a.length - 1] - b[b.length - 1]) - (a[s0] - b[s0]);
+    const inleg = n[last] - n[0], groei = g(D.v, D.i);
+    const move = (e) => { const r = e.currentTarget.getBoundingClientRect(); this.setState({ at: (e.clientX - r.left) / r.width }); };
+    const pc = (k / last) * 100, t = d[k];
+    return {
+      value: path(v), inleg: path(n), gap: path(v) + back2 + 'Z', ticks, xs, move, leave: () => this.setState({ at: null }),
+      hover: at !== null, cx: pc.toFixed(2) + '%', cy: (Y(v[k]) / 2).toFixed(2) + '%', tx: pc > 50 ? 'max(0px, calc(' + pc.toFixed(1) + '% - 212px))' : 'calc(' + pc.toFixed(1) + '% + 12px)',
+      tDate: +t.slice(8) + ' ' + MO[+t.slice(5, 7) - 1] + ' ' + t.slice(0, 4), tV: this.eur(v[k]), tI: this.eur(n[k]), tG: this.eur(v[k] - n[k], true),
+      groei: this.eur(groei, true), sIn: this.eur(inleg, true), sK: D.k ? this.eur(g(D.k[0], D.k[1]), true) : '', sR: D.r ? this.eur(g(D.r[0], D.r[1]), true) : '',
+      since: { '6m': 'in 6 maanden', '1j': 'in 1 jaar', alles: D.since }[per],
+      is6: per === '6m', is1: per === '1j', isA: per === 'alles', p6: () => this.setState({ per: '6m', at: null }), p1: () => this.setState({ per: '1j', at: null }), pA: () => this.setState({ per: 'alles', at: null }),
+    };
+  }
+  renderVals() {
+    const theme = (this.props.thema ?? 'licht') === 'donker' ? 'dark' : 'light';
+    return { theme, ak: this.state.soort === 'aankoop', vk: this.state.soort === 'verkoop', setAk: () => this.setState({ soort: 'aankoop' }), setVk: () => this.setState({ soort: 'verkoop' }) };
+  }
+}
+</script>
+</body>
+</html>

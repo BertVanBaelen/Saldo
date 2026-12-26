@@ -36,6 +36,54 @@ func TestBudgetExportIncludesMonthlyExtras(t *testing.T) {
 	}
 }
 
+// The part "accounts" has the own money of the balances, and what was bought and sold (2.0), of the viewer only.
+func TestExportPositionsAndTrades(t *testing.T) {
+	e, etfs := tradeEnv(t)
+	fund := e.addWealth(`{"name":"Fonds","type":"investment","tracking":"total"}`, `{"balance":120000,"ownIn":100000,"date":"2026-08-01"}`, `{"balance":120500,"date":"2026-09-01"}`)
+	e.trade(etfs, `{"isin":"`+priceISIN+`","kind":"buy","date":"2026-02-02","quantity":2500000,"price":1000000,"costs":295}`)
+	p := e.trade(etfs, `{"isin":"`+priceISIN+`","kind":"sell","date":"2026-03-03","quantity":500000,"price":1200000,"costs":100}`)
+	account, position := id(etfs), id(p.ID)
+	buy, sell := id(p.Trades[0].ID), id(p.Trades[1].ID)
+
+	const path = "/api/export?parts=accounts&format="
+	js := decode[map[string]json.RawMessage](t, e.getOK(path+"json"))
+	equalJSON(t, string(js["balances"]), `[{"accountId":`+id(fund)+`,"date":"2026-08-01","balance":120000,"origin":"manual","ownIn":100000},
+		{"accountId":`+id(fund)+`,"date":"2026-09-01","balance":120500,"origin":"manual","ownIn":null}]`)
+	// 2 pieces at € 118,40; in 25000 + 295 - (6000 - 100)
+	equalJSON(t, string(js["positions"]), `[{"accountId":`+account+`,"id":`+position+`,"isin":"XS0000000009","name":"Fonds Wereld","exchange":"Euronext Amsterdam",
+		"quantity":2000000,"price":1184000,"priceDate":"2026-11-17","closeDate":"2026-11-17","value":23680,"own":19395,"growth":4285,"percentTenths":169,"priced":true,"brokerQuantity":null}]`)
+	equalJSON(t, string(js["trades"]), `[
+		{"accountId":`+account+`,"positionId":`+position+`,"name":"Fonds Wereld","id":`+buy+`,"kind":"buy","date":"2026-02-02","quantity":2500000,"price":1000000,"amount":25000,"costs":295,"origin":"typed"},
+		{"accountId":`+account+`,"positionId":`+position+`,"name":"Fonds Wereld","id":`+sell+`,"kind":"sell","date":"2026-03-03","quantity":500000,"price":1200000,"amount":6000,"costs":100,"origin":"typed"}]`)
+
+	files := unzip(t, e.getOK(path+"csv"))
+	const bom = "\xEF\xBB\xBF"
+	for name, want := range map[string]string{
+		"balances.csv": bom + "accountId;date;balance;origin;ownIn\r\n" + id(fund) + ";2026-08-01;120000;manual;100000\r\n" + id(fund) + ";2026-09-01;120500;manual;\r\n",
+		"positions.csv": bom + "accountId;id;isin;name;exchange;quantity;price;priceDate;closeDate;value;own;growth;percentTenths;priced;brokerQuantity\r\n" +
+			account + ";" + position + ";XS0000000009;Fonds Wereld;Euronext Amsterdam;2000000;1184000;2026-11-17;2026-11-17;23680;19395;4285;169;true;\r\n",
+		"trades.csv": bom + "accountId;positionId;name;id;kind;date;quantity;price;amount;costs;origin\r\n" +
+			account + ";" + position + ";Fonds Wereld;" + buy + ";buy;2026-02-02;2500000;1000000;25000;295;typed\r\n" +
+			account + ";" + position + ";Fonds Wereld;" + sell + ";sell;2026-03-03;500000;1200000;6000;100;typed\r\n",
+	} {
+		if files[name] != want {
+			t.Errorf("%s:\n%s\nwant\n%s", name, files[name], want)
+		}
+	}
+	if len(files) != 4 {
+		t.Errorf("files: %v", files)
+	}
+
+	other := e.as(e.partner, "GET", path+"json", "")
+	if other.status != 200 || !strings.Contains(other.body, `"positions":[]`) || !strings.Contains(other.body, `"trades":[]`) {
+		t.Errorf("partner's: %d %s", other.status, other.body)
+	}
+	// Another part has none of it.
+	if r := e.getOK("/api/export?format=json&parts=transactions"); strings.Contains(r, "positions") || strings.Contains(r, "trades") {
+		t.Errorf("transactions only: %s", r)
+	}
+}
+
 // unzip returns the files of a zip answer by name.
 func unzip(t *testing.T, body string) map[string]string {
 	t.Helper()
@@ -67,7 +115,8 @@ func TestExportIsPerViewer(t *testing.T) {
 	w.exec(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_name, status, dedupe_key)
 		VALUES (?, -1250, '2026-11-12', '=cmd', 'booked', 'export-1')`, w.bertAcc)
 	p := probe{method: "GET", path: "/api/export"}
-	for as, own := range map[string][]string{"bert": {"Zichtrekening", "Geheimnotitie", "1250000"}, "partner": {"Eigen rekening", "Partnergeheim", "770707"}} {
+	for as, own := range map[string][]string{"bert": {"Zichtrekening", "Geheimnotitie", "1250000", "Geheimfonds", "626363"},
+		"partner": {"Eigen rekening", "Partnergeheim", "770707", "Partnerfonds", "818383"}} {
 		js := w.ok(w.user(as), "GET", "/api/export?format=json", "", 200)
 		zr := w.ok(w.user(as), "GET", "/api/export?format=csv", "", 200)
 		files, csvText := unzip(t, zr.body), ""
@@ -101,7 +150,7 @@ func TestExportIsPerViewer(t *testing.T) {
 	}
 	files := unzip(t, w.ok(empty, "GET", "/api/export?format=csv", "", 200).body)
 	for name, text := range files {
-		if lines := strings.Count(text, "\n"); len(files) != 12 || (lines != 1 && name != "categories.csv") {
+		if lines := strings.Count(text, "\n"); len(files) != 14 || (lines != 1 && name != "categories.csv") {
 			t.Errorf("a user without accounts: %d files, %s has %d lines", len(files), name, lines)
 		}
 	}

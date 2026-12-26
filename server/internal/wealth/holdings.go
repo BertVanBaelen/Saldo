@@ -69,11 +69,19 @@ func (t Trade) own() int64 {
 }
 
 // Quantity is what is held at the end of a day.
-func (h Holding) Quantity(day string) int64 {
+func (h Holding) Quantity(day string) int64 { return h.pieces(day, day) }
+
+// pieces is what is held at the end of a day, with the trades at 0 up to the end
+// of another day.
+func (h Holding) pieces(day, free string) int64 {
 	var held int64
 	for _, t := range h.Trades {
+		until := day
+		if t.Price == 0 && t.Amount == 0 {
+			until = free
+		}
 		switch {
-		case t.Date > day:
+		case t.Date > until:
 		case t.Sell:
 			held -= t.Quantity
 		default:
@@ -151,16 +159,17 @@ func (h Holding) at(day string) (value, own int64) {
 			own += t.own()
 		}
 	}
-	held := h.Quantity(day)
-	if held <= 0 {
+	if h.Quantity(day) <= 0 {
 		return 0, own
 	}
-	price, _, ok := h.PriceOn(day)
+	price, from, ok := h.PriceOn(day)
 	if h.Unpriced || !ok {
 		// own money, never growth; below 0 it is a gain that is already cashed in
 		return max(own, 0), own
 	}
-	return Amount(held, price), own
+	// a split changes the pieces and the price together, so its line counts from
+	// the first price that knows of it: else its pieces are growth until then
+	return Amount(h.pieces(day, from), price), own
 }
 
 func (hs Holdings) Opening() int64 {

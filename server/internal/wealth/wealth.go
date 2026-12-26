@@ -80,6 +80,7 @@ func Percent(lines []Line, to string) *int64 {
 		days = append(days, l.OwnDays()...)
 	}
 	var most int64
+	// shortcut: walks every trade again for every trade day, 0.1 s for 1500 trades on 1500 days; add up own money in one pass when that shows
 	for _, day := range days {
 		if day <= to {
 			_, own := At(lines, day)

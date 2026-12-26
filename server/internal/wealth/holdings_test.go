@@ -117,13 +117,71 @@ func TestValueIsRoundedOnce(t *testing.T) {
 	checkAt(t, Holdings{{Trades: []Trade{half, half, half}}}, map[string][2]int64{"2026-01-05": {15002, 15003}})
 }
 
+// A line at € 0 changes the pieces and with them the price, so its pieces count
+// from the first price of that day or later. 29 May 2026 is a Friday.
 func TestSplit(t *testing.T) {
-	l := Holdings{{
-		Trades: []Trade{buy("2026-01-05", 60, 100), buy("2026-06-01", 60, 0)},
-		Closes: []Close{{"2026-01-05", 100 * euro}, {"2026-06-01", 50 * euro}},
-	}}
-	checkAt(t, l, map[string][2]int64{"2026-06-01": {600000, 600000}})
-	checkGrowth(t, []Line{l}, "", "2026-06-01", 0)
+	first, more := buy("2026-01-05", 60, 100), buy("2026-05-30", 60, 0)
+	friday, monday := Close{"2026-05-29", 100 * euro}, Close{"2026-06-01", 50 * euro}
+	same := [2]int64{600000, 600000}
+	for name, tc := range map[string]struct {
+		trades []Trade
+		closes []Close
+		want   map[string][2]int64
+	}{
+		"on a Saturday": {
+			[]Trade{first, more}, []Close{friday, monday, {"2026-06-02", 55 * euro}},
+			map[string][2]int64{"2026-05-29": same, "2026-05-30": same, "2026-05-31": same, "2026-06-01": same, "2026-06-02": {660000, 600000}},
+		},
+		"on a Monday, before its close is there": {
+			[]Trade{first, buy("2026-06-01", 60, 0)}, []Close{friday}, map[string][2]int64{"2026-06-01": same},
+		},
+		"on a Monday, after its close": {
+			[]Trade{first, buy("2026-06-01", 60, 0)}, []Close{friday, monday}, map[string][2]int64{"2026-06-01": same},
+		},
+		// the sale is a price itself: 90 × € 50, and 30 × € 50 came back
+		"a sale before the next close": {
+			[]Trade{first, more, sell("2026-06-01", 30, 50)}, []Close{friday}, map[string][2]int64{"2026-06-01": {450000, 450000}},
+		},
+		"a second one, after the first has its price": {
+			[]Trade{first, more, buy("2026-06-02", 120, 0)}, []Close{friday, monday, {"2026-06-03", 25 * euro}},
+			map[string][2]int64{"2026-06-01": same, "2026-06-02": same, "2026-06-03": same},
+		},
+		"two before a price": {
+			[]Trade{first, more, buy("2026-05-31", 120, 0)}, []Close{friday, {"2026-06-01", 25 * euro}},
+			map[string][2]int64{"2026-05-30": same, "2026-05-31": same, "2026-06-01": same},
+		},
+		"long before the first close": {
+			[]Trade{buy("2020-05-04", 60, 100), buy("2022-05-04", 60, 0)}, []Close{monday},
+			map[string][2]int64{"2022-05-03": same, "2022-05-04": same, "2026-05-10": same, "2026-05-25": same, "2026-06-01": same},
+		},
+		// on 25 May the price of 1 June counts, and that is one of 120 pieces
+		"between a day and the close that counts for it": {
+			[]Trade{buy("2020-05-04", 60, 100), more}, []Close{monday}, map[string][2]int64{"2026-05-10": same, "2026-05-25": same, "2026-05-30": same},
+		},
+		"fewer pieces: 60 at € 100 become 30 at € 200": {
+			[]Trade{first, sell("2026-05-30", 30, 0)}, []Close{friday, {"2026-06-01", 200 * euro}},
+			map[string][2]int64{"2026-05-30": same, "2026-06-01": same},
+		},
+		"only free pieces": {
+			[]Trade{more}, []Close{friday, monday}, map[string][2]int64{"2026-05-30": {0, 0}, "2026-06-01": {300000, 0}},
+		},
+		"all of it given away": {
+			[]Trade{first, sell("2026-05-30", 60, 0)}, []Close{friday}, map[string][2]int64{"2026-05-30": {0, 600000}},
+		},
+		// not free, only its price is unknown: waiting would show what was paid as a loss
+		"paid for, without a price": {
+			[]Trade{first, {Date: "2026-05-30", Quantity: 10 * piece, Amount: 80000}}, []Close{friday}, map[string][2]int64{"2026-05-30": {700000, 680000}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			checkAt(t, Holdings{{Trades: tc.trades, Closes: tc.closes}}, tc.want)
+		})
+	}
+	// held, and for sale, from the day itself
+	h := Holding{Trades: []Trade{first, more, sell("2026-05-30", 120, 50)}}
+	if day, held, bad := h.Oversold(); bad {
+		t.Errorf("Oversold = %q, %d", day, held)
+	}
 }
 
 func TestReinvested(t *testing.T) {

@@ -1380,7 +1380,7 @@ An ISIN that is new on the account costs **two calls** to the price service (non
 | "Vul in hoeveel stuks het zijn.", "Dit aantal is te groot." | 0 or less; more than 1.000.000.000 pieces |
 | "De prijs en de kosten kunnen niet negatief zijn.", "Deze prijs is te hoog." | below 0; more than € 10.000.000 per piece |
 | "Dit bedrag is te groot." | the amount or the costs above the balance limit |
-| "Op 3 maart had je er 5." | more sold than held on that day (with the year when it is not this one). Checked over the whole position, purchases before sales on one day |
+| "Op 3 maart had je er 5." | more sold than held on that day (with the year when it is not this one; "geen" for none). Checked over the whole position, purchases before sales on one day |
 
 A `positionId` that is not on the account is `404` "ETF of aandeel niet gevonden.".
 

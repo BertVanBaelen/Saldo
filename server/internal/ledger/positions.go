@@ -111,7 +111,11 @@ func (in TradeInput) kind() string {
 
 // Oversold refuses to sell more than the held pieces of a day.
 func Oversold(day string, held int64, now time.Time) error {
-	return apperr.Invalid("Op " + dayDutch(day, now) + " had je er " + piecesDutch(held) + ".")
+	pieces := "geen"
+	if held > 0 {
+		pieces = piecesDutch(held)
+	}
+	return apperr.Invalid("Op " + dayDutch(day, now) + " had je er " + pieces + ".")
 }
 
 // CanTrade is nil when the viewer may type purchases and sales on the account.

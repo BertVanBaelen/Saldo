@@ -113,7 +113,7 @@ func TestTradeRoutes(t *testing.T) {
 	} {
 		expectError(t, e.as(e.bert, "PATCH", trade(3), body), http.StatusBadRequest, "invalid")
 	}
-	if msg := expectError(t, e.as(e.bert, "DELETE", trade(0), ""), http.StatusBadRequest, "invalid"); msg != "Op 3 juni 2025 had je er 0." {
+	if msg := expectError(t, e.as(e.bert, "DELETE", trade(0), ""), http.StatusBadRequest, "invalid"); msg != "Op 3 juni 2025 had je er geen." {
 		t.Errorf("deleting what was sold: %q", msg)
 	}
 	for _, i := range []int{3, 0, 1, 2} {
@@ -157,7 +157,7 @@ func TestTradeRefusedBeforeAnyCall(t *testing.T) {
 		{"no ISIN", e.bert, etfs, buy("", "2026-02-02", 1000000), 400, "invalid", "Dit is geen geldige ISIN. Kijk ze na op je overzicht."},
 		{"no price", e.bert, etfs, `{"isin":"XS0000000009","kind":"buy","date":"2026-02-02","quantity":1000000,"costs":0}`, 400, "invalid", "Vul de prijs en de kosten in, ook als ze € 0 zijn."},
 		{"no kind", e.bert, etfs, `{"isin":"XS0000000009","date":"2026-02-02","quantity":1000000,"price":1,"costs":0}`, 400, "invalid", "Kies aankoop of verkoop."},
-		{"selling what was never bought", e.bert, etfs, `{"isin":"XS0000000009","kind":"sell","date":"2026-02-02","quantity":1000000,"price":1,"costs":0}`, 400, "invalid", "Op 2 februari had je er 0."},
+		{"selling what was never bought", e.bert, etfs, `{"isin":"XS0000000009","kind":"sell","date":"2026-02-02","quantity":1000000,"price":1,"costs":0}`, 400, "invalid", "Op 2 februari had je er geen."},
 		{"an unknown position", e.bert, etfs, `{"positionId":999999,"kind":"buy","date":"2026-02-02","quantity":1000000,"price":1,"costs":0}`, 404, "not_found", "ETF of aandeel niet gevonden."},
 		{"two answers to which one", e.bert, etfs, `{"positionId":1,"isin":"XS0000000009","kind":"buy","date":"2026-02-02","quantity":1000000,"price":1,"costs":0}`, 400, "invalid", "De gegevens kloppen niet."},
 	} {

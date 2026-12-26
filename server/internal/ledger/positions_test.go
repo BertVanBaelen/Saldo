@@ -152,13 +152,13 @@ func TestTradeOversold(t *testing.T) {
 	}
 
 	wantInvalid(t, "6 of 5", add(sell(p.ID, "2026-03-03", 6*million, 1000000, 0)), "Op 3 maart had je er 5.")
-	wantInvalid(t, "before the first", add(sell(p.ID, "2025-02-01", 1, 1000000, 0)), "Op 1 februari 2025 had je er 0.")
+	wantInvalid(t, "before the first", add(sell(p.ID, "2025-02-01", 1, 1000000, 0)), "Op 1 februari 2025 had je er geen.")
 	wantInvalid(t, "5 of 5", add(sell(p.ID, "2026-03-03", 5*million, 1000000, 0)), "")
 	wantInvalid(t, "a purchase made smaller", update(early, buy(ledger.TradeInput{}, "2026-03-01", 2_500_000, 1000000, 0)), "Op 3 maart had je er 4,5.")
 	wantInvalid(t, "a purchase moved past the sale", update(early, buy(ledger.TradeInput{}, "2026-03-04", 3*million, 1000000, 0)), "Op 3 maart had je er 2.")
 	wantInvalid(t, "a purchase that becomes a sale", update(early, sell(0, "2026-03-03", 333_333, 1000000, 0)), "Op 3 maart had je er 2.")
 	wantInvalid(t, "a purchase deleted", s.DeleteTrade(ctx, bert, early, demoNow), "Op 3 maart had je er 2.")
-	wantInvalid(t, "a later sale", add(sell(p.ID, "2026-04-01", 1, 1000000, 0)), "Op 1 april had je er 0.")
+	wantInvalid(t, "a later sale", add(sell(p.ID, "2026-04-01", 1, 1000000, 0)), "Op 1 april had je er geen.")
 
 	got := recvMust[[]ledger.Position](t)(s.Positions(ctx, bert, etfs, demoNow))[0]
 	if len(got.Trades) != 3 || got.Quantity != 0 || got.Trades[0].Quantity != 3*million || got.Trades[0].Date != "2026-03-01" {

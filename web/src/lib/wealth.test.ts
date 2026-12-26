@@ -36,12 +36,13 @@ describe('interest', () => {
 
 describe('gainLine', () => {
   it('says what a typed balance gives', () => {
-    expect(gainLine(3600, 'savings')).toBe('Dat geeft € 36,00 rente.');
-    expect(gainLine(-1200, 'savings')).toBe('Dat is € 12,00 minder dan je zelf stortte.');
-    expect(gainLine(0, 'savings')).toBe('Dat geeft geen rente.');
-    expect(gainLine(3600, 'investment')).toBe('Dat geeft € 36,00 winst.');
-    expect(gainLine(-1200, 'investment')).toBe('Dat geeft € 12,00 verlies.');
-    expect(gainLine(0, 'investment')).toBe('Dat geeft geen winst of verlies.');
+    expect(gainLine(3600, 'savings', 'je zelf stortte')).toBe('Dat geeft € 36,00 rente.');
+    expect(gainLine(-1200, 'savings', 'je zelf stortte')).toBe('Dat is € 12,00 minder dan je zelf stortte.');
+    expect(gainLine(-1200, 'savings', 'jullie samen stortten')).toBe('Dat is € 12,00 minder dan jullie samen stortten.');
+    expect(gainLine(0, 'savings', 'je zelf stortte')).toBe('Dat geeft geen rente.');
+    expect(gainLine(3600, 'investment', 'je zelf stortte')).toBe('Dat geeft € 36,00 winst.');
+    expect(gainLine(-1200, 'investment', 'je zelf stortte')).toBe('Dat geeft € 12,00 verlies.');
+    expect(gainLine(0, 'investment', 'je zelf stortte')).toBe('Dat geeft geen winst of verlies.');
   });
 });
 

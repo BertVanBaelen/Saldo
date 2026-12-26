@@ -39,7 +39,7 @@ describe('Meer · tabs that do not fit in the bar', () => {
     stubApi();
     renderAt('/meer');
     await screen.findByRole('heading', { name: 'Meer' });
-    const list = page().getByRole('region', { name: 'Onderdelen' });
+    const list = page().getByRole('region', { name: 'Andere tabs' });
     expect(within(list).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/vermogen']);
     expect(list.textContent).toContain('Zie wat je spaart en belegt');
     expect(list.compareDocumentPosition(page().getByRole('link', { name: /^Rekeningen/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -49,7 +49,7 @@ describe('Meer · tabs that do not fit in the bar', () => {
     stubApi();
     renderAt('/meer', { ...ME, preferences: { ...ME.preferences, tabs: { ...DEFAULT_TABS, disabled: ['planning'] } } });
     await screen.findByRole('heading', { name: 'Meer' });
-    expect(page().queryByRole('region', { name: 'Onderdelen' })).toBeNull();
+    expect(page().queryByRole('region', { name: 'Andere tabs' })).toBeNull();
     expect(page().queryByRole('link', { name: /^Vermogen/ })).toBeNull();
   });
 });

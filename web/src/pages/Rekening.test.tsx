@@ -1,8 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ACCOUNTS, asMember, CONNECTIONS, FONDS, GEDEELD, GROWTH, NEW_MANUAL, renderAt, SPAAR, stubApi, UNLINKED, ZICHT } from '../test/helpers';
 import { ApiError } from '../lib/api';
-import type { Account, BalancePoint } from '../lib/types';
+import type { Account, BalancePoint, Growth } from '../lib/types';
 import { removalSplit } from './Rekening';
 
 const card = (title: string) => screen.getByRole('heading', { name: title }).closest('section') as HTMLElement;
@@ -367,6 +367,96 @@ describe('Rekening · interest apart from what you put in', () => {
     const sheet = await tap(box, /2 november 2026/);
     expect(field(sheet, /Zelf gestort/).value).toBe('600,00');
     expect(sheet.getByText('Dat geeft € 36,00 rente.')).toBeTruthy();
+  });
+
+  it('proposes what Saldo recognised instead of own money that gives a loss on savings', async () => {
+    // Stored as 0; then € 200 went out and arrived later from the bank.
+    stubApi({ ...plain, balances: { 2: [point('2026-10-02', 100000), point('2026-11-18', 80000, 0)] }, growth: { transfers: [{ date: '2026-11-17', amount: -20000, count: 1 }] } });
+    renderAt('/rekeningen/2');
+    const sheet = await tap(await update(), /18 november 2026/);
+    expect(field(sheet, /Zelf gestort/).value).toBe('−200,00');
+    expect(sheet.getByText('Dat geeft geen rente.')).toBeTruthy();
+  });
+
+  it('saves under the day of the server when the app stayed open past midnight', async () => {
+    // 23:00 in Brussels.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-18T22:00:00Z') });
+    try {
+      const api = stubApi(plain);
+      renderAt('/rekeningen/2');
+      const box = await update();
+      const comeBack = () => fireEvent(document, new Event('visibilitychange'));
+      comeBack();
+      expect(field(box, 'Datum').value).toBe('2026-11-18');
+      expect(api.growth).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(new Date('2026-11-18T23:30:00Z'));
+      api.growth.mockImplementation(async (_id, period) => ({ ...GROWTH, period, today: '2026-11-19', transfers: [{ date: '2026-11-19', amount: 20000, count: 1 }] }));
+      // A phone that wakes up may have no network yet: the old day is not saved, and the next time it asks again.
+      api.growth.mockRejectedValueOnce(new Error('weg'));
+      comeBack();
+      expect(await within(card('Rente')).findByRole('alert')).toBeTruthy();
+      expect((box.getByRole('button', { name: 'Opslaan' }) as HTMLButtonElement).disabled).toBe(true);
+      comeBack();
+      await waitFor(() => expect(field(box, 'Datum').value).toBe('2026-11-19'));
+      expect(field(box, 'Datum').max).toBe('2026-11-19');
+      // The transfer of today is in the proposal, and the balance is saved under its day: nothing counts twice.
+      expect(field(box, /Zelf gestort/).value).toBe('200,00');
+      type(box, 'Saldo', '1.200');
+      await save(box);
+      await waitFor(() => expect(api.setBalance).toHaveBeenCalledWith(2, { balance: 120000, date: '2026-11-19', ownIn: 20000 }));
+
+      // A day you chose stays yours.
+      type(box, 'Datum', '2026-11-10');
+      vi.setSystemTime(new Date('2026-11-20T08:00:00Z'));
+      api.growth.mockImplementation(async (_id, period) => ({ ...GROWTH, period, today: '2026-11-20' }));
+      comeBack();
+      await waitFor(() => expect(field(box, 'Datum').max).toBe('2026-11-20'));
+      expect(field(box, 'Datum').value).toBe('2026-11-10');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not save while the history is not the last one, and says when it did not load', async () => {
+    const api = stubApi(plain);
+    renderAt('/rekeningen/2');
+    const box = await update();
+    const button = () => box.getByRole('button', { name: 'Opslaan' }) as HTMLButtonElement;
+    await waitFor(() => expect(button().disabled).toBe(false));
+    type(box, 'Saldo', '1.036');
+    let fail = (_e: Error) => {};
+    api.balances.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)));
+    fireEvent.click(button());
+    // The balance is saved, and the form would still measure from the one before.
+    await waitFor(() => expect(api.balances).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(button().disabled).toBe(true));
+    await act(async () => fail(new Error('weg')));
+    const alert = await screen.findByRole('alert');
+    expect(box.getAllByRole('listitem')).toHaveLength(1);
+    expect(button().disabled).toBe(true);
+    fireEvent.click(within(alert).getByRole('button', { name: /Opnieuw/ }));
+    await waitFor(() => expect(button().disabled).toBe(false));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps what you typed while the growth is asked again after an error', async () => {
+    const api = stubApi(plain);
+    api.growth.mockRejectedValueOnce(new Error('weg'));
+    renderAt('/rekeningen/2');
+    const box = await update();
+    type(box, 'Saldo', '1.036');
+    let answer = (_g: Growth) => {};
+    api.growth.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    fireEvent.click(await within(card('Rente')).findByRole('button', { name: /Opnieuw/ }));
+    await waitFor(() => expect(api.growth).toHaveBeenCalledTimes(2));
+    expect(field(box, 'Saldo').value).toBe('1.036');
+    expect(box.getByRole('heading', { name: 'Saldo bijwerken' }).isConnected).toBe(true);
+    // Without the recognised transfers it would ask for the wrong own money.
+    expect((box.getByRole('button', { name: 'Opslaan' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => answer(GROWTH));
+    expect(field(box, /Zelf gestort/).value).toBe('400,00');
+    expect(field(box, 'Saldo').value).toBe('1.036');
   });
 
   it('sends unknown when the field stays empty, and says so on the row', async () => {

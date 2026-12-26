@@ -2,14 +2,14 @@
 // "Saldo bijwerken", whose form asks how much of the new balance you put in yourself and says what is left as interest before you save.
 // A row of the history opens the same form. A manual current account uses the form too, without the question about your own money.
 // Design: design/project/sparen-en-beleggen/Telefoon-Spaarrekening; spec: docs/superpowers/specs/2026-12-25-sparen-en-beleggen-design.md, 1 and 2.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
 import { GrowthChart, GrowthStat } from '../components/GrowthChart';
 import { Sheet } from '../components/Sheet';
 import { AsyncButton, delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel } from '../components/ui';
 import { canManage, grows, isCurrent, isShared } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
-import { dateYear, dayMonth, eur, parseMoney } from '../lib/format';
+import { dateYear, dayMonth, eur, isoDate, parseMoney } from '../lib/format';
 import type { Account, BalancePoint, DayTransfers, Growth, GrowthPeriod } from '../lib/types';
 import { useAsync, type AsyncState } from '../lib/useAsync';
 import { gainLine, interest, overText, ownOver, PERIODS, proposal, totalText } from '../lib/wealth';
@@ -42,6 +42,23 @@ export function useGrowth(a: Account | undefined) {
   const id = a && grows(a) ? a.id : 0;
   // The IBAN is in the deps: a newly saved one recognises other transfers.
   const state: AsyncState<Growth | undefined> = useAsync((signal) => (id ? api.growth(id, period, signal) : Promise.resolve(undefined)), [id, a?.iban, period, dataVersion]);
+  // The answer says which day it is for the form below: ask again when the app comes back after midnight.
+  const { data, reload } = state;
+  const day = useRef('');
+  useEffect(() => {
+    day.current = isoDate(new Date());
+  }, [data]);
+  useEffect(() => {
+    const back = () => {
+      if (!document.hidden && isoDate(new Date()) !== day.current) reload();
+    };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+    return () => {
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('focus', back);
+    };
+  }, [reload]);
   return { ...state, period, setPeriod };
 }
 
@@ -114,18 +131,24 @@ interface FormProps {
   a: Account;
   points: BalancePoint[];
   transfers: DayTransfers[];
+  /** The server's today. */
+  today: string;
+  /** The points, the transfers or the day may not be the last ones: saving would measure from an older balance. */
+  stale: boolean;
   /** The tapped row of the history: the form starts from it and its date is fixed. */
   row?: BalancePoint;
   onSaved: (a: Account) => void;
   onCancel?: () => void;
 }
 
-function BalanceForm({ a, points, transfers, row, onSaved, onCancel }: FormProps) {
-  const { today, online, toast } = useApp();
+function BalanceForm({ a, points, transfers, today, stale, row, onSaved, onCancel }: FormProps) {
+  const { online, toast } = useApp();
   const w = words(a);
   const id = row ? 'rkd-row' : 'rkd-upd';
   const [amount, setAmount] = useState(row ? typed(row.balance) : '');
-  const [date, setDate] = useState(row?.date ?? today);
+  // null until you choose: then it is today, also when that becomes another day.
+  const [chosen, setChosen] = useState<string | null>(row?.date ?? null);
+  const date = chosen ?? today;
   // null until you type: what Saldo fills in follows the date.
   const [own, setOwn] = useState<string | null>(null);
   const [err, setErr] = useState<{ amount?: string; date?: string; own?: string; save?: string }>({});
@@ -137,18 +160,19 @@ function BalanceForm({ a, points, transfers, row, onSaved, onCancel }: FormProps
   const asksOwn = !isCurrent(a) && (!first || w.kind === 'investment');
   const recognised = proposal(transfers, previous?.date ?? null, date);
   const stored = points.find((p) => p.date === date)?.ownIn ?? null;
-  // Own money you saved before is not lowered to what Saldo recognises: the rest would turn into interest.
-  const filled = stored === null ? recognised : Math.max(stored, recognised ?? stored);
+  const balance = parseMoney(amount);
+  // Own money you saved before is not lowered to what Saldo recognises: the rest would turn into interest. Unless it gives a loss, which savings do not have.
+  const loss = w.kind === 'savings' && (interest(balance, previous?.balance ?? 0, stored) ?? 0) < 0;
+  const filled = stored === null || (loss && recognised !== null) ? recognised : Math.max(stored, recognised ?? stored);
   const ownText = own ?? (filled === null ? '' : typed(filled));
   const ownIn = ownText.trim() ? parseMoney(ownText) : null;
-  const balance = parseMoney(amount);
   const gain = interest(balance, previous?.balance ?? 0, ownIn);
 
   const day = (d: string) => (d.slice(0, 4) === today.slice(0, 4) ? dayMonth(d) : dateYear(d));
   let line = '';
   if (!isNaN(balance)) {
     if (gain === null) line = 'Zo blijft de ' + w.growth.toLowerCase() + ' onbekend: alles telt als ' + w.put.toLowerCase() + '.';
-    else if (!isNaN(gain)) line = gainLine(gain, w.kind);
+    else if (!isNaN(gain)) line = gainLine(gain, w.kind, w.didPut);
   }
   const help =
     (first ? 'Alles wat je tot en met die dag inlegde. ' : '') +
@@ -170,7 +194,7 @@ function BalanceForm({ a, points, transfers, row, onSaved, onCancel }: FormProps
     return api.setBalance(a.id, { balance, date, ...(!isCurrent(a) && { ownIn: asksOwn ? ownIn : null }) }).then(
       (x) => {
         setAmount('');
-        setDate(today);
+        setChosen(null);
         setOwn(null);
         toast(w.value + ' bijgewerkt · ' + eur(balance));
         onSaved(x);
@@ -224,7 +248,7 @@ function BalanceForm({ a, points, transfers, row, onSaved, onCancel }: FormProps
               value={date}
               aria-invalid={err.date ? true : undefined}
               aria-describedby={err.date ? id + '-date-err' : undefined}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(e) => setChosen(e.target.value)}
             />
             {errLine('date')}
           </div>
@@ -259,7 +283,7 @@ function BalanceForm({ a, points, transfers, row, onSaved, onCancel }: FormProps
         )}
         {!asksOwn && !isCurrent(a) && <p className="rk-help rkd-upd-wide">Het eerste saldo telt helemaal als eigen geld.</p>}
         {!onCancel && (
-          <AsyncButton className="btn btn--primary rkd-upd-save" disabled={!online} onClick={save}>
+          <AsyncButton className="btn btn--primary rkd-upd-save" disabled={!online || stale} onClick={save}>
             Opslaan
           </AsyncButton>
         )}
@@ -270,7 +294,7 @@ function BalanceForm({ a, points, transfers, row, onSaved, onCancel }: FormProps
           <button type="button" className="rk-btn rk-btn--ghost" onClick={onCancel}>
             Annuleren
           </button>
-          <AsyncButton className="rk-btn rk-btn--primary" disabled={!online} onClick={save}>
+          <AsyncButton className="rk-btn rk-btn--primary" disabled={!online || stale} onClick={save}>
             Opslaan
           </AsyncButton>
         </SheetActions>
@@ -280,8 +304,12 @@ function BalanceForm({ a, points, transfers, row, onSaved, onCancel }: FormProps
   );
 }
 
-/** "Saldo bijwerken" with the history below it; for who may not change the balance the history alone, without a button. */
-export function UpdateCard({ a, points, transfers, onSaved }: { a: Account; points: BalancePoint[]; transfers: DayTransfers[]; onSaved: (a: Account) => void }) {
+/**
+ * "Saldo bijwerken" with the history below it; for who may not change the balance the history alone, without a button.
+ * `growth`: its recognised transfers and its day; without one there is no proposal and the day is the app's.
+ */
+export function UpdateCard({ a, points, growth, stale = false, onSaved }: { a: Account; points: BalancePoint[]; growth?: Growth; stale?: boolean; onSaved: (a: Account) => void }) {
+  const app = useApp();
   const [row, setRow] = useState<BalancePoint | null>(null);
   const w = words(a);
   const current = isCurrent(a);
@@ -342,6 +370,7 @@ export function UpdateCard({ a, points, transfers, onSaved }: { a: Account; poin
     setRow(null);
     onSaved(x);
   };
+  const form = { a, points, transfers: growth?.transfers ?? [], today: growth?.today ?? app.today, stale, onSaved: saved };
   return (
     <section className="card rkd-card anim-in" style={delay(80)} id="bijwerken" aria-labelledby="rkd-h-upd">
       <div className="rkd-card-head">
@@ -352,7 +381,7 @@ export function UpdateCard({ a, points, transfers, onSaved }: { a: Account; poin
           {meta && <span className="rkd-card-meta">{meta}</span>}
         </span>
       </div>
-      {edits && <BalanceForm a={a} points={points} transfers={transfers} onSaved={saved} />}
+      {edits && <BalanceForm {...form} />}
       {edits && list ? (
         <div className="rkd-sub">
           <h3 className="label rkd-sub-label">Geschiedenis</h3>
@@ -371,7 +400,7 @@ export function UpdateCard({ a, points, transfers, onSaved }: { a: Account; poin
       {row && (
         <Sheet onClose={() => setRow(null)} labelledBy="rkd-row-title" className="rk-sheet" backdropClassName="rk-backdrop">
           <SheetHeader id="rkd-row-title" title={w.value + ' van ' + dateYear(row.date)} onClose={() => setRow(null)} />
-          <BalanceForm key={row.date} a={a} points={points} transfers={transfers} row={row} onSaved={saved} onCancel={() => setRow(null)} />
+          <BalanceForm key={row.date} {...form} row={row} onCancel={() => setRow(null)} />
         </Sheet>
       )}
     </section>

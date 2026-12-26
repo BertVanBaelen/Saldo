@@ -931,7 +931,7 @@ export function Rekening() {
   const bank = a?.source === 'bank';
   // An investment has no transactions of its own.
   const hasTxs = found && a.type !== 'investment';
-  const balances = useAsync((signal) => (found ? api.balances(id, signal) : Promise.resolve([])), [id, found, dataVersion]);
+  const balances = useAsync((signal) => (found ? api.balances(id, signal) : Promise.resolve(undefined)), [id, found, dataVersion]);
   const txs = useAsync((signal) => (hasTxs ? api.transactions({ account: id, limit: 5 }, signal).then((p) => p.items) : Promise.resolve([])), [id, hasTxs, dataVersion]);
   const growth = useGrowth(a);
   const conns = useAsync((signal) => (bank ? api.connections(signal) : Promise.resolve([] as Connection[])), [bank, dataVersion]);
@@ -996,6 +996,8 @@ export function Rekening() {
     );
   };
   const manual = a.source === 'manual';
+  // Growth that never came is no reason to wait: its error stands above the form, which then has no proposal.
+  const stale = balances.loading || !!balances.error || growth.loading || (!!growth.error && !!growth.data);
   const saved = (x: Account) => {
     replace(x);
     balances.reload();
@@ -1022,19 +1024,17 @@ export function Rekening() {
           {grows(a) ? (
             <>
               <GrowthCard a={a} growth={growth} />
-              {/* The form rests on both: without them it would ask for the wrong own money. No growth (an error, shown above) is no proposal. */}
-              {balances.data && (growth.data || growth.error) ? (
-                <UpdateCard a={a} points={balances.data} transfers={growth.data?.transfers ?? []} onSaved={saved} />
-              ) : balances.error ? (
-                <ErrorState message={balances.error} onRetry={balances.reload} />
+              {balances.error && <ErrorState message={balances.error} onRetry={balances.reload} />}
+              {balances.data ? (
+                <UpdateCard a={a} points={balances.data} growth={growth.data} stale={stale} onSaved={saved} />
               ) : (
-                <SkelList rows={2} label="Geschiedenis laden" />
+                !balances.error && <SkelList rows={2} label="Geschiedenis laden" />
               )}
             </>
           ) : (
             <>
               <HistoryCard a={a} points={balances.data} error={balances.error} onRetry={balances.reload} today={today} />
-              {manual && canManage(a) && <UpdateCard a={a} points={balances.data || []} transfers={[]} onSaved={saved} />}
+              {manual && canManage(a) && <UpdateCard a={a} points={balances.data || []} onSaved={saved} />}
             </>
           )}
           {manual && a.iban && <TransfersCard a={a} today={today} />}

@@ -48,12 +48,12 @@ export function proposal(transfers: DayTransfers[], after: string | null, throug
 /** What a balance earned since the one before it: its rise without the own money; `null` while that is unknown. */
 export const interest = (balance: number, previous: number, ownIn: number | null): number | null => (ownIn === null ? null : balance - previous - ownIn);
 
-/** What a typed balance gives, in one sentence: a loss has a word of its own, never a sign or a colour alone. */
-export function gainLine(cents: number, kind: 'savings' | 'investment'): string {
+/** What a typed balance gives, in one sentence: a loss has a word of its own, never a sign or a colour alone. `didPut`: "je zelf stortte". */
+export function gainLine(cents: number, kind: 'savings' | 'investment', didPut: string): string {
   const amount = eur(Math.abs(cents));
   if (kind === 'investment') return cents === 0 ? 'Dat geeft geen winst of verlies.' : 'Dat geeft ' + amount + (cents > 0 ? ' winst.' : ' verlies.');
   if (cents === 0) return 'Dat geeft geen rente.';
-  return cents > 0 ? 'Dat geeft ' + amount + ' rente.' : 'Dat is ' + amount + ' minder dan je zelf stortte.';
+  return cents > 0 ? 'Dat geeft ' + amount + ' rente.' : 'Dat is ' + amount + ' minder dan ' + didPut + '.';
 }
 
 /** "+ 10,4 %" from tenths of a percent. */

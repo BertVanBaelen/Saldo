@@ -129,7 +129,7 @@ export function Meer() {
         <h1>Meer</h1>
       </div>
       {more.length > 0 && (
-        <section className="mr-section anim-in" style={delay(30)} aria-label="Onderdelen">
+        <section className="mr-section anim-in" style={delay(30)} aria-label="Andere tabs">
           <div className="mr-list">
             {more.map((it) => (
               <Row key={it.to} it={it} />

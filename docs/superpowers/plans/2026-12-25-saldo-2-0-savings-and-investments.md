@@ -73,20 +73,24 @@ Both live in `.superpowers/sdd/2026-12-25-saldo-2-0-savings-and-investments/`, w
 
 **Files:** `proef-koersen.ps1`, writes `proef-koersen-resultaat.txt` beside itself.
 
-- [ ] **Step 1: Write the script.** It asks the key (`Read-Host -AsSecureString`) and ISINs until an empty line; stores neither. Per ISIN: `GET /api/search/{isin}?api_token=…&fmt=json`, then the choice of §4 (currency EUR, exactly this ISIN, order AS, XETRA, PA, BR, MI, any other, last price at most 10 days old), then `GET /api/eod/{CODE}.{EXCHANGE}?api_token=…&fmt=json&from={a year ago}`. On screen: name, exchange, last price and date. In the result file only: "ETF 1", exchange code, age of the last price in days, number of closing prices, the names of the JSON fields, the HTTP status, and whether a wrong key gives 401. Errors show the status only, never the address.
-- [ ] **Step 2: Try it** against a local fake server (parameter `-Adres`), with one ISIN found, one without a listing in euro and one status 402. Expected: the three outcomes, and `Select-String` for the test key finds nothing in the result file.
-- [ ] **Step 3: The owner runs it** with their free key and all the ETFs they hold.
-- [ ] **Step 4: Decide.** Passed when every ETF has a price in euro of at most 10 days old and at least 200 closing prices: write the outcome (no ISINs) under the phases in the spec, and use the field names seen for the fixtures of Task 11. Not passed: stop before Part C and ask the owner; the ETFs without a price would be kept by total value.
+- [x] **Step 1: Write the script.** It asks the key (`Read-Host -AsSecureString`) and ISINs until an empty line; stores neither. Per ISIN: `GET /api/search/{isin}?api_token=…&fmt=json`, then the choice of §4 (currency EUR, exactly this ISIN, order AS, XETRA, PA, BR, MI, any other, last price at most 10 days old), then `GET /api/eod/{CODE}.{EXCHANGE}?api_token=…&fmt=json&from={a year ago}`. On screen: name, exchange, last price and date. In the result file only: "ETF 1", exchange code, age of the last price in days, number of closing prices, the names of the JSON fields, the HTTP status, and whether a wrong key gives 401. Errors show the status only, never the address.
+- [x] **Step 2: Try it** against a local fake server (parameter `-Adres`), with one ISIN found, one without a listing in euro and one status 402. Expected: the three outcomes, and `Select-String` for the test key finds nothing in the result file.
+- [x] **Step 3: The owner runs it** with their free key and all the ETFs they hold.
+- [x] **Step 4: Decide.** Passed when every ETF has a price in euro of at most 10 days old and at least 200 closing prices: write the outcome (no ISINs) under the phases in the spec, and use the field names seen for the fixtures of Task 11. Not passed: stop before Part C and ask the owner; the ETFs without a price would be kept by total value.
+
+**Outcome, 26 December 2026: passed** for the one ETF the owner entered: found on its exact ISIN in euro, last price 2 days old, 255 closing prices in a year, a wrong key gives 401. Fields of the search: `Code`, `Exchange`, `Name`, `Type`, `Country`, `Currency`, `ISIN`, `isPrimary`, `previousClose`, `previousCloseDate`; of the closing prices: `date`, `open`, `high`, `low`, `close`, `adjusted_close`, `volume`. An ETF the owner did not enter and that has no price is kept by its total value.
 
 ### Task 2: trial of Saxo
 
 **Files:** `saxo-app-aanvragen.md` (Dutch guide), `proef-saxo.ps1`, writes `proef-saxo-resultaat.txt`.
 
-- [ ] **Step 1: Write the guide**, from the pages under "Sources for the Saxo link" read again that day: a developer account, an app in the test environment, then the live app for your own account; **read-only**; the return address `<public_url>/instellingen/saxo/terug`; where the key and secret stand; what to do with the browser's address after signing in (Saldo shows its "not found" page there today, which is fine: the address is what counts).
-- [ ] **Step 2: Write the script** (`-Omgeving sim|live`). It asks key and secret hidden, opens Saxo's sign-in page, takes the address the owner landed on, checks its `state`, exchanges the code, renews once, and tries the first renewal token again. Then only `GET`: the client, the positions, the trades per year back until a year is empty, the details of each instrument. No call to an order service exists in it.
-- [ ] **Step 3: The result file** holds only what the table below asks: yes or no, lifetimes, counts, field names, instrument types and exchange codes. No key, name, ISIN, quantity or amount. On screen the script shows the quantities per ETF, so the owner can compare them with Saxo's own page.
+- [x] **Step 1: Write the guide**, from the pages under "Sources for the Saxo link" read again that day: a developer account, an app in the test environment, then the live app for your own account; **read-only**; the return address `<public_url>/instellingen/saxo/terug`; where the key and secret stand; what to do with the browser's address after signing in (Saldo shows its "not found" page there today, which is fine: the address is what counts).
+- [x] **Step 2: Write the script** (`-Omgeving sim|live`). It asks key and secret hidden, opens Saxo's sign-in page, takes the address the owner landed on, checks its `state`, exchanges the code, renews once, and tries the first renewal token again. Then only `GET`: the client, the positions, the trades per year back until a year is empty, the details of each instrument. No call to an order service exists in it.
+- [x] **Step 3: The result file** holds only what the table below asks: yes or no, lifetimes, counts, field names, instrument types and exchange codes. No key, name, ISIN, quantity or amount. On screen the script shows the quantities per ETF, so the owner can compare them with Saxo's own page.
 - [ ] **Step 4: Try it** in the test environment or against a local fake, then the owner runs it live.
 - [ ] **Step 5: Fill in the table** and correct Tasks 17 to 19 where the answer differs. Not passed (the quantities do not agree, or no trades come back): stop before Part D and ask the owner.
+
+**Outcome so far, 26 December 2026: only the test environment, with an empty account.** Signing in and renewing work, Saxo accepts the return address, and the app is marked "NOT enabled for trading". Access lasts 20 minutes and the session 60 minutes there. A used renewal token was not refused. There were no positions or trades, so rows d to h below are open. **Part D waits for the round with the live app.**
 
 **What trial 2 settles**
 
@@ -311,7 +315,7 @@ func TestTyped(t *testing.T) {
   func (h Holding) Quantity(day string) int64
   func (h Holding) PriceOn(day string) (price int64, date string, ok bool)
   func (h Holding) Oversold() (day string, held int64, bad bool) // the first day more is sold than held
-  type Holdings []Holding                                       // is a Line
+  type Holdings []Holding                                       // is a Line; Unknown is true while an unpriced holding has trades, else false
   func Amount(quantity, price int64) int64                     // cents, half up, 128 bits inside
   ```
 
@@ -323,7 +327,7 @@ func TestTyped(t *testing.T) {
   - `TestReinvested`: 1000 sold at 1100 and all of it in another ETF the same day: `Percent` 100.
   - `TestSoldOut`: value 0, growth stays what it earned. `TestSameDay`: a sale and a purchase on one day are fine when the purchase covers it, whatever their order.
   - `TestOversold`: with 5 held on 3 March, a sale of 6 gives that day and 5.
-  - `TestUnpriced`: value equals own money, growth 0, also with two purchases at different prices; half of it sold for more than all of it cost, the value is 0 and not negative.
+  - `TestUnpriced`: value equals own money, growth 0, also with two purchases at different prices; half of it sold for more than all of it cost, the value is 0 and not negative; `Unknown` is true for any period, and false for a priced holding.
   - `TestOpening`: an opening line of 100 pieces at € 60 with amount 6000 has `Opening` 0; with amount 4000 (what was paid) it is 2000 and counts in "all" only.
 - [ ] **Step 2: Run** `cd server && go test ./internal/wealth -count=1`. Expected: build failure.
 - [ ] **Step 3: Implement.** Own money: a purchase adds `Amount + Costs`, a sale takes off `Amount − Costs`. The price of a day is §3's rule: the last known on or before it (a closing price beats a trade's price of the same day), and when that is more than 10 days old and a closing price follows within 10 days, that one. `Opening()` is the sum of `Amount(Quantity, Price) − Amount` over the opening trades. `Amount` uses `bits.Mul64` and `bits.Div64`.

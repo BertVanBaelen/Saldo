@@ -202,6 +202,8 @@ Writing needs Bewerken, as for every account. Every route gets its rows in the p
 | 2.0-7 | Saxo: trades, comparing quantities, linking an ETF to its price | M | 2.0-4, 2.0-6 |
 | 2.0-8 | Demo portfolio, export, docs, security baseline, the mockup into `design/`, plan 2.0 rewritten, `analysis/concepts/investment.md`, CHANGELOG, version 2.0.0 in the four files, the full Go and web run, a check on phone and desktop width | S | all |
 
+Outcome on 26 December 2026: 2.0-0 passed for the ETF the owner entered. 2.0-5 ran only in the test environment of Saxo (signing in and renewing work, the app can only read); the round with the live app is open.
+
 If the Saxo trial fails, the owner decides whether 2.0 comes out without the link; nothing in 2.0-1 to 2.0-4 depends on it.
 
 2.0-1 and 2.0-2 are useful without any price service. They do not wait for the trials.

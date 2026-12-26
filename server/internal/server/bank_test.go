@@ -204,7 +204,7 @@ func newBankEnv(t *testing.T) *bankEnv {
 	}
 	logs := &bytes.Buffer{}
 	log := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	fake, priced := &push.Fake{}, &prices.Fake{}
+	fake, priced := &push.Fake{}, &prices.Fake{Listings: keyCheck()}
 	_, pushKey, err := push.GenerateVAPIDKeys()
 	if err != nil {
 		t.Fatal(err)

@@ -91,7 +91,7 @@ Every account the viewer can see.
 - `convertibleRules` (0.6-1a, always present): for the manager of a shared account, the number of the manager's user rules that have no equal rule of this account yet (equal: the same conditions and category, priority aside). A user rule only applies to an account with one member, so these no longer categorise this account; `POST /api/accounts/{id}/convert-rules` copies them. `0` for everyone else and for personal accounts.
 - `invitations` (0.8-0b, always present): for the account's manager, the open invitations of the account, oldest first, `[{"id": 7, "userId": 2, "name": "Partner", "createdAt": "2026-11-18T20:00:00+01:00"}]` (invitations older than 30 days are not listed); `[]` for everyone else. See "Invitations".
 - `tracking` (2.0, always present): how an investment is kept, `"positions"` (per ETF or share) or `"total"`; `null` for the other types.
-- `estimate` (2.0, always present): for a savings or investment account kept by hand, `balance` is the last typed amount plus the transfers recognised since (booked euro rows on the viewer's other accounts with this account's IBAN). While there are such transfers, `estimate` is `{"since": "2026-10-02", "transfers": 2}` (the date of the typed amount and how many are on top of it), else `null`. An investment kept per ETF or share has no estimate: its `balance` is the value of what is held, and `balanceDate` the day of the newest price known (a closing price, or a purchase or sale after it; `null` before the first). See "Savings and investments".
+- `estimate` (2.0, always present): for a savings or investment account kept by hand, `balance` is the last typed amount plus the transfers recognised since (booked euro rows on the viewer's other accounts with this account's IBAN). While there are such transfers, `estimate` is `{"since": "2026-10-02", "transfers": 2}` (the date of the typed amount and how many are on top of it), else `null`. An investment kept per ETF or share has no estimate: its `balance` is the value of what is held, and `balanceDate` the day of the newest price of what is still held (a closing price, or a purchase or sale after it; once everything is sold, of all of it; `null` before the first). See "Savings and investments".
 
 ### `POST /api/accounts/{id}/convert-rules` (0.6-1a)
 Manager of a shared account only. Copies the viewer's user rules counted in `convertibleRules` as rules of this account (same conditions, category and priority, in one database transaction) and answers `200 {"converted": 3}`; running it again converts `0`. The user rules stay, for the viewer's personal accounts. It does not apply them: `POST /api/rules/apply` does. A hidden account `404`, a member `403 forbidden`, a personal account (one member) `400 invalid`, more than 200 rules on the account `400 invalid`.
@@ -1354,12 +1354,13 @@ The purchases and sales of an investment with `"tracking": "positions"`. A quant
 ```json
 {"prices": {"configured": true, "outcome": "ok", "newest": "2026-11-17", "since": "2025-12-01"},
  "positions": [{"id": 1, "isin": "XS0000000009", "name": "Fonds Wereld", "exchange": "Euronext Amsterdam",
-   "quantity": 2500000, "price": 1184000, "priceDate": "2026-11-17", "value": 29600, "own": 25295, "growth": 4305, "percentTenths": 170,
+   "quantity": 2500000, "price": 1184000, "priceDate": "2026-11-17", "closeDate": "2026-11-17", "value": 29600, "own": 25295, "growth": 4305, "percentTenths": 170,
    "priced": true, "brokerQuantity": null,
    "trades": [{"id": 1, "kind": "buy", "date": "2026-02-02", "quantity": 2500000, "price": 1000000, "amount": 25000, "costs": 295, "origin": "typed"}]}]}
 ```
 - `value`, `own`, `growth` and `percentTenths` are over the whole life of the position, whatever was sold: with `quantity` 0 it is sold, worth 0, and `growth` is what it earned. The positions add up to the account's `balance` and to `value`, `own` and `total` of its growth.
 - `price` is the last price known, of `priceDate` (`null` when there is none), only to show: **`value` is not always `quantity` × `price`**. Pieces entered at € 0 (a split) count from the first price of their day or later, so until then the position is worth what it was.
+- `closeDate` is the day of the newest **closing price** of this ETF or share, `null` without one; `priceDate` can be later, that of an own purchase or sale. So it tells how long there has been no new price.
 - `trades` are oldest first, on one day purchases before sales. `kind` is `buy` or `sell`, `amount` the quantity at the price without `costs`. `origin` is `typed` for now.
 - `priced` is `false`, and `isin`, `price` and `priceDate` `null`, while no price is linked; `brokerQuantity` is what the broker counts. Neither happens yet with typed purchases.
 - `prices`: `configured` and `outcome` as `GET /api/prices/key`, of the viewer's own key; `newest` is the newest closing price of what is still held, `since` the first one of the account (both `null` without any).
@@ -1369,13 +1370,13 @@ The purchases and sales of an investment with `"tracking": "positions"`. A quant
 #### `POST /api/accounts/{id}/trades`
 `{"isin": "XS0000000009", "kind": "buy", "date": "2026-02-02", "quantity": 2500000, "price": 1000000, "costs": 295}`, or `positionId` instead of `isin`. Answers `201` with the position. Needs `permission: edit`. `price` and `costs` must be there, also when 0 (€ 0 is right for free shares and the extra pieces of a split).
 
-An ISIN that is new on the account costs **two calls** to the price service (none for the first when it was looked up within the hour) and brings its closing prices of a year; its errors are those of "Prices" and nothing is saved then. A known ISIN or a `positionId` costs none and needs no key. The calls come last: first who may write (`404`, `403`), then these `400`s:
+An ISIN that is new on the account costs **two calls** to the price service (none for the first when it was looked up within the hour) and brings its closing prices of a year; its errors are those of "Prices" and nothing is saved then. It counts in the 20 requests per hour of the lookup; a purchase of what is already on the account does not. A known ISIN or a `positionId` costs none and needs no key. The calls come last: first who may write (`404`, `403`), then these `400`s:
 
 | Message | When |
 |---|---|
 | "Kies aankoop of verkoop." | another `kind` |
 | "Vul de prijs en de kosten in, ook als ze € 0 zijn." | one of them is missing |
-| "Kies vandaag of een dag in het verleden." | no date, or a day after today |
+| "Kies vandaag of een dag in het verleden." | no date, a day after today, or one before 1970 |
 | "Vul in hoeveel stuks het zijn.", "Dit aantal is te groot." | 0 or less; more than 1.000.000.000 pieces |
 | "De prijs en de kosten kunnen niet negatief zijn.", "Deze prijs is te hoog." | below 0; more than € 10.000.000 per piece |
 | "Dit bedrag is te groot." | the amount or the costs above the balance limit |
@@ -1394,13 +1395,15 @@ These errors are the same on every route that asks the service; nothing is store
 | Status and code | Message | When |
 |---|---|---|
 | `409 no_price_key` | "Vul eerst je sleutel voor koersen in bij Instellingen." | the viewer has no key, or `secret.key` was replaced and it cannot be opened |
-| `409 price_key_refused` | "De koersdienst weigert je sleutel." | the service refuses the key |
+| `409 price_key_refused` | "De koersdienst weigert je sleutel." | the service refuses the key (`401`, or `403` on a search) |
 | `409 price_limit` | "Daglimiet van de koersdienst bereikt. Probeer het morgen opnieuw." | the daily limit of the key |
 | `503 unavailable` | "De koersdienst is nu niet bereikbaar. Probeer het later opnieuw." | no connection, more than 15 seconds, or an unusable answer |
 
 `503 unavailable` "Koersen zijn nog niet beschikbaar." when the server runs without the price service.
 
-**Nightly.** Outside demo mode a job checks every 10 minutes and does, once it is past 04:00 (Brussels), one round per user with a key: **one call** per different ETF or share they still hold, however many of their accounts have it, the one with the oldest price first. It asks the last 7 days, or from the last stored closing price when that is older (a year without any); a price the service corrected replaces the stored one, a day it leaves out stays. The closing price of today is never stored, here nor with a new ISIN: the exchange may still be open. A round without a connection is tried again after 30 minutes and then 1 hour, only for what has no answer yet, at most 3 tries a night (kept in the database, so restarts do not reset them). A refused key or the daily limit ends it until the next night; a new key starts afresh. An ETF that is new today has its prices already and waits for the next night. A round takes at most 2 minutes per user. The log gets one line per round with counts, without an ISIN, a code or a key.
+**Nightly.** Outside demo mode a job checks every 10 minutes and does, once it is past 04:00 (Brussels), one round per user with a key: **one call** per different ETF or share they still hold, however many of their accounts have it, the one with the oldest price first. It asks the last 7 days, or from the last stored closing price when that is older, at most a year back (also without any); a price the service corrected replaces the stored one, a day it leaves out stays. The closing price of today is never stored, here nor with a new ISIN: the exchange may still be open. A round without a connection is tried again after 30 minutes and then 1 hour, only for what has no answer yet, at most 3 tries a night (kept in the database, so restarts do not reset them). A refused key or the daily limit ends it until the next night; a new key starts afresh. An ETF that is new today has its prices already and waits for the next night. A round takes at most 2 minutes per user. The log gets one line per round with counts, without an ISIN, a code or a key.
+
+A `401` of the service is a refused key and ends the round. A `403` can be about one ETF that the plan of the key does not have: the round goes on, and that ETF is asked again the next night. Three calls in a row without an answer end the round as `offline`, so an outage does not use up the day.
 
 #### `GET`, `PUT` and `DELETE /api/prices/key`
 `GET` answers the state of the viewer's own key:
@@ -1411,14 +1414,14 @@ These errors are the same on every route that asks the service; nothing is store
 
 | `outcome` | The round |
 |---|---|
-| `ok` | reached the end and fetched prices, also when nothing newer came (a weekend, a holiday) or one ETF gave no answer: that one waits for the next night |
-| `key` | the service refused the key |
+| `ok` | reached the end and fetched prices, also when nothing newer came (a weekend, a holiday) or one ETF was refused or gave no answer: that one waits for the next night |
+| `key` | the service refused the key, or fetched nothing and refused at least one ETF |
 | `limit` | the daily limit was reached; what was fetched stays, the rest goes first the next night |
 | `offline` | no connection at the end; what was fetched stays |
 
 Both are `null` without a key, until the first round with this key, when the service knew none of the ETFs, and once there is nothing left to ask after a `limit` or `offline`. A night without anything to ask changes nothing else.
 
-`PUT` takes `{"key": "…"}` (spaces and line ends around it are dropped), checks it with **one call** (a search for a fixed, well-known ISIN) and answers as `GET`. `400 invalid` "Vul de sleutel van je EODHD-account in." for an empty key or more than 100 characters, without a call. A key that was not accepted is not stored and the one before it stays. Demo mode: `400 invalid` "Niet beschikbaar in de demo.".
+`PUT` takes `{"key": "…"}` (spaces and line ends around it are dropped), checks it with **one call** (a search for a fixed, well-known ISIN, which must be in the answer; else `503`) and answers as `GET`. It counts in the 20 requests per hour of the lookup. `400 invalid` "Vul de sleutel van je EODHD-account in." for an empty key or more than 100 characters, without a call. A key that was not accepted is not stored and the one before it stays. Demo mode: `400 invalid` "Niet beschikbaar in de demo.".
 
 `DELETE` removes it: `204`, also when there was none. The prices already there stay.
 
@@ -1427,7 +1430,7 @@ What an ISIN is, shown before a purchase is saved:
 ```json
 {"isin": "XS0000000009", "name": "Fonds Wereld", "exchange": "Euronext Amsterdam", "price": 1184000, "date": "2026-11-17"}
 ```
-`price` is the last closing price in **hundredths of a cent** and `date` its day. `exchange` is a name to show ("Euronext Amsterdam", "Xetra", "Euronext Parijs", "Euronext Brussel", "Borsa Italiana"), or the service's abbreviation for any other. It is the listing in euro with exactly this ISIN and a price of at most 10 days old, the exchanges in that order. Costs **one call**; the answer, also "no listing", is remembered for the viewer for an hour and then costs none, until their key is replaced or removed. `400 invalid` "Dit is geen geldige ISIN. Kijk ze na op je overzicht." for a wrong shape or check digit (no call), `400 invalid` "Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde." without such a listing. Limit: 20 requests per user per hour.
+`price` is the last closing price in **hundredths of a cent** and `date` its day. `exchange` is a name to show ("Euronext Amsterdam", "Xetra", "Euronext Parijs", "Euronext Brussel", "Borsa Italiana"), or the service's abbreviation for any other. It is the listing in euro with exactly this ISIN and a price of at most 10 days old, the exchanges in that order. Costs **one call**; the answer, also "no listing", is remembered for the viewer for an hour and then costs none, until their key is replaced or removed. `400 invalid` "Dit is geen geldige ISIN. Kijk ze na op je overzicht." for a wrong shape or check digit (no call), `400 invalid` "Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde." without such a listing; a new purchase answers this too when the service refuses the closing prices of that one ETF. Limit: 20 requests per user per hour, together with saving a key and with purchases that ask the service (`429 rate_limited`).
 
 ## Export (1.0-1)
 

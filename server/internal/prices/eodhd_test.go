@@ -178,7 +178,7 @@ func TestKeyStaysSecret(t *testing.T) {
 		return c{client: client(t, reply(code, testKey+" api_token")), want: want}
 	}
 	cases := map[string]c{
-		"401": status(401, ErrKey), "403": status(403, ErrKey),
+		"401": status(401, ErrKey), "403": status(403, ErrRefused),
 		"402": status(402, ErrLimit), "429": status(429, ErrLimit),
 		"404": status(404, ErrNotFound), "500": status(500, ErrOffline),
 		"no JSON":    status(200, ErrOffline),
@@ -290,7 +290,7 @@ func TestParsePrice(t *testing.T) {
 	for s, want := range map[string]int64{
 		"118.4": 1184000, "118": 1180000, "0.00005": 1, "1.23454": 12345, "1.23455": 12346, "9.99999": 100000,
 		"": 0, "NA": 0, "null": 0, "0": 0, "0.00": 0, "0.00004": 0, "-1": 0, "1,5": 0, "1e3": 0, ".5": 0,
-		"9999999999999": 0,
+		"12345678.9": 123456789000, "123456789": 0, "9999999999999": 0,
 	} {
 		got, ok := parsePrice(s)
 		if got != want || ok != (want != 0) {

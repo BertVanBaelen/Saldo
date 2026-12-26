@@ -3,7 +3,7 @@
 -- price_tries and price_tried_at are how often this night was tried and when last (UTC), so the wait before the next try
 -- survives a restart. positions.answered_at is when the price service last answered for it (UTC), so another try asks only
 -- the others. Positions, trades and prices hang under the account and go with it; no price is shared between accounts.
--- Additive: no row is rewritten.
+-- AUTOINCREMENT: a screen that still shows a deleted one must not write in the next one. Additive: no row is rewritten.
 ALTER TABLE users ADD COLUMN price_key_enc BLOB;
 ALTER TABLE users ADD COLUMN price_day TEXT;
 ALTER TABLE users ADD COLUMN price_tries INTEGER NOT NULL DEFAULT 0;
@@ -11,7 +11,7 @@ ALTER TABLE users ADD COLUMN price_tried_at TEXT;
 ALTER TABLE users ADD COLUMN price_outcome TEXT;
 
 CREATE TABLE positions (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
     isin TEXT, code TEXT, name TEXT NOT NULL,       -- isin and code are empty while no price is linked
     broker_ref TEXT, broker_quantity INTEGER,       -- Saxo's own number, and what Saxo counts (Part D)
@@ -21,7 +21,7 @@ CREATE TABLE positions (
 CREATE UNIQUE INDEX positions_isin ON positions (account_id, isin) WHERE broker_ref IS NULL;
 
 CREATE TABLE trades (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     position_id INTEGER NOT NULL REFERENCES positions (id) ON DELETE CASCADE,
     kind TEXT NOT NULL CHECK (kind IN ('buy', 'sell')),
     date TEXT NOT NULL,

@@ -84,7 +84,7 @@ Stored as one nullable column on `balance_snapshots`: own money put in since the
 - A price of € 0 is allowed: that is how free shares, or the extra pieces of a split, are entered. Such a line counts in the value only from the first known price dated on or after its own day; until then the position is worth what it was without that line, so a split does not show as growth.
 - **The price of a day** is the last known price on or before it: a closing price, or the price of your own purchase or sale (not a price of 0; a closing price wins on the same day). When that is more than 10 days old and a closing price follows within 10 days, that one counts; otherwise "1 jaar" could start from a purchase price of years ago. Before the first closing price the chart rests on your own purchases, and says so: "Vóór 25 december 2025 kent Saldo alleen je aankoopprijzen."
 - A position sold completely moves to "Verkocht" with what it earned, and stays in the growth.
-- The account's `balance` is the value; `balanceDate` the date of the newest closing price used.
+- The account's `balance` is the value; `balanceDate` the day of the newest price of what is still held: a closing price, or the price of a purchase or sale. Once everything is sold it is the newest price of all.
 
 Everything is stored as whole numbers: quantity in millionths, prices in hundredths of a cent, amounts in cents, rounded per position. The multiplication can exceed 64 bits, so a typed amount is bounded and the calculation guarded.
 

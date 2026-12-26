@@ -17,6 +17,13 @@ func (s *Server) pricesReady(w http.ResponseWriter) bool {
 	return true
 }
 
+// priceLimited answers 429 when the viewer sent too many requests that can ask
+// the price service: they share one limit.
+func (s *Server) priceLimited(w http.ResponseWriter, r *http.Request) bool {
+	viewer := viewerOf(r)
+	return s.limited(w, r, s.limits.priceLookup, strconv.FormatInt(viewer, 10), "price_lookup", viewer)
+}
+
 // pricesFail answers an error of package prices.
 func (s *Server) pricesFail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
@@ -65,6 +72,9 @@ func (s *Server) putPriceKey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err, msgNotFound)
 		return
 	}
+	if s.priceLimited(w, r) {
+		return
+	}
 	if err := s.opts.Prices.SaveKey(r.Context(), viewerOf(r), body.Key); err != nil {
 		s.pricesFail(w, r, err)
 		return
@@ -97,11 +107,10 @@ func (s *Server) getPriceLookup(w http.ResponseWriter, r *http.Request) {
 	if !s.pricesReady(w) {
 		return
 	}
-	viewer := viewerOf(r)
-	if s.limited(w, r, s.limits.priceLookup, strconv.FormatInt(viewer, 10), "price_lookup", viewer) {
+	if s.priceLimited(w, r) {
 		return
 	}
-	l, err := s.opts.Prices.Lookup(r.Context(), viewer, r.URL.Query().Get("isin"))
+	l, err := s.opts.Prices.Lookup(r.Context(), viewerOf(r), r.URL.Query().Get("isin"))
 	if err != nil {
 		s.pricesFail(w, r, err)
 		return

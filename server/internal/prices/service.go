@@ -113,13 +113,24 @@ func (s *Service) SaveKey(ctx context.Context, viewer int64, key string) error {
 	if key == "" || len(key) > maxKey {
 		return apperr.Invalid("Vul de sleutel van je EODHD-account in.")
 	}
-	if _, err := s.c.Search(ctx, key, checkISIN); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			err = ErrOffline // says nothing about the key
-		}
+	list, err := s.search(ctx, key, checkISIN)
+	if errors.Is(err, ErrNotFound) || err == nil && !slices.ContainsFunc(list, func(l Listing) bool { return l.ISIN == checkISIN }) {
+		err = ErrOffline // says nothing about the key
+	}
+	if err != nil {
 		return s.failed("check key", err)
 	}
 	return s.store(ctx, viewer, s.box.Seal([]byte(key)))
+}
+
+// search is the client's. It is about no ETF in particular, so when it is
+// refused it is the key that is.
+func (s *Service) search(ctx context.Context, key, text string) ([]Listing, error) {
+	list, err := s.c.Search(ctx, key, text)
+	if errors.Is(err, ErrRefused) {
+		err = ErrKey
+	}
+	return list, err
 }
 
 // RemoveKey removes the viewer's key; the prices already there stay.
@@ -193,7 +204,7 @@ func (s *Service) answer(ctx context.Context, q question) (*answer, error) {
 	// Goes on when this request is gone: the call is spent and another may wait for it.
 	ctx = context.WithoutCancel(ctx)
 	a := &answer{at: now, get: sync.OnceValues(func() (Listing, error) {
-		list, err := s.c.Search(ctx, key, q.isin)
+		list, err := s.search(ctx, key, q.isin)
 		if err != nil {
 			return Listing{}, s.failed("lookup", err)
 		}
@@ -207,7 +218,8 @@ func (s *Service) answer(ctx context.Context, q question) (*answer, error) {
 	return a, nil
 }
 
-// Year asks the closing prices of the last year, oldest first.
+// Year asks the closing prices of the last year, oldest first. It comes after a
+// search that worked, so what is refused here is the ETF: ErrNotFound.
 func (s *Service) Year(ctx context.Context, viewer int64, code string) ([]wealth.Close, error) {
 	key, err := s.key(ctx, viewer)
 	if err != nil {
@@ -216,7 +228,11 @@ func (s *Service) Year(ctx context.Context, viewer int64, code string) ([]wealth
 	now := s.now().In(clock.Brussels)
 	closes, err := s.closes(ctx, key, code, day(now.AddDate(-1, 0, 0)), now)
 	if err != nil {
-		return nil, s.failed("year", err)
+		s.failed("year", err)
+		if errors.Is(err, ErrRefused) {
+			err = ErrNotFound
+		}
+		return nil, err
 	}
 	return closes, nil
 }

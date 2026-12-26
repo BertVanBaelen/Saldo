@@ -22,11 +22,17 @@ const (
 func priceEnv(t *testing.T) *bankEnv {
 	t.Helper()
 	e := newBankEnv(t)
-	e.prices.Listings = map[string][]prices.Listing{priceISIN: {
+	e.prices.Listings[priceISIN] = []prices.Listing{
 		{ISIN: priceISIN, Code: "ABCD.PA", Name: "Fonds Parijs", Currency: "EUR", Price: 1183000, Date: "2026-11-17"},
 		{ISIN: priceISIN, Code: "ABCD.AS", Name: "Fonds Wereld", Currency: "EUR", Price: 1184000, Date: "2026-11-17"},
-	}}
+	}
 	return e
+}
+
+// keyCheck is what the check of a key searches for; it has no listing in euro.
+func keyCheck() map[string][]prices.Listing {
+	const isin = "IE00B4L5Y983"
+	return map[string][]prices.Listing{isin: {{ISIN: isin, Code: "WRLD.LSE", Name: "Wereld", Currency: "USD", Price: 1000000, Date: "2026-11-17"}}}
 }
 
 func (e *bankEnv) savePriceKey(user int64) {
@@ -44,6 +50,7 @@ var priceFailures = []struct {
 	message string
 }{
 	{prices.ErrKey, http.StatusConflict, "price_key_refused", "De koersdienst weigert je sleutel."},
+	{prices.ErrRefused, http.StatusConflict, "price_key_refused", "De koersdienst weigert je sleutel."},
 	{prices.ErrLimit, http.StatusConflict, "price_limit", "Daglimiet van de koersdienst bereikt. Probeer het morgen opnieuw."},
 	{prices.ErrOffline, http.StatusServiceUnavailable, "unavailable", "De koersdienst is nu niet bereikbaar. Probeer het later opnieuw."},
 	{fmt.Errorf("%w: %w", prices.ErrOffline, context.DeadlineExceeded), http.StatusServiceUnavailable, "unavailable", "De koersdienst is nu niet bereikbaar. Probeer het later opnieuw."},
@@ -137,8 +144,8 @@ func TestPriceLookup(t *testing.T) {
 		}
 	}
 
-	// 20 per hour per user; 9 so far.
-	for range 11 {
+	// 20 per hour per user, saving the key included; 11 so far.
+	for range 9 {
 		equalJSON(t, e.as(e.bert, "GET", path, "").body, want)
 	}
 	r := e.as(e.bert, "GET", path, "")
@@ -150,6 +157,10 @@ func TestPriceLookup(t *testing.T) {
 		t.Errorf("%d calls for what was known or is no ISIN", n-asked)
 	}
 	expectError(t, e.as(e.partner, "GET", path, ""), http.StatusConflict, "no_price_key") // a limit of their own
+	expectError(t, e.as(e.bert, "PUT", "/api/prices/key", `{"key":"`+priceKey+`"}`), http.StatusTooManyRequests, "rate_limited")
+	if n := len(e.prices.Calls()); n != asked {
+		t.Errorf("%d calls past the limit", n-asked)
+	}
 	e.noLeaks("the log", e.logs.String())
 	if strings.Contains(e.logs.String(), priceISIN) {
 		t.Error("the log names an ISIN")

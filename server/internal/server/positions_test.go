@@ -66,7 +66,7 @@ func TestTradeRoutes(t *testing.T) {
 		t.Fatalf("trades: %+v", p.Trades)
 	}
 	// 4 pieces at € 118,40; in 25000 + 295 + 11000 - (6000 - 100)
-	position := `{"id":` + id(p.ID) + `,"isin":"XS0000000009","name":"Fonds Wereld","exchange":"Euronext Amsterdam","quantity":4000000,"price":1184000,"priceDate":"2026-11-17",
+	position := `{"id":` + id(p.ID) + `,"isin":"XS0000000009","name":"Fonds Wereld","exchange":"Euronext Amsterdam","quantity":4000000,"price":1184000,"priceDate":"2026-11-17","closeDate":"2026-11-17",
 		"value":47360,"own":30395,"growth":16965,"percentTenths":467,"priced":true,"brokerQuantity":null,"trades":[
 		{"id":` + id(p.Trades[0].ID) + `,"kind":"buy","date":"2025-06-02","quantity":2500000,"price":1000000,"amount":25000,"costs":295,"origin":"typed"},
 		{"id":` + id(p.Trades[1].ID) + `,"kind":"buy","date":"2026-02-02","quantity":1000000,"price":1100000,"amount":11000,"costs":0,"origin":"typed"},
@@ -188,9 +188,17 @@ func TestTradeWithoutPrices(t *testing.T) {
 	good := `{"isin":"` + priceISIN + `","kind":"buy","date":"2026-02-02","quantity":1000000,"price":1000000,"costs":0}`
 	e.priceFailures("POST", tradesPath(etfs), good)
 	known := e.prices.Prices
+	const none = "Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde."
 	e.prices.Prices = nil // the search answers, the call for the year does not
-	expectError(t, e.as(e.bert, "POST", tradesPath(etfs), good), http.StatusBadRequest, "invalid")
+	if msg := expectError(t, e.as(e.bert, "POST", tradesPath(etfs), good), http.StatusBadRequest, "invalid"); msg != none {
+		t.Errorf("an unknown code: %q", msg)
+	}
 	e.prices.Prices = known
+	e.prices.Errs = map[string]error{"ABCD.AS": prices.ErrRefused}
+	if msg := expectError(t, e.as(e.bert, "POST", tradesPath(etfs), good), http.StatusBadRequest, "invalid"); msg != none {
+		t.Errorf("an ETF outside the plan: %q", msg)
+	}
+	e.prices.Errs = nil
 	if r := e.as(e.bert, "DELETE", "/api/prices/key", ""); r.status != http.StatusNoContent {
 		t.Fatal(r.status)
 	}
@@ -211,6 +219,26 @@ func TestTradeWithoutPrices(t *testing.T) {
 	got := decode[positionsBody](t, e.getOK("/api/accounts/"+id(etfs)+"/positions"))
 	if got.Prices.Configured || got.Prices.Newest == nil || *got.Prices.Newest != "2026-11-17" || len(got.Positions) != 1 || got.Positions[0].Quantity != 3000000 {
 		t.Errorf("without a key: %+v", got)
+	}
+}
+
+// Purchases that ask the service share the limit of the lookups; one of an ETF
+// on the account asks nothing and is never held back.
+func TestTradeLimitPerHour(t *testing.T) {
+	e, etfs := tradeEnv(t) // saving the key is the first
+	good := `{"isin":"` + priceISIN + `","kind":"buy","date":"2026-02-02","quantity":1000000,"price":1000000,"costs":0}`
+	e.trade(etfs, good)
+	for range 18 {
+		e.trade(etfs, good)
+		e.getOK("/api/prices/lookup?isin=" + priceISIN)
+	}
+	other := e.addWealth(etfAccount)
+	calls := e.newCalls(func() {
+		expectError(t, e.as(e.bert, "POST", tradesPath(other), good), http.StatusTooManyRequests, "rate_limited")
+		e.trade(etfs, good)
+	})
+	if len(calls) != 0 || e.count(`SELECT COUNT(*) FROM positions`) != 1 {
+		t.Errorf("past the limit: asked %q", calls)
 	}
 }
 

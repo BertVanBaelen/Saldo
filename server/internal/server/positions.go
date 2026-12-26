@@ -148,7 +148,7 @@ func (s *Server) findISIN(w http.ResponseWriter, r *http.Request, account int64,
 		s.fail(w, r, ledger.Oversold(in.Date, 0, s.now()), msgAccountNotFound)
 		return false
 	}
-	if !s.pricesReady(w) {
+	if !s.pricesReady(w) || s.priceLimited(w, r) {
 		return false
 	}
 	l, err := s.opts.Prices.Lookup(ctx, viewer, isin)

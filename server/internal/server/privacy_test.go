@@ -114,7 +114,7 @@ func newWorld(t *testing.T) *world {
 	linked := e.link(w.partner, "")
 	w.partnerConn = linked.Connection.ID
 	// Bert has a price key (2.0), looked something up and had a round; Partner has none.
-	e.prices.Listings = map[string][]prices.Listing{priceISIN: {{ISIN: priceISIN, Code: "GEHM.AS", Name: "Geheimfonds Wereld", Currency: "EUR", Price: 1184000, Date: "2026-11-17"}}}
+	e.prices.Listings[priceISIN] = []prices.Listing{{ISIN: priceISIN, Code: "GEHM.AS", Name: "Geheimfonds Wereld", Currency: "EUR", Price: 1184000, Date: "2026-11-17"}}
 	w.ok(w.bert, "PUT", "/api/prices/key", `{"key":"`+priceKey+`"}`, 200)
 	w.exec(`UPDATE users SET price_day = '2026-03-07', price_outcome = 'limit' WHERE id = ?`, w.bert)
 	e.prices.Prices = map[string][]wealth.Close{"GEHM.AS": {{Date: "2026-11-17", Price: 62626200}}}

@@ -31,6 +31,7 @@ const (
 
 var (
 	ErrKey      = errors.New("prices: the service refuses the key")
+	ErrRefused  = errors.New("prices: the service refuses this request")
 	ErrLimit    = errors.New("prices: daily limit of the service reached")
 	ErrNotFound = errors.New("prices: unknown at the service")
 	ErrOffline  = errors.New("prices: no usable answer of the service")
@@ -104,8 +105,10 @@ func list[T any](ctx context.Context, e EODHD, key, path string, q url.Values) (
 	defer resp.Body.Close()
 	switch resp.StatusCode {
 	case http.StatusOK:
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case http.StatusUnauthorized:
 		return nil, ErrKey
+	case http.StatusForbidden: // can be about this one ETF, with a key that is good
+		return nil, ErrRefused
 	case http.StatusPaymentRequired, http.StatusTooManyRequests:
 		return nil, ErrLimit
 	case http.StatusNotFound:
@@ -204,10 +207,11 @@ func clean(name string) string {
 // price reads a JSON number or string, as its own text: never through a float.
 func price(raw json.RawMessage) (int64, bool) { return parsePrice(strings.Trim(string(raw), `"`)) }
 
-var priceShape = regexp.MustCompile(`^([0-9]{1,12})(?:\.([0-9]+))?$`)
+var priceShape = regexp.MustCompile(`^([0-9]{1,8})(?:\.([0-9]+))?$`)
 
 // parsePrice reads a price in hundredths of a cent, rounded at the fifth
-// decimal. False for anything that is no price above 0.
+// decimal. False for anything that is no price above 0, or one of 100 million
+// or more: a sum of such values could run over.
 func parsePrice(s string) (int64, bool) {
 	m := priceShape.FindStringSubmatch(s)
 	if m == nil {

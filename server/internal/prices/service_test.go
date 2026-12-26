@@ -73,6 +73,9 @@ type fixture struct {
 
 var fund = Listing{ISIN: isinB, Code: "ABCD.AS", Name: "Fonds B", Currency: "EUR", Price: 1184000, Date: "2026-11-17"}
 
+// dollar is what the check of a key finds; there is no listing of it in euro.
+var dollar = Listing{ISIN: isinA, Code: "WRLD.LSE", Currency: "USD", Price: 1000000, Date: "2026-11-17"}
+
 // newFixture is a service for two users without a key; at the end nothing in the
 // log holds one.
 func newFixture(t *testing.T) *fixture {
@@ -99,7 +102,7 @@ func newFixture(t *testing.T) *fixture {
 		}
 	})
 	f := &fixture{t: t, d: d, log: log, now: time.Date(2026, 11, 18, 19, 0, 0, 0, time.UTC),
-		c: &spy{Fake: &Fake{Listings: map[string][]Listing{isinB: {fund}}}, entered: make(chan struct{}, 9)}}
+		c: &spy{Fake: &Fake{Listings: map[string][]Listing{isinA: {dollar}, isinB: {fund}}}, entered: make(chan struct{}, 9)}}
 	f.Service = New(d, box, f.c, func() time.Time { return f.now }, slog.New(slog.NewTextHandler(log, nil)))
 	return f
 }
@@ -165,19 +168,24 @@ func TestSaveKey(t *testing.T) {
 		}
 	}
 	f.asked("no key at all", 0)
-	for _, refusal := range []error{ErrKey, ErrLimit, ErrOffline} {
-		f.c.Err = refusal
-		if err := f.SaveKey(ctx, bert, testKey); !errors.Is(err, refusal) {
-			t.Errorf("SaveKey = %v, want %v", err, refusal)
+	// a check that finds nothing says nothing about the key
+	for answer, want := range map[error]error{ErrKey: ErrKey, ErrRefused: ErrKey, ErrLimit: ErrLimit, ErrOffline: ErrOffline, ErrNotFound: ErrOffline} {
+		f.c.Err = answer
+		if err := f.SaveKey(ctx, bert, testKey); !errors.Is(err, want) {
+			t.Errorf("SaveKey = %v on %v, want %v", err, answer, want)
 		}
 		f.asked("a refused key", 1)
 	}
-	// the check has no answer to give about an ISIN
-	f.c.Err = ErrNotFound
-	if err := f.SaveKey(ctx, bert, testKey); !errors.Is(err, ErrOffline) {
-		t.Errorf("a check that is not found: %v", err)
+	f.c.Err = nil
+	found := f.c.Listings[isinA]
+	for _, list := range [][]Listing{nil, {fund}} {
+		f.c.Listings[isinA] = list
+		if err := f.SaveKey(ctx, bert, testKey); !errors.Is(err, ErrOffline) {
+			t.Errorf("SaveKey = %v on %v", err, list)
+		}
+		f.asked("a check without its ISIN", 1)
 	}
-	f.asked("a check that is not found", 1)
+	f.c.Listings[isinA] = found
 	if got := f.state(bert); got != "false - -" {
 		t.Errorf("a refused key was stored: %s", got)
 	}
@@ -334,9 +342,11 @@ func TestLookup(t *testing.T) {
 		f.c.Err = failure
 		f.lookup(bert, isinB, failure)
 	}
+	f.c.Err = ErrRefused // a search is about no ETF in particular
+	f.lookup(bert, isinB, ErrKey)
 	f.c.Err = nil
 	f.lookup(bert, isinB, nil)
-	f.asked("failures", 4)
+	f.asked("failures", 5)
 }
 
 // The form asks while the user types and again on saving.
@@ -418,6 +428,10 @@ func TestYear(t *testing.T) {
 	}
 	f.c.Err = ErrLimit
 	if _, err := f.Year(context.Background(), bert, "ABCD.AS"); !errors.Is(err, ErrLimit) {
+		t.Errorf("Year = %v", err)
+	}
+	f.c.Err = ErrRefused // the key is good, this ETF is not in its plan
+	if _, err := f.Year(context.Background(), bert, "ABCD.AS"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Year = %v", err)
 	}
 }

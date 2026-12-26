@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
@@ -133,12 +134,14 @@ func (s *Store) loadLines(ctx context.Context, viewer int64, list []Account, now
 func (a Account) holds() bool { return a.Tracking != nil && *a.Tracking == trackPositions }
 
 // follow gives an account the value of its positions on day, and as its date
-// that of the newest price known.
+// that of the newest price of what is held; of all, once everything is sold.
 func (a *Account) follow(positions []Position, day string) {
 	hs := wealth.Holdings{}
+	held := func(p Position) bool { return p.holding.Quantity(day) > 0 }
+	soldOut := !slices.ContainsFunc(positions, held)
 	for _, p := range positions {
 		hs = append(hs, p.holding)
-		if _, date, ok := p.holding.PriceOn(day); ok && (a.BalanceDate == nil || date > *a.BalanceDate) {
+		if _, date, ok := p.holding.PriceOn(day); ok && (soldOut || held(p)) && (a.BalanceDate == nil || date > *a.BalanceDate) {
 			a.BalanceDate = &date
 		}
 	}

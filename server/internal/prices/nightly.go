@@ -1,7 +1,6 @@
 package prices
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -13,12 +12,21 @@ import (
 
 // The nightly round (design 2.0, section 4): one call per ETF or share a user
 // holds, from nightlyHour (Brussels) on. Without a connection it is tried again
-// after retryAfter and after twice that, as the bank sync.
+// after retryAfter and after twice that. The rule of the night has a twin in
+// banklink/nightly.go: change both.
+//
+// shortcut: a listing that later changes its currency or ISIN is not noticed,
+// look the ISIN up again now and then if that ever happens.
 const (
 	nightlyHour = 4
 	maxTries    = 3
 	retryAfter  = 30 * time.Minute
 	userTime    = 2 * time.Minute // most a round takes, so nobody waits long for a slow one
+	// maxLost calls in a row without an answer: the service is away, and the rest
+	// would only use up the day.
+	// shortcut: three ETFs that never get one hold up the others, being the
+	// oldest; start each try with another one if that ever happens.
+	maxLost = 3
 )
 
 // turn is a user with a key, and how their last round went.
@@ -91,7 +99,7 @@ func (s *Service) nightlyOne(ctx context.Context, t turn, now, cutoff time.Time)
 	if err != nil {
 		return nil // counts as no key; the log would say so every ten minutes
 	}
-	todo, err := s.due(ctx, t.user, now, cutoff)
+	todo, begun, err := s.due(ctx, t.user, now, cutoff)
 	if err != nil {
 		return err
 	}
@@ -110,12 +118,13 @@ func (s *Service) nightlyOne(ctx context.Context, t turn, now, cutoff time.Time)
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return err // another key since: the next run is for that one
 	}
-	return s.round(ctx, t, string(key), todo, now)
+	return s.round(ctx, t, string(key), todo, begun, now)
 }
 
 // due lists what a user holds and has no answer for tonight, the oldest price
-// first: beyond the daily limit they take turns.
-func (s *Service) due(ctx context.Context, user int64, now, cutoff time.Time) ([]etf, error) {
+// first: beyond the daily limit they take turns. begun says that something else
+// they hold has one.
+func (s *Service) due(ctx context.Context, user int64, now, cutoff time.Time) (list []etf, begun bool, err error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT p.id, p.code, COALESCE(p.answered_at, ''),
 		COALESCE((SELECT MAX(c.date) FROM prices c WHERE c.position_id = p.id), '') AS newest
 		FROM account_access x JOIN positions p ON p.account_id = x.account_id
@@ -123,7 +132,7 @@ func (s *Service) due(ctx context.Context, user int64, now, cutoff time.Time) ([
 		  AND (SELECT SUM(CASE t.kind WHEN 'buy' THEN t.quantity ELSE -t.quantity END) FROM trades t WHERE t.position_id = p.id) > 0
 		ORDER BY newest, p.code, p.id`, user)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer rows.Close()
 	week, year := day(now.AddDate(0, 0, -7)), day(now.AddDate(-1, 0, 0))
@@ -132,7 +141,7 @@ func (s *Service) due(ctx context.Context, user int64, now, cutoff time.Time) ([
 		var id int64
 		var code, answered, newest string
 		if err := rows.Scan(&id, &code, &answered, &newest); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		i := slices.IndexFunc(out, func(e etf) bool { return e.code == code })
 		if i < 0 {
@@ -140,34 +149,35 @@ func (s *Service) due(ctx context.Context, user int64, now, cutoff time.Time) ([
 		}
 		e := &out[i]
 		e.positions = append(e.positions, id)
-		e.from = min(e.from, cmp.Or(newest, year))
+		e.from = min(e.from, max(newest, year)) // a year is what a free key gives
 		if at, err := time.Parse(time.RFC3339, answered); err != nil || at.Before(cutoff) {
 			e.due = true
 		}
 	}
-	return slices.DeleteFunc(out, func(e etf) bool { return !e.due }), rows.Err()
+	list = slices.DeleteFunc(out, func(e etf) bool { return !e.due })
+	return list, len(list) < len(out), rows.Err()
 }
 
 // round asks the prices one by one and keeps each at once. It ends at a refused
-// key, the daily limit, a new or removed key, and when Saldo stops.
-func (s *Service) round(ctx context.Context, t turn, key string, todo []etf, now time.Time) error {
+// key, the daily limit, an outage, a new or removed key, and when Saldo stops.
+// begun: an earlier try of tonight, or a purchase, already fetched something.
+func (s *Service) round(ctx context.Context, t turn, key string, todo []etf, begun bool, now time.Time) error {
 	outcome := "stopped"
-	var fetched, unknown, failed int
+	var fetched, unknown, refused, failed int
 	defer func() {
 		s.log.Info("prices: nightly round", "user", t.user, "outcome", outcome, "etfs", len(todo),
-			"fetched", fetched, "unknown", unknown, "failed", failed)
+			"fetched", fetched, "unknown", unknown, "refused", refused, "failed", failed)
 	}()
 	calls, cancel := context.WithTimeout(ctx, userTime)
 	defer cancel()
 	keep := context.WithoutCancel(ctx) // an answer is a call spent: also stored when Saldo stops
-	lost := false                      // no connection at the last call
+	lost := 0                          // calls in a row without an answer
 	for _, e := range todo {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if calls.Err() != nil {
-			lost = true
-			break
+		if lost == maxLost {
+			break // the rest is for the next try
 		}
 		var same bool
 		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND price_key_enc = ?)`, t.user, t.sealed).Scan(&same); err != nil || !same {
@@ -179,6 +189,11 @@ func (s *Service) round(ctx context.Context, t turn, key string, todo []etf, now
 			fetched++
 		case errors.Is(err, ErrNotFound):
 			unknown++
+		case errors.Is(err, ErrRefused):
+			// An answer, but not kept as one: a new key asks this ETF again tonight.
+			refused++
+			lost = 0
+			continue
 		case errors.Is(err, ErrKey):
 			outcome = "key"
 			return s.finish(keep, t, outcome, now)
@@ -189,19 +204,21 @@ func (s *Service) round(ctx context.Context, t turn, key string, todo []etf, now
 			return ctx.Err()
 		default:
 			failed++
-			lost = true
+			lost++
 			continue
 		}
-		lost = false
+		lost = 0
 		if err := s.keep(keep, e, closes, now); err != nil {
 			return err
 		}
 	}
 	switch {
-	case lost:
+	case lost > 0:
 		outcome = "offline"
-	case fetched > 0: // one that failed in between waits for the next night
+	case fetched > 0 || begun: // one that failed in between waits for the next night
 		outcome = "ok"
+	case refused > 0:
+		outcome = "key"
 	default:
 		outcome = "" // the service knows none of them: nothing was fetched
 	}

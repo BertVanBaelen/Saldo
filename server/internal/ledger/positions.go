@@ -50,6 +50,7 @@ type Position struct {
 	// the pieces at this price: a split waits for its first new one.
 	Price          *int64  `json:"price"`
 	PriceDate      *string `json:"priceDate"`
+	CloseDate      *string `json:"closeDate"` // of the newest closing price, never of an own purchase
 	Value          int64   `json:"value"`
 	Own            int64   `json:"own"`
 	Growth         int64   `json:"growth"`
@@ -85,7 +86,7 @@ func (p Position) Closes() (first, last string) {
 func (in TradeInput) Check(now time.Time) error {
 	_, err := time.Parse(time.DateOnly, in.Date)
 	switch {
-	case err != nil || in.Date > today(now):
+	case err != nil || in.Date > today(now) || in.Date < "1970-01-01": // a year typed as 26
 		return apperr.Invalid("Kies vandaag of een dag in het verleden.")
 	case in.Quantity <= 0:
 		return apperr.Invalid("Vul in hoeveel stuks het zijn.")
@@ -331,6 +332,9 @@ func (p *Position) figures(day string) {
 	p.Growth, p.PercentTenths = wealth.Growth(line, "", day), wealth.Percent(line, day)
 	if price, date, ok := p.holding.PriceOn(day); ok && p.Priced {
 		p.Price, p.PriceDate = &price, &date
+	}
+	if _, last := p.Closes(); last != "" {
+		p.CloseDate = &last
 	}
 }
 

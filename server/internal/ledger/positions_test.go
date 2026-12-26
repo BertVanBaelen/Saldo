@@ -177,6 +177,9 @@ func TestTradeLimits(t *testing.T) {
 	}{
 		{"tomorrow", buy(first(isinA), "2026-11-19", million, euro, 0), "Kies vandaag of een dag in het verleden."},
 		{"no day", buy(first(isinA), "2026-02-30", million, euro, 0), "Kies vandaag of een dag in het verleden."},
+		{"a year typed as 26", buy(first(isinA), "0026-03-01", million, euro, 0), "Kies vandaag of een dag in het verleden."},
+		{"before 1970", buy(first(isinA), "1969-12-31", million, euro, 0), "Kies vandaag of een dag in het verleden."},
+		{"1970", buy(first(isinC), "1970-01-01", million, euro, 0), ""},
 		{"nothing", buy(first(isinA), "2026-11-18", 0, euro, 0), "Vul in hoeveel stuks het zijn."},
 		{"less than nothing", buy(first(isinA), "2026-11-18", -million, euro, 0), "Vul in hoeveel stuks het zijn."},
 		{"too many", buy(first(isinA), "2026-11-18", pieces+1, 0, 0), "Dit aantal is te groot."},
@@ -254,6 +257,60 @@ func TestTradeChangeAndDelete(t *testing.T) {
 	if positions, trades, closes := rowCount(t, d, `SELECT COUNT(*) FROM positions`), rowCount(t, d, `SELECT COUNT(*) FROM trades`), rowCount(t, d, `SELECT COUNT(*) FROM prices`); positions != 1 || trades != 1 || closes != 0 {
 		t.Errorf("after deleting the account: %d positions, %d trades, %d prices, want only the other account's", positions, trades, closes)
 	}
+}
+
+// A screen that still shows a deleted ETF never writes in the one that came after it.
+func TestDeletedIDsAreNotUsedAgain(t *testing.T) {
+	ctx := context.Background()
+	_, s := seeded(t)
+	etfs := newETFs(t, s)
+	old := addTrade(t, s, etfs, buy(first(isinA), "2026-03-01", million, 1000000, 0))
+	if err := s.DeleteTrade(ctx, bert, old.Trades[0].ID, demoNow); err != nil {
+		t.Fatal(err)
+	}
+	next := addTrade(t, s, etfs, buy(first(isinB), "2026-03-01", 2*million, 1000000, 0))
+	in := buy(ledger.TradeInput{PositionID: old.ID}, "2026-03-02", million, 1000000, 0)
+	_, err := s.AddTrade(ctx, bert, etfs, in, demoNow)
+	wantErr(t, "add", err, apperr.ErrNotFound)
+	_, err = s.UpdateTrade(ctx, bert, old.Trades[0].ID, in, demoNow)
+	wantErr(t, "update", err, apperr.ErrNotFound)
+	wantErr(t, "delete", s.DeleteTrade(ctx, bert, old.Trades[0].ID, demoNow), apperr.ErrNotFound)
+	if list := recvMust[[]ledger.Position](t)(s.Positions(ctx, bert, etfs, demoNow)); len(list) != 1 || list[0].ID != next.ID || list[0].Quantity != 2*million || len(list[0].Trades) != 1 {
+		t.Errorf("the ETF that came after: %+v", list)
+	}
+}
+
+// The day of the balance is that of what is still held; closeDate is of closing
+// prices only.
+func TestPositionDays(t *testing.T) {
+	ctx := context.Background()
+	_, s := seeded(t)
+	etfs := newETFs(t, s)
+	days := func(what, balance string, closes ...string) {
+		t.Helper()
+		if a := recvMust[ledger.Account](t)(s.Account(ctx, bert, etfs, demoNow)); *a.BalanceDate != balance {
+			t.Errorf("%s: balance of %s, want %s", what, *a.BalanceDate, balance)
+		}
+		got := []string{}
+		for _, p := range recvMust[[]ledger.Position](t)(s.Positions(ctx, bert, etfs, demoNow)) {
+			if p.CloseDate == nil {
+				got = append(got, "-")
+			} else {
+				got = append(got, *p.CloseDate)
+			}
+		}
+		if !slices.Equal(got, closes) {
+			t.Errorf("%s: closes of %q, want %q", what, got, closes)
+		}
+	}
+	held := addTrade(t, s, etfs, buy(first(isinA, wealth.Close{Date: "2026-11-02", Price: 1}, wealth.Close{Date: "2026-11-03", Price: 1000000}), "2026-03-01", million, 1000000, 0)).ID
+	sold := addTrade(t, s, etfs, buy(first(isinB), "2026-03-01", million, 1000000, 0)).ID
+	addTrade(t, s, etfs, sell(sold, "2026-11-18", million, 1000000, 0))
+	days("one sold", "2026-11-03", "2026-11-03", "-")
+	addTrade(t, s, etfs, buy(ledger.TradeInput{PositionID: held}, "2026-11-10", million, 1000000, 0))
+	days("bought after the last close", "2026-11-10", "2026-11-03", "-")
+	addTrade(t, s, etfs, sell(held, "2026-11-12", 2*million, 1000000, 0))
+	days("everything sold", "2026-11-18", "2026-11-03", "-")
 }
 
 func TestTradeAccess(t *testing.T) {

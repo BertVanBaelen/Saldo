@@ -169,6 +169,9 @@ func (h Holding) at(day string) (value, own int64) {
 	}
 	// a split changes the pieces and the price together, so its line counts from
 	// the first price that knows of it: else its pieces are growth until then
+	// shortcut: a split together with another trade in the 10 days before the first
+	// close puts the starting value of a period off (today's value and "Alles" are
+	// right), weigh each trade by its own price if somebody ever has that.
 	return Amount(h.pieces(day, from), price), own
 }
 

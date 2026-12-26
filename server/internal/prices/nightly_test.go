@@ -194,14 +194,59 @@ func TestNightlyRefusedKeyAndUnknownETF(t *testing.T) {
 	f.night(at(19, 5, 0))
 }
 
+// An ETF outside the plan of the key: refused every night, it is always the
+// oldest, and the others get their price all the same.
+func TestNightlyOneETFRefused(t *testing.T) {
+	f := nightly(t)
+	all := []string{"A.AS", "B.AS", "C.AS", "D.AS"}
+	var others []int64
+	for _, code := range all {
+		if id := f.holds(bert, 1, code, "2026-11-16"); code != "B.AS" {
+			others = append(others, id)
+		}
+	}
+	f.c.Errs = map[string]error{"B.AS": ErrRefused}
+	f.night(at(18, 4, 0), all...)
+	f.says(bert, "true ok 2026-11-18")
+	for _, code := range all {
+		f.c.Prices[code] = append(f.c.Prices[code], wealth.Close{Date: "2026-11-18", Price: 3})
+	}
+	f.night(at(19, 4, 0), "B.AS", "A.AS", "C.AS", "D.AS")
+	f.says(bert, "true ok 2026-11-19")
+	for _, id := range others {
+		f.stored(id, "2026-11-16 1, 2026-11-17 2, 2026-11-18 3")
+	}
+
+	// The others are done and only the refused one is left: the key is still good.
+	f.c.Errs["D.AS"] = ErrOffline
+	f.night(at(20, 4, 0), "B.AS", "A.AS", "C.AS", "D.AS")
+	f.says(bert, "true offline 2026-11-20")
+	f.exec(`DELETE FROM positions WHERE code = 'D.AS'`)
+	f.night(at(20, 4, 30), "B.AS")
+	f.says(bert, "true ok 2026-11-20")
+
+	// Refused for everything is a refused key. However many: it is an answer, no outage.
+	f.holds(bert, 1, "E.AS", "2026-11-16")
+	f.c.Err = ErrRefused
+	f.night(at(21, 4, 0), "B.AS", "E.AS", "A.AS", "C.AS")
+	f.says(bert, "true key 2026-11-21")
+	f.night(at(21, 5, 0))
+	f.c.Err = nil
+	f.save(bert, "SLEUTEL-nieuw")
+	f.asked("saving", 1)
+	f.night(at(21, 9, 0), "B.AS", "E.AS", "A.AS", "C.AS") // all of them with the new key
+}
+
 func TestNightlyTriesAgainWithoutAConnection(t *testing.T) {
 	f := nightly(t)
+	fourth := f.holds(bert, 1, "D.AS", "2026-11-16")
 	for _, code := range []string{"A.AS", "B.AS", "C.AS"} {
 		f.holds(bert, 1, code, "2026-11-16")
 	}
 	f.c.Err = ErrOffline
-	f.night(at(18, 4, 0), "A.AS", "B.AS", "C.AS")
+	f.night(at(18, 4, 0), "A.AS", "B.AS", "C.AS") // three in a row: an outage does not use up the day
 	f.says(bert, "true offline 2026-11-18")
+	f.exec(`DELETE FROM positions WHERE id = ?`, fourth)
 	f.night(at(18, 4, 29))
 	f.c.Err, f.c.Errs = nil, map[string]error{"C.AS": ErrOffline} // it went away halfway
 	f.night(at(18, 4, 30), "A.AS", "B.AS", "C.AS")
@@ -255,10 +300,11 @@ func TestNightlyPrices(t *testing.T) {
 	away := f.holds(bert, 1, "B.AS", "2026-10-28")
 	f.c.Prices["B.AS"] = []wealth.Close{{Date: "2026-10-27", Price: 3}, {Date: "2026-10-28", Price: 1}, {Date: "2026-10-29", Price: 4}}
 	none := f.holds(bert, 1, "C.AS", "")
+	f.holds(bert, 1, "D.AS", "2024-01-05") // a free key gives a year
 	if err := f.Nightly(context.Background(), at(18, 15, 0)); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.c.Calls(); !slices.Equal(got, []string{"closes C.AS 2025-11-18", "closes B.AS 2026-10-28", "closes A.AS 2026-11-11"}) {
+	if got := f.c.Calls(); !slices.Equal(got, []string{"closes C.AS 2025-11-18", "closes D.AS 2025-11-18", "closes B.AS 2026-10-28", "closes A.AS 2026-11-11"}) {
 		t.Errorf("asked %q", got)
 	}
 	// Corrected on the 12th, left out on the 13th; the 18th is today, with the exchange still open.
@@ -367,7 +413,7 @@ func TestNightlyAfterAnError(t *testing.T) {
 	f.says(partner, "true ok 2026-11-18")
 }
 
-// A service that never answers one user costs the others two minutes, not the night.
+// A service that is slow for one user costs the others two minutes, not the night.
 func TestNightlySlowUser(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := nightly(t)
@@ -383,9 +429,10 @@ func TestNightlySlowUser(t *testing.T) {
 			}
 			select {
 			case <-ctx.Done():
-			case <-time.After(callTimeout):
+				return ErrOffline
+			case <-time.After(callTimeout - time.Second):
+				return nil
 			}
-			return ErrOffline
 		}
 		start := time.Now()
 		if err := f.Nightly(context.Background(), at(18, 4, 0)); err != nil {

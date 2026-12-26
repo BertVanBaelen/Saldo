@@ -301,7 +301,7 @@ export function Editor({ a, detail, bare, draft, setDraft, mode, saving, error, 
           )}
         </div>
       ) : (
-        <p className="rk-note">Spaarrekeningen tellen niet mee als beschikbaar geld in je planning. Daarom hebben ze geen buffer.</p>
+        <p className="rk-note">Spaarrekeningen en beleggingen tellen niet mee als beschikbaar geld in je planning. Daarom hebben ze geen buffer.</p>
       )}
 
       {a.source === 'manual' && (

@@ -121,7 +121,7 @@ describe('Planning · Maanden', () => {
       ['Terugkerende uitgaven', 'Huur, Naar gedeelde rekening, Netflix, Spotify', '−€ 1.480,98'],
       ['Variabele uitgaven', 'Budgetten en gemiddelden', '−€ 937,98'],
       ['Eenmalig en gepland', 'Autoherstelling', '−€ 2.000,00'],
-      ['Naar spaarrekening', 'Gespaard', '−€ 200,00'],
+      ['Naar sparen en beleggen', 'Gespaard', '−€ 200,00'],
     ]);
     expect(body.querySelector('.pl-line--end')!.textContent).toBe('Eindsaldo−€ 1.134,03');
     expect(body.querySelector('.pl-line--buf')!.textContent).toBe('Min. buffer−€ 900,00');

@@ -479,7 +479,7 @@ export function breakdown(which: Total, sum: Sum, detail: DetailSum, categories:
     const account = income ? null : /^account-(\d+)$/.exec(k);
     if (income && k === 'transfer') rows.push({ key: k, name: 'Van eigen rekeningen', colour: 'var(--muted)', icon: null, dot: true, amount: v, param: 'inkomen-overschrijving', subs: [] });
     else if (income && k === 'none') rows.push({ key: k, name: PSEUDO.none.name, colour: '', icon: null, dot: true, amount: v, param: 'inkomen-geen', subs: [] });
-    else if (account) rows.push({ key: k, name: 'Naar ' + (accountName(Number(account[1])) ?? 'spaarrekening'), colour: SAVED_COLOUR, icon: null, dot: true, amount: v, param: 'gespaard-rekening-' + account[1], subs: [] });
+    else if (account) rows.push({ key: k, name: 'Naar ' + (accountName(Number(account[1])) ?? 'sparen en beleggen'), colour: SAVED_COLOUR, icon: null, dot: true, amount: v, param: 'gespaard-rekening-' + account[1], subs: [] });
     else {
       const top = topOf(k, categories);
       tops.set(top, { ...tops.get(top), [k]: v });

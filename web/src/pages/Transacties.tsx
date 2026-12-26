@@ -10,7 +10,7 @@ import { Icon } from '../components/Icon';
 import { ResponsivePicker } from '../components/ResponsivePicker';
 import { Sheet } from '../components/Sheet';
 import { delay, ErrorState, ScopeSwitch, SheetHeader, useIsDesktop, useTitle } from '../components/ui';
-import { accColour, contributionLabel, inScope, isShared } from '../lib/accounts';
+import { accColour, contributionLabel, inScope, isCurrent, isShared } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { catColours, categoryLabel, groupTree, offered, offerFor } from '../lib/categories';
 import { categoryFromParam, drillQuery, period, periodFromParam, PERIOD_KEYS, SAVED_NOTE, UNCAT_FILTER } from '../lib/drilldown';
@@ -259,7 +259,7 @@ function categoryChip(param: string | undefined, uncat: boolean, tree: TreeCateg
   if (param === 'inkomen-overschrijving') return { text: 'Inkomen · van eigen rekeningen', lead: dot('tx-dot--own') };
   if (param === 'inkomen-geen') return { text: 'Inkomen · niet gecategoriseerd', lead: dot('tx-dot--uncat') };
   const account = /^gespaard-rekening-(\d+)$/.exec(param ?? '');
-  if (account) return { text: 'Gespaard · ' + (accounts?.get(Number(account[1]))?.name ?? 'spaarrekening'), lead: dot('tx-dot--saved') };
+  if (account) return { text: 'Gespaard · ' + (accounts?.get(Number(account[1]))?.name ?? 'spaarrekening of belegging'), lead: dot('tx-dot--saved') };
   const own = /^(?:inkomen-)?(\d+)(-zelf)?$/.exec(param ?? '');
   const c = own ? tree?.find((x) => String(x.id) === own[1]) : undefined;
   return c ? { text: c.name + (own![2] ? ' zelf' : ''), lead: dot('', { background: catColours(c.colour).bg }) } : { text: 'Categorie' };
@@ -637,9 +637,9 @@ export function Transacties() {
     if (q) {
       title = 'Geen transacties gevonden';
       note = 'Niets voor “' + q + '” ' + (filtersSet ? 'met deze filters.' : 'in deze rekeningen.');
-    } else if (filterAccount && filterAccount.type === 'savings') {
+    } else if (filterAccount && !isCurrent(filterAccount)) {
       title = 'Geen transacties op ' + filterAccount.name;
-      note = 'Een spaarrekening heeft een handmatig saldo. Overschrijvingen ernaar zie je op de rekening waar ze vertrekken.';
+      note = (filterAccount.type === 'savings' ? 'Een spaarrekening heeft een handmatig saldo.' : 'Een belegging heeft geen transacties.') + ' Overschrijvingen ernaar zie je op de rekening waar ze vertrekken.';
     } else if (uncat) {
       title = 'Niets meer te categoriseren';
       note = 'Alle transacties in deze lijst hebben een categorie.';

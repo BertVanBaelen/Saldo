@@ -4,6 +4,7 @@
 // "Komende maanden" (StartForecast.tsx, 0.8-4) holds each account's expected end balance for the next months; the hero and that card lead to Planning.
 // The spending card (0.7-5, StartSpending.tsx) holds the running month's expenses per account, counted as Overzicht counts them.
 // The Vorderingen card (1.3-5, StartReceivables.tsx) holds what is still owed to you and confirms the first repayment in place; it shows when something is open or a repayment waits.
+// The card "Sparen en beleggen" (2.0, StartWealth.tsx) holds the savings and investments; with Vermogen off they stand in the account lists.
 import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
@@ -33,6 +34,7 @@ import { ContributionRow } from './Bijdragen';
 import { StartForecast } from './StartForecast';
 import { hasReceivables, ReceivablesCard } from './StartReceivables';
 import { SpendingCard, SpendingSkeleton, type Spending } from './StartSpending';
+import { WealthCard } from './StartWealth';
 import './Start.css';
 
 const SCOPE_LABEL: Record<Scope, string> = {
@@ -199,6 +201,7 @@ export function SingleHero({ a, today, contributions }: { a: Account; today: str
 
 /** Several accounts: the total is information only; the chip and the tiles judge each account on its own buffer. */
 export function MultiHero({ scope, list, withSavings }: { scope: Scope; list: Account[]; withSavings: boolean }) {
+  const { featureOn } = useApp();
   const total = list.reduce((s, a) => s + a.balance, 0);
   const attention = list.filter((a) => accountState(a) !== 'ok').length;
   return (
@@ -207,7 +210,7 @@ export function MultiHero({ scope, list, withSavings }: { scope: Scope; list: Ac
         <HeroLabel>{'Saldo nu · ' + SCOPE_LABEL[scope]}</HeroLabel>
       </span>
       <span className="hero-amount mono">{eur(total)}</span>
-      <span className="hero-info">Samen, ter info{withSavings ? ' · zonder spaarrekeningen' : ''}</span>
+      <span className="hero-info">Samen, ter info{withSavings ? ' · zonder ' + (featureOn('vermogen') ? 'sparen en beleggen' : 'spaarrekeningen') : ''}</span>
       <span className="hero-accounts">
         <span className="hero-accounts-head">
           <span className="hero-sub">Per rekening</span>
@@ -510,12 +513,15 @@ export function Start() {
   useTitle('Start');
   const { today, scope, alerts, dataVersion, featureOn, refreshShell } = useApp();
   const planning = featureOn('planning');
+  const wealthOn = featureOn('vermogen');
+  /** Whether an account stands in the lists: savings and investments have a card of their own while Vermogen is on. */
+  const listed = (a: Account) => !wealthOn || isCurrent(a);
   const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
   const all = accounts.data;
   const empty = !!all && all.length === 0;
   // Only without accounts: what the first steps need. A request that fails counts as "nothing done yet".
   // The contributions of the shared accounts, loaded once for the hero and the cards. A failure leaves the row out: Start works without it.
-  const sharedIds = (all ?? []).filter(isShared).map((a) => a.id).join(',');
+  const sharedIds = (all ?? []).filter((a) => isShared(a) && listed(a)).map((a) => a.id).join(',');
   const contribs = useAsync<Map<number, Contributions>>(async (signal) => {
     const found = new Map<number, Contributions>();
     await Promise.all(
@@ -571,11 +577,12 @@ export function Start() {
     const inView = all.filter((a) => inScope(a, scope));
     const current = inView.filter(isCurrent);
     const savings = inView.length - current.length;
-    const personal = inView.filter((a) => !isShared(a));
-    const shared = inView.filter(isShared);
+    const personal = inView.filter((a) => listed(a) && !isShared(a));
+    const shared = inView.filter((a) => listed(a) && isShared(a));
     const showPersonal = scope !== 'gedeeld' && personal.length > 0;
     const showShared = scope !== 'persoonlijk' && shared.length > 0;
-    const slots = Number(showSpending) + Number(!!owed) + Number(showPersonal) + Number(showShared);
+    const showWealth = wealthOn && savings > 0;
+    const slots = Number(showSpending) + Number(!!owed) + Number(showPersonal) + Number(showShared) + Number(showWealth);
     // Keyed by scope, so switching re-runs the entry animation as in the mockup.
     body = (
       <Fragment key={scope}>
@@ -601,6 +608,7 @@ export function Start() {
           )}
           {showPersonal && <Personal list={personal} today={today} />}
           {showShared && <Shared list={shared} today={today} contributions={contribs.data} />}
+          {showWealth && <WealthCard scope={scope} accounts={inView.filter((a) => !isCurrent(a))} />}
         </div>
       </Fragment>
     );

@@ -382,7 +382,7 @@ func (t tree) breakdown(detail map[string]int64, which string, accounts []ledger
 		case income && k == "none":
 			rows = append(rows, Row{Key: k, Name: pseudo["none"], Amount: v})
 		case !income && acc != nil:
-			name := "spaarrekening"
+			name := "sparen en beleggen"
 			for _, a := range accounts {
 				if strconv.FormatInt(a.ID, 10) == acc[1] {
 					name = a.Name

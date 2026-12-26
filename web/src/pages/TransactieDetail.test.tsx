@@ -200,7 +200,7 @@ describe('Transactie detail · category', () => {
     stubApi({ transactions: withRow(111, { category: null, categoryOrigin: null }) });
     renderAt('/transacties');
     const dialog = await open('Naar spaarrekening');
-    expect(within(dialog).getByText('Overschrijving naar je spaarrekening. Telt als gespaard, niet als uitgave.')).toBeTruthy();
+    expect(within(dialog).getByText('Overschrijving naar je spaarrekening of belegging. Telt als gespaard, niet als uitgave.')).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: /^Categorie: / })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Niet meetellen in Overzicht' })).toBeNull();
   });
@@ -1094,7 +1094,7 @@ describe('Transactie detail · transfer', () => {
   const transferRow = (transferKind: Transaction['transferKind']) => withRow(111, { category: null, categoryOrigin: null, transferKind });
 
   it.each([
-    ['saved', 'Gespaard', 'Overschrijving naar je spaarrekening. Telt als gespaard, niet als uitgave.'],
+    ['saved', 'Gespaard', 'Overschrijving naar je spaarrekening of belegging. Telt als gespaard, niet als uitgave.'],
     ['shared', 'Naar gedeelde rekening', 'Overschrijving naar de gedeelde rekening. Telt niet als uitgave van je persoonlijke rekening in Alles.'],
     ['internal', 'Tussen je eigen rekeningen', 'Je verplaatst eigen geld tussen twee van je rekeningen. Het telt niet mee in het totaal van Overzicht; per rekening zie je het wel.'],
     // An answer without a kind counts as between own accounts.

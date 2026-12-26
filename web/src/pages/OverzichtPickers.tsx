@@ -58,7 +58,7 @@ export function AccountPicker({ scope, accounts, picked, onPick, onClose }: { sc
       </div>
       <p className="ov-pick-note">
         <Icon name="info" size={15} stroke={2.2} />
-        <span>Spaarrekeningen staan er niet bij: wat je erheen overschrijft, telt als gespaard.</span>
+        <span>Spaarrekeningen en beleggingen staan er niet bij: wat je erheen overschrijft, telt als gespaard.</span>
       </p>
     </>
   );

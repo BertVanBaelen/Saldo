@@ -269,6 +269,7 @@ func serve() error {
 		// to once per user, channel and key. Push is off when opts.Push is nil
 		// (no https public URL).
 		sched.Every(15*time.Minute, "notifications", notifications.Run)
+		sched.Every(10*time.Minute, "prices", opts.Prices.Nightly)
 		// Subscriptions of devices that went idle (signing out deletes them at once).
 		sched.Every(time.Hour, "push-prune", func(ctx context.Context, now time.Time) error {
 			_, err := pushes.Prune(ctx, now.Add(-auth.DeviceIdle))

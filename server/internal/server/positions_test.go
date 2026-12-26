@@ -275,3 +275,24 @@ func TestPositionsWithoutPriceService(t *testing.T) {
 	expectError(t, do(t, h, "POST", tradesPath(etfs), `{"isin":"`+priceISIN+`","kind":"buy","date":"2026-02-02","quantity":1000000,"price":1000000,"costs":0}`),
 		http.StatusServiceUnavailable, "unavailable")
 }
+
+// A new ETF has just brought its year of prices: the round of tonight, which can
+// still come during the day, does not spend a third call on it.
+func TestNewETFWaitsForTheNextNight(t *testing.T) {
+	e, etfs := tradeEnv(t)
+	e.trade(etfs, `{"isin":"`+priceISIN+`","kind":"buy","date":"2026-02-02","quantity":1000000,"price":1000000,"costs":0}`)
+	nightly := func() []string {
+		return e.newCalls(func() {
+			if err := e.s.opts.Prices.Nightly(context.Background(), e.now); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	if calls := nightly(); len(calls) != 0 {
+		t.Errorf("the same day: asked %q", calls)
+	}
+	e.now = e.now.AddDate(0, 0, 1)
+	if calls := nightly(); !slices.Equal(calls, []string{"closes ABCD.AS 2026-11-12"}) {
+		t.Errorf("the next day: asked %q", calls)
+	}
+}

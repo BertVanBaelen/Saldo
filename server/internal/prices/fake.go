@@ -1,6 +1,7 @@
 package prices
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"sync"
@@ -14,6 +15,7 @@ type Fake struct {
 	Listings map[string][]Listing      // by the text searched
 	Prices   map[string][]wealth.Close // by code, oldest first
 	Err      error                     // fails every call with it
+	Errs     map[string]error          // by code, fails Closes of that one
 
 	mu    sync.Mutex
 	calls []string
@@ -42,8 +44,8 @@ func (f *Fake) Search(_ context.Context, _, text string) ([]Listing, error) {
 
 func (f *Fake) Closes(_ context.Context, _, code, from string) ([]wealth.Close, error) {
 	f.record("closes " + code + " " + from)
-	if f.Err != nil {
-		return nil, f.Err
+	if err := cmp.Or(f.Err, f.Errs[code]); err != nil {
+		return nil, err
 	}
 	all, ok := f.Prices[code]
 	if !ok {

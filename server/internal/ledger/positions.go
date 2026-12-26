@@ -148,7 +148,7 @@ func (s *Store) AddTrade(ctx context.Context, viewer, account int64, in TradeInp
 	if err := in.Check(now); err != nil {
 		return Position{}, err
 	}
-	position, err := positionFor(ctx, tx, account, in)
+	position, err := positionFor(ctx, tx, account, in, now)
 	if err != nil {
 		return Position{}, err
 	}
@@ -168,7 +168,7 @@ func (s *Store) AddTrade(ctx context.Context, viewer, account int64, in TradeInp
 // positionFor is the position a new trade belongs to. One for a new ISIN is
 // made here with its closing prices, unless another save was first while the
 // price service was asked: then the trade joins that one.
-func positionFor(ctx context.Context, tx *sql.Tx, account int64, in TradeInput) (int64, error) {
+func positionFor(ctx context.Context, tx *sql.Tx, account int64, in TradeInput, now time.Time) (int64, error) {
 	var l prices.Listing
 	if in.Listing != nil {
 		l = *in.Listing
@@ -182,8 +182,8 @@ func positionFor(ctx context.Context, tx *sql.Tx, account int64, in TradeInput) 
 	if in.Listing == nil {
 		return 0, apperr.ErrNotFound
 	}
-	if err := tx.QueryRowContext(ctx, `INSERT INTO positions (account_id, isin, code, name) VALUES (?, ?, ?, ?) RETURNING id`,
-		account, l.ISIN, l.Code, l.Name).Scan(&id); err != nil {
+	if err := tx.QueryRowContext(ctx, `INSERT INTO positions (account_id, isin, code, name, answered_at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
+		account, l.ISIN, l.Code, l.Name, now.UTC().Format(time.RFC3339)).Scan(&id); err != nil {
 		return 0, err
 	}
 	for _, c := range in.Closes {

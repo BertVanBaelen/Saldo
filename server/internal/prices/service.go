@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -28,7 +29,7 @@ const (
 var ErrNoKey = errors.New("prices: no key")
 
 // KeyState says whether a user has a key, and how their last nightly round went.
-// Outcome and Day are nil until the first round with this key.
+// Outcome and Day are nil until a round with this key had something to say.
 type KeyState struct {
 	Configured bool    `json:"configured"`
 	Outcome    *string `json:"outcome"` // ok, key, limit or offline
@@ -131,8 +132,8 @@ func (s *Service) RemoveKey(ctx context.Context, viewer int64) error {
 func (s *Service) store(ctx context.Context, user int64, sealed []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.db.ExecContext(ctx, `UPDATE users SET price_key_enc = ?, price_day = NULL, price_tries = 0, price_outcome = NULL
-		WHERE id = ?`, sealed, user); err != nil {
+	if _, err := s.db.ExecContext(ctx, `UPDATE users SET price_key_enc = ?, price_day = NULL, price_tries = 0, price_tried_at = NULL,
+		price_outcome = NULL WHERE id = ?`, sealed, user); err != nil {
 		return err
 	}
 	s.forget(user)
@@ -212,11 +213,19 @@ func (s *Service) Year(ctx context.Context, viewer int64, code string) ([]wealth
 	if err != nil {
 		return nil, err
 	}
-	closes, err := s.c.Closes(ctx, key, code, day(s.now().In(clock.Brussels).AddDate(-1, 0, 0)))
+	now := s.now().In(clock.Brussels)
+	closes, err := s.closes(ctx, key, code, day(now.AddDate(-1, 0, 0)), now)
 	if err != nil {
 		return nil, s.failed("year", err)
 	}
 	return closes, nil
+}
+
+// closes asks the closing prices from a day on, without that of today: the
+// exchange may still be open, and the coming night brings the real one.
+func (s *Service) closes(ctx context.Context, key, code, from string, now time.Time) ([]wealth.Close, error) {
+	list, err := s.c.Closes(ctx, key, code, from)
+	return slices.DeleteFunc(list, func(c wealth.Close) bool { return c.Date >= day(now) }), err
 }
 
 // failed logs a call that got no answer. The client's errors are fixed phrases,

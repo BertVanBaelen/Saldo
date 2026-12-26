@@ -26,12 +26,14 @@ const (
 )
 
 // spy is the Fake that also notes the key of every call. With gate set, a search
-// for isinB says so on entered and waits.
+// for isinB says so on entered and waits. during runs while closes are asked; its
+// error is the answer.
 type spy struct {
 	*Fake
 	mu            sync.Mutex
 	keys          []string
 	entered, gate chan struct{}
+	during        func(ctx context.Context, code string) error
 }
 
 func (s *spy) Search(ctx context.Context, key, text string) ([]Listing, error) {
@@ -53,7 +55,11 @@ func (s *spy) Closes(ctx context.Context, key, code, from string) ([]wealth.Clos
 	s.mu.Lock()
 	s.keys = append(s.keys, key)
 	s.mu.Unlock()
-	return s.Fake.Closes(ctx, key, code, from)
+	closes, err := s.Fake.Closes(ctx, key, code, from)
+	if s.during != nil {
+		err = errors.Join(err, s.during(ctx, code))
+	}
+	return closes, err
 }
 
 type fixture struct {
@@ -61,6 +67,7 @@ type fixture struct {
 	t   *testing.T
 	c   *spy
 	d   *sql.DB
+	log *bytes.Buffer
 	now time.Time
 }
 
@@ -87,11 +94,11 @@ func newFixture(t *testing.T) *fixture {
 	}
 	log := &bytes.Buffer{}
 	t.Cleanup(func() {
-		if strings.Contains(log.String(), "SLEUTEL") || strings.Contains(log.String(), isinB) {
-			t.Errorf("the log holds a key or an ISIN: %s", log)
+		if strings.Contains(log.String(), "SLEUTEL") || strings.Contains(log.String(), isinB) || strings.Contains(log.String(), ".AS") {
+			t.Errorf("the log holds a key, an ISIN or a code: %s", log)
 		}
 	})
-	f := &fixture{t: t, d: d, now: time.Date(2026, 11, 18, 19, 0, 0, 0, time.UTC),
+	f := &fixture{t: t, d: d, log: log, now: time.Date(2026, 11, 18, 19, 0, 0, 0, time.UTC),
 		c: &spy{Fake: &Fake{Listings: map[string][]Listing{isinB: {fund}}}, entered: make(chan struct{}, 9)}}
 	f.Service = New(d, box, f.c, func() time.Time { return f.now }, slog.New(slog.NewTextHandler(log, nil)))
 	return f
@@ -138,9 +145,9 @@ func (f *fixture) state(user int64) string {
 	return fmt.Sprint(st.Configured, " ", text(st.Outcome), " ", text(st.Day))
 }
 
-func (f *fixture) exec(q string) {
+func (f *fixture) exec(q string, args ...any) {
 	f.t.Helper()
-	if _, err := f.d.Exec(q); err != nil {
+	if _, err := f.d.Exec(q, args...); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -230,12 +237,12 @@ func TestSaveKey(t *testing.T) {
 func TestKeyStateAndRemoval(t *testing.T) {
 	f := newFixture(t)
 	round := func() {
-		f.exec(`UPDATE users SET price_day = '2026-11-18', price_tries = 3, price_outcome = 'key' WHERE id = 1`)
+		f.exec(`UPDATE users SET price_day = '2026-11-18', price_tries = 3, price_tried_at = '2026-11-18T03:00:00Z', price_outcome = 'key' WHERE id = 1`)
 	}
 	fresh := func(what string) {
 		t.Helper()
 		var tries int
-		if err := f.d.QueryRow(`SELECT price_tries FROM users WHERE id = 1 AND price_day IS NULL AND price_outcome IS NULL`).Scan(&tries); err != nil || tries != 0 {
+		if err := f.d.QueryRow(`SELECT price_tries FROM users WHERE id = 1 AND price_day IS NULL AND price_tried_at IS NULL AND price_outcome IS NULL`).Scan(&tries); err != nil || tries != 0 {
 			t.Errorf("%s: %d tries, %v", what, tries, err)
 		}
 	}
@@ -394,12 +401,13 @@ func TestLookupMemoryIsBounded(t *testing.T) {
 	}
 }
 
+// The close of today is no closing price yet.
 func TestYear(t *testing.T) {
 	f := newFixture(t)
 	f.save(bert, testKey)
 	f.asked("saving", 1)
 	want := []wealth.Close{{Date: "2025-11-19", Price: 1}, {Date: "2026-11-17", Price: 2}}
-	f.c.Prices = map[string][]wealth.Close{"ABCD.AS": append([]wealth.Close{{Date: "2025-11-17", Price: 3}}, want...)}
+	f.c.Prices = map[string][]wealth.Close{"ABCD.AS": append([]wealth.Close{{Date: "2025-11-17", Price: 3}}, append(want, wealth.Close{Date: "2026-11-19", Price: 4})...)}
 	f.now = time.Date(2026, 11, 18, 23, 30, 0, 0, time.UTC) // already the 19th in Brussels
 	got, err := f.Year(context.Background(), bert, "ABCD.AS")
 	if err != nil || !slices.Equal(got, want) {

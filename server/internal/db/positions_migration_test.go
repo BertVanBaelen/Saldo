@@ -31,6 +31,9 @@ func TestMigration0033AddsPositions(t *testing.T) {
 	exec(`INSERT INTO positions (id, account_id, isin, name, broker_ref) VALUES (3, 1, 'XS0000000009', 'Fonds', '10'), (4, 1, NULL, 'Fonds', '11'), (5, 1, NULL, 'Fonds', '12')`)
 	exec(`INSERT INTO trades (position_id, kind, date, quantity, price, amount) VALUES (1, 'buy', '2026-01-02', 1000000, 1184000, 11840), (2, 'buy', '2026-01-02', 1000000, 0, 0)`)
 	exec(`INSERT INTO prices (position_id, date, price) VALUES (1, '2026-01-02', 1184000), (2, '2026-01-02', 1184000)`)
+	// a night: when it was tried last, and which position has its answer
+	exec(`UPDATE users SET price_day = '2026-01-03', price_tries = 1, price_tried_at = '2026-01-03T03:00:00Z', price_outcome = 'ok' WHERE id = 1`)
+	exec(`UPDATE positions SET answered_at = '2026-01-03T03:00:00Z' WHERE id = 1`)
 
 	for name, q := range map[string]string{
 		"an ISIN twice":           `INSERT INTO positions (account_id, isin, name) VALUES (1, 'XS0000000009', 'Fonds')`,

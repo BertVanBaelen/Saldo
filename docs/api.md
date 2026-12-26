@@ -1400,12 +1400,23 @@ These errors are the same on every route that asks the service; nothing is store
 
 `503 unavailable` "Koersen zijn nog niet beschikbaar." when the server runs without the price service.
 
+**Nightly.** Outside demo mode a job checks every 10 minutes and does, once it is past 04:00 (Brussels), one round per user with a key: **one call** per different ETF or share they still hold, however many of their accounts have it, the one with the oldest price first. It asks the last 7 days, or from the last stored closing price when that is older (a year without any); a price the service corrected replaces the stored one, a day it leaves out stays. The closing price of today is never stored, here nor with a new ISIN: the exchange may still be open. A round without a connection is tried again after 30 minutes and then 1 hour, only for what has no answer yet, at most 3 tries a night (kept in the database, so restarts do not reset them). A refused key or the daily limit ends it until the next night; a new key starts afresh. An ETF that is new today has its prices already and waits for the next night. A round takes at most 2 minutes per user. The log gets one line per round with counts, without an ISIN, a code or a key.
+
 #### `GET`, `PUT` and `DELETE /api/prices/key`
 `GET` answers the state of the viewer's own key:
 ```json
 {"configured": true, "outcome": "ok", "day": "2026-12-24"}
 ```
-`outcome` is how the last nightly round went (`ok`, `key`: refused, `limit` or `offline`) and `day` its night; both are `null` without a key and until the first round with this key.
+`outcome` is how the last nightly round went and `day` its night (between midnight and 04:00 still that of the day before):
+
+| `outcome` | The round |
+|---|---|
+| `ok` | reached the end and fetched prices, also when nothing newer came (a weekend, a holiday) or one ETF gave no answer: that one waits for the next night |
+| `key` | the service refused the key |
+| `limit` | the daily limit was reached; what was fetched stays, the rest goes first the next night |
+| `offline` | no connection at the end; what was fetched stays |
+
+Both are `null` without a key, until the first round with this key, when the service knew none of the ETFs, and once there is nothing left to ask after a `limit` or `offline`. A night without anything to ask changes nothing else.
 
 `PUT` takes `{"key": "…"}` (spaces and line ends around it are dropped), checks it with **one call** (a search for a fixed, well-known ISIN) and answers as `GET`. `400 invalid` "Vul de sleutel van je EODHD-account in." for an empty key or more than 100 characters, without a call. A key that was not accepted is not stored and the one before it stays. Demo mode: `400 invalid` "Niet beschikbaar in de demo.".
 

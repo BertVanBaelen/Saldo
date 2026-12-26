@@ -18,6 +18,17 @@ export interface GrowthChartProps {
   growth: string;
 }
 
+/** A figure below the chart: "onbekend" for a growth of 0 that is not known (`unknown` of the server), "deels onbekend" below any other. */
+export function GrowthStat({ label, cents, unknown = false }: { label: string; cents: number; unknown?: boolean }) {
+  return (
+    <span className="rkd-stat">
+      <span className="rkd-stat-label">{label}</span>
+      <span className="mono rkd-stat-value">{unknown && cents === 0 ? 'onbekend' : eur(cents, true)}</span>
+      {unknown && cents !== 0 && <span className="rkd-stat-label">deels onbekend</span>}
+    </span>
+  );
+}
+
 export function GrowthChart({ points, label, value, own, growth }: GrowthChartProps) {
   if (points.length < 2) return <p className="gc-empty">Na je volgende update zie je hier het verloop.</p>;
   const values = points.map((p) => ({ date: p.date, balance: p.value }));

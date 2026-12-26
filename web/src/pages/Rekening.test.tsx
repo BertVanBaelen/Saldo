@@ -490,7 +490,58 @@ describe('Rekening · interest apart from what you put in', () => {
     renderAt('/rekeningen/6');
     await screen.findByRole('heading', { level: 1, name: 'Pensioenfonds' });
     expect(await within(card('Groei')).findByText('groei onbekend')).toBeTruthy();
-    expect(screen.queryByText(/Vul bij Geschiedenis in|Sinds het begin/)).toBeNull();
+    expect(screen.getByText('Sinds het begin: groei onbekend')).toBeTruthy();
+    expect(screen.queryByText(/Vul bij Geschiedenis in|%/)).toBeNull();
+  });
+
+  // € 12.000 on 3 June, € 12.500 on 2 October with nothing filled in, € 12.936 on 18 November with € 400 own.
+  it('says that interest is only partly known, and where to fill in the rest', async () => {
+    const pot: Account = { ...SPAAR, balance: 1293600, balanceDate: '2026-11-18', estimate: null };
+    const growth = {
+      from: '2026-06-03',
+      value: 1293600,
+      own: 1290000,
+      growth: 3600,
+      total: 3600,
+      transfers: [],
+      points: [
+        { date: '2026-06-03', value: 1200000, own: 1200000 },
+        { date: '2026-11-18', value: 1293600, own: 1290000 },
+      ],
+    };
+    stubApi({ accounts: [pot], balances: { 2: [point('2026-06-03', 1200000), point('2026-10-02', 1250000), point('2026-11-18', 1293600, 40000)] }, growth });
+    const first = renderAt('/rekeningen/2');
+    await screen.findByRole('heading', { level: 1, name: 'Spaarrekening' });
+    const box = within(card('Rente'));
+    expect(await box.findByText('sinds 3 juni 2026, boven op wat je zelf spaarde')).toBeTruthy();
+    expect(box.getByText('Deels onbekend. Vul bij Geschiedenis in wat je zelf stortte.')).toBeTruthy();
+    expect([...document.querySelectorAll('.rkd-stat')].map((s) => s.textContent)).toEqual(['Zelf gespaard+€ 12.900,00', 'Rente+€ 36,00deels onbekend']);
+    first.unmount();
+
+    // Who may only read gets the fact, not the way.
+    stubApi({ accounts: [{ ...pot, kind: 'shared', members: GEDEELD.members, role: 'member', permission: 'read' }], growth });
+    renderAt('/rekeningen/2');
+    await screen.findByRole('heading', { level: 1, name: 'Spaarrekening' });
+    expect(await within(card('Rente')).findByText('Deels onbekend.')).toBeTruthy();
+  });
+
+  it('says that a fund without its first own money may have earned something before, on the row too', async () => {
+    stubApi({
+      accounts: [FONDS],
+      balances: { 6: [point('2026-09-02', 120000)] },
+      growth: { from: '2026-09-02', value: 120000, own: 120000, totalUnknown: true, percentTenths: 0, transfers: [], points: [{ date: '2026-09-02', value: 120000, own: 120000 }, { date: '2026-11-18', value: 120000, own: 120000 }] },
+    });
+    renderAt('/rekeningen/6');
+    await screen.findByRole('heading', { level: 1, name: 'Pensioenfonds' });
+    const box = within(card('Groei'));
+    // Since that day it is known: nothing. Since the beginning it is not.
+    expect(await box.findByText('sinds 2 september 2026, boven op wat je zelf inlegde')).toBeTruthy();
+    expect(box.getByText('Sinds het begin: groei onbekend')).toBeTruthy();
+    const form = await update('Waarde bijwerken');
+    expect(form.getByText('Tik op een rij met “groei onbekend” en vul in wat je zelf inlegde.')).toBeTruthy();
+    expect(form.getByRole('listitem').textContent).toBe('2 september 2026€ 1.200,00groei onbekend');
+    const sheet = await tap(form, /2 september 2026/);
+    expect(sheet.getByText('Zo blijft de groei onbekend: alles telt als zelf ingelegd.')).toBeTruthy();
   });
 
   it('says that a balance is estimated from the transfers since', async () => {
@@ -525,6 +576,9 @@ describe('Rekening · interest apart from what you put in', () => {
     // Before that day there was nothing, so what was in on it counts too.
     expect(groei.getByText('+€ 800,00')).toBeTruthy();
     expect(groei.getByText('Sinds het begin: +€ 100,00 · + 12,5 %')).toBeTruthy();
+    // "Alles" has another amount, with the gain it already had on that day, so it does not name the day.
+    fireEvent.click(groei.getByRole('radio', { name: 'Alles' }));
+    expect(await groei.findByText('sinds het begin verloren, los van wat je zelf inlegde')).toBeTruthy();
 
     const box = await update('Waarde bijwerken');
     type(box, 'Waarde', '950');

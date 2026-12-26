@@ -54,12 +54,12 @@ describe('percentText', () => {
 });
 
 describe('overText', () => {
-  it('names the period, or the first day when the first account began later', () => {
+  it('names the period, the first day when the first account began later, or the beginning', () => {
     expect(overText('6m', '2026-05-18', '2026-11-18')).toBe('in 6 maanden');
     expect(overText('6m', '2026-05-19', '2026-11-18')).toBe('sinds 19 mei 2026');
     expect(overText('1y', '2025-11-18', '2026-11-18')).toBe('in 1 jaar');
     expect(overText('1y', '2026-06-03', '2026-11-18')).toBe('sinds 3 juni 2026');
-    expect(overText('all', '2024-01-01', '2026-11-18')).toBe('sinds 1 januari 2024');
+    expect(overText('all', '2024-01-01', '2026-11-18')).toBe('sinds het begin');
   });
 
   it('starts on the last day of a shorter month, as the server does', () => {
@@ -100,7 +100,12 @@ describe('totalText', () => {
   it('says unknown instead of 0 when a balance has no own money filled in', () => {
     expect(totalText(0, null, 'savings', true)).toBe('rente onbekend');
     expect(totalText(0, 0, 'investment', true)).toBe('groei onbekend');
-    expect(totalText(3600, null, 'savings', true)).toBe('+€ 36,00 rente');
     expect(totalText(0, null, 'savings', false)).toBe('€ 0,00 rente');
+  });
+
+  it('says that an amount is only a part, and gives no percentage of it', () => {
+    expect(totalText(3600, null, 'savings', true)).toBe('+€ 36,00 rente · deels\u00a0onbekend');
+    expect(totalText(10000, 91, 'investment', true)).toBe('+€ 100,00 · deels\u00a0onbekend');
+    expect(totalText(-5000, -45, 'investment', true)).toBe('−€ 50,00 verlies · deels\u00a0onbekend');
   });
 });

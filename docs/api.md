@@ -1323,25 +1323,29 @@ The type `receivables` ("Openstaande vorderingen", group `transacties`; push on 
 
 ## Savings and investments (2.0)
 
-Both routes read only. An amount for an account is the same here as `balance` in `GET /api/accounts`. All amounts are cents. `value` is what the account is worth today, `own` the owner's own money in it; `growth` is value minus own money earned over the period, `total` the same since the beginning (a gain an account already had when it was added counts in `total` and in `all`, never in `6m` or `1y`). `period` is `6m`, `1y` or `all`, required (`400` "Kies 6 maanden, 1 jaar of alles."). `from` is the first day of the period, or the first day of the earliest account when that is later; `null` while there is nothing. `points` are `{"date", "value", "own"}`: `from`, then every 7 days counted back from today. A savings account of a bank has its bank balances only: no recognised transfers, growth 0. `unknown` is `true` when an amount after the first one has no own money filled in (for a savings account of a bank: from its second balance): that amount counts as own money, so a growth of 0 then means "not known" and not "nothing earned".
+Both routes read only. An amount for an account is the same here as `balance` in `GET /api/accounts`. All amounts are cents. `value` is what the account is worth today, `own` the owner's own money in it; `growth` is value minus own money earned over the period, `total` the same since the beginning (a gain an account already had when it was added counts in `total` and in `all`, never in `6m` or `1y`). `period` is `6m`, `1y` or `all`, required (`400` "Kies 6 maanden, 1 jaar of alles."). `from` is the first day of the period, or the first day of the earliest account when that is later; `null` while there is nothing. `points` are `{"date", "value", "own"}`: `from`, then every 7 days counted back from today. A savings account of a bank has its bank balances only: no recognised transfers, growth 0.
+
+An amount without own money filled in counts as own money as a whole, so what was earned with it is missing. `unknown` says that of `growth`: such an amount was typed after the first day of the period (after the very first amount for an account that began later). `totalUnknown` says it of `total`: any such amount after the first one, and for an investment the first one too, as the fund may have earned something before (so also in `unknown` when `period` is `all`; the first amount of a savings account is own money). A savings account of a bank never has it filled in. A growth of 0 is then not known, any other only partly.
 
 ### `GET /api/accounts/{id}/growth?period=6m|1y|all`
 ```json
 {"period": "6m", "from": "2026-05-18", "value": 108600, "own": 105000, "growth": 3600, "total": 3600,
- "unknown": false, "percentTenths": null, "points": [{"date": "2026-05-18", "value": 100000, "own": 100000}],
+ "unknown": false, "totalUnknown": false, "today": "2026-11-18", "percentTenths": null,
+ "points": [{"date": "2026-05-18", "value": 100000, "own": 100000}],
  "transfers": [{"date": "2026-11-02", "amount": 5000, "count": 1}], "pricesFrom": null}
 ```
-`percentTenths` is `total` against the most own money that was ever in, in tenths of a percent; `null` for savings (and while no own money was in). `transfers` are the recognised ones per day (net, positive is into the account), all of them whatever the period. `pricesFrom` is always `null` for now. An account the viewer cannot see answers `404`; a current account `400` "Groei bestaat alleen voor sparen en beleggen.".
+`today` is the day the figures are of, in Brussels. `percentTenths` is `total` against the most own money that was ever in, in tenths of a percent; `null` for savings (and while no own money was in). `transfers` are the recognised ones per day (net, positive is into the account), all of them whatever the period. `pricesFrom` is always `null` for now. An account the viewer cannot see answers `404`; a current account `400` "Groei bestaat alleen voor sparen en beleggen.".
 
 ### `GET /api/wealth?scope=&period=6m|1y|all`
 The viewer's savings and investment accounts together; `scope` is `alles` (default), `persoonlijk` or `gedeeld` (else `400` "Kies alles, persoonlijk of gedeeld.").
 ```json
-{"period": "all", "from": "2026-01-01", "value": 223600, "own": 200000, "growth": 23600, "total": 23600, "points": [],
- "investments": {"value": 120000, "growth": 20000, "total": 20000, "unknown": false, "percentTenths": 200},
- "savings": {"value": 103600, "growth": 3600, "total": 3600, "unknown": false},
- "accounts": [{"id": 3, "value": 103600, "total": 3600, "unknown": false, "percentTenths": null}]}
+{"period": "all", "from": "2026-01-01", "value": 223600, "own": 200000, "growth": 23600, "total": 23600,
+ "unknown": false, "totalUnknown": false, "points": [],
+ "investments": {"value": 120000, "growth": 20000, "total": 20000, "unknown": false, "totalUnknown": false, "percentTenths": 200},
+ "savings": {"value": 103600, "growth": 3600, "total": 3600, "unknown": false, "totalUnknown": false},
+ "accounts": [{"id": 3, "value": 103600, "total": 3600, "totalUnknown": false, "percentTenths": null}]}
 ```
-`growth` is over the period everywhere, `total` since the beginning, and `percentTenths` belongs to `total` (`null` for savings). `unknown` of a group is `true` when that of any of its accounts is. Without accounts in the scope: zeros, `from: null` and empty lists.
+`growth` is over the period everywhere, `total` since the beginning, and `percentTenths` belongs to `total` (`null` for savings). A sum is unknown when a part of it is. Without accounts in the scope: zeros, `from: null` and empty lists.
 
 ## Export (1.0-1)
 

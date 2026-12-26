@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
-import { asMember, CATEGORISE_ALERT, CATEGORY_ALERT, CONSENT_ALERT, EB_OFF, EB_ON, FONDS, GEDEELD, ME, MEMBER_ALERT, NO_WEALTH, PENDING, receivable, receivableList, renderAt, repaymentProposal, RULES_ALERT, SPAAR, stubApi, ZICHT } from '../test/helpers';
+import { asMember, CATEGORISE_ALERT, CATEGORY_ALERT, CONSENT_ALERT, EB_OFF, EB_ON, FONDS, GEDEELD, ME, MEMBER_ALERT, NEW_MANUAL, NO_WEALTH, PENDING, receivable, receivableList, renderAt, repaymentProposal, RULES_ALERT, SPAAR, stubApi, ZICHT } from '../test/helpers';
 import type { Account, Alert, FeatureId, GrowthPeriod, ReceivableList, ReceivableQuery, ReportMonths, ReportQuery, Scope, SyncStatus, Wealth } from '../lib/types';
 import { DEFAULT_TABS } from '../app/nav';
 
@@ -871,11 +871,11 @@ describe('Start · Sparen en beleggen (2.0)', () => {
     own: 1370000,
     growth: 111,
     total: 40000,
-    investments: { value: 120000, growth: 55, total: 10000, unknown: false, percentTenths: 91 },
-    savings: { value: 1290000, growth: 56, total: 30000, unknown: false },
+    investments: { value: 120000, growth: 55, total: 10000, unknown: false, totalUnknown: false, percentTenths: 91 },
+    savings: { value: 1290000, growth: 56, total: 30000, unknown: false, totalUnknown: false },
     accounts: [
-      { id: 6, value: 120000, total: 10000, unknown: false, percentTenths: 91 },
-      { id: 2, value: 1290000, total: 30000, unknown: false, percentTenths: null },
+      { id: 6, value: 120000, total: 10000, totalUnknown: false, percentTenths: 91 },
+      { id: 2, value: 1290000, total: 30000, totalUnknown: false, percentTenths: null },
     ],
   });
   const ALL = [ZICHT, SPAAR, FONDS, GEDEELD];
@@ -926,10 +926,22 @@ describe('Start · Sparen en beleggen (2.0)', () => {
   });
 
   it('says that the interest is unknown, and never gives a growth of 0 for it', async () => {
-    stubApi({ accounts: [ZICHT, SPAAR], wealth: () => ({ ...NO_WEALTH, value: 1290000, savings: { value: 1290000, growth: 0, total: 0, unknown: true } }) });
+    stubApi({ accounts: [ZICHT, SPAAR], wealth: () => ({ ...NO_WEALTH, value: 1290000, totalUnknown: true, savings: { value: 1290000, growth: 0, total: 0, unknown: true, totalUnknown: true } }) });
     renderAt('/');
     // No line for investments either: there are none.
     expect(await lines()).toEqual(['€ 12.900,00', 'Sparen€ 12.900,00rente onbekend']);
+  });
+
+  it('says that an amount is only partly known, as Vermogen does', async () => {
+    stubApi({ accounts: [ZICHT, SPAAR], wealth: () => ({ ...NO_WEALTH, value: 1293600, total: 3600, totalUnknown: true, savings: { value: 1293600, growth: 3600, total: 3600, unknown: true, totalUnknown: true } }) });
+    renderAt('/');
+    expect((await lines()).map((l) => l!.replaceAll('\u00a0', ' '))).toEqual(['€ 12.936,00+€ 36,00 · deels onbekend', 'Sparen€ 12.936,00+€ 36,00 rente · deels onbekend']);
+  });
+
+  it('says nothing about growth while no account has an amount', async () => {
+    stubApi({ accounts: [ZICHT, NEW_MANUAL], wealth: () => NO_WEALTH });
+    renderAt('/');
+    expect(await lines()).toEqual(['€ 0,00', 'Sparen€ 0,00']);
   });
 
   it('says nothing about the growth of a savings account of a bank, which has a balance only', async () => {
@@ -940,7 +952,7 @@ describe('Start · Sparen en beleggen (2.0)', () => {
   });
 
   it('says a loss with a minus and a word', async () => {
-    stubApi({ accounts: [ZICHT, FONDS], wealth: () => ({ ...NO_WEALTH, value: 120000, total: -5000, investments: { value: 120000, growth: 0, total: -5000, unknown: false, percentTenths: -40 } }) });
+    stubApi({ accounts: [ZICHT, FONDS], wealth: () => ({ ...NO_WEALTH, value: 120000, total: -5000, investments: { value: 120000, growth: 0, total: -5000, unknown: false, totalUnknown: false, percentTenths: -40 } }) });
     renderAt('/');
     expect(await lines()).toEqual(['€ 1.200,00−€ 50,00 verlies', 'Beleggen€ 1.200,00−€ 50,00 verlies']);
   });

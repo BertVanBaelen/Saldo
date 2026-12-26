@@ -7,6 +7,8 @@ import "slices"
 type Typed struct {
 	Points    []TypedPoint
 	Transfers []Transfer
+	// Investment: it may have earned something before its first amount.
+	Investment bool
 }
 
 // TypedPoint is one typed balance.
@@ -62,9 +64,16 @@ func (t Typed) Opening() int64 {
 	return value - own
 }
 
-// Unknown: the first amount does not count, there was nothing before it to grow.
-func (t Typed) Unknown() bool {
-	return len(t.Points) > 0 && slices.ContainsFunc(t.Points[1:], func(p TypedPoint) bool { return p.OwnIn == nil })
+// Unknown: an amount without own money, typed after from. The first amount only
+// leaves the growth of an investment since the beginning open: on savings it is
+// own money, and a period starts at its value.
+func (t Typed) Unknown(from string) bool {
+	for i, p := range t.Points {
+		if p.OwnIn == nil && p.Date > from && (i > 0 || t.Investment && from == "") {
+			return true
+		}
+	}
+	return false
 }
 
 func (t Typed) OwnDays() []string {

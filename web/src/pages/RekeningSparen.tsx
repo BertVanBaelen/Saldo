@@ -4,7 +4,7 @@
 // Design: design/project/sparen-en-beleggen/Telefoon-Spaarrekening; spec: docs/superpowers/specs/2026-12-25-sparen-en-beleggen-design.md, 1 and 2.
 import { useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
-import { GrowthChart } from '../components/GrowthChart';
+import { GrowthChart, GrowthStat } from '../components/GrowthChart';
 import { Sheet } from '../components/Sheet';
 import { AsyncButton, delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel } from '../components/ui';
 import { canManage, grows, isCurrent, isShared } from '../lib/accounts';
@@ -12,7 +12,7 @@ import { api, errorMessage } from '../lib/api';
 import { dateYear, dayMonth, eur, parseMoney } from '../lib/format';
 import type { Account, BalancePoint, DayTransfers, Growth, GrowthPeriod } from '../lib/types';
 import { useAsync, type AsyncState } from '../lib/useAsync';
-import { gainLine, interest, overText, ownOver, percentText, PERIODS, proposal } from '../lib/wealth';
+import { gainLine, interest, overText, ownOver, PERIODS, proposal, totalText } from '../lib/wealth';
 import { SegmentedControl } from '../ui';
 
 /** What the page calls things: you save on a savings account and put in on an investment, alone or together. */
@@ -63,14 +63,14 @@ export function GrowthCard({ a, growth }: { a: Account; growth: ReturnType<typeo
     );
   } else {
     const last = g.points[g.points.length - 1];
-    // A 0 that rests on a balance without own money is not known.
     const unknown = g.unknown && g.growth === 0;
+    const hint = [g.unknown && !unknown && 'Deels onbekend.', g.unknown && canManage(a) && 'Vul bij Geschiedenis in wat ' + w.didPut + '.'].filter(Boolean).join(' ');
     figure = (
       <>
         <span className={(unknown ? '' : 'mono ') + 'rkg-big' + signed(g.growth)}>{unknown ? w.unknown : eur(g.growth, true)}</span>
         {/* The period of the figures on screen, which stay until those of a newly chosen one are in. */}
         {!unknown && <small>{overText(g.period, g.from, last.date) + (g.growth < 0 ? ' verloren, los van wat ' : ', boven op wat ') + w.did}</small>}
-        {unknown && canManage(a) && <small>{'Vul bij Geschiedenis in wat ' + w.didPut + '.'}</small>}
+        {hint && <small>{hint}</small>}
         {/* Growth lands on the day you typed the balance. */}
         {a.balanceDate && <small>Laatst bijgewerkt op {dateYear(a.balanceDate)}</small>}
       </>
@@ -79,16 +79,10 @@ export function GrowthCard({ a, growth }: { a: Account; growth: ReturnType<typeo
       <>
         <GrowthChart points={g.points} label={w.value + ' tegenover wat ' + w.did} value={w.value} own={w.own} growth={w.growth} />
         <div className="rkd-stats rkg-stats">
-          <span className="rkd-stat">
-            <span className="rkd-stat-label">{w.own}</span>
-            <span className="mono rkd-stat-value">{eur(ownOver(g.period, g.points), true)}</span>
-          </span>
-          <span className="rkd-stat">
-            <span className="rkd-stat-label">{w.growth}</span>
-            <span className="mono rkd-stat-value">{unknown ? 'onbekend' : eur(g.growth, true)}</span>
-          </span>
+          <GrowthStat label={w.own} cents={ownOver(g.period, g.points)} />
+          <GrowthStat label={w.growth} cents={g.growth} unknown={g.unknown} />
         </div>
-        {g.percentTenths !== null && !(g.unknown && g.total === 0) && <p className="rkd-help">{'Sinds het begin: ' + eur(g.total, true) + ' · ' + percentText(g.percentTenths)}</p>}
+        {g.percentTenths !== null && <p className="rkd-help">{'Sinds het begin: ' + totalText(g.total, g.percentTenths, w.kind, g.totalUnknown)}</p>}
       </>
     );
   }
@@ -295,7 +289,12 @@ export function UpdateCard({ a, points, transfers, onSaved }: { a: Account; poin
   const rows = points
     .map((p, i) => {
       const prev = points[i - 1];
-      return { p, first: !prev, gain: !prev ? null : current ? p.balance - prev.balance : interest(p.balance, prev.balance, p.ownIn) };
+      return {
+        p,
+        // The first amount has nothing to compare with, but a fund may already have earned something then.
+        unknown: !current && p.ownIn === null && (!!prev || w.kind === 'investment'),
+        gain: !prev ? null : current ? p.balance - prev.balance : interest(p.balance, prev.balance, p.ownIn),
+      };
     })
     .reverse();
   if (!edits && !rows.length) return null;
@@ -310,13 +309,13 @@ export function UpdateCard({ a, points, transfers, onSaved }: { a: Account; poin
       : 'Wat meer is dan wat ' + w.didPut + ', telt als ' + (w.kind === 'investment' ? 'winst' : 'rente');
   const list = rows.length > 0 && (
     <ul className="rkd-upd-list">
-      {rows.map(({ p, first, gain }) => {
+      {rows.map(({ p, unknown, gain }) => {
         const cells = (
           <>
             <span className="rkd-upd-date">{dateYear(p.date)}</span>
             <span className="mono rkd-upd-amount">{eur(p.balance)}</span>
             {gain === null ? (
-              <span className="rkd-upd-diff muted">{first ? 'begin' : w.unknown}</span>
+              <span className="rkd-upd-diff muted">{unknown ? w.unknown : 'begin'}</span>
             ) : (
               <span className={'mono rkd-upd-diff' + (signed(gain) || ' muted')}>
                 {eur(gain, true)}
@@ -359,7 +358,7 @@ export function UpdateCard({ a, points, transfers, onSaved }: { a: Account; poin
           <h3 className="label rkd-sub-label">Geschiedenis</h3>
           {!current && (
             <p className="rkd-help">
-              {rows.some((r) => !r.first && r.gain === null)
+              {rows.some((r) => r.unknown)
                 ? 'Tik op een rij met “' + w.unknown + '” en vul in wat ' + w.didPut + '.'
                 : 'Tik op een rij om ze te verbeteren.'}
             </p>

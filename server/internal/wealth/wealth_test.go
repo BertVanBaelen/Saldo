@@ -86,15 +86,33 @@ func TestTypedUnknown(t *testing.T) {
 	checkGrowth(t, []Line{l}, "", "2026-02-10", 0)
 }
 
-// The first amount says nothing about growth; any later one without own money leaves it unknown.
+// What a period earned is unknown when an amount inside it, after its first day, has no own money filled in.
 func TestUnknown(t *testing.T) {
-	first, later, filled := TypedPoint{"2026-01-10", 1000, nil}, TypedPoint{"2026-02-10", 2000, nil}, TypedPoint{"2026-03-10", 2100, c(0)}
-	for _, tc := range []struct {
-		points []TypedPoint
-		want   bool
-	}{{nil, false}, {[]TypedPoint{first}, false}, {[]TypedPoint{first, filled}, false}, {[]TypedPoint{first, later, filled}, true}} {
-		if got := Unknown([]Line{Typed{}, Typed{Points: tc.points}}); got != tc.want {
-			t.Errorf("Unknown(%v) = %v", tc.points, got)
+	june, october, november := TypedPoint{"2026-06-03", 1200000, nil}, TypedPoint{"2026-10-02", 1250000, nil}, TypedPoint{"2026-11-18", 1293600, c(40000)}
+	pot := Typed{Points: []TypedPoint{june, october, november}}
+	checkGrowth(t, []Line{pot}, "", "2026-11-18", 3600)
+	old := Typed{Points: []TypedPoint{{"2024-01-01", 1000, nil}, {"2024-06-01", 2000, nil}, {"2026-10-01", 2100, c(0)}}}
+	first := []TypedPoint{june, {"2026-10-02", 1210000, c(0)}}
+	for name, tc := range map[string]struct {
+		line Typed
+		from string
+		want bool
+	}{
+		"nothing yet":                       {Typed{}, "", false},
+		"savings, since the beginning":      {pot, "", true},
+		"savings, 6 months":                 {pot, "2026-05-18", true},
+		"savings, from that day itself":     {pot, "2026-10-02", false},
+		"an old one, since the beginning":   {old, "", true},
+		"an old one, 6 months":              {old, "2026-05-18", false},
+		"first of savings":                  {Typed{Points: first}, "", false},
+		"first of a fund, all":              {Typed{Points: first, Investment: true}, "", true},
+		"first of a fund, 6 months":         {Typed{Points: first, Investment: true}, "2026-05-18", false},
+		"first of a fund, filled in":        {Typed{Points: []TypedPoint{{"2026-06-03", 1000, c(800)}}, Investment: true}, "", false},
+		"a later one of a fund, 6 months":   {Typed{Points: pot.Points, Investment: true}, "2026-05-18", true},
+		"a fund that began before 6 months": {Typed{Points: old.Points[:1], Investment: true}, "2026-05-18", false},
+	} {
+		if got := Unknown([]Line{Typed{}, tc.line}, tc.from); got != tc.want {
+			t.Errorf("%s: %v", name, got)
 		}
 	}
 }

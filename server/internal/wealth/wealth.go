@@ -13,7 +13,7 @@ type Line interface {
 	At(day string) (value, own int64) // at the end of the day; 0, 0 before Start
 	Opening() int64                   // the gain it already had when it was added
 	OwnDays() []string                // the days its own money changed, oldest first
-	Unknown() bool                    // an amount after the first says nothing about own money, so growth may be missing
+	Unknown(from string) bool         // whether growth since the end of from ("" is all) misses a part it does not know
 }
 
 // Point is one day of a chart.
@@ -67,8 +67,10 @@ func Growth(lines []Line, from, to string) int64 {
 	return total
 }
 
-// Unknown says whether what any of the lines earned is not fully known.
-func Unknown(lines []Line) bool { return slices.ContainsFunc(lines, Line.Unknown) }
+// Unknown says whether the Growth from from on is not fully known for any of the lines.
+func Unknown(lines []Line, from string) bool {
+	return slices.ContainsFunc(lines, func(l Line) bool { return l.Unknown(from) })
+}
 
 // Percent is the growth since the beginning against the most own money that was
 // in at the end of any day, in tenths of a percent; nil while none ever was.

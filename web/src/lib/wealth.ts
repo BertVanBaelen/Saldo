@@ -15,14 +15,16 @@ function monthsBack(today: string, months: number): string {
   return new Date(Math.min(Date.UTC(y, m - 1 - months, d), Date.UTC(y, m - months, 0))).toISOString().slice(0, 10);
 }
 
-/** Whether there was nothing before `from`: always for everything, and for a period the first account began in. */
+/** Whether there was nothing before `from`: always for "Alles", and for a period the first account began in. */
 const fromNothing = (period: GrowthPeriod, from: string, today: string) => period === 'all' || from > monthsBack(today, period === '6m' ? 6 : 12);
 
 /**
- * What a growth is over: "in 1 jaar", or "sinds 3 juni 2026" for everything and for an account that began only later.
+ * What a growth is over: "in 1 jaar", or "sinds 3 juni 2026" when the first account began only later. "Alles" names no day: a fund counts
+ * there what it had already earned on its first one, and over a period it does not.
  * `from` and `today`: the first day of the figures and their last, the server's today.
  */
 export function overText(period: GrowthPeriod, from: string, today: string): string {
+  if (period === 'all') return 'sinds het begin';
   if (fromNothing(period, from, today)) return 'sinds ' + dateYear(from);
   return period === '6m' ? 'in 6 maanden' : 'in 1 jaar';
 }
@@ -61,11 +63,12 @@ export function percentText(tenths: number): string {
 }
 
 /**
- * What was earned since the beginning: "+€ 300,00 rente", "+€ 460,00 · + 9,2 %", "−€ 50,00 verlies · − 4,5 %", or "rente onbekend" instead of
- * a 0 that Saldo does not know (`unknown` of the server). The percentage never breaks over two lines.
+ * What was earned since the beginning: "+€ 300,00 rente", "+€ 460,00 · + 9,2 %", "−€ 50,00 verlies · − 4,5 %". `unknown` (`totalUnknown` of
+ * the server) makes it "rente onbekend" instead of 0, or "+€ 36,00 rente · deels onbekend", without a percentage of a part. What follows the
+ * dot never breaks over two lines.
  */
 export function totalText(total: number, percentTenths: number | null, kind: 'savings' | 'investment', unknown: boolean): string {
   if (unknown && total === 0) return kind === 'savings' ? 'rente onbekend' : 'groei onbekend';
-  if (kind === 'savings') return eur(total, true) + ' rente';
-  return eur(total, true) + (total < 0 ? ' verlies' : '') + (percentTenths === null ? '' : ' · ' + percentText(percentTenths).replaceAll(' ', '\u00a0'));
+  const more = unknown ? 'deels onbekend' : percentTenths === null ? '' : percentText(percentTenths);
+  return eur(total, true) + (kind === 'savings' ? ' rente' : total < 0 ? ' verlies' : '') + (more && ' · ' + more.replaceAll(' ', '\u00a0'));
 }

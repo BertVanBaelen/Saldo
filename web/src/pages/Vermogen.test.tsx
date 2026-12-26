@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Account, GrowthPeriod, Scope, Wealth } from '../lib/types';
-import { FONDS, GEDEELD, NEW_MANUAL, renderAt, SPAAR, stubApi, ZICHT } from '../test/helpers';
+import { FONDS, GEDEELD, NEW_MANUAL, NO_WEALTH, renderAt, SPAAR, stubApi, ZICHT } from '../test/helpers';
 
 const ADD = '/rekeningen?toevoegen=handmatig';
 
@@ -10,9 +10,11 @@ const TOTALS = {
   value: 1410000,
   own: 1370000,
   total: 40000,
+  unknown: false,
+  totalUnknown: false,
   accounts: [
-    { id: 6, value: 120000, total: 10000, unknown: false, percentTenths: 91 },
-    { id: 2, value: 1290000, total: 30000, unknown: false, percentTenths: null },
+    { id: 6, value: 120000, total: 10000, totalUnknown: false, percentTenths: 91 },
+    { id: 2, value: 1290000, total: 30000, totalUnknown: false, percentTenths: null },
   ],
 };
 /** What each period says of its own: over six months the fund lost money. */
@@ -28,8 +30,8 @@ const wealth = (_scope: Scope, period: GrowthPeriod): Wealth => {
     period,
     from,
     growth,
-    investments: { value: 120000, growth: koers, total: 10000, unknown: false, percentTenths: 91 },
-    savings: { value: 1290000, growth: rente, total: 30000, unknown: false },
+    investments: { value: 120000, growth: koers, total: 10000, unknown: false, totalUnknown: false, percentTenths: 91 },
+    savings: { value: 1290000, growth: rente, total: 30000, unknown: false, totalUnknown: false },
     points: [
       { date: from, value: start[0], own: start[1] },
       { date: '2026-11-11', value: 1390000, own: 1365000 },
@@ -104,7 +106,7 @@ describe('Vermogen', () => {
     expect(await box.findByRole('alert')).toBeTruthy();
     expect((await hero()).getByText('€ 14.100,00')).toBeTruthy();
     fireEvent.click(box.getByRole('button', { name: /Opnieuw/ }));
-    expect(await box.findByText('sinds 1 januari 2024, zonder wat je zelf inlegde')).toBeTruthy();
+    expect(await box.findByText('sinds het begin, zonder wat je zelf inlegde')).toBeTruthy();
     // Everything adds up to the value: 13.700 + 100 + 300 = 14.100.
     expect(figures('.rkd-stat')).toEqual(['Zelf ingelegd+€ 13.700,00', 'Koerswinst+€ 100,00', 'Rente+€ 300,00']);
   });
@@ -128,7 +130,7 @@ describe('Vermogen', () => {
       accounts: [...BOTH, spare, bank, NEW_MANUAL],
       wealth: (scope, period) => ({
         ...wealth(scope, period),
-        accounts: [...TOTALS.accounts, { id: 8, value: 420000, total: -1200, unknown: false, percentTenths: null }, { id: 9, value: 196882, total: 0, unknown: true, percentTenths: null }, { id: 7, value: 0, total: 0, unknown: false, percentTenths: null }],
+        accounts: [...TOTALS.accounts, { id: 8, value: 420000, total: -1200, totalUnknown: false, percentTenths: null }, { id: 9, value: 196882, total: 0, totalUnknown: true, percentTenths: null }, { id: 7, value: 0, total: 0, totalUnknown: false, percentTenths: null }],
       }),
     });
     renderAt('/vermogen');
@@ -149,9 +151,9 @@ describe('Vermogen', () => {
       wealth: (_scope, period) => ({
         ...wealth('alles', period),
         growth: -5000,
-        investments: { value: 120000, growth: -5000, total: -5000, unknown: false, percentTenths: -40 },
-        savings: { value: 0, growth: 0, total: 0, unknown: false },
-        accounts: [{ id: 6, value: 120000, total: -5000, unknown: false, percentTenths: -40 }],
+        investments: { value: 120000, growth: -5000, total: -5000, unknown: false, totalUnknown: false, percentTenths: -40 },
+        savings: { value: 0, growth: 0, total: 0, unknown: false, totalUnknown: false },
+        accounts: [{ id: 6, value: 120000, total: -5000, totalUnknown: false, percentTenths: -40 }],
       }),
     });
     renderAt('/vermogen');
@@ -169,9 +171,10 @@ describe('Vermogen', () => {
       wealth: (scope, period) => ({
         ...wealth(scope, period),
         growth: 0,
-        investments: { value: 0, growth: 0, total: 0, unknown: false, percentTenths: null },
-        savings: { value: 1290000, growth: 0, total: 0, unknown: true },
-        accounts: [{ id: 2, value: 1290000, total: 0, unknown: true, percentTenths: null }],
+        unknown: true,
+        investments: { value: 0, growth: 0, total: 0, unknown: false, totalUnknown: false, percentTenths: null },
+        savings: { value: 1290000, growth: 0, total: 0, unknown: true, totalUnknown: true },
+        accounts: [{ id: 2, value: 1290000, total: 0, totalUnknown: true, percentTenths: null }],
       }),
     });
     renderAt('/vermogen');
@@ -183,12 +186,57 @@ describe('Vermogen', () => {
     expect(document.body.textContent).not.toContain('€ 0,00');
   });
 
-  it('says "Samen ingelegd" under Gedeeld', async () => {
-    const shared: Account = { ...SPAAR, kind: 'shared', members: GEDEELD.members };
-    stubApi({ accounts: [FONDS, shared], wealth });
+  // € 12.000 on 3 June, € 12.500 on 2 October with nothing filled in, € 12.936 on 18 November with € 400 own.
+  it('says that growth is only partly known, and gives no percentage of it', async () => {
+    const pot: Account = { ...SPAAR, balance: 1293600, balanceDate: '2026-11-18', estimate: null };
+    stubApi({
+      accounts: [pot, FONDS],
+      wealth: (scope, period) => ({
+        ...wealth(scope, period),
+        from: '2026-06-03',
+        value: 1413600,
+        own: 1400000,
+        growth: 13600,
+        total: 13600,
+        unknown: true,
+        totalUnknown: true,
+        investments: { value: 120000, growth: 10000, total: 10000, unknown: false, totalUnknown: true, percentTenths: 91 },
+        savings: { value: 1293600, growth: 3600, total: 3600, unknown: true, totalUnknown: true },
+        accounts: [
+          { id: 2, value: 1293600, total: 3600, totalUnknown: true, percentTenths: null },
+          { id: 6, value: 120000, total: 10000, totalUnknown: true, percentTenths: 91 },
+        ],
+      }),
+    });
+    renderAt('/vermogen');
+    const box = await grown();
+    expect(figures('.hero-tile')).toEqual(['Beleggen€ 1.200,00+€ 100,00 · deels onbekend', 'Sparen€ 12.936,00+€ 36,00 rente · deels onbekend']);
+    expect(text(row(/Spaarrekening/))).toBe('Spaarrekening€ 12.936,00Bijgewerkt 18 nov+€ 36,00 rente · deels onbekend');
+    expect(text(row(/Pensioenfonds/))).toContain('+€ 100,00 · deels onbekend');
+    expect(text(box.getByText('+€ 136,00').parentElement!)).toBe('Gegroeid+€ 136,00sinds 3 juni 2026, zonder wat je zelf inlegdedeels onbekend');
+    // Over the period the fund is known.
+    expect(figures('.rkd-stat').slice(1)).toEqual(['Koerswinst+€ 100,00', 'Rente+€ 36,00deels onbekend']);
+  });
+
+  it('says nothing about growth while no account of a kind has an amount', async () => {
+    stubApi({ accounts: [{ ...NEW_MANUAL }], wealth: (_scope, period) => ({ ...NO_WEALTH, period, accounts: [{ id: 7, value: 0, total: 0, totalUnknown: false, percentTenths: null }] }) });
     renderAt('/vermogen');
     await hero();
+    expect(figures('.hero-tile')).toEqual(['Sparen€ 0,00']);
+  });
+
+  it('says "Samen ingelegd" when all of it is shared, under Gedeeld and under Alles', async () => {
+    const shared: Account = { ...SPAAR, kind: 'shared', members: GEDEELD.members };
+    const onlyShared = (scope: Scope, period: GrowthPeriod): Wealth => ({ ...wealth(scope, period), accounts: TOTALS.accounts.slice(scope === 'gedeeld' ? 1 : 0) });
+    stubApi({ accounts: [FONDS, shared], wealth: onlyShared });
+    const first = renderAt('/vermogen');
+    expect((await grown()).getByText('in 1 jaar, zonder wat je zelf inlegde')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Gedeeld' }));
+    await screen.findByText('in 1 jaar, zonder wat jullie samen inlegden');
+    first.unmount();
+
+    stubApi({ accounts: [shared], wealth: (scope, period) => ({ ...wealth(scope, period), accounts: TOTALS.accounts.slice(1) }) });
+    renderAt('/vermogen');
     const box = await grown();
     expect(await box.findByText('in 1 jaar, zonder wat jullie samen inlegden')).toBeTruthy();
     expect(figures('.rkd-stat')[0]).toBe('Samen ingelegd+€ 3.790,00');
@@ -197,7 +245,7 @@ describe('Vermogen', () => {
 
   it('asks for a first amount while no account has one', async () => {
     const fund: Account = { ...FONDS, balance: 0, balanceDate: null };
-    stubApi({ accounts: [fund], wealth: (_scope, period) => ({ ...wealth('alles', period), from: null, growth: 0, points: [], accounts: [{ id: 6, value: 0, total: 0, unknown: false, percentTenths: null }] }) });
+    stubApi({ accounts: [fund], wealth: (_scope, period) => ({ ...wealth('alles', period), from: null, growth: 0, points: [], accounts: [{ id: 6, value: 0, total: 0, totalUnknown: false, percentTenths: null }] }) });
     renderAt('/vermogen');
     const box = await grown();
     expect(box.getByText('Open een rekening en vul in hoeveel erop staat. Daarna zie je hier hoeveel het groeit.')).toBeTruthy();

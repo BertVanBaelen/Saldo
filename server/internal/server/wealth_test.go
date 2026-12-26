@@ -12,23 +12,26 @@ import (
 func wealthFixture(t *testing.T) (e *bankEnv, pot, fund int64) {
 	t.Helper()
 	e = newBankEnv(t)
-	add := func(body string, balances ...string) int64 {
-		r := e.as(e.bert, "POST", "/api/accounts", body)
-		if r.status != http.StatusCreated {
-			t.Fatalf("create: %d %s", r.status, r.body)
-		}
-		a := decode[ledger.Account](t, r.body).ID
-		for _, b := range balances {
-			if r := e.as(e.bert, "PUT", "/api/accounts/"+id(a)+"/balance", b); r.status != http.StatusOK {
-				t.Fatalf("balance: %d %s", r.status, r.body)
-			}
-		}
-		return a
-	}
-	pot = add(`{"name":"Potje","type":"savings","iban":"BE83363012345615"}`,
+	pot = e.addWealth(`{"name":"Potje","type":"savings","iban":"BE83363012345615"}`,
 		`{"balance":100000,"ownIn":100000,"date":"2026-01-01"}`, `{"balance":103600,"ownIn":0,"date":"2026-10-01"}`)
-	fund = add(`{"name":"Fonds","type":"investment","tracking":"total"}`, `{"balance":120000,"ownIn":100000,"date":"2026-08-01"}`)
+	fund = e.addWealth(`{"name":"Fonds","type":"investment","tracking":"total"}`, `{"balance":120000,"ownIn":100000,"date":"2026-08-01"}`)
 	return e, pot, fund
+}
+
+// addWealth makes an account of Bert with these balances.
+func (e *bankEnv) addWealth(body string, balances ...string) int64 {
+	e.t.Helper()
+	r := e.as(e.bert, "POST", "/api/accounts", body)
+	if r.status != http.StatusCreated {
+		e.t.Fatalf("create: %d %s", r.status, r.body)
+	}
+	a := decode[ledger.Account](e.t, r.body).ID
+	for _, b := range balances {
+		if r := e.as(e.bert, "PUT", "/api/accounts/"+id(a)+"/balance", b); r.status != http.StatusOK {
+			e.t.Fatalf("balance: %d %s", r.status, r.body)
+		}
+	}
+	return a
 }
 
 func (e *bankEnv) getOK(path string) string {
@@ -92,9 +95,9 @@ func TestWealthRoute(t *testing.T) {
 			t.Errorf("%s points: %+v", period, got.Points)
 		}
 	}
-	equalJSON(t, e.getOK("/api/wealth?scope=gedeeld&period=6m"), `{"period":"6m","from":null,"value":0,"own":0,"growth":0,"total":0,"points":[],
-		"investments":{"value":0,"growth":0,"total":0,"unknown":false,"percentTenths":null},
-		"savings":{"value":0,"growth":0,"total":0,"unknown":false},"accounts":[]}`)
+	equalJSON(t, e.getOK("/api/wealth?scope=gedeeld&period=6m"), `{"period":"6m","from":null,"value":0,"own":0,"growth":0,"total":0,"unknown":false,"totalUnknown":false,"points":[],
+		"investments":{"value":0,"growth":0,"total":0,"unknown":false,"totalUnknown":false,"percentTenths":null},
+		"savings":{"value":0,"growth":0,"total":0,"unknown":false,"totalUnknown":false},"accounts":[]}`)
 	if got := decode[wealthBody](t, e.getOK("/api/wealth?scope=persoonlijk&period=all")); got.Value != balances {
 		t.Errorf("persoonlijk: %+v", got)
 	}
@@ -110,20 +113,6 @@ func TestWealthRoute(t *testing.T) {
 	if got := decode[wealthBody](t, e.getOK("/api/wealth?scope=persoonlijk&period=all")); got.Value != balances ||
 		len(got.Accounts) != 2 || got.Accounts[0].ID != pot || got.Accounts[1].ID != fund {
 		t.Errorf("persoonlijk without it: %+v", got)
-	}
-	// a second balance without own money: what the pot earned with it is unknown, and so is the interest of the group
-	if got := decode[wealthBody](t, e.getOK("/api/wealth?period=all")); got.Savings.Unknown || got.Accounts[0].Unknown || got.Accounts[2].Unknown {
-		t.Errorf("nothing is unknown yet: %+v", got)
-	}
-	if r := e.as(e.bert, "PUT", "/api/accounts/"+id(pot)+"/balance", `{"balance":110000,"date":"2026-11-10"}`); r.status != http.StatusOK {
-		t.Fatalf("balance: %d %s", r.status, r.body)
-	}
-	got := decode[wealthBody](t, e.getOK("/api/wealth?period=all"))
-	if !got.Savings.Unknown || got.Investments.Unknown || !got.Accounts[0].Unknown || got.Accounts[1].Unknown || got.Accounts[2].Unknown || got.Total != 23600 {
-		t.Errorf("unknown: %+v", got)
-	}
-	if g := decode[growthBody](t, e.getOK("/api/accounts/"+id(pot)+"/growth?period=all")); !g.Unknown || g.Growth != 3600 {
-		t.Errorf("unknown of the pot: %+v", g)
 	}
 	expectError(t, e.as(e.bert, "GET", "/api/wealth?period=2y", ""), http.StatusBadRequest, "invalid")
 	expectError(t, e.as(e.bert, "GET", "/api/wealth?period=all&scope=x", ""), http.StatusBadRequest, "invalid")
@@ -144,7 +133,7 @@ func TestGrowthRoute(t *testing.T) {
 		t.Errorf("transfers: %+v", got.Transfers)
 	}
 	equalJSON(t, e.getOK(path(fund, "6m")), `{"period":"6m","from":"2026-08-01","value":120000,"own":100000,"growth":0,"total":20000,
-		"unknown":false,"percentTenths":200,"transfers":[],"pricesFrom":null,"points":`+jsonBody(decode[growthBody](t, e.getOK(path(fund, "6m"))).Points)+`}`)
+		"today":"2026-11-18","unknown":false,"totalUnknown":false,"percentTenths":200,"transfers":[],"pricesFrom":null,"points":`+jsonBody(decode[growthBody](t, e.getOK(path(fund, "6m"))).Points)+`}`)
 	if got := decode[growthBody](t, e.getOK(path(fund, "all"))); got.Growth != 20000 || len(got.Points) == 0 || got.Points[0].Date != "2026-08-01" {
 		t.Errorf("fund since the beginning: %+v", got)
 	}
@@ -155,4 +144,40 @@ func TestGrowthRoute(t *testing.T) {
 	r = e.as(e.bert, "GET", path(pot, ""), "")
 	equalJSON(t, r.body, `{"error":{"code":"invalid","message":"Kies 6 maanden, 1 jaar of alles."}}`)
 	expectError(t, e.as(e.partner, "GET", path(pot, "all"), ""), http.StatusNotFound, "not_found")
+}
+
+// Growth that is not or only partly known, over the period and since the beginning.
+func TestWealthUnknown(t *testing.T) {
+	e := newBankEnv(t)
+	pot := e.addWealth(`{"name":"Potje","type":"savings"}`,
+		`{"balance":1200000,"date":"2026-06-03"}`, `{"balance":1250000,"date":"2026-10-02"}`, `{"balance":1293600,"ownIn":40000,"date":"2026-11-18"}`)
+	old := e.addWealth(`{"name":"Oud","type":"savings"}`,
+		`{"balance":1000,"date":"2024-01-01"}`, `{"balance":2000,"date":"2024-06-01"}`, `{"balance":2100,"ownIn":0,"date":"2026-10-01"}`)
+	fund := e.addWealth(`{"name":"Fonds","type":"investment","tracking":"total"}`, `{"balance":120000,"date":"2026-09-02"}`)
+	for _, tc := range []struct {
+		account        int64
+		period         string
+		growth, total  int64
+		unknown, since bool
+	}{
+		{pot, "6m", 3600, 3600, true, true},
+		{old, "6m", 100, 100, false, true},
+		{old, "all", 100, 100, true, true},
+		{fund, "6m", 0, 0, false, true},
+		{fund, "all", 0, 0, true, true},
+	} {
+		got := decode[growthBody](t, e.getOK("/api/accounts/"+id(tc.account)+"/growth?period="+tc.period))
+		if got.Growth != tc.growth || got.Total != tc.total || got.Unknown != tc.unknown || got.TotalUnknown != tc.since || got.Today != "2026-11-18" {
+			t.Errorf("%d over %s: %+v", tc.account, tc.period, got)
+		}
+	}
+	got := decode[wealthBody](t, e.getOK("/api/wealth?period=6m"))
+	if !got.Unknown || !got.TotalUnknown || !got.Savings.Unknown || !got.Savings.TotalUnknown || got.Investments.Unknown || !got.Investments.TotalUnknown {
+		t.Errorf("wealth: %+v", got)
+	}
+	for _, a := range got.Accounts {
+		if !a.TotalUnknown {
+			t.Errorf("account: %+v", a)
+		}
+	}
 }

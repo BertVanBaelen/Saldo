@@ -74,7 +74,7 @@ func (s *Store) loadLines(ctx context.Context, viewer int64, list []Account, now
 	}
 	for i := range list {
 		a := &list[i]
-		a.line.Transfers = transfers[a.ID]
+		a.line.Transfers, a.line.Investment = transfers[a.ID], a.Type == "investment"
 		for _, p := range points[a.ID] {
 			a.line.Points = append(a.line.Points, wealth.TypedPoint{Date: p.Date, Balance: p.Balance, OwnIn: p.OwnIn})
 		}

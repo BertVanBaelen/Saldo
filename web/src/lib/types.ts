@@ -248,13 +248,17 @@ interface WealthFigures {
   own: number;
   growth: number;
   total: number;
+  /** A balance has no own money filled in, so what it earned is not in `growth`: a 0 is not known, anything else only partly. */
+  unknown: boolean;
+  /** The same for `total`. */
+  totalUnknown: boolean;
   points: { date: string; value: number; own: number }[];
 }
 
 /** GET /api/accounts/{id}/growth. */
 export interface Growth extends WealthFigures {
-  /** A balance after the first has no own money filled in: a growth of 0 is then not known, not nothing. Also on `Wealth`. */
-  unknown: boolean;
+  /** The day the figures are of, on the server; an app left open past midnight has an older one. */
+  today: string;
   /** `total` in tenths of a percent; `null` for savings. */
   percentTenths: number | null;
   /** Every recognised transfer, whatever the period. */
@@ -264,9 +268,9 @@ export interface Growth extends WealthFigures {
 
 /** GET /api/wealth. */
 export interface Wealth extends WealthFigures {
-  investments: { value: number; growth: number; total: number; unknown: boolean; percentTenths: number | null };
-  savings: { value: number; growth: number; total: number; unknown: boolean };
-  accounts: { id: number; value: number; total: number; unknown: boolean; percentTenths: number | null }[];
+  investments: { value: number; growth: number; total: number; unknown: boolean; totalUnknown: boolean; percentTenths: number | null };
+  savings: { value: number; growth: number; total: number; unknown: boolean; totalUnknown: boolean };
+  accounts: { id: number; value: number; total: number; totalUnknown: boolean; percentTenths: number | null }[];
 }
 
 /** Answer of DELETE /api/connections/{id}: account ids. */

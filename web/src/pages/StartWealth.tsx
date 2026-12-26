@@ -46,19 +46,19 @@ export function WealthCard({ scope, accounts }: { scope: Scope; accounts: Accoun
   else {
     const { investments, savings } = w;
     const saved = accounts.filter((a) => a.type === 'savings');
-    const invests = saved.length < accounts.length;
-    // As in Vermogen: nothing to say about the savings account of a bank, which has a balance only.
-    const earns = savings.unknown || saved.some(grows);
+    const invested = accounts.filter((a) => a.type !== 'savings');
+    // As in Vermogen: nothing to say without an amount, or about the savings account of a bank with only one balance.
+    const earns = (list: Account[]) => list.some((a) => grows(a) && a.balanceDate);
     // The sum has no growth of 0 when that is only not known: the line of the kind says so.
-    const grew = w.total !== 0 || ((invests || earns) && !investments.unknown && !savings.unknown);
+    const grew = w.total !== 0 || (earns(accounts) && !w.totalUnknown);
     body = (
       <Link className="card" to="/vermogen">
         <span className="start-wealth-total">
           <span className="mono">{eur(w.value)}</span>
-          {grew && <span className={'mono chip ' + (w.total > 0 ? 'chip--ok' : w.total < 0 ? 'chip--neg' : 'muted')}>{totalText(w.total, null, 'investment', false)}</span>}
+          {grew && <span className={'mono chip ' + (w.total > 0 ? 'chip--ok' : w.total < 0 ? 'chip--neg' : 'muted')}>{totalText(w.total, null, 'investment', w.totalUnknown)}</span>}
         </span>
-        {invests && <Kind name="Beleggen" colour="blue" value={investments.value} total={investments.total} gain={totalText(investments.total, null, 'investment', investments.unknown)} />}
-        {saved.length > 0 && <Kind name="Sparen" colour="orange" value={savings.value} total={savings.total} gain={earns && totalText(savings.total, null, 'savings', savings.unknown)} />}
+        {invested.length > 0 && <Kind name="Beleggen" colour="blue" value={investments.value} total={investments.total} gain={(investments.totalUnknown || earns(invested)) && totalText(investments.total, null, 'investment', investments.totalUnknown)} />}
+        {saved.length > 0 && <Kind name="Sparen" colour="orange" value={savings.value} total={savings.total} gain={(savings.totalUnknown || earns(saved)) && totalText(savings.total, null, 'savings', savings.totalUnknown)} />}
       </Link>
     );
   }

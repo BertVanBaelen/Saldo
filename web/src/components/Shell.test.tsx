@@ -9,13 +9,13 @@ const tabbar = () => document.querySelector('.tabbar') as HTMLElement;
 const current = (root: HTMLElement) => Array.from(root.querySelectorAll('[aria-current="page"]')).map((el) => el.textContent?.trim());
 
 describe('app shell', () => {
-  it('shows the sidebar groups and the six tabs (Vorderingen before Meer), with Start current', async () => {
+  it('shows the sidebar groups with all six main tabs, and five of them in the bar before Meer, with Start current', async () => {
     stubApi();
     renderAt('/');
     await screen.findByText('Saldo nu · alle rekeningen');
 
     const side = within(sidebar());
-    for (const label of ['Start', 'Transacties', 'Overzicht', 'Planning', 'Vorderingen', 'Rekeningen', 'Bankkoppelingen', 'Categorieën', 'Importeren', 'Meldingen', 'Onderdelen', 'Instellingen']) {
+    for (const label of ['Start', 'Transacties', 'Overzicht', 'Planning', 'Vorderingen', 'Vermogen', 'Rekeningen', 'Bankkoppelingen', 'Categorieën', 'Importeren', 'Meldingen', 'Onderdelen', 'Instellingen']) {
       expect(side.getByRole('link', { name: new RegExp('^' + label) })).toBeTruthy();
     }
     expect(side.getByText('Beheer')).toBeTruthy();
@@ -39,24 +39,39 @@ describe('app shell', () => {
     const tabTexts = () => within(tabbar()).getAllByRole('link').map((a) => a.textContent);
 
     it('shows the tabs in the saved order, Meer last', async () => {
-      await renderWith({ order: ['vorderingen', 'planning', 'overzicht', 'transacties', 'start'], disabled: [] });
+      await renderWith({ order: ['vorderingen', 'planning', 'overzicht', 'transacties', 'start', 'vermogen'], disabled: [] });
       expect(tabTexts()).toEqual(['Vorderingen', 'Planning', 'Overzicht', 'Transacties', 'Start', 'Meer']);
-      expect(mainLinks()).toEqual(['Vorderingen', 'Planning', 'Overzicht', 'Transacties', 'Start']);
+      expect(mainLinks()).toEqual(['Vorderingen', 'Planning', 'Overzicht', 'Transacties', 'Start', 'Vermogen']);
     });
 
     it('leaves a disabled feature out of the tab bar and the sidebar', async () => {
       await renderWith({ order: DEFAULT_TABS.order, disabled: ['planning', 'vorderingen'] });
-      expect(tabTexts()).toEqual(['Start', 'Transacties', 'Overzicht', 'Meer']);
+      expect(tabTexts()).toEqual(['Start', 'Transacties', 'Overzicht', 'Vermogen', 'Meer']);
       expect(within(sidebar()).queryByRole('link', { name: /^Planning/ })).toBeNull();
       expect(within(sidebar()).queryByRole('link', { name: /^Vorderingen/ })).toBeNull();
       expect(within(sidebar()).getByRole('link', { name: /^Overzicht/ })).toBeTruthy();
     });
 
     it('keeps Start, Transacties and Meer when every feature is off', async () => {
-      await renderWith({ order: DEFAULT_TABS.order, disabled: ['overzicht', 'planning', 'vorderingen'] });
+      await renderWith({ order: DEFAULT_TABS.order, disabled: ['overzicht', 'planning', 'vorderingen', 'vermogen'] });
       expect(tabTexts()).toEqual(['Start', 'Transacties', 'Meer']);
       expect(mainLinks()).toEqual(['Start', 'Transacties']);
     });
+  });
+
+  it('marks Meer on the phone for a main tab that did not fit in the bar', async () => {
+    stubApi();
+    renderAt('/vermogen');
+    await screen.findByRole('heading', { level: 1, name: 'Vermogen' });
+    expect(current(sidebar())).toEqual(['Vermogen']);
+    expect(current(tabbar())).toEqual(['Meer']);
+  });
+
+  it('marks Vermogen itself when it is in the bar', async () => {
+    stubApi();
+    renderAt('/vermogen', { ...ME, preferences: { ...ME.preferences, tabs: { ...DEFAULT_TABS, disabled: ['planning'] } } });
+    await screen.findByRole('heading', { level: 1, name: 'Vermogen' });
+    expect(current(tabbar())).toEqual(['Vermogen']);
   });
 
   it('has a skip link as the first stop of the keyboard, that moves the focus to the page without changing the address', async () => {

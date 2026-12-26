@@ -43,6 +43,12 @@ describe('FeatureOff', () => {
     expect(await screen.findByRole('heading', { name: 'Deze pagina bestaat niet' })).toBeTruthy();
   });
 
+  it('catches /vermogen while Vermogen is off', async () => {
+    stubApi();
+    renderAt('/vermogen', off('vermogen'));
+    expect(await screen.findByRole('heading', { name: 'Vermogen staat uit' })).toBeTruthy();
+  });
+
   it('turns the feature on and opens the page with its query intact (Review Focus 5)', async () => {
     const api = stubApi();
     renderAt('/planning?maand=2026-12', off('planning'));

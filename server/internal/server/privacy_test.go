@@ -2137,7 +2137,7 @@ func TestPlanningOffIsPerUser(t *testing.T) {
 		t.Fatalf("each user must start with a planning alert on her own account, or this test proves nothing: Bert %+v, Partner %+v", bertBefore, partnerBefore)
 	}
 
-	w.ok(w.partner, "PUT", "/api/me/preferences", `{"tabs":{"order":["start","transacties","overzicht","planning","vorderingen"],"disabled":["planning"]}}`, 200)
+	w.ok(w.partner, "PUT", "/api/me/preferences", `{"tabs":{"order":["start","transacties","overzicht","planning","vorderingen","vermogen"],"disabled":["planning"]}}`, 200)
 
 	if got := planning(w.bert); !reflect.DeepEqual(got, bertBefore) {
 		t.Errorf("Bert's planning alerts changed when Partner switched Planning off:\nbefore %+v\nafter  %+v", bertBefore, got)

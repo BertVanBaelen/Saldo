@@ -3,7 +3,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
 import type { AIStatus } from '../lib/types';
-import { renderAt, stubApi } from '../test/helpers';
+import { DEFAULT_TABS } from '../app/nav';
+import { ME, renderAt, stubApi } from '../test/helpers';
 
 describe('Meer · Onderdelen', () => {
   it('is a link row with its sub line, after Meldingen and before Weergave, without an inline panel', async () => {
@@ -28,6 +29,28 @@ describe('Meer · Onderdelen', () => {
     await screen.findByRole('heading', { name: 'Meer' });
     fireEvent.click(within(document.querySelector('.mr-page') as HTMLElement).getByRole('link', { name: /Onderdelen/ }));
     expect(await screen.findByRole('heading', { name: 'Onderdelen' }, { timeout: 5000 })).toBeTruthy();
+  });
+});
+
+describe('Meer · tabs that do not fit in the bar', () => {
+  const page = () => within(document.querySelector('.mr-page') as HTMLElement);
+
+  it('has Vermogen on top, in a list of its own', async () => {
+    stubApi();
+    renderAt('/meer');
+    await screen.findByRole('heading', { name: 'Meer' });
+    const list = page().getByRole('region', { name: 'Onderdelen' });
+    expect(within(list).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/vermogen']);
+    expect(list.textContent).toContain('Zie wat je spaart en belegt');
+    expect(list.compareDocumentPosition(page().getByRole('link', { name: /^Rekeningen/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('has nothing extra when all tabs fit', async () => {
+    stubApi();
+    renderAt('/meer', { ...ME, preferences: { ...ME.preferences, tabs: { ...DEFAULT_TABS, disabled: ['planning'] } } });
+    await screen.findByRole('heading', { name: 'Meer' });
+    expect(page().queryByRole('region', { name: 'Onderdelen' })).toBeNull();
+    expect(page().queryByRole('link', { name: /^Vermogen/ })).toBeNull();
   });
 });
 

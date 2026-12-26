@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
@@ -51,9 +52,9 @@ func TestTabsCheck(t *testing.T) {
 		t.Errorf("default list: %+v", d)
 	}
 	bad := map[string]Tabs{
-		"four ids":       {Order: []string{"start", "transacties", "overzicht", "planning"}},
-		"duplicate":      {Order: []string{"start", "start", "overzicht", "planning", "vorderingen"}},
-		"unknown id":     {Order: []string{"start", "transacties", "overzicht", "planning", "kassabon"}},
+		"five ids":       {Order: []string{"start", "transacties", "overzicht", "planning", "vorderingen"}},
+		"duplicate":      {Order: []string{"start", "start", "overzicht", "planning", "vorderingen", "vermogen"}},
+		"unknown id":     {Order: []string{"start", "transacties", "overzicht", "planning", "vorderingen", "kassabon"}},
 		"start off":      {Order: TabIDs, Disabled: []string{"start"}},
 		"disabled twice": {Order: TabIDs, Disabled: []string{"planning", "planning"}},
 	}
@@ -61,6 +62,13 @@ func TestTabsCheck(t *testing.T) {
 		if err := tabs.Check(); !isInvalid(err) {
 			t.Errorf("%s: want apperr.Invalid, got %v", name, err)
 		}
+	}
+	if err := (Tabs{Order: TabIDs, Disabled: []string{"vermogen"}}).Check(); err != nil {
+		t.Errorf("vermogen off: %v", err)
+	}
+	err := Tabs{Order: TabIDs, Disabled: []string{"start"}}.Check()
+	if want := "Alleen Overzicht, Planning, Vorderingen en Vermogen kunnen uit."; err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("refusal: %v", err)
 	}
 }
 
@@ -102,23 +110,23 @@ func TestTabsReadIsForgiving(t *testing.T) {
 		return p.Tabs
 	}
 
-	// A list from before vorderingen was added: it is appended, nothing else changes.
-	store(`{"order":["overzicht","start","planning","transacties"]}`)
-	want := &Tabs{Order: []string{"overzicht", "start", "planning", "transacties", "vorderingen"}, Disabled: []string{}}
+	// A list of five, from before vermogen: it is appended and on, nothing else changes.
+	store(`{"order":["overzicht","start","planning","transacties","vorderingen"]}`)
+	want := &Tabs{Order: []string{"overzicht", "start", "planning", "transacties", "vorderingen", "vermogen"}, Disabled: []string{}}
 	if got := read(); !reflect.DeepEqual(got, want) {
-		t.Errorf("four ids: %+v, want %+v", got, want)
+		t.Errorf("five ids: %+v, want %+v", got, want)
 	}
 
 	// Several ids missing: appended in the default order.
 	store(`{"order":["planning"],"disabled":null}`)
-	want = &Tabs{Order: []string{"planning", "start", "transacties", "overzicht", "vorderingen"}, Disabled: []string{}}
+	want = &Tabs{Order: []string{"planning", "start", "transacties", "overzicht", "vorderingen", "vermogen"}, Disabled: []string{}}
 	if got := read(); !reflect.DeepEqual(got, want) {
 		t.Errorf("one id: %+v, want %+v", got, want)
 	}
 
 	// An unknown id and a duplicate are dropped; start is not a feature, so it cannot be off.
 	store(`{"order":["transacties","kassabon","start","transacties","overzicht","planning","vorderingen"],"disabled":["start","planning","planning"]}`)
-	want = &Tabs{Order: []string{"transacties", "start", "overzicht", "planning", "vorderingen"}, Disabled: []string{"planning"}}
+	want = &Tabs{Order: []string{"transacties", "start", "overzicht", "planning", "vorderingen", "vermogen"}, Disabled: []string{"planning"}}
 	if got := read(); !reflect.DeepEqual(got, want) {
 		t.Errorf("unknown and duplicate: %+v, want %+v", got, want)
 	}
@@ -151,7 +159,7 @@ func TestTabsStored(t *testing.T) {
 	if _, p, err := Get(ctx, d, 1); err != nil || p.Tabs != nil {
 		t.Fatalf("before a choice: %+v, %v", p.Tabs, err)
 	}
-	want := Tabs{Order: []string{"vorderingen", "planning", "overzicht", "transacties", "start"}, Disabled: []string{"vorderingen"}}
+	want := Tabs{Order: []string{"vorderingen", "planning", "overzicht", "transacties", "start", "vermogen"}, Disabled: []string{"vorderingen"}}
 	p, err := SetPreferences(ctx, d, 1, nil, nil, &want)
 	if err != nil || !reflect.DeepEqual(p.Tabs, &want) {
 		t.Fatalf("SetPreferences: %+v, %v", p.Tabs, err)

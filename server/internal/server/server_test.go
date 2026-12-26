@@ -268,7 +268,7 @@ func TestPreferences(t *testing.T) {
 
 func TestPreferencesTabs(t *testing.T) {
 	h, _ := demoServer(t)
-	order := `["start", "transacties", "overzicht", "planning", "vorderingen"]`
+	order := `["start", "transacties", "overzicht", "planning", "vorderingen", "vermogen"]`
 	r := do(t, h, "PUT", "/api/me/preferences", `{"tabs": {"order": `+order+`, "disabled": ["planning"]}}`)
 	if r.status != 200 {
 		t.Fatalf("status %d: %s", r.status, r.body)
@@ -291,7 +291,7 @@ func TestPreferencesTabs(t *testing.T) {
 	}
 
 	for _, tabs := range []string{
-		`{"order": ["start", "transacties", "overzicht", "planning"], "disabled": []}`,
+		`{"order": ["start", "transacties", "overzicht", "planning", "vorderingen"], "disabled": []}`,
 		`{"order": ` + order + `, "disabled": ["start"]}`,
 		`{"order": ` + order + `, "disabled": [], "extra": 1}`,
 	} {
@@ -497,7 +497,7 @@ func TestAlertsSkipPlanningWhenOff(t *testing.T) {
 	if !slices.Contains(types(), "planning") {
 		t.Fatal("the demo has no planning alert: this test would pass anyway")
 	}
-	r := do(t, h, "PUT", "/api/me/preferences", `{"tabs": {"order": ["start", "transacties", "overzicht", "planning", "vorderingen"], "disabled": ["planning"]}}`)
+	r := do(t, h, "PUT", "/api/me/preferences", `{"tabs": {"order": ["start", "transacties", "overzicht", "planning", "vorderingen", "vermogen"], "disabled": ["planning"]}}`)
 	if r.status != 200 {
 		t.Fatalf("status %d: %s", r.status, r.body)
 	}

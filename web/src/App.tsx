@@ -77,8 +77,8 @@ export function AppRoutes() {
         <Route path="rekeningen" element={<Rekeningen />} />
         <Route path="rekeningen/:id" element={<Rekening />} />
         <Route path="meer" element={<Meer />} />
-        <Route path="vermogen" element={<Vermogen />} />
         <Route element={<FeatureGuard />}>
+          <Route path="vermogen" element={<Vermogen />} />
           <Route path="overzicht" element={<Overzicht />} />
           <Route
             path="overzicht/bon/:periode/:van"

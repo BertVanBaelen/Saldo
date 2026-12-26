@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
-import { NAV, navItem, orderedTabs, screenOf, type NavItem, type ScreenId } from '../app/nav';
+import { barTabs, moreTabs, NAV, navItem, orderedTabs, screenOf, type NavItem, type ScreenId } from '../app/nav';
 import { momentLabel, isoDate } from '../lib/format';
 import { Icon, Logo } from './Icon';
 import { useIsDesktop } from './ui';
@@ -74,10 +74,12 @@ const TABS = new Set(NAV.filter((n) => n.tab).map((n) => n.to));
 function TabBar({ active, last }: { active: ScreenId | null; last: Map<string, string> }) {
   const { tabs } = useApp();
   const n0 = active ? navItem(active) : undefined;
-  const activeTab = n0 ? (n0.tab ? n0.id : n0.tabParent) : undefined;
+  // A main tab that did not fit in the bar is reached through Meer.
+  const inMore = moreTabs(tabs).some((n) => n.id === active);
+  const activeTab = inMore ? 'meer' : n0?.tab ? n0.id : n0?.tabParent;
   return (
     <nav className="tabbar" aria-label="Hoofdmenu">
-      {[...orderedTabs(tabs), navItem('meer')!].map((n) => (
+      {[...barTabs(tabs), navItem('meer')!].map((n) => (
         <Link key={n.id} className="tab" to={last.get(n.to) ?? n.to} aria-current={n.id === activeTab ? 'page' : undefined}>
           <span className="tab-pill">
             <Icon name={n.icon} size={22} stroke={n.stroke} />

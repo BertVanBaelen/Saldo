@@ -8,6 +8,7 @@ export type ScreenId =
   | 'overzicht'
   | 'planning'
   | 'vorderingen'
+  | 'vermogen'
   | 'meer'
   | 'rekeningen'
   | 'bankkoppelingen'
@@ -39,6 +40,7 @@ export const NAV: NavItem[] = [
   { id: 'overzicht', label: 'Overzicht', to: '/overzicht', icon: 'chart', tab: true, side: 'main' },
   { id: 'planning', label: 'Planning', to: '/planning', icon: 'calendar', tab: true, side: 'main' },
   { id: 'vorderingen', label: 'Vorderingen', to: '/vorderingen', icon: 'people', tab: true, side: 'main' },
+  { id: 'vermogen', label: 'Vermogen', to: '/vermogen', icon: 'coins', tab: true, side: 'main' },
   { id: 'meer', label: 'Meer', to: '/meer', icon: 'more', tab: true, stroke: 3 },
   { id: 'rekeningen', label: 'Rekeningen', to: '/rekeningen', icon: 'card', side: 'beheer', tabParent: 'meer' },
   { id: 'bankkoppelingen', label: 'Bankkoppelingen', to: '/bankkoppelingen', icon: 'link', side: 'beheer', tabParent: 'meer' },
@@ -52,7 +54,7 @@ export const NAV: NavItem[] = [
 export const navItem = (id: ScreenId) => NAV.find((n) => n.id === id);
 
 /** Today's order, nothing off. */
-export const DEFAULT_TABS: Tabs = { order: ['start', 'transacties', 'overzicht', 'planning', 'vorderingen'], disabled: [] };
+export const DEFAULT_TABS: Tabs = { order: ['start', 'transacties', 'overzicht', 'planning', 'vorderingen', 'vermogen'], disabled: [] };
 
 /** A saved list as the app uses it: unknown ids dropped, an id the list lacks appended in default order and on (a feature of a later version is not silently off). */
 export function resolveTabs(tabs: Tabs | null): Tabs {
@@ -70,6 +72,12 @@ export function orderedTabs(tabs: Tabs | null): NavItem[] {
   const off: TabId[] = disabled;
   return order.filter((id) => !off.includes(id)).map((id) => navItem(id)!);
 }
+
+/** A phone's tab bar holds this many main tabs, plus Meer. */
+export const BAR_TABS = 5;
+export const barTabs = (tabs: Tabs | null): NavItem[] => orderedTabs(tabs).slice(0, BAR_TABS);
+/** The enabled tabs that do not fit in the bar: they are on top in Meer. */
+export const moreTabs = (tabs: Tabs | null): NavItem[] => orderedTabs(tabs).slice(BAR_TABS);
 
 /** The feature a screen belongs to; null for the screens that are always on. */
 export const featureOfScreen = (id: ScreenId | null): FeatureId | null => FEATURES.find((f) => f.id === id)?.id ?? null;

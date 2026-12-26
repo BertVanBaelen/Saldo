@@ -23,7 +23,7 @@ The web app talks to the Go server over JSON under `/api`. This file is the cont
   "preferences": {
     "scope": "alles",
     "theme": "system",
-    "tabs": { "order": ["start", "transacties", "overzicht", "planning", "vorderingen"], "disabled": [] }
+    "tabs": { "order": ["start", "transacties", "overzicht", "planning", "vorderingen", "vermogen"], "disabled": [] }
   },
   "today": "2026-11-18"
 }
@@ -33,7 +33,7 @@ The web app talks to the Go server over JSON under `/api`. This file is the cont
 ### `PUT /api/me/preferences`
 Body `{"scope": "alles" | "persoonlijk" | "gedeeld"}`, `{"theme": "system" | "light" | "dark"}` and/or `{"tabs": {"order": [...], "disabled": [...]}}`. Answers the new preferences, `tabs` included. A field that is absent leaves the stored value as it is; `tabs: null` counts as absent (the web app never sends it: "Standaard herstellen" writes the default list).
 
-`tabs.order` must hold each of `start`, `transacties`, `overzicht`, `planning`, `vorderingen` exactly once ("Kies elk onderdeel precies één keer."); `tabs.disabled` is a list without duplicates of `overzicht`, `planning` and `vorderingen` only ("Alleen Overzicht, Planning en Vorderingen kunnen uit."); an absent `disabled` means none. Both answer `400` `invalid`, as does an unknown field inside `tabs`. Meer is not in the list: it is always last. An off feature is a display and notification choice: no data is deleted and the API stays reachable.
+`tabs.order` must hold each of `start`, `transacties`, `overzicht`, `planning`, `vorderingen`, `vermogen` exactly once ("Kies elk onderdeel precies één keer."); `tabs.disabled` is a list without duplicates of `overzicht`, `planning`, `vorderingen` and `vermogen` only ("Alleen Overzicht, Planning, Vorderingen en Vermogen kunnen uit."); an absent `disabled` means none. Both answer `400` `invalid`, as does an unknown field inside `tabs`. Meer is not in the list: it is always last. An off feature is a display and notification choice: no data is deleted and the API stays reachable.
 
 ### `GET /api/accounts`
 Every account the viewer can see.

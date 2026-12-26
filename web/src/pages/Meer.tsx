@@ -1,8 +1,10 @@
-// Meer: profile, the Geld and App menus (with Onderdelen: features and tab order), Weergave (Systeem · Licht · Donker) and Afmelden (this device).
+// Meer: the main tabs that do not fit in a phone's tab bar, profile, the Geld and App menus (with Onderdelen: features and tab order), Weergave (Systeem · Licht · Donker) and Afmelden (this device).
 // Design: finance-mockup/js/screens/meer.js; spec: analysis/screens/meer.md. Desktop: a centred column.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
+import { FEATURES } from '../app/features';
+import { moreTabs } from '../app/nav';
 import { Icon, type IconName } from '../components/Icon';
 import { ROLE_LABEL } from '../components/Shell';
 import { AsyncButton, delay, useTitle } from '../components/ui';
@@ -24,7 +26,7 @@ interface Item {
   tile: string;
   ink?: string;
   name: string;
-  sub: string;
+  sub?: string;
   tone?: '' | 'warn' | 'neg';
 }
 
@@ -42,7 +44,7 @@ function Row({ it }: { it: Item }) {
       </span>
       <span className="mr-row-main">
         <span className="mr-row-name">{it.name}</span>
-        <span className={'mr-row-sub' + (it.tone ? ' mr-row-sub--' + it.tone : '')}>{it.sub}</span>
+        {it.sub && <span className={'mr-row-sub' + (it.tone ? ' mr-row-sub--' + it.tone : '')}>{it.sub}</span>}
       </span>
       <Chevron />
     </Link>
@@ -91,7 +93,7 @@ export function connectionsSub(list: Connection[] | undefined, now = Date.now())
 
 export function Meer() {
   useTitle('Meer');
-  const { me, theme, setTheme, dataVersion, toast } = useApp();
+  const { me, theme, setTheme, dataVersion, toast, tabs } = useApp();
   const [themeOpen, setThemeOpen] = useState(false);
   const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
   const connections = useAsync((signal) => api.connections(signal), [dataVersion], 'connections');
@@ -106,6 +108,7 @@ export function Meer() {
   const signOut = () => leave(api.logout()).catch((e) => toast(errorMessage(e)));
 
   const aiLine: Item[] = ai.data?.enabled ? [{ to: '/categorieen?tab=suggesties', icon: 'info', tile: 'var(--c6)', ink: 'var(--text)', name: 'Categoriesuggesties', sub: aiSub(ai.data) }] : [];
+  const more: Item[] = moreTabs(tabs).map((n) => ({ to: n.to, icon: n.icon, tile: 'var(--soft)', ink: 'var(--greenText)', name: n.label, sub: FEATURES.find((f) => f.id === n.id)?.explanation }));
   const geld: Item[] = [
     { to: '/rekeningen', icon: 'card', tile: 'var(--soft)', ink: 'var(--greenText)', name: 'Rekeningen', sub: accountsSub(accounts.data) },
     { to: '/bankkoppelingen', icon: 'link', tile: 'var(--c1)', name: 'Bankkoppelingen', sub: bank.sub, tone: bank.tone },
@@ -125,6 +128,15 @@ export function Meer() {
       <div className="mr-head anim-fade">
         <h1>Meer</h1>
       </div>
+      {more.length > 0 && (
+        <section className="mr-section anim-in" style={delay(30)} aria-label="Onderdelen">
+          <div className="mr-list">
+            {more.map((it) => (
+              <Row key={it.to} it={it} />
+            ))}
+          </div>
+        </section>
+      )}
       <Link className="mr-profile anim-in" style={delay(30)} to="/instellingen/profiel">
         <span className="avatar mr-profile-avatar" style={{ background: 'var(--c2)' }} aria-hidden="true">
           {me.user.initial}

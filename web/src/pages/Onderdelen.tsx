@@ -8,7 +8,7 @@ import { Button, GridList, GridListItem, I18nProvider, useDragAndDrop } from 're
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { FEATURES } from '../app/features';
-import { DEFAULT_TABS, navItem, resolveTabs } from '../app/nav';
+import { BAR_TABS, DEFAULT_TABS, moreTabs, navItem, resolveTabs } from '../app/nav';
 import { FeatureSwitch } from '../components/FeatureSwitch';
 import { Icon } from '../components/Icon';
 import { delay, useTitle } from '../components/ui';
@@ -88,11 +88,17 @@ export function Onderdelen() {
     return () => cancelAnimationFrame(id);
   });
 
+  // A change is said with what it leaves under Meer: the line in the list is not heard by someone who drags with the keyboard.
+  const change = (what: string, next: Tabs) => {
+    const more = moreTabs(next).map((n) => n.label);
+    setSaid(more.length ? what + '. Onder Meer op je telefoon: ' + more.join(', ') + '.' : what);
+    setTabs(next);
+  };
+
   const toggle = (id: FeatureId, on: boolean) => {
     const label = navItem(id)!.label;
     refocus.current = { label, on };
-    setSaid(label + (on ? ' staat aan' : ' staat uit'));
-    setTabs({
+    change(label + (on ? ' staat aan' : ' staat uit'), {
       order,
       disabled: on ? disabled.filter((d) => d !== id) : [...disabled, id],
     });
@@ -102,8 +108,9 @@ export function Onderdelen() {
     getItems: (keys) => [...keys].map((key) => ({ 'text/plain': navItem(key as TabId)!.label })),
     onReorder: (e) => {
       if (e.target.dropPosition === 'on') return;
-      setTabs({
-        order: reorder(resolved, [...e.keys] as TabId[], e.target.key as TabId, e.target.dropPosition),
+      const moved = [...e.keys] as TabId[];
+      change(moved.map((id) => navItem(id)!.label).join(', ') + ' verplaatst', {
+        order: reorder(resolved, moved, e.target.key as TabId, e.target.dropPosition),
         disabled,
       });
     },
@@ -128,6 +135,7 @@ export function Onderdelen() {
           <GridList aria-labelledby="od-on" className="mr-list od-list" items={inUse.map((id) => ({ id }))} dragAndDropHooks={dragAndDropHooks}>
             {({ id }: { id: TabId }) => (
               <GridListItem id={id} textValue={navItem(id)!.label} className="od-row">
+                {id === inUse[BAR_TABS] && <p className="od-more">Vanaf hier onder Meer op je telefoon.</p>}
                 <Button slot="drag" className="od-handle" aria-label={'Verplaats ' + navItem(id)!.label} isDisabled={!online}>
                   <Icon name="drag" size={20} stroke={2} />
                 </Button>

@@ -38,12 +38,12 @@ var (
 	Themes = []string{"system", "light", "dark"}
 )
 
-// TabIDs are the five main tabs (Meer is always last and not in the list) and
-// FeatureIDs the three of them that can be off. Keep in step with NAV and
+// TabIDs are the six main tabs (Meer is always last and not in the list) and
+// FeatureIDs the four of them that can be off. Keep in step with NAV and
 // features.ts in web/src/app.
 var (
-	TabIDs     = []string{"start", "transacties", "overzicht", "planning", "vorderingen"}
-	FeatureIDs = []string{"overzicht", "planning", "vorderingen"}
+	TabIDs     = []string{"start", "transacties", "overzicht", "planning", "vorderingen", "vermogen"}
+	FeatureIDs = []string{"overzicht", "planning", "vorderingen", "vermogen"}
 )
 
 // Tabs is the user's tab order (a permutation of TabIDs) and the features that
@@ -71,7 +71,7 @@ func (t Tabs) Check() error {
 	}
 	for i, id := range t.Disabled {
 		if !slices.Contains(FeatureIDs, id) || slices.Contains(t.Disabled[:i], id) {
-			return apperr.Invalid("Alleen Overzicht, Planning en Vorderingen kunnen uit.")
+			return apperr.Invalid("Alleen Overzicht, Planning, Vorderingen en Vermogen kunnen uit.")
 		}
 	}
 	return nil

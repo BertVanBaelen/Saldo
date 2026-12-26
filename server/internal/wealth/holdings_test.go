@@ -1,0 +1,226 @@
+package wealth
+
+import (
+	"math"
+	"reflect"
+	"testing"
+)
+
+// One piece in millionths, and one euro as a price in hundredths of a cent.
+const piece, euro = 1_000_000, 10_000
+
+func buy(day string, pieces, price int64) Trade {
+	return Trade{Date: day, Quantity: pieces * piece, Price: price * euro, Amount: pieces * price * 100}
+}
+
+func sell(day string, pieces, price int64) Trade {
+	t := buy(day, pieces, price)
+	t.Sell = true
+	return t
+}
+
+func TestAmount(t *testing.T) {
+	for _, tc := range []struct{ quantity, price, want int64 }{
+		{2_500_000, 1_184_000, 29600},
+		{333_333, 1_005_000, 3350}, // 3349,99665 cents
+		{1, 50_000_000, 1},         // exactly half a cent goes up
+		{1, 49_999_999, 0},
+		{0, 1_184_000, 0},
+		{piece, 0, 0},
+		{-piece, 1_184_000, 0},
+		// a thousand million pieces at € 10.000.000, the most a purchase may be
+		{1e15, 1e11, 1e18},
+		// more than an amount can hold: the largest one, no panic and no minus
+		{1e15, 1e12, math.MaxInt64},
+		{math.MaxInt64, math.MaxInt64, math.MaxInt64},
+	} {
+		if got := Amount(tc.quantity, tc.price); got != tc.want {
+			t.Errorf("Amount(%d, %d) = %d, want %d", tc.quantity, tc.price, got, tc.want)
+		}
+	}
+}
+
+func TestPriceOn(t *testing.T) {
+	first, second := buy("2026-03-02", 1, 51), buy("2026-03-02", 1, 52)
+	first.ID, second.ID = 1, 2
+	h := Holding{
+		Trades: []Trade{sell("2026-05-06", 1, 64), sell("2026-05-04", 1, 63), buy("2026-03-03", 1, 0), second, first},
+		Closes: []Close{{"2026-03-22", 60 * euro}, {"2026-04-12", 61 * euro}, {"2026-05-04", 62 * euro}},
+	}
+	for _, tc := range []struct {
+		day   string
+		price int64
+		date  string
+	}{
+		{"2026-03-01", 0, ""},
+		{"2026-03-02", 52, "2026-03-02"}, // the last one entered that day
+		{"2026-03-03", 52, "2026-03-02"}, // a price of 0 is not a known one
+		{"2026-03-12", 52, "2026-03-02"}, // 10 days old
+		{"2026-03-13", 60, "2026-03-22"}, // 11 days old
+		{"2026-04-01", 60, "2026-03-22"},
+		{"2026-04-02", 61, "2026-04-12"}, // follows after 10 days
+		{"2026-04-23", 61, "2026-04-12"}, // follows after 11 days
+		{"2026-04-24", 62, "2026-05-04"},
+		{"2026-05-04", 62, "2026-05-04"}, // a closing price beats the sale of that day
+		{"2026-05-06", 64, "2026-05-06"},
+	} {
+		price, date, ok := h.PriceOn(tc.day)
+		if price != tc.price*euro || date != tc.date || ok != (tc.date != "") {
+			t.Errorf("%s: %d, %q, %v, want %d, %q", tc.day, price, date, ok, tc.price*euro, tc.date)
+		}
+	}
+}
+
+// Every amount here is a whole number of cents, so nothing is rounded:
+//
+//	2 February  10 × € 100,00 = 100000, own 100000 + 250 costs = 100250
+//	1 June      5 × € 140,00 = 70000, after 250 costs 69750 comes back
+//	            own 100250 − 69750 = 30500, and 5 × € 140,00 = 70000 is left
+//	growth      70000 − 30500 = 39500: 10 × € 40,00 = 40000, minus twice 250
+//	percent     39500 × 1000 ÷ 100250 = 394,01
+func TestHalfSold(t *testing.T) {
+	bought, sold := buy("2026-02-02", 10, 100), sell("2026-06-01", 5, 140)
+	bought.Costs, sold.Costs = 250, 250
+	l := Holdings{{
+		Trades: []Trade{sold, bought},
+		Closes: []Close{{"2026-02-02", 100 * euro}, {"2026-06-01", 140 * euro}, {"2026-12-24", 140 * euro}},
+	}}
+	checkAt(t, l, map[string][2]int64{
+		"2026-02-01": {0, 0}, "2026-02-02": {100000, 100250},
+		"2026-06-01": {70000, 30500}, "2026-12-25": {70000, 30500},
+	})
+	checkGrowth(t, []Line{l}, "", "2026-12-25", 39500)
+	checkPercent(t, []Line{l}, "2026-12-25", 394)
+}
+
+// Whole cents again, only the price of the day decides:
+//
+//	10 December 2025  the purchase is years old, 29 December is 19 days off: 10 × € 50 = 50000
+//	25 December 2025  29 December follows within 10 days: 10 × € 100 = 100000
+//	25 December 2026  the close of the day before: 10 × € 110 = 110000
+//	the year          (110000 − 50000) − (100000 − 50000) = 10000
+//	all               110000 − 50000 = 60000
+func TestOldPurchase(t *testing.T) {
+	l := Holdings{{
+		Trades: []Trade{buy("2020-05-04", 10, 50)},
+		Closes: []Close{{"2025-12-29", 100 * euro}, {"2026-12-24", 110 * euro}},
+	}}
+	checkAt(t, l, map[string][2]int64{"2025-12-10": {50000, 50000}, "2025-12-25": {100000, 50000}})
+	checkGrowth(t, []Line{l}, "2025-12-25", "2026-12-25", 10000)
+	checkGrowth(t, []Line{l}, "", "2026-12-25", 60000)
+}
+
+// Half a piece at € 100,01 is 5000,5 cents, so 5001 was paid, three times: 15003.
+// The value is rounded once: 1,5 × € 100,01 = 15001,5 is 15002, not 15003.
+func TestValueIsRoundedOnce(t *testing.T) {
+	half := Trade{Date: "2026-01-05", Quantity: piece / 2, Price: 1_000_100, Amount: 5001}
+	checkAt(t, Holdings{{Trades: []Trade{half, half, half}}}, map[string][2]int64{"2026-01-05": {15002, 15003}})
+}
+
+func TestSplit(t *testing.T) {
+	l := Holdings{{
+		Trades: []Trade{buy("2026-01-05", 60, 100), buy("2026-06-01", 60, 0)},
+		Closes: []Close{{"2026-01-05", 100 * euro}, {"2026-06-01", 50 * euro}},
+	}}
+	checkAt(t, l, map[string][2]int64{"2026-06-01": {600000, 600000}})
+	checkGrowth(t, []Line{l}, "", "2026-06-01", 0)
+}
+
+func TestReinvested(t *testing.T) {
+	l := Holdings{
+		{Trades: []Trade{buy("2026-01-05", 10, 100), sell("2026-06-01", 10, 110)}},
+		{Trades: []Trade{buy("2026-06-01", 11, 100)}},
+	}
+	checkAt(t, l, map[string][2]int64{"2026-06-01": {110000, 100000}})
+	checkPercent(t, []Line{l}, "2026-06-01", 100)
+	if got, want := l.OwnDays(), []string{"2026-01-05"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("OwnDays = %v, want %v", got, want)
+	}
+}
+
+func TestSoldOut(t *testing.T) {
+	l := Holdings{{
+		Trades: []Trade{buy("2026-01-05", 10, 100), sell("2026-06-01", 10, 120)},
+		Closes: []Close{{"2026-12-24", 200 * euro}},
+	}}
+	checkAt(t, l, map[string][2]int64{"2026-12-25": {0, -20000}})
+	checkGrowth(t, []Line{l}, "", "2026-12-25", 20000)
+}
+
+func TestSameDay(t *testing.T) {
+	in, out := buy("2026-03-03", 5, 100), sell("2026-03-03", 5, 100)
+	for _, trades := range [][]Trade{{in, out}, {out, in}} {
+		if day, held, bad := (Holding{Trades: trades}).Oversold(); bad {
+			t.Errorf("Oversold = %q, %d", day, held)
+		}
+	}
+}
+
+func TestOversold(t *testing.T) {
+	for name, trades := range map[string][]Trade{
+		"one sale":            {sell("2026-03-03", 6, 100), buy("2026-02-02", 5, 100)},
+		"two sales":           {buy("2026-02-02", 5, 100), sell("2026-03-03", 3, 100), sell("2026-03-03", 3, 100)},
+		"bought in two steps": {buy("2026-02-02", 3, 100), sell("2026-03-03", 6, 100), buy("2026-03-03", 2, 100)},
+		"covered too late":    {buy("2026-02-02", 5, 100), sell("2026-03-03", 6, 100), buy("2026-03-04", 9, 100)},
+	} {
+		if day, held, bad := (Holding{Trades: trades}).Oversold(); day != "2026-03-03" || held != 5*piece || !bad {
+			t.Errorf("%s: %q, %d, %v", name, day, held, bad)
+		}
+	}
+}
+
+func TestUnpriced(t *testing.T) {
+	first, second := buy("2026-01-05", 10, 100), buy("2026-02-02", 10, 200)
+	second.Costs = 250
+	l := Holdings{{Trades: []Trade{first, second}, Unpriced: true}}
+	checkAt(t, l, map[string][2]int64{"2026-01-05": {100000, 100000}, "2026-02-02": {300250, 300250}})
+	checkGrowth(t, []Line{l}, "", "2026-12-25", 0)
+
+	// more came back than ever went in: that much is certainly earned
+	half := Holdings{{Trades: []Trade{first, sell("2026-06-01", 5, 250)}, Unpriced: true}}
+	checkAt(t, half, map[string][2]int64{"2026-06-01": {0, -25000}})
+	// nothing left: what did not come back is lost, not still there
+	gone := Holdings{{Trades: []Trade{first, sell("2026-06-01", 10, 80)}, Unpriced: true}}
+	checkAt(t, gone, map[string][2]int64{"2026-06-01": {0, 20000}})
+
+	for _, from := range []string{"", "2025-12-25", "2026-06-25"} {
+		if !l.Unknown(from) {
+			t.Errorf("Unknown(%q) = false", from)
+		}
+		for name, known := range map[string]Holdings{"priced": {{Trades: []Trade{first}}}, "no trades": {{Unpriced: true}}} {
+			if known.Unknown(from) {
+				t.Errorf("%s: Unknown(%q) = true", name, from)
+			}
+		}
+	}
+}
+
+// Pieces without any known price count for their own money, not as a loss.
+func TestNoPriceKnown(t *testing.T) {
+	moved := Trade{Date: "2026-01-05", Quantity: 10 * piece, Amount: 40000}
+	l := Holdings{{Trades: []Trade{moved}, Closes: []Close{{"2026-06-01", 60 * euro}}}}
+	checkAt(t, l, map[string][2]int64{"2026-01-05": {40000, 40000}, "2026-06-01": {60000, 40000}})
+}
+
+func TestOpening(t *testing.T) {
+	line := buy("2026-01-05", 100, 60)
+	line.Opening = true
+	// a later purchase, booked 100 below pieces × price: no opening gain
+	later := buy("2026-02-02", 1, 60)
+	later.Amount = 5900
+	h := Holding{Trades: []Trade{line, later}, Closes: []Close{{"2026-12-24", 70 * euro}}}
+	if got := (Holdings{h}).Opening(); got != 0 {
+		t.Errorf("Opening = %d, want 0", got)
+	}
+	line.Amount = 400000
+	h.Trades = []Trade{line, later}
+	if got := (Holdings{h}).Opening(); got != 200000 {
+		t.Errorf("Opening = %d, want 200000", got)
+	}
+	// 101 × € 70 = 707000, own 400000 + 5900; the 200000 from before is in "all" only
+	checkGrowth(t, []Line{Holdings{h}}, "", "2026-12-25", 301100)
+	checkGrowth(t, []Line{Holdings{h}}, "2025-12-25", "2026-12-25", 101100)
+	// without a price its value is its own money, so there is no opening to take off
+	h.Unpriced = true
+	checkGrowth(t, []Line{Holdings{h}}, "2025-12-25", "2026-12-25", 0)
+}

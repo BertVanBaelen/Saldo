@@ -67,7 +67,7 @@ func TestExportIsPerViewer(t *testing.T) {
 	w.exec(`INSERT INTO transactions (account_id, amount, booking_date, counterparty_name, status, dedupe_key)
 		VALUES (?, -1250, '2026-11-12', '=cmd', 'booked', 'export-1')`, w.bertAcc)
 	p := probe{method: "GET", path: "/api/export"}
-	for as, own := range map[string][]string{"bert": {"Zichtrekening", "Geheimnotitie", "1250000"}, "partner": {"Eigen rekening", "Partnergeheim", "7700"}} {
+	for as, own := range map[string][]string{"bert": {"Zichtrekening", "Geheimnotitie", "1250000"}, "partner": {"Eigen rekening", "Partnergeheim", "770707"}} {
 		js := w.ok(w.user(as), "GET", "/api/export?format=json", "", 200)
 		zr := w.ok(w.user(as), "GET", "/api/export?format=csv", "", 200)
 		files, csvText := unzip(t, zr.body), ""

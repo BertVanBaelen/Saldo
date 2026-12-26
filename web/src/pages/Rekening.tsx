@@ -938,8 +938,16 @@ export function Rekening() {
   const id = Number(raw) || 0;
   const { today, toast, dataVersion, refreshShell } = useApp();
   const navigate = useNavigate();
-  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion]);
-  const a = accounts.data?.find((x) => x.id === id);
+  // An investment per ETF or share comes with its positions in one load: the value on top and the rows are never of two moments.
+  const accounts = useAsync(
+    async (signal) => {
+      const list = await api.accounts(signal);
+      return { list, positions: list.find((x) => x.id === id)?.tracking === 'positions' ? await api.positions(id, signal) : undefined };
+    },
+    [id, dataVersion],
+  );
+  const positions = accounts.data?.positions;
+  const a = accounts.data?.list.find((x) => x.id === id);
   useTitle(a ? a.name : 'Rekening');
   const found = !!a;
   const bank = a?.source === 'bank';
@@ -948,27 +956,18 @@ export function Rekening() {
   // Its value follows from its purchases: nothing was ever typed as a balance.
   const perPiece = a?.tracking === 'positions';
   const balances = useAsync((signal) => (found && !perPiece ? api.balances(id, signal) : Promise.resolve(undefined)), [id, found, perPiece, dataVersion]);
-  const positions = useAsync((signal) => (perPiece ? api.positions(id, signal) : Promise.resolve(undefined)), [id, perPiece, dataVersion]);
   const txs = useAsync((signal) => (hasTxs ? api.transactions({ account: id, limit: 5 }, signal).then((p) => p.items) : Promise.resolve([])), [id, hasTxs, dataVersion]);
   const { reload: reloadAccounts } = accounts;
   const { reload: reloadBalances } = balances;
-  const { reload: reloadPositions } = positions;
   const growth = useGrowth(
     a,
     useCallback(() => {
       reloadAccounts();
       reloadBalances();
-      reloadPositions();
-    }, [reloadAccounts, reloadBalances, reloadPositions]),
+    }, [reloadAccounts, reloadBalances]),
   );
   const { reload: reloadGrowth } = growth;
-  const positionsError = useKeepTrying(
-    positions,
-    useCallback(() => {
-      reloadAccounts();
-      reloadGrowth();
-    }, [reloadAccounts, reloadGrowth]),
-  );
+  const positionsError = useKeepTrying({ ...accounts, data: positions }, reloadGrowth);
   const conns = useAsync((signal) => (bank ? api.connections(signal) : Promise.resolve([] as Connection[])), [bank, dataVersion]);
   const conn = conns.data?.find((c) => c.accounts.includes(id));
 
@@ -986,7 +985,7 @@ export function Rekening() {
     );
   }
   if (!a) {
-    const empty = accounts.data.length === 0;
+    const empty = accounts.data.list.length === 0;
     return (
       <div className="page rkd-page">
         <Back />
@@ -1005,7 +1004,7 @@ export function Rekening() {
     );
   }
 
-  const replace = (x: Account) => accounts.setData(accounts.data!.map((y) => (y.id === x.id ? x : y)));
+  const replace = (x: Account) => accounts.setData({ ...accounts.data!, list: accounts.data!.list.map((y) => (y.id === x.id ? x : y)) });
   const save = () => {
     const v = values(a, draft);
     if (isNaN(v.buffer) || saving) return;
@@ -1045,7 +1044,6 @@ export function Rekening() {
     growth.reload();
   };
   const traded = () => {
-    reloadPositions();
     reloadAccounts();
     reloadGrowth();
   };
@@ -1065,16 +1063,16 @@ export function Rekening() {
       <Back />
       <div className="rkd-layout" style={{ '--acc': accColour(a.colour) } as CSSProperties}>
         <div className="rkd-head">
-          <Hero a={a} today={day} positions={positions.data} growth={growth.data} />
+          <Hero a={a} today={day} positions={positions} growth={growth.data} />
           <SyncAlert a={a} today={today} />
-          {positions.data && <PricesNotice data={positions.data} today={day} />}
+          {positions && <PricesNotice data={positions} today={day} />}
         </div>
         <div className="rkd-col rkd-col--main">
           {perPiece ? (
             <>
               <GrowthCard a={a} growth={growth} />
-              {positionsError && <ErrorState title={positions.data && 'Je posities bijwerken lukt niet'} message={positionsError} onRetry={reloadPositions} />}
-              {positions.data ? <PositionsCard a={a} data={positions.data} today={day} onChanged={traded} /> : !positionsError && <SkelList rows={3} label="Posities laden" />}
+              {positionsError && <ErrorState title="Je posities bijwerken lukt niet" message={positionsError} onRetry={reloadAccounts} />}
+              {positions && <PositionsCard a={a} data={positions} today={day} onChanged={traded} />}
             </>
           ) : grows(a) ? (
             <>
@@ -1096,7 +1094,7 @@ export function Rekening() {
           {manual && a.iban && <TransfersCard a={a} today={today} />}
           {hasTxs && <TxCard a={a} page={txs.data} error={txs.error} onRetry={txs.reload} today={today} />}
           {/* Bijdragen belongs to every shared account (the derived kind), also one whose partner is not on Saldo yet; Leden needs more than one member. */}
-          {isShared(a) && <ContributionsCard a={a} accounts={accounts.data} onChanged={txs.reload} />}
+          {isShared(a) && <ContributionsCard a={a} accounts={accounts.data.list} onChanged={txs.reload} />}
           {a.members.length > 1 && <MembersCard a={a} onChanged={replace} onExit={(all) => setDialog(all ? 'deleteAll' : 'leave')} />}
         </div>
         <div className="rkd-col rkd-col--side">
@@ -1135,7 +1133,7 @@ export function Rekening() {
           )}
         </div>
       </div>
-      {dialog === 'unlink' && conn && <RemoveLink conn={conn} accounts={accounts.data} onClose={() => setDialog(null)} onDone={removed} />}
+      {dialog === 'unlink' && conn && <RemoveLink conn={conn} accounts={accounts.data.list} onClose={() => setDialog(null)} onDone={removed} />}
       {dialog === 'delete' && (
         <DeleteManual a={a} updates={balances.data?.length ?? 0} onClose={() => setDialog(null)} onDone={() => navigate('/rekeningen', { replace: true })} />
       )}

@@ -132,7 +132,10 @@ describe('TradeForm · a new ETF', () => {
     await waitFor(() => expect(document.activeElement).toBe(field('ISIN')));
     expect(api.addTrade).not.toHaveBeenCalled();
     expect(api.lookup).toHaveBeenCalledTimes(2);
+    button('Opnieuw proberen').focus();
     fireEvent.click(button('Opnieuw proberen'));
+    // The button goes while it looks.
+    expect(document.activeElement).toBe(field('ISIN'));
     await waitFor(() => expect(found().textContent).toBe(FOUND));
     expect(api.lookup).toHaveBeenCalledTimes(3);
   });
@@ -142,6 +145,7 @@ describe('TradeForm · what is typed', () => {
   it('names every problem at its field and focuses the first', async () => {
     const api = stubApi();
     open({ positions: [POSITION] });
+    expect(problem('Kosten')).toBe('Met de beurstaks.');
     fireEvent.click(button('Toevoegen'));
     await waitFor(() => expect(document.activeElement).toBe(list()));
     expect(screen.getByText('Kies een ETF of aandeel.')).toBeTruthy();
@@ -157,7 +161,10 @@ describe('TradeForm · what is typed', () => {
     expect(problem('Datum')).toBe('Kies vandaag of een dag in het verleden.');
     expect(problem('Aantal')).toBe('Schrijf 1250 of 1,25.');
     expect(problem('Prijs per stuk')).toBe('Schrijf 1250 of 1,25.');
-    expect(problem('Kosten')).toBe('Vul de kosten in, of 0 als er geen zijn.');
+    expect(problem('Kosten')).toBe('Vul een bedrag in zoals 7,50, of 0.');
+    type('Kosten', '3,555');
+    fireEvent.click(button('Toevoegen'));
+    expect(problem('Kosten')).toBe('Vul een bedrag in zoals 7,50, of 0.');
 
     fill('2000000000', '10000001', '0');
     fireEvent.click(button('Toevoegen'));
@@ -294,6 +301,15 @@ describe('TradeForm · what is on the account', () => {
     expect(api.updateTrade).toHaveBeenCalledWith(11, { kind: 'buy', date: '2026-02-02', quantity: 12000000, price: 1000000, costs: 295 });
     expect(screen.getByTestId('toast').textContent).toBe('Aankoop gewijzigd');
     expect(api.lookup).not.toHaveBeenCalled();
+  });
+
+  it('says why a smaller purchase is refused: a later sale would sell more than there was', async () => {
+    const api = stubApi();
+    api.updateTrade.mockRejectedValueOnce(new ApiError(400, 'invalid', 'Op 3 maart had je er geen.'));
+    open({ positions: [POSITION], trade: POSITION.trades[0] });
+    type('Aantal', '1');
+    fireEvent.click(button('Opslaan'));
+    await waitFor(() => expect(problem('Aantal')).toBe('Dat kan niet: dan verkocht je later meer dan je had. Op 3 maart had je er geen.'));
   });
 
   it('says plainly that a change can be saved again when its answer got lost: that never makes a second one', async () => {

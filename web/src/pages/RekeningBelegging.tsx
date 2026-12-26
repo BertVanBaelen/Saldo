@@ -3,6 +3,7 @@
 // Every figure is the server's: after a split the pieces at the last price are not the value.
 // Design: design/project/sparen-en-beleggen/Telefoon-Belegging; spec: docs/superpowers/specs/2026-12-25-sparen-en-beleggen-design.md, 3 and 4.
 import { useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
@@ -12,9 +13,10 @@ import { plural } from '../lib/categories';
 import { cap, dateShort, daysBetween, eur } from '../lib/format';
 import type { Account, Growth, Position, Positions, Trade } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
+import { useMutationGuard } from '../lib/useMutationGuard';
 import { averageCost, percentText, scaledText, totalText } from '../lib/wealth';
 import { KoersenLink } from './Koersen';
-import { oversold, TradeForm } from './TradeForm';
+import { laterSale, TradeForm } from './TradeForm';
 
 const RETRY_MS = 5000;
 
@@ -56,15 +58,19 @@ export function heldText({ positions }: Positions): string {
   return n ? plural(n, 'positie', 'posities') : 'Geen posities';
 }
 
-/** The value and what it earned since the beginning. */
+/**
+ * The value and what it earned since the beginning. The growth is asked apart, so it can be of before the last purchase: one that is not
+ * that of the positions is left out.
+ */
 export function HoldingsValue({ a, data, growth: g, today }: { a: Account; data?: Positions; growth?: Growth; today: string }) {
   // The newest price can also be that of an own purchase.
   const from = data && a.balanceDate ? (data.prices.newest === a.balanceDate ? ' · slotkoers ' : ' op ') + day(a.balanceDate, today) : '';
+  const current = g?.value === a.balance && g.total === data?.positions.reduce((sum, p) => sum + p.growth, 0);
   return (
     <div className="rkd-hero-bal">
       <span className="rkd-bal-label">{'Waarde' + from}</span>
       <span className="mono rkd-bal">{eur(a.balance)}</span>
-      {g?.from && (
+      {current && g.from && (
         <span className="rkd-state">
           {g.percentTenths !== null && <span className={'mono chip ' + (g.total > 0 ? 'chip--ok' : g.total < 0 ? 'chip--neg' : 'rkd-chip-plain')}>{percentText(g.percentTenths)}</span>}
           <span className="rkd-state-text">{eur(g.total, true) + (g.total < 0 ? ' verlies' : ' groei') + ' sinds het begin'}</span>
@@ -101,8 +107,8 @@ export function PricesNotice({ data, today }: { data: Positions; today: string }
 
 // ---------- Posities ----------
 
-/** "14 apr 2026 · 12 × € 106,50" */
-const tradeText = (t: Trade) => dateShort(t.date) + ' ' + t.date.slice(0, 4) + ' · ' + scaledText(t.quantity, 6) + ' × € ' + scaledText(t.price, 4);
+/** "14 apr 2026 · 12 × € 106,50"; a narrow line breaks before the pieces. */
+const tradeText = (t: Trade) => dateShort(t.date) + ' ' + t.date.slice(0, 4) + ' · ' + scaledText(t.quantity, 6) + '\u00a0×\u00a0€\u00a0' + scaledText(t.price, 4);
 
 /** One ETF or share, which opens to its purchases and sales. `onEdit`: who may change them. */
 function PositionRow({ p, today, quiet, onEdit }: { p: Position; today: string; quiet: boolean; onEdit?: (t: Trade) => void }) {
@@ -199,6 +205,10 @@ function PositionRow({ p, today, quiet, onEdit }: { p: Position; today: string; 
 function DeleteTrade({ trade, position, onClose, onDone, onStale }: { trade: Trade; position: Position; onClose: () => void; onDone: () => void; onStale: () => void }) {
   const { online, toast } = useApp();
   const [error, setError] = useState<string | null>(null);
+  const [busy, run] = useMutationGuard();
+  const close = () => {
+    if (!busy) onClose();
+  };
   const what = trade.kind === 'sell' ? 'verkoop' : 'aankoop';
   const remove = () =>
     api.deleteTrade(trade.id).then(
@@ -213,22 +223,21 @@ function DeleteTrade({ trade, position, onClose, onDone, onStale }: { trade: Tra
           return;
         }
         if (answerLost(e)) onStale();
-        const message = errorMessage(e);
-        setError((oversold(message) ? 'Dat kan niet: dan verkocht je later meer dan je had. ' : '') + message);
+        setError(laterSale(errorMessage(e)));
       },
     );
   return (
-    <Sheet onClose={onClose} labelledBy="rkb-del-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
-      <SheetHeader id="rkb-del-title" title={cap(what) + ' verwijderen?'} lead={<span className="rkd-dlg-icon"><Icon name="trash" size={20} stroke={2.2} /></span>} onClose={onClose} />
+    <Sheet onClose={close} labelledBy="rkb-del-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
+      <SheetHeader id="rkb-del-title" title={cap(what) + ' verwijderen?'} lead={<span className="rkd-dlg-icon"><Icon name="trash" size={20} stroke={2.2} /></span>} busy={busy} onClose={close} />
       <p className="rkd-dlg-text">{tradeText(trade) + ' van ' + position.name + '. Saldo berekent de waarde en de groei opnieuw. Dit kan je niet ongedaan maken.'}</p>
       {position.trades.length === 1 && <p className="rkd-dlg-text">{'Het is de enige van ' + position.name + ', dus die verdwijnt ook uit je posities.'}</p>}
       {error && <FormError>{error}</FormError>}
       <OfflineHint action="Verwijderen" />
       <SheetActions>
-        <button type="button" className="rk-btn rk-btn--ghost" onClick={onClose}>
+        <button type="button" className="rk-btn rk-btn--ghost" disabled={busy} onClick={close}>
           Annuleren
         </button>
-        <AsyncButton className="rk-btn rkd-btn--neg" disabled={!online} busyText="Verwijderen…" onClick={remove}>
+        <AsyncButton className="rk-btn rkd-btn--neg" disabled={!online} busyText="Verwijderen…" onClick={() => run(remove)}>
           Verwijderen
         </AsyncButton>
       </SheetActions>
@@ -242,6 +251,7 @@ export function PositionsCard({ a, data, today, onChanged }: { a: Account; data:
   const [form, setForm] = useState<{ trade?: Trade; position?: Position } | null>(null);
   const [removing, setRemoving] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const edits = a.permission === 'edit';
   // The largest first, as on the board.
   const held = data.positions.filter(isHeld).sort((x, y) => y.value - x.value);
@@ -255,12 +265,14 @@ export function PositionsCard({ a, data, today, onChanged }: { a: Account; data:
       ))}
     </ul>
   );
-  const removed = () => {
-    setForm(null);
-    setRemoving(false);
+  /** Closes what is open and moves the focus: the row or the button that was tapped goes, and Safari gives a tapped button no focus to return to. */
+  const finish = (to: HTMLElement | null) => {
+    flushSync(() => {
+      setForm(null);
+      setRemoving(false);
+    });
+    (to ?? title.current)?.focus();
     onChanged();
-    // The row that was tapped goes.
-    requestAnimationFrame(() => title.current?.focus());
   };
   return (
     <section className="card rkd-card anim-in" style={delay(80)} id="posities" aria-labelledby="rkd-h-pos">
@@ -272,7 +284,7 @@ export function PositionsCard({ a, data, today, onChanged }: { a: Account; data:
           {data.positions.length > 0 && <span className="rkd-card-meta">Groei sinds je aankoop, met kosten</span>}
         </span>
         {edits && data.positions.length > 0 && (
-          <button type="button" className="btn btn--secondary rkb-add" aria-label="Aankoop toevoegen" aria-haspopup="dialog" onClick={add}>
+          <button ref={addButton} type="button" className="btn btn--secondary rkb-add" aria-label="Aankoop toevoegen" aria-haspopup="dialog" onClick={add}>
             <Icon name="plus" size={16} stroke={2.4} />
             Aankoop
           </button>
@@ -303,6 +315,7 @@ export function PositionsCard({ a, data, today, onChanged }: { a: Account; data:
           today={today}
           onClose={() => setForm(null)}
           onSaved={() => {
+            if (!form.trade) return finish(addButton.current);
             setForm(null);
             onChanged();
           }}
@@ -310,7 +323,7 @@ export function PositionsCard({ a, data, today, onChanged }: { a: Account; data:
           onDelete={() => setRemoving(true)}
         />
       )}
-      {removing && form?.trade && form.position && <DeleteTrade trade={form.trade} position={form.position} onClose={() => setRemoving(false)} onDone={removed} onStale={onChanged} />}
+      {removing && form?.trade && form.position && <DeleteTrade trade={form.trade} position={form.position} onClose={() => setRemoving(false)} onDone={() => finish(null)} onStale={onChanged} />}
     </section>
   );
 }

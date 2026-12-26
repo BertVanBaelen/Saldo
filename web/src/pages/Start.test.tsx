@@ -701,7 +701,8 @@ describe('Start · follows the app features (1.3-1)', () => {
     const api = stubApi({ alerts: [PLANNING_ALERT, CONSENT_ALERT] });
     renderAt('/');
     await screen.findByText(PLANNING_ALERT.title);
-    expect(api.planning).toHaveBeenCalled();
+    // Asked in an effect, right after the page with the alert is on screen.
+    await waitFor(() => expect(api.planning).toHaveBeenCalled());
     expect(within(hero()).getByRole('link').getAttribute('href')).toBe('/planning');
     expect(top().classList.contains('start-top--one')).toBe(false);
   });

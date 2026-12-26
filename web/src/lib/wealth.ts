@@ -78,7 +78,13 @@ export function totalText(total: number, percentTenths: number | null, kind: 'sa
 /** What leaves the house for the prices. */
 export const PRICES_PRIVACY = "De koersdienst EODHD ziet welke ETF's je opvraagt en het adres van je server. Nooit hoeveel je ervan hebt.";
 
-const bare = (text: string) => text.replace(/[\s€]/g, '');
+/** Thousands with spaces. Not with cents: "5 118,40" can also be 5 pieces at € 118,40. */
+const SPACED = /^[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3})+(?:,(?!\d\d$)\d+)?$/;
+/** Without € and the spaces of thousands. Any other space stays, so the number is refused: "12 5" is not 125. */
+function bare(text: string): string {
+  const t = text.trim().replace(/^€\s*|\s*€$/g, '');
+  return SPACED.test(t) ? t.replace(/\s/g, '') : t;
+}
 /** "1.250": 1250 or 1,25? */
 const UNCLEAR = /^([1-9]\d{0,2})\.(\d{3})$/;
 
@@ -95,8 +101,10 @@ export function scaledProblem(text: string, decimals: 4 | 6, what: string): stri
   const t = bare(text);
   const m = UNCLEAR.exec(t);
   if (m) return 'Schrijf ' + m[1] + m[2] + ' of ' + (m[1] + ',' + m[2]).replace(/,?0+$/, '') + '.';
+  const example = ', bijvoorbeeld ' + (decimals === 6 ? '12,5' : '118,40') + '.';
+  if (/\d\s+\d/.test(t)) return 'Schrijf ' + what + ' zonder spaties' + example;
   if ((/^[\d.]+[.,](\d+)$/.exec(t)?.[1] ?? '').length > decimals) return 'Hoogstens ' + decimals + ' cijfers na de komma.';
-  return 'Vul ' + what + ' in, bijvoorbeeld ' + (decimals === 6 ? '12,5' : '118,40') + '.';
+  return 'Vul ' + what + ' in' + example;
 }
 
 /** A quantity ("1250", "12,5") or price ("1.184,00") as `parseScaled` reads it back: a dot only in a price, which always has its comma. */

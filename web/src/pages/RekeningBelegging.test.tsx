@@ -34,6 +34,16 @@ async function open(s: Parameters<typeof stubApi>[0] = {}) {
   await card();
   return api;
 }
+/** "Aankoop toevoegen", filled in with one piece of an ETF that is there. The tap gives the button no focus, as in Safari. */
+async function fillIn() {
+  tap('Aankoop toevoegen');
+  const form = within(await screen.findByRole('dialog', { name: 'Aankoop toevoegen' }));
+  fireEvent.click(form.getByRole('combobox', { name: 'ETF of aandeel' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Fonds Wereld' }));
+  for (const [label, value] of [['Aantal', '1'], ['Prijs per stuk', '119'], ['Kosten', '0']]) fireEvent.change(form.getByLabelText(label), { target: { value } });
+  return form;
+}
+const save = (form: ReturnType<typeof within>) => fireEvent.click(form.getByRole('button', { name: 'Toevoegen' }));
 /** The form of the first purchase of an ETF. */
 async function edit(name = 'Fonds Wereld', trade = /^2 feb 2026/) {
   fireEvent.click(row(name));
@@ -77,6 +87,8 @@ describe('Rekening · an investment per ETF', () => {
     const detail = document.getElementById(button.getAttribute('aria-controls')!)!;
     expect([...detail.querySelectorAll('dl > div')].map(text)).toEqual(['ISINXS0000000009', 'Zelf ingelegd, met kosten€ 1.364,45', 'Gemiddeld per stuk€ 101,07']);
     expect(within(detail).getAllByRole('listitem').map(text)).toEqual(['14 okt 2026 · 1 × € 110,50€ 111,50', '2 feb 2026 · 12,5 × € 100,00€ 1.252,95']);
+    // A narrow line breaks before the pieces, never between them and their price.
+    expect(within(detail).getAllByRole('listitem')[1].textContent).toContain('2 feb 2026 · 12,5\u00a0×\u00a0€\u00a0100,00');
     fireEvent.click(button);
     expect(screen.queryByText('XS0000000009')).toBeNull();
   });
@@ -87,7 +99,7 @@ describe('Rekening · an investment per ETF', () => {
     fireEvent.click(row('Fonds Wereld'));
     expect([...document.querySelectorAll('.rkb-detail dl > div')].map(text)).toEqual(['ISINXS0000000009', 'Ingelegd min verkocht, met kosten−€ 244,05']);
     // What the sale brought in, after costs.
-    expect(screen.getAllByRole('button', { name: /× €/ }).map(text)).toEqual(['Verkoop · 2 jun 2026 · 10 × € 150,00€ 1.497,00', '2 feb 2026 · 12,5 × € 100,00€ 1.252,95']);
+    expect(screen.getAllByRole('button', { name: /×/ }).map(text)).toEqual(['Verkoop · 2 jun 2026 · 10 × € 150,00€ 1.497,00', '2 feb 2026 · 12,5 × € 100,00€ 1.252,95']);
   });
 
   it('keeps what was sold under "Verkocht", with what it earned', async () => {
@@ -230,6 +242,57 @@ describe('Rekening · changing the purchases', () => {
     expect(api.positions).toHaveBeenCalledTimes(2);
   });
 
+  it('never puts a new value beside old rows: when only the accounts fail it says so and asks again', async () => {
+    const api = await open({ holdings: holdings([POSITION]) });
+    const form = await fillIn();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    api.accounts.mockRejectedValueOnce(new ApiError(0, 'network', NETWORK_MESSAGE)).mockResolvedValue([{ ...ETFS, balance: 159900 }]);
+    api.positions.mockResolvedValue(holdings([{ ...POSITION, value: 159900 }]));
+    save(form);
+    expect(await screen.findByText('Je posities bijwerken lukt niet')).toBeTruthy();
+    expect([text(hero()).includes('€ 1.480,00'), rows()[0].includes('€ 1.480,00')]).toEqual([true, true]);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await waitFor(() => expect(rows()[0]).toContain('€ 1.599,00'));
+    expect(text(hero())).toContain('€ 1.599,00');
+    expect(screen.queryByText('Je posities bijwerken lukt niet')).toBeNull();
+  });
+
+  it.each([
+    ['another value', { value: 159900, own: 137195 }],
+    ['the same value and other costs', { own: 125395, growth: 22605 }],
+  ])('shows no growth on top while it is that of before: %s', async (_, now) => {
+    const api = await open({ holdings: holdings([POSITION]), growth: { ...growth, own: 125295, growth: 22705, total: 22705 } });
+    await waitFor(() => expect(text(hero())).toContain('+€ 227,05 groei'));
+    const next = { ...POSITION, ...now };
+    const form = await fillIn();
+    api.accounts.mockResolvedValue([{ ...ETFS, balance: next.value }]);
+    api.positions.mockResolvedValue(holdings([next]));
+    api.growth.mockRejectedValueOnce(new ApiError(500, 'internal', 'Er ging iets mis.'));
+    save(form);
+    const failed = await screen.findByText('Er ging iets mis.');
+    await waitFor(() => expect(text(hero())).not.toMatch(/groei|%/));
+    api.growth.mockResolvedValue({ ...NO_GROWTH, ...growth, value: next.value, own: next.own, growth: next.growth, total: next.growth });
+    fireEvent.click(within(failed.closest('section')!).getByRole('button', { name: 'Opnieuw proberen' }));
+    await waitFor(() => expect(text(hero())).toContain(' groei sinds het begin'));
+  });
+
+  it('puts the focus back on the button, and on the title when that button was for the first purchase', async () => {
+    const api = await open({ holdings: holdings([]) });
+    tap('Eerste aankoop toevoegen');
+    const first = within(await screen.findByRole('dialog', { name: 'Aankoop toevoegen' }));
+    fireEvent.change(first.getByLabelText('ISIN'), { target: { value: 'IE00B4L5Y983' } });
+    await waitFor(() => expect(first.getByRole('status').textContent).toContain('iShares'));
+    for (const [label, value] of [['Aantal', '1'], ['Prijs per stuk', '119'], ['Kosten', '0']]) fireEvent.change(first.getByLabelText(label), { target: { value } });
+    api.positions.mockResolvedValue(holdings([POSITION]));
+    save(first);
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Posities' }));
+
+    save(await fillIn());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Aankoop toevoegen' }));
+  });
+
   it('asks before it deletes, and keeps the question open with the refusal of the server', async () => {
     const api = await open({ holdings: holdings([{ ...POSITION, trades: [...POSITION.trades, { ...POSITION.trades[0], id: 14, date: '2026-03-02' }] }]) });
     const ask = await askDelete();
@@ -249,6 +312,20 @@ describe('Rekening · changing the purchases', () => {
     // The row that was tapped may be gone: the focus goes to the title of the card.
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Posities' })));
     expect(loads(api).slice(0, 2)).toEqual([2, 2]);
+  });
+
+  it('stays open while it deletes, so a refusal is never lost', async () => {
+    const api = await open();
+    const ask = await askDelete();
+    let refuse = (_: Error) => {};
+    api.deleteTrade.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    fireEvent.click(ask.getByRole('button', { name: 'Verwijderen' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await act(() => new Promise((r) => setTimeout(r, 400)));
+    refuse(new ApiError(400, 'invalid', 'Op 3 maart had je er 5.'));
+    expect(text(await ask.findByRole('alert'))).toContain('Op 3 maart had je er 5.');
+    fireEvent.click(ask.getByRole('button', { name: 'Annuleren' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Aankoop verwijderen?' })).toBeNull());
   });
 
   it('says that the ETF goes with its last purchase', async () => {
@@ -278,13 +355,9 @@ describe('Rekening · changing the purchases', () => {
 
   it('loads the list again by itself when the answer to a purchase got lost', async () => {
     const api = await open({ holdings: holdings([POSITION]) });
+    const form = await fillIn();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const lost = new ApiError(0, 'network', NETWORK_MESSAGE);
-    tap('Aankoop toevoegen');
-    const form = within(await screen.findByRole('dialog'));
-    fireEvent.click(form.getByRole('combobox', { name: 'ETF of aandeel' }));
-    fireEvent.click(screen.getByRole('option', { name: 'Fonds Wereld' }));
-    for (const [label, value] of [['Aantal', '1'], ['Prijs per stuk', '119'], ['Kosten', '0']]) fireEvent.change(form.getByLabelText(label), { target: { value } });
     api.addTrade.mockRejectedValueOnce(lost);
     api.positions.mockRejectedValueOnce(lost).mockRejectedValueOnce(lost);
     fireEvent.click(form.getByRole('button', { name: 'Toevoegen' }));

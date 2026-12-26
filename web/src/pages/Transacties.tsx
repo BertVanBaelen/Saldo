@@ -226,7 +226,7 @@ function accountOptions(accounts: Account[]): Option[] {
   const sub = (a: Account) =>
     (isShared(a) ? 'Gedeeld' : 'Persoonlijk') +
     ' · ' +
-    (a.source === 'manual' ? 'handmatig saldo' : a.iban || a.bank || '') +
+    (a.tracking === 'positions' ? 'per ETF of aandeel' : a.source === 'manual' ? 'handmatig saldo' : a.iban || a.bank || '') +
     (a.permission === 'read' ? ' · alleen lezen' : '');
   return [
     { key: '', lead: optIcon('grid'), name: 'Alle rekeningen', sub: accounts.length + (accounts.length === 1 ? ' rekening' : ' rekeningen') },

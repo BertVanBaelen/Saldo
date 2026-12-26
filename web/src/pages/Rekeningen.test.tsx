@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNTS, asMember, GEDEELD, NEW_MANUAL, PRICE_KEY, renderAt, SPAAR, stubApi, ZICHT } from '../test/helpers';
+import { ACCOUNTS, asMember, ETFS, GEDEELD, NEW_MANUAL, PRICE_KEY, renderAt, SPAAR, stubApi, ZICHT } from '../test/helpers';
 import { patchOf, values } from './Rekeningen';
 import { looksLikeIban } from './AddAccount';
 
@@ -182,6 +182,13 @@ describe('Rekeningen · add an account', () => {
     fireEvent.click((await screen.findByText('Spaarrekening', { selector: '.rk-row-name' })).closest('button')!);
     const sheet = await screen.findByRole('dialog');
     expect(within(sheet).getByRole('link', { name: /Details en saldo bijwerken/ }).getAttribute('href')).toBe('/rekeningen/2');
+  });
+
+  it('leads to the positions of an investment per ETF, which has no balance to type', async () => {
+    stubApi({ accounts: [ETFS] });
+    renderAt('/rekeningen');
+    fireEvent.click((await screen.findByText('Effectenrekening', { selector: '.rk-row-name' })).closest('button')!);
+    expect(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Details en posities' }).getAttribute('href')).toBe('/rekeningen/8');
   });
 
   it('shows a manual account without a balance as not updated yet', async () => {

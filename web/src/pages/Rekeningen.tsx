@@ -198,7 +198,7 @@ export function Editor({ a, detail, bare, draft, setDraft, mode, saving, error, 
       {!bare && <SheetHeader id={id('title')} title={v.name} description={<Sub a={a} today={today} className="" />} lead={<AccountMark colour={v.colour || a.colour} icon={accountIcon(a)} size={48} />} onClose={inSheet ? onClose : undefined} />}
       {detail && (
         <Link className="rk-detail" to={'/rekeningen/' + a.id}>
-          <span>{a.source === 'manual' ? 'Details en saldo bijwerken' : 'Details en synchronisatie'}</span>
+          <span>{a.tracking === 'positions' ? 'Details en posities' : a.source === 'manual' ? 'Details en saldo bijwerken' : 'Details en synchronisatie'}</span>
           <Icon name="chevron" size={18} stroke={2.2} />
         </Link>
       )}

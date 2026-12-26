@@ -182,7 +182,7 @@
 .rkb-detail dt { color: var(--muted); }
 .rkb-detail dd { margin: 0; white-space: nowrap; }
 .rkb-detail ul { list-style: none; margin: 0; padding: 4px 0 0; border-top: 1px solid var(--line); }
-.rkb-trade { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 6px 0; color: var(--text); font-size: 13px; }
+.rkb-trade { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 6px 0; color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
 .rkb-trade .mono { flex: none; }
 button.rkb-trade { min-height: 44px; border: none; background: transparent; font-family: inherit; text-align: left; }
 button.rkb-trade:hover { background: var(--surface); }

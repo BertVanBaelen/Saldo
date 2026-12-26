@@ -133,6 +133,19 @@ describe('parseScaled', () => {
     expect(parseScaled('1.250', 4)).toBeNaN();
   });
 
+  it('takes white space only where a dot for thousands may stand, and never joins two numbers', () => {
+    for (const space of [' ', '\u00a0', '\u202f']) {
+      expect(parseScaled('1' + space + '250', 6)).toBe(1250000000);
+      expect(parseScaled('1' + space + '250,5', 6)).toBe(1250500000);
+      expect(parseScaled('€' + space + '118,40', 4)).toBe(1184000);
+    }
+    expect(parseScaled(' 12,5 ', 6)).toBe(12500000);
+    for (const text of ['12 5', '1 25', '5 118,40', '10\t118,40', '1\t250', '1250 000', '1 250.000', '12, 5', '1  250']) {
+      expect(parseScaled(text, 6)).toBeNaN();
+      expect(parseScaled(text, 4)).toBeNaN();
+    }
+  });
+
   it('refuses more decimals than are kept, and what is not a number', () => {
     for (const text of ['0,1234567', '', 'vijf', '-5', '1,250.5', '12.50,5', '1,2,3', '12,']) expect(parseScaled(text, 6)).toBeNaN();
     expect(parseScaled('118,40555', 4)).toBeNaN();
@@ -146,6 +159,8 @@ describe('scaledProblem', () => {
     expect(scaledProblem('0,1234567', 6, 'het aantal')).toBe('Hoogstens 6 cijfers na de komma.');
     expect(scaledProblem('', 6, 'het aantal')).toBe('Vul het aantal in, bijvoorbeeld 12,5.');
     expect(scaledProblem('x', 4, 'de prijs')).toBe('Vul de prijs in, bijvoorbeeld 118,40.');
+    expect(scaledProblem('12 5', 6, 'het aantal')).toBe('Schrijf het aantal zonder spaties, bijvoorbeeld 12,5.');
+    expect(scaledProblem('5 118,40', 4, 'de prijs')).toBe('Schrijf de prijs zonder spaties, bijvoorbeeld 118,40.');
   });
 });
 

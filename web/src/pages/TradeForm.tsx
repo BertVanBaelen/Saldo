@@ -32,7 +32,9 @@ const WRONG_ISIN = 'Dit is geen geldige ISIN. Kijk ze na op je overzicht.';
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : '');
 const keyProblem = (e: unknown) => ['no_price_key', 'price_key_refused'].includes(codeOf(e));
 /** "Op 3 maart had je er 5.": the server refuses to sell more than there was on that day. */
-export const oversold = (message: string) => /^Op .* had je er /.test(message);
+const oversold = (message: string) => /^Op .* had je er /.test(message);
+/** That refusal with its reason, for who sold nothing now but makes a purchase smaller or deletes it. Any other message stays as it is. */
+export const laterSale = (message: string) => (oversold(message) ? 'Dat kan niet: dan verkocht je later meer dan je had. ' : '') + message;
 /** Asking again helps today, unlike with a missing key, the daily limit or an ISIN without a price in euro. */
 const canRetry = (e: unknown) => !keyProblem(e) && !['price_limit', 'invalid'].includes(codeOf(e));
 
@@ -145,7 +147,7 @@ export function TradeForm({ account, positions, trade, today: pageDay, onClose, 
     else if (quantity > MAX_QUANTITY) e.quantity = 'Dit aantal is te groot.';
     if (isNaN(price)) e.price = scaledProblem(priceText, 4, 'de prijs');
     else if (price > MAX_PRICE) e.price = 'Deze prijs is te hoog.';
-    if (!(costs >= 0)) e.costs = 'Vul de kosten in, of 0 als er geen zijn.';
+    if (!(costs >= 0)) e.costs = costsText.trim() ? 'Vul een bedrag in zoals 7,50, of 0.' : 'Vul de kosten in, of 0 als er geen zijn.';
     else if (costs > MAX_COSTS) e.costs = 'Dit bedrag is te groot.';
     setRefusal(null);
     if (Object.keys(e).length) return fail(e);
@@ -169,7 +171,7 @@ export function TradeForm({ account, positions, trade, today: pageDay, onClose, 
           const message = errorMessage(x);
           // The server names no field.
           const at: Field | undefined = oversold(message) ? 'quantity' : /^Kies vandaag/.test(message) ? 'date' : asksIsin && /\bISIN\b/.test(message) ? 'isin' : undefined;
-          if (at) fail({ [at]: message });
+          if (at) fail({ [at]: selling ? message : laterSale(message) });
           else setRefusal(x);
         },
       ),
@@ -291,6 +293,8 @@ export function TradeForm({ account, positions, trade, today: pageDay, onClose, 
                 onClick={() => {
                   setErr((x) => ({ ...x, isin: undefined }));
                   lookup.retry();
+                  // This button goes while it looks.
+                  document.getElementById('tf-isin')?.focus();
                 }}
               >
                 Opnieuw proberen
@@ -316,7 +320,7 @@ export function TradeForm({ account, positions, trade, today: pageDay, onClose, 
           </div>
           {/* Pieces of a split count from the first price of their day or later. */}
           {money('price', 'Prijs per stuk', priceText, setPriceText, price === 0 ? 'Door een split? Kies de dag van de split als datum.' : undefined)}
-          {money('costs', 'Kosten', costsText, setCostsText)}
+          {money('costs', 'Kosten', costsText, setCostsText, 'Met de beurstaks.')}
         </div>
 
         <div className="tf-total">

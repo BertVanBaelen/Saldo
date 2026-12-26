@@ -538,4 +538,7 @@ export function errorMessage(e: unknown): string {
   return 'Er ging iets mis. Probeer het opnieuw.';
 }
 
+/** No answer, or none of Saldo's own: what was asked may have been done all the same. A refusal is an answer, also that of the price service. */
+export const answerLost = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || e.code === 'bad_response' || (e.status >= 500 && e.code !== 'unavailable');
+
 export const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';

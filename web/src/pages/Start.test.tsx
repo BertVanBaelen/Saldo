@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
-import { asMember, CATEGORISE_ALERT, CATEGORY_ALERT, CONSENT_ALERT, EB_OFF, EB_ON, FONDS, GEDEELD, ME, MEMBER_ALERT, NEW_MANUAL, NO_WEALTH, PENDING, receivable, receivableList, renderAt, repaymentProposal, RULES_ALERT, SPAAR, stubApi, ZICHT } from '../test/helpers';
+import { asMember, CATEGORISE_ALERT, CATEGORY_ALERT, CONSENT_ALERT, EB_OFF, EB_ON, ETFS, FONDS, GEDEELD, ME, MEMBER_ALERT, NEW_MANUAL, NO_WEALTH, PENDING, receivable, receivableList, renderAt, repaymentProposal, RULES_ALERT, SPAAR, stubApi, ZICHT } from '../test/helpers';
 import type { Account, Alert, FeatureId, GrowthPeriod, ReceivableList, ReceivableQuery, ReportMonths, ReportQuery, Scope, SyncStatus, Wealth } from '../lib/types';
 import { DEFAULT_TABS } from '../app/nav';
 
@@ -911,6 +911,12 @@ describe('Start · Sparen en beleggen (2.0)', () => {
     expect(screen.queryByText('Sparen en beleggen')).toBeNull();
     expect(api.wealth).not.toHaveBeenCalled();
     expect(Array.from(document.querySelectorAll('.row-name')).map((e) => e.textContent)).toEqual(['Zichtrekening', 'Spaarrekening', 'Pensioenfonds', 'Gedeelde rekening']);
+  });
+
+  it('with Vermogen off: the day of the prices beside an investment per ETF, not a date somebody typed', async () => {
+    stubApi({ accounts: [ZICHT, ETFS] });
+    renderAt('/', off('vermogen'));
+    expect((await screen.findByText('Effectenrekening')).nextElementSibling!.textContent).toBe('Waarde op 17 nov');
   });
 
   it('a failed request shows the card with "Opnieuw", and the rest of Start stays', async () => {

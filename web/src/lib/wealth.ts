@@ -119,5 +119,8 @@ export function validIsin(text: string): boolean {
   return sum % 10 === 0;
 }
 
+/** What one piece cost on average, in cents: `own` is what the pieces cost together, so only for a position without a sale. */
+export const averageCost = (own: number, quantity: number): number => Number((BigInt(own) * 1_000_000n + BigInt(quantity) / 2n) / BigInt(quantity));
+
 /** What a quantity costs at a price, in cents, half a cent up, as the server stores it. */
 export const tradeTotal = (quantity: number, price: number): number => Number((BigInt(quantity) * BigInt(price) + 50_000_000n) / 100_000_000n);

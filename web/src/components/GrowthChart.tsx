@@ -30,7 +30,8 @@ export function GrowthStat({ label, cents, unknown = false }: { label: string; c
 }
 
 export function GrowthChart({ points, label, value, own, growth }: GrowthChartProps) {
-  if (points.length < 2) return <p className="gc-empty">Na je volgende update zie je hier het verloop.</p>;
+  // It began today; from tomorrow on there are two days.
+  if (points.length < 2) return <p className="gc-empty">Vanaf morgen zie je hier het verloop.</p>;
   const values = points.map((p) => ({ date: p.date, balance: p.value }));
   const owns = points.map((p) => ({ date: p.date, balance: p.own }));
   const ends = [points[0], points[points.length - 1]];

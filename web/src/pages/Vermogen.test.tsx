@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Account, GrowthPeriod, Scope, Wealth } from '../lib/types';
-import { FONDS, GEDEELD, NEW_MANUAL, NO_WEALTH, renderAt, SPAAR, stubApi, ZICHT } from '../test/helpers';
+import { ETFS, FONDS, GEDEELD, NEW_MANUAL, NO_WEALTH, renderAt, SPAAR, stubApi, ZICHT } from '../test/helpers';
 
 const ADD = '/rekeningen?toevoegen=handmatig';
 
@@ -143,6 +143,22 @@ describe('Vermogen', () => {
     expect(text(row(/Reserve/))).toBe('Reserve€ 4.200,00Bijgewerkt 2 okt−€ 12,00 rente');
     expect(text(row(/Bankspaarpot/))).toBe('Bankspaarpot€ 1.968,82Argenta · vandaag 04:02rente onbekend');
     expect(text(row(/Vakantiepot/))).toBe('Vakantiepot€ 0,00Nog geen saldo');
+  });
+
+  it('gives an investment per ETF its value, the day of the prices and its growth', async () => {
+    const figures = { value: 148000, total: 24705, totalUnknown: false, percentTenths: 182 };
+    const w = (): Wealth => ({ ...NO_WEALTH, value: 148000, from: '2026-02-02', points: [{ date: '2026-11-18', value: 148000, own: 123295 }], accounts: [{ id: 8, ...figures }], investments: { ...figures, growth: 24705, unknown: false } });
+    stubApi({ accounts: [ETFS], wealth: w });
+    const first = renderAt('/vermogen');
+    await hero();
+    expect(text(row(/Effectenrekening/))).toBe('Effectenrekening€ 1.480,00Waarde op 17 nov+€ 247,05 · + 18,2 %');
+    first.unmount();
+
+    stubApi({ accounts: [{ ...ETFS, balance: 0, balanceDate: null }], wealth: () => ({ ...NO_WEALTH, accounts: [{ id: 8, value: 0, total: 0, totalUnknown: false, percentTenths: null }] }) });
+    renderAt('/vermogen');
+    await hero();
+    expect(text(row(/Effectenrekening/))).toBe('Effectenrekening€ 0,00Nog geen aankopen');
+    expect((await grown()).getByText('Open je belegging en voeg je eerste aankoop toe. Daarna zie je hier hoeveel ze groeit.')).toBeTruthy();
   });
 
   it('says a loss with a minus and a word', async () => {

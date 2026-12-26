@@ -58,8 +58,10 @@ function GrowthCard({ w, rows, period, setPeriod, error, reload }: { w: Wealth; 
   let figure;
   let body;
   if (error) body = <ErrorState message={error} onRetry={reload} />;
-  else if (!w.from) body = <p className="gc-empty">Open een rekening en vul in hoeveel erop staat. Daarna zie je hier hoeveel het groeit.</p>;
-  else {
+  else if (!w.from) {
+    const perPiece = rows.every(({ a }) => a.tracking === 'positions');
+    body = <p className="gc-empty">{perPiece ? 'Open je belegging en voeg je eerste aankoop toe. Daarna zie je hier hoeveel ze groeit.' : 'Open een rekening en vul in hoeveel erop staat. Daarna zie je hier hoeveel het groeit.'}</p>;
+  } else {
     const last = w.points[w.points.length - 1];
     const koers = w.investments.growth;
     const over = overText(w.period, w.from, last.date);
@@ -99,9 +101,9 @@ function GrowthCard({ w, rows, period, setPeriod, error, reload }: { w: Wealth; 
   );
 }
 
-/** Where the amount of a row comes from: "Bijgewerkt 2 okt", "Geschat · 2 overschrijvingen sinds 2 okt", "Argenta · vandaag 04:02". */
+/** Where the amount of a row comes from: "Bijgewerkt 2 okt", "Waarde op 17 nov", "Geschat · 2 overschrijvingen sinds 2 okt", "Argenta · vandaag 04:02". */
 function subline(a: Account, today: string): { text: string; tone: string } {
-  if (a.source !== 'manual' || a.estimate) return syncLine(a, today);
+  if (a.source !== 'manual' || a.estimate || a.tracking === 'positions') return syncLine(a, today);
   return { text: a.balanceDate ? 'Bijgewerkt ' + dateShort(a.balanceDate) : 'Nog geen ' + (a.type === 'investment' ? 'waarde' : 'saldo'), tone: '' };
 }
 

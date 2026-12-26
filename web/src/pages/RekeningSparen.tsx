@@ -67,6 +67,7 @@ const signed = (cents: number) => (cents > 0 ? ' pos' : cents < 0 ? ' neg' : '')
 
 export function GrowthCard({ a, growth }: { a: Account; growth: ReturnType<typeof useGrowth> }) {
   const w = words(a);
+  const perPiece = a.tracking === 'positions';
   const g = growth.data;
   let figure;
   let body;
@@ -76,7 +77,7 @@ export function GrowthCard({ a, growth }: { a: Account; growth: ReturnType<typeo
     const it = w.kind === 'investment' ? 'de waarde' : 'het saldo';
     body = (
       <div className="rkd-empty">
-        <p>{'Nog geen ' + w.value.toLowerCase() + '. Vul ' + it + ' in bij ' + w.value + ' bijwerken.'}</p>
+        <p>{perPiece ? 'Na je eerste aankoop zie je hier hoeveel je belegging groeit.' : 'Nog geen ' + w.value.toLowerCase() + '. Vul ' + it + ' in bij ' + w.value + ' bijwerken.'}</p>
       </div>
     );
   } else {
@@ -90,7 +91,7 @@ export function GrowthCard({ a, growth }: { a: Account; growth: ReturnType<typeo
         {!unknown && <small>{overText(g.period, g.from, last.date) + (g.growth < 0 ? ' verloren, los van wat ' : ', boven op wat ') + w.did}</small>}
         {hint && <small>{hint}</small>}
         {/* Growth lands on the day you typed the balance. */}
-        {a.balanceDate && <small>Laatst bijgewerkt op {dateYear(a.balanceDate)}</small>}
+        {a.balanceDate && !perPiece && <small>Laatst bijgewerkt op {dateYear(a.balanceDate)}</small>}
       </>
     );
     body = (
@@ -100,7 +101,9 @@ export function GrowthCard({ a, growth }: { a: Account; growth: ReturnType<typeo
           <GrowthStat label={w.own} cents={ownOver(g.period, g.points)} />
           <GrowthStat label={w.growth} cents={g.growth} unknown={g.unknown} />
         </div>
-        {g.percentTenths !== null && <p className="rkd-help">{'Sinds het begin: ' + totalText(g.total, g.percentTenths, w.kind, g.totalUnknown)}</p>}
+        {/* Per ETF that stands on top of the page. */}
+        {g.percentTenths !== null && !perPiece && <p className="rkd-help">{'Sinds het begin: ' + totalText(g.total, g.percentTenths, w.kind, g.totalUnknown)}</p>}
+        {g.pricesFrom && g.from < g.pricesFrom && <p className="rkd-help">Vóór {dateYear(g.pricesFrom)} kent Saldo alleen je aankoopprijzen.</p>}
       </>
     );
   }

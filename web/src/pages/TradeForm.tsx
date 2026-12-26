@@ -7,8 +7,8 @@ import { Icon } from '../components/Icon';
 import { Select } from '../components/Select';
 import { Sheet } from '../components/Sheet';
 import { FormError, OfflineHint, SheetActions, SheetHeader } from '../components/ui';
-import { api, ApiError, errorMessage } from '../lib/api';
-import { eur, parseMoney } from '../lib/format';
+import { answerLost, api, ApiError, errorMessage } from '../lib/api';
+import { cap, eur, parseMoney } from '../lib/format';
 import type { Account, Position, PriceLookup, Trade } from '../lib/types';
 import { useMutationGuard } from '../lib/useMutationGuard';
 import { parseScaled, PRICES_PRIVACY, scaledProblem, scaledText, tradeTotal, validIsin } from '../lib/wealth';
@@ -31,6 +31,8 @@ const WRONG_ISIN = 'Dit is geen geldige ISIN. Kijk ze na op je overzicht.';
 
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : '');
 const keyProblem = (e: unknown) => ['no_price_key', 'price_key_refused'].includes(codeOf(e));
+/** "Op 3 maart had je er 5.": the server refuses to sell more than there was on that day. */
+export const oversold = (message: string) => /^Op .* had je er /.test(message);
 /** Asking again helps today, unlike with a missing key, the daily limit or an ISIN without a price in euro. */
 const canRetry = (e: unknown) => !keyProblem(e) && !['price_limit', 'invalid'].includes(codeOf(e));
 
@@ -86,9 +88,13 @@ interface Props {
   today?: string;
   onClose: () => void;
   onSaved: (p: Position) => void;
+  /** What is on the account may be something else: an answer got lost, or a purchase or ETF is gone. */
+  onStale: () => void;
+  /** Wants the stored purchase or sale to go. */
+  onDelete?: () => void;
 }
 
-export function TradeForm({ account, positions, trade, today: pageDay, onClose, onSaved }: Props) {
+export function TradeForm({ account, positions, trade, today: pageDay, onClose, onSaved, onStale, onDelete }: Props) {
   const app = useApp();
   const { online, toast } = app;
   const today = pageDay ?? app.today;
@@ -106,6 +112,7 @@ export function TradeForm({ account, positions, trade, today: pageDay, onClose, 
   const formRef = useRef<HTMLFormElement>(null);
 
   const selling = kind === 'sell';
+  const stored = trade?.kind === 'sell' ? 'verkoop' : 'aankoop';
   const held = positions.filter((p) => p.quantity > 0);
   const choices = [...(selling ? held : positions).map((p) => ({ value: String(p.id), label: p.name })), ...(selling ? [] : [{ value: NEW, label: 'Nieuwe ETF of nieuw aandeel' }])];
   const picked = choices.length === 1 ? choices[0].value : choices.some((c) => c.value === choice) ? choice : '';
@@ -152,9 +159,16 @@ export function TradeForm({ account, positions, trade, today: pageDay, onClose, 
           onSaved(p);
         },
         (x) => {
+          const gone = x instanceof ApiError && x.status === 404;
+          if (gone || answerLost(x)) onStale();
+          if (gone && trade) {
+            toast('Deze ' + stored + ' was al verwijderd');
+            onClose();
+            return;
+          }
           const message = errorMessage(x);
-          // The server names no field. "Op 3 maart had je er 5.": more sold than there was on that day.
-          const at: Field | undefined = /^Op .* had je er /.test(message) ? 'quantity' : /^Kies vandaag/.test(message) ? 'date' : asksIsin && /\bISIN\b/.test(message) ? 'isin' : undefined;
+          // The server names no field.
+          const at: Field | undefined = oversold(message) ? 'quantity' : /^Kies vandaag/.test(message) ? 'date' : asksIsin && /\bISIN\b/.test(message) ? 'isin' : undefined;
           if (at) fail({ [at]: message });
           else setRefusal(x);
         },
@@ -208,6 +222,7 @@ export function TradeForm({ account, positions, trade, today: pageDay, onClose, 
           <div className="rk-field rk-field--tight">
             <strong>{position.name}</strong>
             <span className="rk-help">{which}</span>
+            <span className="rk-help">{'Klopt de ISIN niet? Verwijder dan deze ' + stored + ' en typ ze opnieuw.'}</span>
           </div>
         )}
         {!trade && (selling || choices.length > 1) && (
@@ -313,7 +328,14 @@ export function TradeForm({ account, positions, trade, today: pageDay, onClose, 
             <Icon name="lock" size={14} stroke={2.2} /> {PRICES_PRIVACY}
           </p>
         )}
-        {!!refusal && <FormError>{errorMessage(refusal)}</FormError>}
+        {!!refusal && (
+          <FormError>
+            {/* Saving a change again is safe, but a new purchase would be there twice. */}
+            {!trade && answerLost(refusal)
+              ? 'Saldo kreeg geen antwoord. Misschien is je ' + (selling ? 'verkoop' : 'aankoop') + ' toch bewaard. Sluit dit venster en kijk of ze bij Posities staat voor je ze opnieuw toevoegt.'
+              : errorMessage(refusal)}
+          </FormError>
+        )}
         {keyProblem(refusal) && <KoersenLink />}
         <SheetActions>
           <button type="button" className="rk-btn rk-btn--ghost" disabled={busy} onClick={close}>
@@ -323,6 +345,12 @@ export function TradeForm({ account, positions, trade, today: pageDay, onClose, 
             {busy ? 'Opslaan…' : trade ? 'Opslaan' : 'Toevoegen'}
           </button>
         </SheetActions>
+        {trade && onDelete && (
+          <button type="button" className="btn btn--danger btn--block" aria-haspopup="dialog" disabled={busy} onClick={onDelete}>
+            <Icon name="trash" size={18} stroke={2.2} />
+            {cap(stored) + ' verwijderen'}
+          </button>
+        )}
         <OfflineHint action={trade ? 'Opslaan' : 'Toevoegen'} />
       </form>
     </Sheet>

@@ -28,6 +28,7 @@ import type {
   PendingJoinOffer,
   Permission,
   Position,
+  Positions,
   PriceKey,
   PriceLookup,
   ReceiptItem,
@@ -323,6 +324,8 @@ export const SOLD: Position = {
     { id: 13, kind: 'sell', date: '2026-06-02', quantity: 1000000, price: 1200000, amount: 12000, costs: 0, origin: 'typed' },
   ],
 };
+/** GET /api/accounts/8/positions: both of them, with a key and last night's prices. */
+export const HOLDINGS: Positions = { prices: { configured: true, outcome: 'ok', newest: '2026-11-17', since: '2025-11-17' }, positions: [POSITION, SOLD] };
 /** GET /api/prices/lookup. */
 export const LOOKUP: PriceLookup = { isin: 'IE00B4L5Y983', name: 'iShares Core MSCI World', exchange: 'Euronext Amsterdam', price: 1184000, date: '2026-11-17' };
 /** GET /api/prices/key without a key, and with one whose last night went well. */
@@ -548,6 +551,8 @@ interface Stub {
   wealth?: (scope: Scope, period: GrowthPeriod) => Wealth;
   devices?: Device[];
   enableBanking?: EnableBanking;
+  /** GET /api/accounts/{id}/positions, over what `HOLDINGS` says. */
+  holdings?: Partial<Positions>;
   /** GET /api/prices/key; default none stored. */
   priceKey?: PriceKey;
   /** GET /api/users/{id}/removal-preview; default `REMOVAL`. */
@@ -746,6 +751,8 @@ export function stubApi(s: Stub = {}) {
     lookup: vi.spyOn(api, 'lookup').mockImplementation(async (isin) => ({ ...LOOKUP, isin })),
     addTrade: vi.spyOn(api, 'addTrade').mockImplementation(async () => structuredClone(POSITION)),
     updateTrade: vi.spyOn(api, 'updateTrade').mockImplementation(async () => structuredClone(POSITION)),
+    deleteTrade: vi.spyOn(api, 'deleteTrade').mockResolvedValue(null),
+    positions: vi.spyOn(api, 'positions').mockImplementation(async () => structuredClone({ ...HOLDINGS, ...s.holdings })),
     balances: vi.spyOn(api, 'balances').mockImplementation(async (id) => structuredClone((s.balances ?? BALANCES)[id] ?? [])),
     growth: vi.spyOn(api, 'growth').mockImplementation(async (id, period) => structuredClone({ ...(id === SPAAR.id ? GROWTH : NO_GROWTH), ...s.growth, period })),
     wealth: vi.spyOn(api, 'wealth').mockImplementation(async (scope, period) => structuredClone(s.wealth?.(scope, period) ?? { ...NO_WEALTH, period })),

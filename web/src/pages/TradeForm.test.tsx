@@ -21,15 +21,16 @@ let user = 100;
 function open(props: Partial<Parameters<typeof TradeForm>[0]> = {}, id = ++user) {
   const onSaved = vi.fn();
   const onClose = vi.fn();
+  const onStale = vi.fn();
   const view = render(
     <AppProvider me={{ ...ME, user: { ...ME.user, id } }}>
       <MemoryRouter>
-        <TradeForm account={ETFS} positions={[]} onSaved={onSaved} onClose={onClose} {...props} />
+        <TradeForm account={ETFS} positions={[]} onSaved={onSaved} onClose={onClose} onStale={onStale} {...props} />
       </MemoryRouter>
       <Toast />
     </AppProvider>,
   );
-  return { ...view, onSaved, onClose };
+  return { ...view, onSaved, onClose, onStale };
 }
 const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
@@ -188,7 +189,7 @@ describe('TradeForm · what is typed', () => {
     const api = stubApi();
     api.addTrade.mockRejectedValueOnce(new ApiError(0, 'network', NETWORK_MESSAGE));
     api.addTrade.mockRejectedValueOnce(new ApiError(429, 'rate_limited', 'Even geduld: probeer het straks opnieuw.'));
-    const { onSaved, onClose } = open({ positions: [POSITION] });
+    const { onSaved, onClose, onStale } = open({ positions: [POSITION] });
     choose(list(), 'Fonds Wereld');
     fill('2,5', '118,40', '2,95');
     const kept = () => expect(['Aantal', 'Prijs per stuk', 'Kosten'].map((l) => field(l).value)).toEqual(['2,5', '118,40', '2,95']);
@@ -196,12 +197,16 @@ describe('TradeForm · what is typed', () => {
     fireEvent.submit(document.querySelector('form')!);
     fireEvent.click(button('Annuleren'));
     expect(onClose).not.toHaveBeenCalled();
-    expect((await screen.findByRole('alert')).textContent).toBe(NETWORK_MESSAGE);
+    // It may be stored: the list behind the form loads again, and the owner looks there first.
+    expect((await screen.findByRole('alert')).textContent).toBe('Saldo kreeg geen antwoord. Misschien is je aankoop toch bewaard. Sluit dit venster en kijk of ze bij Posities staat voor je ze opnieuw toevoegt.');
+    expect(onStale).toHaveBeenCalledTimes(1);
     expect(api.addTrade).toHaveBeenCalledTimes(1);
     kept();
     fireEvent.click(button('Toevoegen'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Even geduld: probeer het straks opnieuw.'));
     kept();
+    // A refusal stored nothing.
+    expect(onStale).toHaveBeenCalledTimes(1);
     fireEvent.click(button('Toevoegen'));
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
     expect(api.addTrade).toHaveBeenLastCalledWith(ETFS.id, { positionId: 1, kind: 'buy', date: ME.today, quantity: 2500000, price: 1184000, costs: 295 });
@@ -243,6 +248,20 @@ describe('TradeForm · what is on the account', () => {
     expect(api.addTrade).toHaveBeenCalledWith(ETFS.id, { positionId: 1, kind: 'sell', date: '2026-03-03', quantity: 6000000, price: 1000000, costs: 300 });
   });
 
+  it('says that an ETF is gone when another device deleted it, and has the list loaded again', async () => {
+    const api = stubApi();
+    api.addTrade.mockRejectedValueOnce(new ApiError(404, 'not_found', 'ETF of aandeel niet gevonden.'));
+    const { onStale, onClose } = open({ positions: [POSITION] });
+    choose(list(), 'Fonds Wereld');
+    fill('1', '100', '0');
+    fireEvent.click(button('Toevoegen'));
+    expect((await screen.findByRole('alert')).textContent).toBe('ETF of aandeel niet gevonden.');
+    expect(onStale).toHaveBeenCalledTimes(1);
+    // What was typed stays.
+    expect(onClose).not.toHaveBeenCalled();
+    expect(field('Aantal').value).toBe('1');
+  });
+
   it('puts what the server says about the day at the date, and about the ISIN at the ISIN', async () => {
     const api = stubApi();
     api.addTrade.mockRejectedValueOnce(new ApiError(400, 'invalid', 'Kies vandaag of een dag in het verleden.'));
@@ -275,5 +294,14 @@ describe('TradeForm · what is on the account', () => {
     expect(api.updateTrade).toHaveBeenCalledWith(11, { kind: 'buy', date: '2026-02-02', quantity: 12000000, price: 1000000, costs: 295 });
     expect(screen.getByTestId('toast').textContent).toBe('Aankoop gewijzigd');
     expect(api.lookup).not.toHaveBeenCalled();
+  });
+
+  it('says plainly that a change can be saved again when its answer got lost: that never makes a second one', async () => {
+    const api = stubApi();
+    api.updateTrade.mockRejectedValueOnce(new ApiError(0, 'network', NETWORK_MESSAGE));
+    const { onStale } = open({ positions: [POSITION], trade: POSITION.trades[0] });
+    fireEvent.click(button('Opslaan'));
+    expect((await screen.findByRole('alert')).textContent).toBe(NETWORK_MESSAGE);
+    expect(onStale).toHaveBeenCalledTimes(1);
   });
 });

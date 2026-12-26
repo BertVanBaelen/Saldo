@@ -74,10 +74,11 @@ export type Tone = '' | 'warn' | 'neg';
 /**
  * Subline for an account's source: "Argenta · vandaag 04:02", "Argenta · laatst bijgewerkt zondag 04:02",
  * "Argenta · synchronisatie mislukt", "Handmatig · bijgewerkt 2 okt" or, with transfers on top of the typed amount,
- * "Geschat · 2 overschrijvingen sinds 2 okt".
+ * "Geschat · 2 overschrijvingen sinds 2 okt". An investment per ETF has the day of its newest price: "Waarde op 17 nov".
  */
 export function syncLine(a: Account, today: string): { text: string; tone: Tone; manual: boolean } {
   if (a.source === 'manual') {
+    if (a.tracking === 'positions') return { text: a.balanceDate ? 'Waarde op ' + dateShort(a.balanceDate) : 'Nog geen aankopen', tone: '', manual: true };
     if (a.estimate) return { text: 'Geschat · ' + plural(a.estimate.transfers, 'overschrijving', 'overschrijvingen') + ' sinds ' + dateShort(a.estimate.since), tone: '', manual: true };
     return { text: 'Handmatig · bijgewerkt ' + (a.balanceDate ? dateShort(a.balanceDate) : 'nog niet'), tone: '', manual: true };
   }

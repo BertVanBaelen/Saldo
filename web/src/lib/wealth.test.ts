@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gainLine, interest, overText, ownOver, parseScaled, percentText, proposal, scaledProblem, scaledText, totalText, tradeTotal, validIsin } from './wealth';
+import { averageCost, gainLine, interest, overText, ownOver, parseScaled, percentText, proposal, scaledProblem, scaledText, totalText, tradeTotal, validIsin } from './wealth';
 
 const transfers = [
   { date: '2026-10-02', amount: 5000, count: 1 },
@@ -167,6 +167,14 @@ describe('validIsin', () => {
     expect(validIsin('IE00B4L5Y983')).toBe(true);
     expect(validIsin('XS0000000009')).toBe(true);
     for (const text of ['IE00B4L5Y984', 'IE00B4L5Y98', 'ie00b4l5y983', 'IE00B4L5Y9833', '']) expect(validIsin(text)).toBe(false);
+  });
+});
+
+describe('averageCost', () => {
+  it('is what one piece cost with the costs, in whole cents', () => {
+    expect(averageCost(601000, 62000000)).toBe(9694);
+    expect(averageCost(125295, 12500000)).toBe(10024);
+    expect(averageCost(0, 333333)).toBe(0);
   });
 });
 

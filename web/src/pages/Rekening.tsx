@@ -5,7 +5,7 @@
 // deleting a manual account, and for a shared account leaving it or (manager) deleting it for everyone.
 // Design: finance-mockup/js/screens/rekening.js; spec: analysis/screens/rekeningen.md, analysis 4.8 and 6.3.
 // Bijdragen (shared accounts, 0.6-5): the month's chips, your own senders and the split (Bijdragen.tsx).
-import { useState, type CSSProperties } from 'react';
+import { useCallback, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { BalanceLine } from '../components/BalanceLine';
@@ -933,7 +933,15 @@ export function Rekening() {
   const hasTxs = found && a.type !== 'investment';
   const balances = useAsync((signal) => (found ? api.balances(id, signal) : Promise.resolve(undefined)), [id, found, dataVersion]);
   const txs = useAsync((signal) => (hasTxs ? api.transactions({ account: id, limit: 5 }, signal).then((p) => p.items) : Promise.resolve([])), [id, hasTxs, dataVersion]);
-  const growth = useGrowth(a);
+  const { reload: reloadAccounts } = accounts;
+  const { reload: reloadBalances } = balances;
+  const growth = useGrowth(
+    a,
+    useCallback(() => {
+      reloadAccounts();
+      reloadBalances();
+    }, [reloadAccounts, reloadBalances]),
+  );
   const conns = useAsync((signal) => (bank ? api.connections(signal) : Promise.resolve([] as Connection[])), [bank, dataVersion]);
   const conn = conns.data?.find((c) => c.accounts.includes(id));
 
@@ -996,8 +1004,14 @@ export function Rekening() {
     );
   };
   const manual = a.source === 'manual';
+  const loading = balances.loading || growth.loading;
   // Growth that never came is no reason to wait: its error stands above the form, which then has no proposal.
-  const stale = balances.loading || !!balances.error || growth.loading || (!!growth.error && !!growth.data);
+  const failed = balances.error || (growth.data ? growth.error : null);
+  const retry = () => {
+    if (balances.error) balances.reload();
+    if (growth.error) growth.reload();
+  };
+  const wait = loading || failed ? { error: loading ? null : failed, retry } : undefined;
   const saved = (x: Account) => {
     replace(x);
     balances.reload();
@@ -1024,9 +1038,10 @@ export function Rekening() {
           {grows(a) ? (
             <>
               <GrowthCard a={a} growth={growth} />
-              {balances.error && <ErrorState message={balances.error} onRetry={balances.reload} />}
+              {/* With older rows on screen the form says it. */}
+              {balances.error && !(balances.data && canManage(a)) && <ErrorState message={balances.error} onRetry={balances.reload} />}
               {balances.data ? (
-                <UpdateCard a={a} points={balances.data} growth={growth.data} stale={stale} onSaved={saved} />
+                <UpdateCard a={a} points={balances.data} growth={growth.data} wait={wait} onField={growth.checkDay} onSaved={saved} />
               ) : (
                 !balances.error && <SkelList rows={2} label="Geschiedenis laden" />
               )}

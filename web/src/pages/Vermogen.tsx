@@ -77,7 +77,7 @@ function GrowthCard({ w, rows, period, setPeriod, error, reload }: { w: Wealth; 
         <GrowthChart points={w.points} label={'Waarde van je spaargeld en beleggingen tegenover wat ' + did} value="Waarde" own={own} growth="Groei" />
         <div className="rkd-stats vm-stats">
           <GrowthStat label={own} cents={ownOver(w.period, w.points)} />
-          {rows.some(({ a }) => a.type === 'investment') && <GrowthStat label={koers < 0 ? 'Koersverlies' : 'Koerswinst'} cents={koers} unknown={w.investments.unknown} />}
+          {rows.some((r) => r.a.type === 'investment' && earns(r)) && <GrowthStat label={koers < 0 ? 'Koersverlies' : 'Koerswinst'} cents={koers} unknown={w.investments.unknown} />}
           {rows.some((r) => r.a.type === 'savings' && earns(r)) && <GrowthStat label="Rente" cents={w.savings.growth} unknown={w.savings.unknown} />}
         </div>
       </>

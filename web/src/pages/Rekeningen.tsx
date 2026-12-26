@@ -406,7 +406,7 @@ function Empty({ onManual }: { onManual: () => void }) {
     <EmptyState
       visual={<StackedCards icon="card" />}
       title="Nog geen rekeningen"
-      description="Koppel je zichtrekening bij de bank, dan komen saldo en transacties vanzelf binnen. Spaargeld of een rekening zonder koppeling voeg je met de hand toe."
+      description="Koppel je zichtrekening bij de bank, dan komen saldo en transacties vanzelf binnen. Spaargeld, een belegging of een rekening zonder koppeling voeg je met de hand toe."
       actions={
         <>
           <Link className="btn btn--primary" to="/bankkoppelingen">

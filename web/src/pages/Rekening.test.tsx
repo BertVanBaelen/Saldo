@@ -347,7 +347,7 @@ describe('Rekening · interest apart from what you put in', () => {
     await save(box);
     await waitFor(() => expect(api.setBalance).toHaveBeenCalledWith(2, { balance: 150000, date: '2026-11-18', ownIn: 0 }));
 
-    const sheet = await tap(box, /18 november 2026/);
+    const sheet = await tap(box, /18 nov 2026/);
     expect(sheet.getByRole('heading', { name: 'Saldo van 18 november 2026' })).toBeTruthy();
     expect(sheet.queryByLabelText('Datum')).toBeNull();
     expect(field(sheet, 'Saldo').value).toBe('1.500,00');
@@ -364,7 +364,7 @@ describe('Rekening · interest apart from what you put in', () => {
     renderAt('/rekeningen/2');
     const box = await update();
     expect(await box.findByText('+€ 36,00')).toBeTruthy();
-    const sheet = await tap(box, /2 november 2026/);
+    const sheet = await tap(box, /2 nov 2026/);
     expect(field(sheet, /Zelf gestort/).value).toBe('600,00');
     expect(sheet.getByText('Dat geeft € 36,00 rente.')).toBeTruthy();
   });
@@ -373,9 +373,19 @@ describe('Rekening · interest apart from what you put in', () => {
     // Stored as 0; then € 200 went out and arrived later from the bank.
     stubApi({ ...plain, balances: { 2: [point('2026-10-02', 100000), point('2026-11-18', 80000, 0)] }, growth: { transfers: [{ date: '2026-11-17', amount: -20000, count: 1 }] } });
     renderAt('/rekeningen/2');
-    const sheet = await tap(await update(), /18 november 2026/);
+    const sheet = await tap(await update(), /18 nov 2026/);
     expect(field(sheet, /Zelf gestort/).value).toBe('−200,00');
     expect(sheet.getByText('Dat geeft geen rente.')).toBeTruthy();
+  });
+
+  it('keeps own money that gives a loss when what Saldo recognised would turn a part of it into interest', async () => {
+    // € 600 of your own, of which € 500 recognised; the balance is corrected to € 1.550.
+    stubApi({ ...plain, balances: { 2: [point('2026-10-02', 100000), point('2026-11-18', 160000, 60000)] }, growth: { transfers: [{ date: '2026-11-17', amount: 50000, count: 1 }] } });
+    renderAt('/rekeningen/2');
+    const sheet = await tap(await update(), /18 nov 2026/);
+    type(sheet, 'Saldo', '1.550');
+    expect(field(sheet, /Zelf gestort/).value).toBe('600,00');
+    expect(sheet.getByText('Dat is € 50,00 minder dan je zelf stortte.')).toBeTruthy();
   });
 
   it('saves under the day of the server when the app stayed open past midnight', async () => {
@@ -387,6 +397,7 @@ describe('Rekening · interest apart from what you put in', () => {
       const box = await update();
       const comeBack = () => fireEvent(document, new Event('visibilitychange'));
       comeBack();
+      fireEvent.focus(field(box, 'Saldo'));
       expect(field(box, 'Datum').value).toBe('2026-11-18');
       expect(api.growth).toHaveBeenCalledTimes(1);
 
@@ -397,8 +408,12 @@ describe('Rekening · interest apart from what you put in', () => {
       comeBack();
       expect(await within(card('Rente')).findByRole('alert')).toBeTruthy();
       expect((box.getByRole('button', { name: 'Opslaan' }) as HTMLButtonElement).disabled).toBe(true);
-      comeBack();
+      // Nor does a window that stayed in front all night come back: a field of the form asks too.
+      const loads = [api.accounts, api.balances].map((f) => f.mock.calls.length);
+      fireEvent.focus(field(box, 'Saldo'));
       await waitFor(() => expect(field(box, 'Datum').value).toBe('2026-11-19'));
+      // The amount on top and the rows are of the same day as the chart.
+      expect([api.accounts, api.balances].map((f) => f.mock.calls.length)).toEqual(loads.map((n) => n + 1));
       expect(field(box, 'Datum').max).toBe('2026-11-19');
       // The transfer of today is in the proposal, and the balance is saved under its day: nothing counts twice.
       expect(field(box, /Zelf gestort/).value).toBe('200,00');
@@ -425,19 +440,47 @@ describe('Rekening · interest apart from what you put in', () => {
     const button = () => box.getByRole('button', { name: 'Opslaan' }) as HTMLButtonElement;
     await waitFor(() => expect(button().disabled).toBe(false));
     type(box, 'Saldo', '1.036');
+    const waits = () => box.getByRole('button', { name: 'Even laden…' }) as HTMLButtonElement;
     let fail = (_e: Error) => {};
     api.balances.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)));
     fireEvent.click(button());
     // The balance is saved, and the form would still measure from the one before.
     await waitFor(() => expect(api.balances).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(button().disabled).toBe(true));
+    await waitFor(() => expect(waits().disabled).toBe(true));
     await act(async () => fail(new Error('weg')));
-    const alert = await screen.findByRole('alert');
+    // Once, in the form.
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Laden lukt niet\. /);
+    expect(box.getByRole('alert')).toBeTruthy();
     expect(box.getAllByRole('listitem')).toHaveLength(1);
     expect(button().disabled).toBe(true);
-    fireEvent.click(within(alert).getByRole('button', { name: /Opnieuw/ }));
+    fireEvent.click(box.getByRole('button', { name: 'Opnieuw proberen' }));
     await waitFor(() => expect(button().disabled).toBe(false));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says in the sheet of a row too why it cannot save yet, and keeps what you typed there', async () => {
+    const api = stubApi(plain);
+    renderAt('/rekeningen/2');
+    const sheet = await tap(await update(), /2 okt 2026/);
+    type(sheet, 'Saldo', '1.010');
+    api.balances.mockRejectedValueOnce(new Error('weg'));
+    // The device is on another day than the answer: everything loads again.
+    fireEvent(document, new Event('visibilitychange'));
+    expect(await sheet.findByRole('alert')).toBeTruthy();
+    expect((sheet.getByRole('button', { name: 'Opslaan' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(sheet.getByRole('button', { name: 'Opnieuw proberen' }));
+    await waitFor(() => expect((sheet.getByRole('button', { name: 'Opslaan' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(field(sheet, 'Saldo').value).toBe('1.010');
+  });
+
+  it('gives who may only read the error of the history above the rows', async () => {
+    const api = stubApi({ accounts: [{ ...SPAAR, kind: 'shared', members: GEDEELD.members, role: 'member', permission: 'read' }] });
+    renderAt('/rekeningen/2');
+    await update('Geschiedenis');
+    api.balances.mockRejectedValueOnce(new Error('weg'));
+    fireEvent(document, new Event('visibilitychange'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Opnieuw proberen' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
   it('keeps what you typed while the growth is asked again after an error', async () => {
@@ -453,7 +496,7 @@ describe('Rekening · interest apart from what you put in', () => {
     expect(field(box, 'Saldo').value).toBe('1.036');
     expect(box.getByRole('heading', { name: 'Saldo bijwerken' }).isConnected).toBe(true);
     // Without the recognised transfers it would ask for the wrong own money.
-    expect((box.getByRole('button', { name: 'Opslaan' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((box.getByRole('button', { name: 'Even laden…' }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => answer(GROWTH));
     expect(field(box, /Zelf gestort/).value).toBe('400,00');
     expect(field(box, 'Saldo').value).toBe('1.036');
@@ -477,7 +520,7 @@ describe('Rekening · interest apart from what you put in', () => {
     const api = stubApi({ ...plain, growth: { transfers: [{ date: '2026-09-01', amount: 60000, count: 1 }, { date: '2026-10-02', amount: 5000, count: 1 }] } });
     renderAt('/rekeningen/2');
     const box = await update();
-    const sheet = await tap(box, /2 oktober 2026/);
+    const sheet = await tap(box, /2 okt 2026/);
     expect(sheet.queryByLabelText(/Zelf gestort/)).toBeNull();
     type(sheet, 'Saldo', '1.010');
     expect(sheet.queryByText(/^Dat /)).toBeNull();
@@ -629,8 +672,8 @@ describe('Rekening · interest apart from what you put in', () => {
     expect(box.getByText('Sinds het begin: groei onbekend')).toBeTruthy();
     const form = await update('Waarde bijwerken');
     expect(form.getByText('Tik op een rij met “groei onbekend” en vul in wat je zelf inlegde.')).toBeTruthy();
-    expect(form.getByRole('listitem').textContent).toBe('2 september 2026€ 1.200,00groei onbekend');
-    const sheet = await tap(form, /2 september 2026/);
+    expect(form.getByRole('listitem').textContent).toBe('2 sep 2026€ 1.200,00groei onbekend');
+    const sheet = await tap(form, /2 sep 2026/);
     expect(sheet.getByText('Zo blijft de groei onbekend: alles telt als zelf ingelegd.')).toBeTruthy();
   });
 
@@ -675,7 +718,7 @@ describe('Rekening · interest apart from what you put in', () => {
     type(box, 'Zelf ingelegd sinds 2 oktober', '100');
     expect(box.getByText('Dat geeft € 50,00 verlies.')).toBeTruthy();
     // Its first row has the field: all it cost up to and including that day.
-    const sheet = await tap(box, /2 september 2026/);
+    const sheet = await tap(box, /2 sep 2026/);
     expect(field(sheet, 'Zelf ingelegd').value).toBe('800,00');
     expect(sheet.getByText('Dat geeft € 200,00 winst.')).toBeTruthy();
   });

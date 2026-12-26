@@ -177,9 +177,12 @@
 .rkd-hint-text strong { font-weight: 600; color: var(--greenText); }
 .rkd-hint-btn { grid-column: 2; justify-self: start; height: 40px; padding: 0 14px; font-size: 14px; background: var(--surface); }
 
-.rkd-upd-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: end; }
+.rkd-upd-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .rkd-upd-form .rk-field { min-width: 0; }
-.rkd-upd-save { grid-column: 1 / -1; height: 48px; border-radius: 14px; }
+.rkd-upd-save { grid-column: 1 / -1; align-self: end; height: 48px; border-radius: 14px; }
+.rkd-upd-save:disabled { opacity: 0.45; }
+.rkd-wait { display: flex; flex-direction: column; gap: 10px; }
+.rk-sheet .rkd-wait { margin-bottom: 18px; }
 .rkd-date { font-family: var(--font); min-width: 0; }
 .rkd-card .rk-money-input { border-color: var(--ctrl); }
 .rkd-card .input:disabled { opacity: 0.6; background: var(--bg); }
@@ -201,6 +204,7 @@ button.rkd-upd-row:hover { background: var(--bg); }
   .rkd-upd-form--own:not(.rkd-upd-form--row) { grid-template-columns: minmax(0, 1fr) 180px; }
   .rkd-upd-form--own .rkd-upd-save { grid-column: 1 / -1; }
 }
+.rkd-upd-date { font-size: 13px; white-space: nowrap; }
 .rkd-upd-amount { font-weight: 500; text-align: right; }
 .rkd-upd-diff { font-size: 13px; text-align: right; }
 

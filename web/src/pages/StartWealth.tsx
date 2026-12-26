@@ -1,5 +1,6 @@
 // Start: the "Sparen en beleggen" card (2.0): what you save and invest in the chosen scope and what it earned since the beginning, together
 // and per kind. The same figures as on top of Vermogen, where it leads. Design: design/project/sparen-en-beleggen/Start-Kaart.
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { delay, ErrorState, Skel } from '../components/ui';
@@ -10,7 +11,15 @@ import type { Account, Scope } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import { totalText } from '../lib/wealth';
 
-function Kind({ name, colour, value, total, gain }: { name: string; colour: string; value: number; total: number; gain: string | false }) {
+/** The growth of the sum or of investments. For who does not see it it needs the word that savings have on screen: "rente". */
+const grown = (total: number, unknown: boolean) => (
+  <>
+    {!(unknown && total === 0) && <span className="visually-hidden">groei </span>}
+    {totalText(total, null, 'investment', unknown)}
+  </>
+);
+
+function Kind({ name, colour, value, total, gain }: { name: string; colour: string; value: number; total: number; gain: ReactNode }) {
   return (
     <span className="start-wealth-row">
       <i style={{ background: accColour(colour) }} />
@@ -55,9 +64,9 @@ export function WealthCard({ scope, accounts }: { scope: Scope; accounts: Accoun
       <Link className="card" to="/vermogen">
         <span className="start-wealth-total">
           <span className="mono">{eur(w.value)}</span>
-          {grew && <span className={'mono chip ' + (w.total > 0 ? 'chip--ok' : w.total < 0 ? 'chip--neg' : 'muted')}>{totalText(w.total, null, 'investment', w.totalUnknown)}</span>}
+          {grew && <span className={'mono chip ' + (w.total > 0 ? 'chip--ok' : w.total < 0 ? 'chip--neg' : 'muted')}>{grown(w.total, w.totalUnknown)}</span>}
         </span>
-        {invested.length > 0 && <Kind name="Beleggen" colour="blue" value={investments.value} total={investments.total} gain={(investments.totalUnknown || earns(invested)) && totalText(investments.total, null, 'investment', investments.totalUnknown)} />}
+        {invested.length > 0 && <Kind name="Beleggen" colour="blue" value={investments.value} total={investments.total} gain={(investments.totalUnknown || earns(invested)) && grown(investments.total, investments.totalUnknown)} />}
         {saved.length > 0 && <Kind name="Sparen" colour="orange" value={savings.value} total={savings.total} gain={(savings.totalUnknown || earns(saved)) && totalText(savings.total, null, 'savings', savings.totalUnknown)} />}
       </Link>
     );

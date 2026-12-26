@@ -891,7 +891,7 @@ describe('Start · Sparen en beleggen (2.0)', () => {
   it('takes them out of the account lists and shows the amounts of Vermogen, with the growth since the beginning', async () => {
     const api = stubApi({ accounts: ALL, wealth });
     const start = renderAt('/');
-    expect(await lines()).toEqual(['€ 14.100,00+€ 400,00', 'Beleggen€ 1.200,00+€ 100,00', 'Sparen€ 12.900,00+€ 300,00 rente']);
+    expect(await lines()).toEqual(['€ 14.100,00groei +€ 400,00', 'Beleggen€ 1.200,00groei +€ 100,00', 'Sparen€ 12.900,00+€ 300,00 rente']);
     expect(api.wealth).toHaveBeenCalledTimes(1);
     expect(api.wealth).toHaveBeenCalledWith('alles', 'all', expect.anything());
     for (const a of within(await card()).getAllByRole('link')) expect(a.getAttribute('href')).toBe('/vermogen');
@@ -922,7 +922,7 @@ describe('Start · Sparen en beleggen (2.0)', () => {
     expect(within(hero()).getByText('€ 2.914,90')).toBeTruthy();
     expect(screen.getByText('Alleen jij ziet deze rekeningen')).toBeTruthy();
     fireEvent.click(box.getByRole('button', { name: /Opnieuw/ }));
-    expect((await lines())[0]).toBe('€ 14.100,00+€ 400,00');
+    expect((await lines())[0]).toBe('€ 14.100,00groei +€ 400,00');
   });
 
   it('says that the interest is unknown, and never gives a growth of 0 for it', async () => {
@@ -935,7 +935,7 @@ describe('Start · Sparen en beleggen (2.0)', () => {
   it('says that an amount is only partly known, as Vermogen does', async () => {
     stubApi({ accounts: [ZICHT, SPAAR], wealth: () => ({ ...NO_WEALTH, value: 1293600, total: 3600, totalUnknown: true, savings: { value: 1293600, growth: 3600, total: 3600, unknown: true, totalUnknown: true } }) });
     renderAt('/');
-    expect((await lines()).map((l) => l!.replaceAll('\u00a0', ' '))).toEqual(['€ 12.936,00+€ 36,00 · deels onbekend', 'Sparen€ 12.936,00+€ 36,00 rente · deels onbekend']);
+    expect((await lines()).map((l) => l!.replaceAll('\u00a0', ' '))).toEqual(['€ 12.936,00groei +€ 36,00 · deels onbekend', 'Sparen€ 12.936,00+€ 36,00 rente · deels onbekend']);
   });
 
   it('says nothing about growth while no account has an amount', async () => {
@@ -954,7 +954,7 @@ describe('Start · Sparen en beleggen (2.0)', () => {
   it('says a loss with a minus and a word', async () => {
     stubApi({ accounts: [ZICHT, FONDS], wealth: () => ({ ...NO_WEALTH, value: 120000, total: -5000, investments: { value: 120000, growth: 0, total: -5000, unknown: false, totalUnknown: false, percentTenths: -40 } }) });
     renderAt('/');
-    expect(await lines()).toEqual(['€ 1.200,00−€ 50,00 verlies', 'Beleggen€ 1.200,00−€ 50,00 verlies']);
+    expect(await lines()).toEqual(['€ 1.200,00groei −€ 50,00 verlies', 'Beleggen€ 1.200,00groei −€ 50,00 verlies']);
   });
 
   it('follows the scope: no figures of another one, no card and no request without such an account, no count of them', async () => {

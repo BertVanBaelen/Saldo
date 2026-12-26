@@ -225,6 +225,14 @@ describe('Vermogen', () => {
     expect(figures('.hero-tile')).toEqual(['Sparen€ 0,00']);
   });
 
+  it('gives no price gain while no investment has an amount', async () => {
+    const fund: Account = { ...FONDS, balance: 0, balanceDate: null };
+    stubApi({ accounts: [SPAAR, fund], wealth: (scope, period) => ({ ...wealth(scope, period), investments: NO_WEALTH.investments }) });
+    renderAt('/vermogen');
+    await grown();
+    expect(figures('.rkd-stat-label')).toEqual(['Zelf ingelegd', 'Rente']);
+  });
+
   it('says "Samen ingelegd" when all of it is shared, under Gedeeld and under Alles', async () => {
     const shared: Account = { ...SPAAR, kind: 'shared', members: GEDEELD.members };
     const onlyShared = (scope: Scope, period: GrowthPeriod): Wealth => ({ ...wealth(scope, period), accounts: TOTALS.accounts.slice(scope === 'gedeeld' ? 1 : 0) });

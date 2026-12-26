@@ -87,23 +87,25 @@ Both live in `.superpowers/sdd/2026-12-25-saldo-2-0-savings-and-investments/`, w
 - [x] **Step 1: Write the guide**, from the pages under "Sources for the Saxo link" read again that day: a developer account, an app in the test environment, then the live app for your own account; **read-only**; the return address `<public_url>/instellingen/saxo/terug`; where the key and secret stand; what to do with the browser's address after signing in (Saldo shows its "not found" page there today, which is fine: the address is what counts).
 - [x] **Step 2: Write the script** (`-Omgeving sim|live`). It asks key and secret hidden, opens Saxo's sign-in page, takes the address the owner landed on, checks its `state`, exchanges the code, renews once, and tries the first renewal token again. Then only `GET`: the client, the positions, the trades per year back until a year is empty, the details of each instrument. No call to an order service exists in it.
 - [x] **Step 3: The result file** holds only what the table below asks: yes or no, lifetimes, counts, field names, instrument types and exchange codes. No key, name, ISIN, quantity or amount. On screen the script shows the quantities per ETF, so the owner can compare them with Saxo's own page.
-- [ ] **Step 4: Try it** in the test environment or against a local fake, then the owner runs it live.
-- [ ] **Step 5: Fill in the table** and correct Tasks 17 to 19 where the answer differs. Not passed (the quantities do not agree, or no trades come back): stop before Part D and ask the owner.
+- [x] **Step 4: Try it** in the test environment or against a local fake, then the owner runs it live.
+- [x] **Step 5: Fill in the table** and correct Tasks 17 to 19 where the answer differs. Not passed (the quantities do not agree, or no trades come back): stop before Part D and ask the owner.
 
-**Outcome so far, 26 December 2026: only the test environment, with an empty account.** Signing in and renewing work, Saxo accepts the return address, and the app is marked "NOT enabled for trading". Access lasts 20 minutes and the session 60 minutes there. A used renewal token was not refused. There were no positions or trades, so rows d to h below are open. **Part D waits for the round with the live app.**
+**Outcome, 26 December 2026: passed with the owner's own account.** Every purchase came back, the quantities per ETF agree with Saxo's own page, and the booked amount is the full amount on the statement, with costs and stock-exchange tax. **Part D can start.** Not seen, because the account has none: a sale, a split, a corrected or cancelled trade, a purchase of more than a year ago, a share that is no ETF.
 
 **What trial 2 settles**
 
-| | Question | This plan assumes | Otherwise |
+| | Question | Answer | What it means for Part D |
 |---|---|---|---|
-| a | Is the app read-only? | yes, chosen at the request | tell the owner; the guard in Task 17 stays the only barrier: their decision |
-| b | Lifetime of access and session | about 20 and 40 minutes; Saldo goes by the times in the answer | renew at a quarter of the session's life instead of every 10 minutes |
-| c | Is a used renewal token refused? | yes | nothing changes |
-| d | How far back do trades go? | to the first purchase | "Beginstand" is used more often; nothing changes |
-| e | Is commission and tax in the booked amount? (the trade report has no field for them, only for spread costs) | yes: `costs` stays 0 | own money = booked amount + the cost fields, stored in `costs` |
-| f | A split, a corrected and a cancelled trade | corrected: same trade number; cancelled: gone from the list. Saxo's pages name the kinds `Bought`, `Sold`, `Cancel`, `Rebook`, `TransferIn` and `TransferOut`, so a cancelled trade may be a row of its own | a `Cancel` row takes its trade away and a `Rebook` row replaces it; match on what the answer shows; ask the owner if nothing identifies it |
-| g | Names of instrument types and exchanges | `Stock`, `Etf`, `Etc`, `Etn`, `Fund`, `MutualFund`; exchanges AMS, FSE, PAR, BRU, MIL | put the real names in the two lists of Task 18 |
+| a | Is the app read-only? | yes, "NOT enabled for trading" | the guard in Task 17 stays as well |
+| b | Lifetime of access and session | 20 and 60 minutes, also after renewing | every 10 minutes is enough; Saldo goes by the times in the answer |
+| c | Is a used renewal token refused? | no | nothing changes |
+| d | How far back do trades go? | to the first purchase, which is less than a year old; the two years before it are empty. Further back is not proven | "Beginstand" stays for what is missing |
+| e | Is commission and tax in the booked amount? | yes; the fields for spread costs are empty | `costs` stays 0, own money is the booked amount |
+| f | A split, a corrected and a cancelled trade | **not seen.** Only `Bought`, `TradeType` `Market`; no trade number twice | only `Bought` and `Sold` are taken over. Any other kind changes nothing: its name goes into `skipped`, and the comparison of quantities shows the difference. Never guess |
+| g | Names of instrument types and exchanges | `Etf`; exchanges `AMS`, `PAR`, and `XETR_ETF` for an ETF on Xetra. The symbol ends in the market code: `xams`, `xpar`, `xetr` | match the price listing by that ending (`xams` AS, `xpar` PA, `xetr` XETRA, `xbru` BR, `xmil` MI), not by the exchange name; types not seen yet as Saxo's pages name them |
 | h | Is the account kept in euro? | yes | trades of an account in another currency are skipped and named |
+
+Also seen: `positions/me` gives one row per purchase, so the pieces are added up per `Uic`. A valid key makes `/authorize` answer 302; an unknown key gives 400 "Invalid or unknown client_id", an address that is not registered 400 "Value of redirect_uri parameter is not registered". The owner first pasted the key of the test app: Saldo asks this when the key is saved, and says which of the two is wrong and when the key belongs to the test environment.
 
 ---
 
@@ -592,6 +594,8 @@ func TestTyped(t *testing.T) {
 
 ### Task 20: demo, export and docs
 
+**Order, 26 December 2026:** the owner asked for this task before Part D, without Saxo. The fake Saxo in the demo, and Saxo in DOCS, `docs/security-baseline.md` and `docs/architecture.md`, follow after Task 19 and stay open here.
+
 **Files:**
 - Modify: `server/internal/demo/demo.go`, `server/cmd/saldo/main.go`, `server/internal/server/export.go`, `saldo/DOCS.md`, `docs/security-baseline.md`, `docs/architecture.md`, `docs/api.md`, `docs/local-testing.md`, `plan/README.md`, `plan/v2.0-investments/` (rewritten to these parts; INV-1 to INV-3 replaced), `analysis/concepts/account.md`, `scope.md`, `internal-transfer.md`, `app-shell.md`
 - Create: `analysis/concepts/investment.md`
@@ -622,7 +626,7 @@ func TestTyped(t *testing.T) {
   - One ETF the service refuses stops no other. `users.price_tried_at` and `positions.answered_at` in migration 0033 keep the order fair.
   - When saving gets no answer, the form says to look in the list first. There is no request id against a double purchase.
   - Rekening says "+€ … groei sinds het begin" on top and the day of the price per ETF, instead of the board's "ingelegd" and the hour of the last round.
-  - For Task 17: "Invalid or unknown client_id" and 401 can also be Saxo's maintenance (weekend). Never throw the key away or call the link broken for it: try again later, and say when it was last read.
+  - For Task 17: in the owner's trial "Invalid or unknown client_id" was the key of the test app, not an outage. Another project did see it for a weekend with a good key. So a link that worked before keeps its key and tries again; a new key is refused with the reason.
   - For Task 19: with an unpriced Saxo position the growth card points to "Geschiedenis", which this page does not have, and the header must say "deels onbekend".
   - Before release: the owner saves a wrong and a right key and lets one night pass. A local database that ran an earlier 0033 of this branch must be made anew.
 - While building Part B: growth that is only partly known says "deels onbekend" and shows no percentage. `wealth.Line` has `Unknown(from)`, the routes answer `unknown` (over the period) and `totalUnknown` (since the beginning). A position is never unknown, except a "Beginstand" without what was paid (Tasks 10 and 18).
@@ -632,7 +636,7 @@ func TestTyped(t *testing.T) {
 - Own money saved earlier is lowered to what Saldo recognises only when it gives a loss and the recognised sum leaves no interest.
 - For the owner to decide: a member with "Bewerken" may update a shared savings balance on the server, but the web shows the form to the manager only, as before 2.0.
 - For Task 20: `docs/local-testing.md` and `docs/phone-check.md` still say five tabs; `docs/local-testing.md` and some pages of `analysis/` quote texts that Task 9 changed.
-- Trials written on 25 December 2026; the one of prices passed on 26 December, the one of Saxo ran in the test environment and waits for the live app: `proef-koersen.ps1`, `proef-saxo.ps1`, `saxo-app-aanvragen.md`, with the sources per fact in `task-1-2-report.md`. The used renewal token is tried last, and the years go back until two in a row are empty.
+- Trials written on 25 December 2026; the one of prices passed on 26 December, the one of Saxo the same day, with the owner's own account: `proef-koersen.ps1`, `proef-saxo.ps1`, `saxo-app-aanvragen.md`, with the sources per fact in `task-1-2-report.md`. The used renewal token is tried last, and the years go back until two in a row are empty.
 - "Verschil toevoegen" uses `POST /api/accounts/{id}/trades`; the price proposal for a Saxo position uses the lookup route. No extra routes.
 - When neither a closing price of the first day nor a later trade exists, "Beginstand" takes the first closing price known.
 - "Geen nieuwe koers sinds …" appears after 6 days, so a long weekend stays quiet.

@@ -1,6 +1,6 @@
 # Saldo 2.0: savings and investments, with real growth (design)
 
-Status: **approved by the owner on 25 December 2026. Built on 26 December: 2.0-1 to 2.0-4 (savings, Vermogen, prices, ETFs). Saxo waits for the live trial.** The owner chose the approach first (see "Decided by the owner"). Checked twice against the code by a second reader (the Saxo part in the second round); the findings are worked in, and the calculation rules were worked through with small numbers. What Saxo really sends is not tried yet: that is phase 2.0-5. Build plan: `docs/superpowers/plans/2026-12-25-saldo-2-0-savings-and-investments.md`; the small points it settles stand at its end.
+Status: **approved by the owner on 25 December 2026. Built on 26 December: 2.0-1 to 2.0-4 (savings, Vermogen, prices, ETFs). The Saxo trial passed the same day; the link is not built yet.** The owner chose the approach first (see "Decided by the owner"). Checked twice against the code by a second reader (the Saxo part in the second round); the findings are worked in, and the calculation rules were worked through with small numbers. What Saxo really sends is not tried yet: that is phase 2.0-5. Build plan: `docs/superpowers/plans/2026-12-25-saldo-2-0-savings-and-investments.md`; the small points it settles stand at its end.
 
 Mockup: the canvas *Saldo – sparen en beleggen* (artifact `d673bb6a-400c-407d-b0ee-283d4d0e3fc8`): `Main` (Vermogen on a phone), `Telefoon-Belegging`, `Telefoon-Spaarrekening`, `Telefoon-Rekening-Toevoegen`, `Telefoon-Aankoop`, `Start-Kaart`, `Desktop-Vermogen`. Its figures are invented. Where this document differs from it, this document wins ("Where this differs from the mockup").
 
@@ -202,7 +202,7 @@ Writing needs Bewerken, as for every account. Every route gets its rows in the p
 | 2.0-7 | Saxo: trades, comparing quantities, linking an ETF to its price | M | 2.0-4, 2.0-6 |
 | 2.0-8 | Demo portfolio, export, docs, security baseline, the mockup into `design/`, plan 2.0 rewritten, `analysis/concepts/investment.md`, CHANGELOG, version 2.0.0 in the four files, the full Go and web run, a check on phone and desktop width | S | all |
 
-Outcome on 26 December 2026: 2.0-0 passed for the ETF the owner entered. 2.0-5 ran only in the test environment of Saxo (signing in and renewing work, the app can only read); the round with the live app is open.
+Outcome on 26 December 2026: 2.0-0 passed for the ETF the owner entered. 2.0-5 passed with the owner's own account: the app can only read, every purchase came back, the quantities agree, and the booked amount holds the costs and the tax. A sale, a split and a corrected trade were not in it.
 
 If the Saxo trial fails, the owner decides whether 2.0 comes out without the link; nothing in 2.0-1 to 2.0-4 depends on it.
 

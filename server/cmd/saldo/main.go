@@ -126,7 +126,7 @@ func serve() error {
 	links := banklink.New(database, box, open, nil, log)
 	var priceClient prices.Client = prices.EODHD{}
 	if cfg.Demo {
-		priceClient = &prices.Fake{} // nothing leaves the demo
+		priceClient = demo.Prices() // nothing leaves the demo
 	}
 
 	opts := server.Options{DB: database, Version: version, Demo: cfg.Demo, Clock: clk, WebDir: cfg.WebDir, Logger: log,
@@ -180,6 +180,9 @@ func serve() error {
 			return err
 		}
 		if _, err := demo.SeedAI(ctx, database, log); err != nil {
+			return err
+		}
+		if _, err := demo.SeedInvestments(ctx, database, opts.Prices, log); err != nil {
 			return err
 		}
 		// The seeded demo connections hold no session to fetch with, and the
@@ -257,11 +260,9 @@ func serve() error {
 		errc <- srv.ListenAndServe()
 	}()
 
-	// Demo mode has no real connections to sync at night.
-	if cfg.Demo {
-		close(jobsDone)
-	} else {
-		sched := jobs.New(clk.Now, log)
+	sched := jobs.New(clk.Now, log)
+	// Demo mode has no real connections to sync at night, and tells nobody.
+	if !cfg.Demo {
 		sched.Every(10*time.Minute, "bank-sync", links.Nightly)
 		// Every 15 minutes the dispatcher's triggers (bank reminders, the 07:00
 		// planning warnings, joins, invitations, contributions, the 19:00
@@ -269,17 +270,17 @@ func serve() error {
 		// to once per user, channel and key. Push is off when opts.Push is nil
 		// (no https public URL).
 		sched.Every(15*time.Minute, "notifications", notifications.Run)
-		sched.Every(10*time.Minute, "prices", opts.Prices.Nightly)
 		// Subscriptions of devices that went idle (signing out deletes them at once).
 		sched.Every(time.Hour, "push-prune", func(ctx context.Context, now time.Time) error {
 			_, err := pushes.Prune(ctx, now.Add(-auth.DeviceIdle))
 			return err
 		})
-		go func() {
-			defer close(jobsDone)
-			sched.Run(jobsCtx)
-		}()
 	}
+	sched.Every(10*time.Minute, "prices", opts.Prices.Nightly) // in demo mode on its invented prices
+	go func() {
+		defer close(jobsDone)
+		sched.Run(jobsCtx)
+	}()
 	defer func() {
 		stopJobs()
 		<-jobsDone // before the database closes

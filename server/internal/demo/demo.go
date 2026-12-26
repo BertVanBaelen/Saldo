@@ -2,8 +2,9 @@
 // 12, analysis/concepts/demo-data.md) for demo mode: two users, five
 // accounts, two bank connections, the default category tree and about a year
 // of transactions fetched through the fake bank provider. SeedReceivables
-// (receivables.go), SeedTickets (tickets.go) and SeedAI (below) add one small
-// story each on top for demo mode; the tests' story stays without them.
+// (receivables.go), SeedTickets (tickets.go), SeedInvestments (investments.go)
+// and SeedAI (below) add one small story each on top for demo mode; the tests'
+// story stays without them.
 package demo
 
 import (

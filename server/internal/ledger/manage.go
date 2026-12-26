@@ -43,8 +43,10 @@ func (s *Store) CreateAccount(ctx context.Context, viewer int64, n NewAccount, n
 		return Account{}, apperr.Invalid("Kies een spaarrekening, een zichtrekening of een belegging.")
 	case n.Type != "investment" && n.Tracking != nil:
 		return Account{}, apperr.Invalid("Alleen bij een belegging kies je hoe je ze bijhoudt.")
-	case n.Type == "investment" && (n.Tracking == nil || *n.Tracking != "total"):
+	case n.Type == "investment" && (n.Tracking == nil || *n.Tracking != "total" && *n.Tracking != trackPositions):
 		return Account{}, apperr.Invalid("Kies hoe je de belegging bijhoudt.")
+	case n.Tracking != nil && *n.Tracking == trackPositions && (n.Balance != nil || n.OwnIn != nil):
+		return Account{}, apperr.Invalid(msgFollowsTrades)
 	}
 	if n.Colour == "" {
 		n.Colour = Colours[0]
@@ -170,8 +172,9 @@ func putSnapshot(ctx context.Context, tx *sql.Tx, account, balance int64, ownIn 
 // access is the viewer's hold on one account.
 type access struct {
 	source, typ, permission, role string
-	members                       int  // people: leave, delete and hand-over rules
-	flag                          bool // accounts.shared; use shared()
+	tracking                      string // of an investment, else ""
+	members                       int    // people: leave, delete and hand-over rules
+	flag                          bool   // accounts.shared; use shared()
 }
 
 // shared is the account's personal-or-shared label (IsShared).
@@ -183,10 +186,10 @@ func accessOf(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, viewer, id int64) (access, error) {
 	var a access
-	err := q.QueryRowContext(ctx, `SELECT a.source, a.type, me.permission, me.role,
+	err := q.QueryRowContext(ctx, `SELECT a.source, a.type, COALESCE(a.tracking, ''), me.permission, me.role,
 		    (SELECT COUNT(*) FROM account_access x WHERE x.account_id = a.id), a.shared = 1
 		FROM account_access me JOIN accounts a ON a.id = me.account_id
-		WHERE me.user_id = ? AND a.id = ?`, viewer, id).Scan(&a.source, &a.typ, &a.permission, &a.role, &a.members, &a.flag)
+		WHERE me.user_id = ? AND a.id = ?`, viewer, id).Scan(&a.source, &a.typ, &a.tracking, &a.permission, &a.role, &a.members, &a.flag)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, apperr.ErrNotFound
 	}
@@ -235,6 +238,9 @@ func (s *Store) SetBalance(ctx context.Context, viewer, id, balance int64, ownIn
 	}
 	if a.source != "manual" {
 		return Account{}, apperr.Invalid("Het saldo van een bankrekening komt van de bank.")
+	}
+	if a.tracking == trackPositions {
+		return Account{}, apperr.Invalid(msgFollowsTrades)
 	}
 	if err := validBalance(balance); err != nil {
 		return Account{}, err

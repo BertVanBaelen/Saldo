@@ -90,8 +90,8 @@ Every account the viewer can see.
 - `sourceRole`, `carriedBy`, `viaReserve` (0.6-1d, always present). `sourceRole` is the role of the viewer's own link on this account: `"primary"`, `"reserve"` (a fallback) or `null` (no link of the viewer feeds it, and for manual and unlinked accounts). `carriedBy` is whose link fetches the account now, `{"name": "<display name>", "me": <the viewer's own link>}`, or `null` (manual, unlinked, or no link can). `viaReserve` is `true` while a fallback carries it, else `false`. For an account with more than one link, `syncStatus`, `lastSync`, `syncError` and `syncReport` are the carrier's: an idle fallback, or a fallback whose own row failed (`not_shared`, a broken consent), never makes the account `stale` or `failed` and raises no account alert; its owner sees that failure only on their own connection (`GET /api/connections`, `GET /api/sync`, connection alerts and mails, which go to the owner only), other members never. See "Primary and fallback sources" for which link carries.
 - `convertibleRules` (0.6-1a, always present): for the manager of a shared account, the number of the manager's user rules that have no equal rule of this account yet (equal: the same conditions and category, priority aside). A user rule only applies to an account with one member, so these no longer categorise this account; `POST /api/accounts/{id}/convert-rules` copies them. `0` for everyone else and for personal accounts.
 - `invitations` (0.8-0b, always present): for the account's manager, the open invitations of the account, oldest first, `[{"id": 7, "userId": 2, "name": "Partner", "createdAt": "2026-11-18T20:00:00+01:00"}]` (invitations older than 30 days are not listed); `[]` for everyone else. See "Invitations".
-- `tracking` (2.0, always present): how an investment is kept, `"total"`; `null` for the other types.
-- `estimate` (2.0, always present): for a savings or investment account kept by hand, `balance` is the last typed amount plus the transfers recognised since (booked euro rows on the viewer's other accounts with this account's IBAN). While there are such transfers, `estimate` is `{"since": "2026-10-02", "transfers": 2}` (the date of the typed amount and how many are on top of it), else `null`. See "Savings and investments".
+- `tracking` (2.0, always present): how an investment is kept, `"positions"` (per ETF or share) or `"total"`; `null` for the other types.
+- `estimate` (2.0, always present): for a savings or investment account kept by hand, `balance` is the last typed amount plus the transfers recognised since (booked euro rows on the viewer's other accounts with this account's IBAN). While there are such transfers, `estimate` is `{"since": "2026-10-02", "transfers": 2}` (the date of the typed amount and how many are on top of it), else `null`. An investment kept per ETF or share has no estimate: its `balance` is the value of what is held, and `balanceDate` the day of the newest price known (a closing price, or a purchase or sale after it; `null` before the first). See "Savings and investments".
 
 ### `POST /api/accounts/{id}/convert-rules` (0.6-1a)
 Manager of a shared account only. Copies the viewer's user rules counted in `convertibleRules` as rules of this account (same conditions, category and priority, in one database transaction) and answers `200 {"converted": 3}`; running it again converts `0`. The user rules stay, for the viewer's personal accounts. It does not apply them: `POST /api/rules/apply` does. A hidden account `404`, a member `403 forbidden`, a personal account (one member) `400 invalid`, more than 200 rules on the account `400 invalid`.
@@ -108,18 +108,18 @@ Every write needs `permission: edit` on the account it changes, checked by one h
 ### `POST /api/accounts` (0.3-4)
 Creates a **manual account**: a savings account or a current account without a bank link. Body `{"name": "Spaarpot", "type": "savings" | "current", "colour": "orange", "buffer": 50000, "iban": "BE83 3630 1234 5615", "balance": 1250000}`; only `name` and `type` are required (`colour` defaults to `green`, `buffer` to 0 and is for `current` only, a multiple of 100). `iban` is optional and checked (shape and check digits); it only recognises transfers to this account (the `transfer` flag of transactions), it never matches, groups or joins a bank account, and several users may register the same one. `balance` (cents) is stored as today's manual balance. The account is private to its creator (`role: manager`, `permission: edit`; never shared in v1). Answers `201` with the account as in `GET /api/accounts`, IBAN masked.
 
-2.0: `type` can also be `investment`, which needs `"tracking": "total"` (else `400` "Kies hoe je de belegging bijhoudt."; `tracking` on another type: "Alleen bij een belegging kies je hoe je ze bijhoudt."; another type: "Kies een spaarrekening, een zichtrekening of een belegging."). An investment is never shared (`PATCH` `shared: true` and invitations: `400` "Een belegging kun je niet delen.") and takes no CSV import (`400` "In een belegging kun je geen CSV-bestand importeren."). `ownIn` (cents, optional) is what of `balance` the owner put in themselves; absent or `null` is unknown, which counts as own money, never as growth. It is refused on a current account (`400` "Een zichtrekening houdt niet bij wat je zelf stortte.") and above the balance limit ("Dit bedrag is te groot.").
+2.0: `type` can also be `investment`, which needs `"tracking": "positions"` or `"total"` (else `400` "Kies hoe je de belegging bijhoudt."; `tracking` on another type: "Alleen bij een belegging kies je hoe je ze bijhoudt."; another type: "Kies een spaarrekening, een zichtrekening of een belegging."). An investment is never shared (`PATCH` `shared: true` and invitations: `400` "Een belegging kun je niet delen.") and takes no CSV import (`400` "In een belegging kun je geen CSV-bestand importeren."). `ownIn` (cents, optional) is what of `balance` the owner put in themselves; absent or `null` is unknown, which counts as own money, never as growth. It is refused on a current account (`400` "Een zichtrekening houdt niet bij wat je zelf stortte.") and above the balance limit ("Dit bedrag is te groot."). With `"tracking": "positions"` the value follows from the purchases (see "Positions"): `balance` or `ownIn` is `400` "De waarde van deze belegging volgt uit je aankopen.".
 
 ### `PUT /api/accounts/{id}/balance` (0.3-4)
 Body `{"balance": 1275000, "date": "2026-11-18"}`; `date` is optional (default today, never in the future). Manual accounts only (a bank account answers `400`); needs `permission: edit` (`403`). One balance per account and day: a second update of the same day replaces it. Answers the account.
 
-2.0: `ownIn` (cents, optional, may be negative) is what the owner put in since the balance before this one (on the first: up to and including its day); `null` or absent is unknown. Its refusals are those of `POST /api/accounts`. A new balance dated before a later one takes its own money off that later one, so the total stays; if that later one has a known `ownIn` and the new one has none, the answer is `400` "Vul in hoeveel je zelf stortte. Er staat al een later saldo." and nothing changes. Correcting the balance of a day that already has one changes that balance only.
+2.0: `ownIn` (cents, optional, may be negative) is what the owner put in since the balance before this one (on the first: up to and including its day); `null` or absent is unknown. Its refusals are those of `POST /api/accounts`. A new balance dated before a later one takes its own money off that later one, so the total stays; if that later one has a known `ownIn` and the new one has none, the answer is `400` "Vul in hoeveel je zelf stortte. Er staat al een later saldo." and nothing changes. Correcting the balance of a day that already has one changes that balance only. An investment kept per ETF or share: `400` "De waarde van deze belegging volgt uit je aankopen.".
 
 ### `GET /api/accounts/{id}/balances` (0.3-4)
 The balance history, oldest first, one point per date: `[{"date": "2026-10-02", "balance": 1200000, "origin": "manual", "ownIn": null}]` (`origin`: `bank` | `manual`; a manual balance wins over the bank's on the same date; `ownIn` (2.0) is the own money put in since the previous point, `null` when unknown). `[]` without history. An account the viewer cannot see answers `404`.
 
 ### `DELETE /api/accounts/{id}[?confirm=<account name>]` (0.3-4, 0.6-1c)
-Deletes an account for everyone, with its transactions, splits, balances, sources, join offers and notices; `204`. The members' connections keep their other accounts. Only its manager: a member gets `403` "Alleen de beheerder kan dit wijzigen.", someone without access `404`.
+Deletes an account for everyone, with its transactions, splits, balances, positions (their trades and prices too, 2.0), sources, join offers and notices; `204`. The members' connections keep their other accounts. Only its manager: a member gets `403` "Alleen de beheerder kan dit wijzigen.", someone without access `404`.
 - **One member**: a manual account goes without confirmation (as in 0.3-4); a bank account answers `400 invalid` "Een bankrekening verwijder je door haar koppeling te verwijderen." (it goes with its link, below).
 - **More than one member** (bank or manual, 0.6-1c): `confirm` must be the account's name (trimmed, any case), else `400 invalid` "Typ de naam van de rekening om te bevestigen." and nothing changes. The other members get a `deleted` notice that outlives the account (see `GET /api/alerts`).
 
@@ -1334,7 +1334,7 @@ An amount without own money filled in counts as own money as a whole, so what wa
  "points": [{"date": "2026-05-18", "value": 100000, "own": 100000}],
  "transfers": [{"date": "2026-11-02", "amount": 5000, "count": 1}], "pricesFrom": null}
 ```
-`today` is the day the figures are of, in Brussels. `percentTenths` is `total` against the most own money that was ever in, in tenths of a percent; `null` for savings (and while no own money was in). `transfers` are the recognised ones per day (net, positive is into the account), all of them whatever the period. `pricesFrom` is always `null` for now. An account the viewer cannot see answers `404`; a current account `400` "Groei bestaat alleen voor sparen en beleggen.".
+`today` is the day the figures are of, in Brussels. `percentTenths` is `total` against the most own money that was ever in, in tenths of a percent; `null` for savings (and while no own money was in). `transfers` are the recognised ones per day (net, positive is into the account), all of them whatever the period. `pricesFrom` is the first closing price of an investment kept per ETF or share that began before it: until that day the points rest on the prices of its own purchases; else `null`. Such an account has no `transfers`. An account the viewer cannot see answers `404`; a current account `400` "Groei bestaat alleen voor sparen en beleggen.".
 
 ### `GET /api/wealth?scope=&period=6m|1y|all`
 The viewer's savings and investment accounts together; `scope` is `alles` (default), `persoonlijk` or `gedeeld` (else `400` "Kies alles, persoonlijk of gedeeld.").
@@ -1346,6 +1346,45 @@ The viewer's savings and investment accounts together; `scope` is `alles` (defau
  "accounts": [{"id": 3, "value": 103600, "total": 3600, "totalUnknown": false, "percentTenths": null}]}
 ```
 `growth` is over the period everywhere, `total` since the beginning, and `percentTenths` belongs to `total` (`null` for savings). A sum is unknown when a part of it is. Without accounts in the scope: zeros, `from: null` and empty lists.
+
+### Positions
+The purchases and sales of an investment with `"tracking": "positions"`. A quantity is in **millionths of a piece** (2,5 pieces is `2500000`), a price in **hundredths of a cent** (€ 118,40 is `1184000`), an amount in cents. Everything but the typed fields is worked out on every read (`wealth.Holdings`).
+
+#### `GET /api/accounts/{id}/positions`
+```json
+{"prices": {"configured": true, "outcome": "ok", "newest": "2026-11-17", "since": "2025-12-01"},
+ "positions": [{"id": 1, "isin": "XS0000000009", "name": "Fonds Wereld", "exchange": "Euronext Amsterdam",
+   "quantity": 2500000, "price": 1184000, "priceDate": "2026-11-17", "value": 29600, "own": 25295, "growth": 4305, "percentTenths": 170,
+   "priced": true, "brokerQuantity": null,
+   "trades": [{"id": 1, "kind": "buy", "date": "2026-02-02", "quantity": 2500000, "price": 1000000, "amount": 25000, "costs": 295, "origin": "typed"}]}]}
+```
+- `value`, `own`, `growth` and `percentTenths` are over the whole life of the position, whatever was sold: with `quantity` 0 it is sold, worth 0, and `growth` is what it earned. The positions add up to the account's `balance` and to `value`, `own` and `total` of its growth.
+- `price` is the last price known, of `priceDate` (`null` when there is none), only to show: **`value` is not always `quantity` × `price`**. Pieces entered at € 0 (a split) count from the first price of their day or later, so until then the position is worth what it was.
+- `trades` are oldest first, on one day purchases before sales. `kind` is `buy` or `sell`, `amount` the quantity at the price without `costs`. `origin` is `typed` for now.
+- `priced` is `false`, and `isin`, `price` and `priceDate` `null`, while no price is linked; `brokerQuantity` is what the broker counts. Neither happens yet with typed purchases.
+- `prices`: `configured` and `outcome` as `GET /api/prices/key`, of the viewer's own key; `newest` is the newest closing price of what is still held, `since` the first one of the account (both `null` without any).
+
+`404` for an account the viewer cannot see, `400` "Deze rekening houdt geen ETF's of aandelen bij." for another kind.
+
+#### `POST /api/accounts/{id}/trades`
+`{"isin": "XS0000000009", "kind": "buy", "date": "2026-02-02", "quantity": 2500000, "price": 1000000, "costs": 295}`, or `positionId` instead of `isin`. Answers `201` with the position. Needs `permission: edit`. `price` and `costs` must be there, also when 0 (€ 0 is right for free shares and the extra pieces of a split).
+
+An ISIN that is new on the account costs **two calls** to the price service (none for the first when it was looked up within the hour) and brings its closing prices of a year; its errors are those of "Prices" and nothing is saved then. A known ISIN or a `positionId` costs none and needs no key. The calls come last: first who may write (`404`, `403`), then these `400`s:
+
+| Message | When |
+|---|---|
+| "Kies aankoop of verkoop." | another `kind` |
+| "Vul de prijs en de kosten in, ook als ze € 0 zijn." | one of them is missing |
+| "Kies vandaag of een dag in het verleden." | no date, or a day after today |
+| "Vul in hoeveel stuks het zijn.", "Dit aantal is te groot." | 0 or less; more than 1.000.000.000 pieces |
+| "De prijs en de kosten kunnen niet negatief zijn.", "Deze prijs is te hoog." | below 0; more than € 10.000.000 per piece |
+| "Dit bedrag is te groot." | the amount or the costs above the balance limit |
+| "Op 3 maart had je er 5." | more sold than held on that day (with the year when it is not this one). Checked over the whole position, purchases before sales on one day |
+
+A `positionId` that is not on the account is `404` "ETF of aandeel niet gevonden.".
+
+#### `PATCH` and `DELETE /api/trades/{id}`
+`PATCH` takes `kind`, `date`, `quantity`, `price` and `costs`, **all five**, and answers `200` with the position; the ISIN stays (delete the purchase and type it again). Refused as above, also when a later sale would then sell more than there was. `DELETE` answers `204`; with its last purchase or sale the position and its closing prices go too. `404` "Aankoop of verkoop niet gevonden." for one the viewer cannot see, `400` "Aankopen op deze rekening komen van Saxo." for one that was not typed. Neither costs a call.
 
 ### Prices
 Closing prices come from EODHD (`server/internal/prices`), asked with a key **per user**: its terms forbid sharing one. The key is stored sealed with `internal/secrets`, never returned, logged or put in an error; the service takes it in the address, so no network error is passed on as it is. What goes out is the key and an ISIN or exchange code, never a quantity, an amount, a date of purchase or a name. A free key gives 20 calls a day, so every route says what it costs. Nothing here is shared between users: not the key, not its state, not what somebody looked up.

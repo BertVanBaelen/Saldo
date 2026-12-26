@@ -190,13 +190,13 @@ func TestInsertBetween(t *testing.T) {
 func TestInvestmentRefusals(t *testing.T) {
 	ctx := context.Background()
 	_, s := seeded(t)
-	total, positions := "total", "positions"
+	total, unknown := "total", "pieces"
 	for what, c := range map[string]struct {
 		n       ledger.NewAccount
 		message string
 	}{
 		"no tracking":           {ledger.NewAccount{Type: "investment"}, "Kies hoe je de belegging bijhoudt."},
-		"positions":             {ledger.NewAccount{Type: "investment", Tracking: &positions}, "Kies hoe je de belegging bijhoudt."},
+		"unknown tracking":      {ledger.NewAccount{Type: "investment", Tracking: &unknown}, "Kies hoe je de belegging bijhoudt."},
 		"savings with tracking": {ledger.NewAccount{Type: "savings", Tracking: &total}, "Alleen bij een belegging kies je hoe je ze bijhoudt."},
 		"another type":          {ledger.NewAccount{Type: "crypto"}, "Kies een spaarrekening, een zichtrekening of een belegging."},
 	} {

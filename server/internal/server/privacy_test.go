@@ -28,6 +28,7 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/categorise"
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 	"github.com/BertVanBaelen/Saldo/server/internal/prices"
+	"github.com/BertVanBaelen/Saldo/server/internal/wealth"
 )
 
 const (
@@ -60,6 +61,8 @@ type world struct {
 	bertRecvSender                                         int64  // a sender IBAN learned for Bert's person (masked, never in full)
 	bertReceiptItem                                        int64  // a line of the till receipt on Bert's split expense (1.2)
 	bertMatchTx                                            int64  // a booked expense of Bert's (8765 cents) without a receipt: what a ticket of that total matches
+	bertETFs, partnerETFs, bertPosition, partnerPosition   int64  // an account with one ETF each (2.0)
+	bertTrade, partnerTrade                                int64  // and its purchase
 	bertState                                              string // a pending link state of Bert
 }
 
@@ -71,12 +74,14 @@ var (
 		"Geheimcat", "Runwinkel Prive", "bert@jouw-domein.be", "Chrome op Windows", "nieuw@example.com", "BERTFOUT_X",
 		"7193",                                                                                                    // the masked IBAN of the contributor Bert added: the creator and the manager only
 		"Geheimvriend", "vriend-bert@example.com", "7215", "Geheimkassabon", "Geheimbrood", "Geheimkassa-uitgave", // receivables (1.1-5): a person and e-mail of his, and the masked sender learned for the person
-		"2026-03-07", "Geheimfonds"} // prices (2.0): the last round of his key, and what he looked up
+		"2026-03-07", "Geheimfonds", // prices (2.0): the last round of his key, and what he looked up
+		"Geheime effecten", "626262", "626363"} // his ETF: the account, what it is worth and what it cost
 	partnerSecrets = []string{"Eigen rekening", "7061", "Werkgever BV", "246000", "143215", "Potje Partner", "770707", "Partnerbakker",
 		"partner-geheim.csv", "Partnergeheim", "Partnerwinkel", "0082", "Partnerloon", "Partnercat", "Partnerzaak",
 		"partner@jouw-domein.be", "Safari op iPhone", "Overschrijving Bert", "PARTNERFOUT_Y",
 		"246001", "246002", "246003", "246004", // planning: an item, a budget, a planned item and a monthly extra on her own account
-		"Partnervriend", "vriend-partner@example.com"} // receivables (1.1-5): a person and e-mail of hers
+		"Partnervriend", "vriend-partner@example.com", // receivables (1.1-5): a person and e-mail of hers
+		"Partnereffecten", "Partnerfonds", "XS0000000017", "818181", "818383"} // her ETF (2.0): the account, its name and ISIN, worth, costs
 	derdeSecrets = []string{"Derdes Rekening", "Derdewinkel", "derde@example.com"}
 	// Never rendered at all (full IBANs are masked): checked only for absence, compact and in
 	// groups of four (forbidden); the one exception is the payment-IBAN route in allowed.
@@ -112,6 +117,7 @@ func newWorld(t *testing.T) *world {
 	e.prices.Listings = map[string][]prices.Listing{priceISIN: {{ISIN: priceISIN, Code: "GEHM.AS", Name: "Geheimfonds Wereld", Currency: "EUR", Price: 1184000, Date: "2026-11-17"}}}
 	w.ok(w.bert, "PUT", "/api/prices/key", `{"key":"`+priceKey+`"}`, 200)
 	w.exec(`UPDATE users SET price_day = '2026-03-07', price_outcome = 'limit' WHERE id = ?`, w.bert)
+	e.prices.Prices = map[string][]wealth.Close{"GEHM.AS": {{Date: "2026-11-17", Price: 62626200}}}
 	leaks(t, "POST /api/bank/callback", "partner", "baseline", probe{method: "POST", path: "/api/bank/callback"}, response{body: jsonBody(linked)})
 	if len(linked.Offers) != 1 {
 		t.Fatalf("Partner's offers: %+v", linked.Offers)
@@ -130,6 +136,18 @@ func newWorld(t *testing.T) *world {
 	// Manual accounts.
 	w.bertManual = decode[ledger.Account](t, w.ok(w.bert, "POST", "/api/accounts", `{"name":"Spaarpot","type":"savings","colour":"orange","iban":"BE83 3630 1234 5615","balance":1250000}`, 201).body).ID
 	w.partnerManual = decode[ledger.Account](t, w.ok(w.partner, "POST", "/api/accounts", `{"name":"Potje Partner","type":"savings","colour":"teal","balance":770707}`, 201).body).ID
+
+	// An ETF each (2.0). Partner has no key, so hers is stored directly.
+	etfs := func(user int64, name string) int64 {
+		return decode[ledger.Account](t, w.ok(user, "POST", "/api/accounts", `{"name":"`+name+`","type":"investment","tracking":"positions"}`, 201).body).ID
+	}
+	w.bertETFs, w.partnerETFs = etfs(w.bert, "Geheime effecten"), etfs(w.partner, "Partnereffecten")
+	p := decode[ledger.Position](t, w.ok(w.bert, "POST", "/api/accounts/"+id(w.bertETFs)+"/trades",
+		`{"isin":"`+priceISIN+`","kind":"buy","date":"2026-10-01","quantity":1000000,"price":60000000,"costs":626363}`, 201).body)
+	w.bertPosition, w.bertTrade = p.ID, p.Trades[0].ID
+	w.partnerPosition = w.int(`INSERT INTO positions (account_id, isin, code, name) VALUES (?, 'XS0000000017', 'PRTN.AS', 'Partnerfonds') RETURNING id`, w.partnerETFs)
+	w.partnerTrade = w.int(`INSERT INTO trades (position_id, kind, date, quantity, price, amount, costs) VALUES (?, 'buy', '2026-10-01', 1000000, 80000000, 800000, 818383) RETURNING id`, w.partnerPosition)
+	w.exec(`INSERT INTO prices (position_id, date, price) VALUES (?, '2026-11-17', 81818100)`, w.partnerPosition)
 
 	// Rows: categories, notes, a split, a transfer override.
 	row := func(name string) int64 {
@@ -609,7 +627,7 @@ func privacyRows() []privacyRow {
 		{"POST /api/accounts", "own", "a manual account of the viewer; another user's IBAN joins nothing and is not refused", func(w *world) []probe {
 			return []probe{{as: "partner", method: "POST", path: "/api/accounts", body: `{"name":"Zijn spaarpot","type":"savings","iban":"BE83 3630 1234 5615"}`, status: 201,
 				verify: func(t *testing.T, w *world) {
-					if n := w.int(`SELECT COUNT(*) FROM account_access WHERE user_id = ?`, w.bert); n != 3 {
+					if n := w.int(`SELECT COUNT(*) FROM account_access WHERE user_id = ?`, w.bert); n != 4 {
 						t.Errorf("Bert holds %d accounts", n)
 					}
 				}}}
@@ -787,8 +805,43 @@ func privacyRows() []privacyRow {
 				hidden("partner", "GET", path(id(w.bertManual)), "", path(none), "", "bert"),
 				hidden("partner", "GET", path(id(w.bertAcc)), "", path(none), "", ""),
 				hidden("bert", "GET", path(id(w.partnerManual)), "", path(none), "", "partner"),
+				hidden("bert", "GET", path(id(w.partnerETFs)), "", path(none), "", "partner"),
 			}
 		}, []string{"TestGrowthRoute"}},
+		{"GET /api/accounts/{id}/positions", "byid", "accessOf before the kind of account; the state of the viewer's own key only", func(w *world) []probe {
+			path := func(account string) string { return "/api/accounts/" + account + "/positions" }
+			return []probe{
+				read(path(id(w.shared)), 400),
+				hidden("partner", "GET", path(id(w.bertETFs)), "", path(none), "", "bert"),
+				hidden("bert", "GET", path(id(w.partnerETFs)), "", path(none), "", "partner"),
+			}
+		}, []string{"TestTradeRoutes"}},
+		{"POST /api/accounts/{id}/trades", "byid", "accessOf before anything is asked, also for an ISIN the other user holds; a position of another account is a missing one", func(w *world) []probe {
+			path := func(account string) string { return "/api/accounts/" + account + "/trades" }
+			body := func(which string) string {
+				return `{` + which + `,"kind":"buy","date":"2026-10-02","quantity":1000000,"price":1000000,"costs":0}`
+			}
+			position := func(id string) string { return body(`"positionId":` + id) }
+			return []probe{
+				hidden("partner", "POST", path(id(w.bertETFs)), body(`"isin":"`+priceISIN+`"`), path(none), body(`"isin":"`+priceISIN+`"`), "bert"),
+				hidden("bert", "POST", path(id(w.partnerETFs)), body(`"isin":"XS0000000017"`), path(none), body(`"isin":"XS0000000017"`), "partner"),
+				hidden("partner", "POST", path(id(w.partnerETFs)), position(id(w.bertPosition)), path(id(w.partnerETFs)), position(none), ""),
+				hidden("bert", "POST", path(id(w.bertETFs)), position(id(w.partnerPosition)), path(id(w.bertETFs)), position(none), ""),
+			}
+		}, []string{"TestTradeRefusedBeforeAnyCall"}},
+		{"PATCH /api/trades/{id}", "byid", "accessOf of the trade's account before its origin", func(w *world) []probe {
+			const body = `{"kind":"buy","date":"2026-10-02","quantity":1000000,"price":1000000,"costs":0}`
+			return []probe{
+				hidden("partner", "PATCH", "/api/trades/"+id(w.bertTrade), body, "/api/trades/"+none, body, "bert"),
+				hidden("bert", "PATCH", "/api/trades/"+id(w.partnerTrade), body, "/api/trades/"+none, body, "partner"),
+			}
+		}, []string{"TestTradeRoutes"}},
+		{"DELETE /api/trades/{id}", "byid", "accessOf of the trade's account before its origin", func(w *world) []probe {
+			return []probe{
+				hidden("partner", "DELETE", "/api/trades/"+id(w.bertTrade), "", "/api/trades/"+none, "", "bert"),
+				hidden("bert", "DELETE", "/api/trades/"+id(w.partnerTrade), "", "/api/trades/"+none, "", "partner"),
+			}
+		}, []string{"TestTradeRoutes"}},
 		{"GET /api/wealth", "list", "the viewer's own accounts (the account list) and nothing else: ids and amounts of those, sums over them only", func(w *world) []probe {
 			ps := []probe{}
 			for _, q := range []string{"?period=all", "?period=6m&scope=persoonlijk", "?period=1y&scope=gedeeld"} {

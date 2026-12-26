@@ -34,7 +34,7 @@ type (
 		Today         string            `json:"today"`
 		PercentTenths *int64            `json:"percentTenths"` // of Total; nil for savings
 		Transfers     []wealth.Transfer `json:"transfers"`
-		PricesFrom    *string           `json:"pricesFrom"` // nil until there are prices (2.0 part C)
+		PricesFrom    *string           `json:"pricesFrom"` // the first closing price, when the account began before it
 	}
 	savingsFigures struct {
 		Value        int64 `json:"value"`
@@ -108,7 +108,7 @@ func (s *Server) getGrowth(w http.ResponseWriter, r *http.Request) {
 	}
 	a := list[0]
 	lines := []wealth.Line{a.Line}
-	out := growthBody{wealthFigures: figures(lines, period, start, today), Today: today, Transfers: append([]wealth.Transfer{}, a.Transfers...)}
+	out := growthBody{wealthFigures: figures(lines, period, start, today), Today: today, Transfers: append([]wealth.Transfer{}, a.Transfers...), PricesFrom: a.PricesFrom}
 	if a.Account.Type == "investment" {
 		out.PercentTenths = wealth.Percent(lines, today)
 	}

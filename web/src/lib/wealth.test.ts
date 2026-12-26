@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gainLine, interest, overText, ownOver, percentText, proposal, totalText } from './wealth';
+import { gainLine, interest, overText, ownOver, parseScaled, percentText, proposal, scaledProblem, scaledText, totalText, tradeTotal, validIsin } from './wealth';
 
 const transfers = [
   { date: '2026-10-02', amount: 5000, count: 1 },
@@ -108,5 +108,77 @@ describe('totalText', () => {
     expect(totalText(3600, null, 'savings', true)).toBe('+€ 36,00 rente · deels\u00a0onbekend');
     expect(totalText(10000, 91, 'investment', true)).toBe('+€ 100,00 · deels\u00a0onbekend');
     expect(totalText(-5000, -45, 'investment', true)).toBe('−€ 50,00 verlies · deels\u00a0onbekend');
+  });
+});
+
+describe('parseScaled', () => {
+  it('reads a quantity in millionths and a price in hundredths of a cent, as Belgians type them', () => {
+    expect(parseScaled('12,5', 6)).toBe(12500000);
+    expect(parseScaled('0,333333', 6)).toBe(333333);
+    expect(parseScaled('1250', 6)).toBe(1250000000);
+    expect(parseScaled('1.250,5', 6)).toBe(1250500000);
+    expect(parseScaled('1 250', 6)).toBe(1250000000);
+    expect(parseScaled('1.250.000', 6)).toBe(1250000000000);
+    expect(parseScaled('118,40', 4)).toBe(1184000);
+    expect(parseScaled('€ 1.184,00', 4)).toBe(11840000);
+    expect(parseScaled('0', 4)).toBe(0);
+  });
+
+  it('takes a dot as a comma only where it cannot mean thousands', () => {
+    expect(parseScaled('12.5', 6)).toBe(12500000);
+    expect(parseScaled('0.250', 6)).toBe(250000);
+    expect(parseScaled('1.2500', 6)).toBe(1250000);
+    // 1250 or 1,25? A factor 1000 apart, so neither.
+    expect(parseScaled('1.250', 6)).toBeNaN();
+    expect(parseScaled('1.250', 4)).toBeNaN();
+  });
+
+  it('refuses more decimals than are kept, and what is not a number', () => {
+    for (const text of ['0,1234567', '', 'vijf', '-5', '1,250.5', '12.50,5', '1,2,3', '12,']) expect(parseScaled(text, 6)).toBeNaN();
+    expect(parseScaled('118,40555', 4)).toBeNaN();
+  });
+});
+
+describe('scaledProblem', () => {
+  it('gives both ways to write an unclear number, and says what is wrong with another', () => {
+    expect(scaledProblem('1.250', 6, 'het aantal')).toBe('Schrijf 1250 of 1,25.');
+    expect(scaledProblem('10.000', 6, 'het aantal')).toBe('Schrijf 10000 of 10.');
+    expect(scaledProblem('0,1234567', 6, 'het aantal')).toBe('Hoogstens 6 cijfers na de komma.');
+    expect(scaledProblem('', 6, 'het aantal')).toBe('Vul het aantal in, bijvoorbeeld 12,5.');
+    expect(scaledProblem('x', 4, 'de prijs')).toBe('Vul de prijs in, bijvoorbeeld 118,40.');
+  });
+});
+
+describe('scaledText', () => {
+  it('writes what parseScaled reads back', () => {
+    expect(scaledText(12500000, 6)).toBe('12,5');
+    expect(scaledText(333333, 6)).toBe('0,333333');
+    expect(scaledText(1250000000, 6)).toBe('1250');
+    expect(scaledText(1184000, 4)).toBe('118,40');
+    expect(scaledText(1005, 4)).toBe('0,1005');
+    expect(scaledText(11840000, 4)).toBe('1.184,00');
+    for (const n of [1, 1000000, 1250000000, 1234567890123456]) expect(parseScaled(scaledText(n, 6), 6)).toBe(n);
+    for (const n of [0, 1, 11840000, 100000000000]) expect(parseScaled(scaledText(n, 4), 4)).toBe(n);
+  });
+});
+
+describe('validIsin', () => {
+  it('checks the shape and the check digit', () => {
+    expect(validIsin('IE00B4L5Y983')).toBe(true);
+    expect(validIsin('XS0000000009')).toBe(true);
+    for (const text of ['IE00B4L5Y984', 'IE00B4L5Y98', 'ie00b4l5y983', 'IE00B4L5Y9833', '']) expect(validIsin(text)).toBe(false);
+  });
+});
+
+describe('tradeTotal', () => {
+  it('is what the server stores: whole cents, half a cent up', () => {
+    expect(tradeTotal(2500000, 1184000)).toBe(29600);
+    // Half a piece at € 100,01 is 5000,5 cents; one piece at € 1,005 is 100,5, which a float makes 100.
+    expect(tradeTotal(500000, 1000100)).toBe(5001);
+    expect(tradeTotal(1000000, 10050)).toBe(101);
+    expect(tradeTotal(1000000, 10049)).toBe(100);
+    expect(tradeTotal(5000000, 0)).toBe(0);
+    // Too big on the way for a float, which makes it a cent more.
+    expect(tradeTotal(74673135273060, 93441)).toBe(69775324330);
   });
 });

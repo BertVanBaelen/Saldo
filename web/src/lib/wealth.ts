@@ -1,4 +1,4 @@
-// Savings and investments (2.0): what the update form proposes and says, and the wording of growth. Amounts are whole cents.
+// Savings and investments (2.0): what the update form proposes and says, the wording of growth, and typed quantities and prices. Amounts are whole cents.
 // The figures themselves come from the server (GET /api/accounts/{id}/growth, GET /api/wealth); nothing here is stored.
 import { dateYear, eur, MINUS } from './format';
 import type { DayTransfers, Growth, GrowthPeriod } from './types';
@@ -72,3 +72,52 @@ export function totalText(total: number, percentTenths: number | null, kind: 'sa
   const more = unknown ? 'deels onbekend' : percentTenths === null ? '' : percentText(percentTenths);
   return eur(total, true) + (kind === 'savings' ? ' rente' : total < 0 ? ' verlies' : '') + (more && ' · ' + more.replaceAll(' ', '\u00a0'));
 }
+
+// ---------- ETFs and shares: a quantity in millionths of a piece (6 decimals), a price in hundredths of a cent (4) ----------
+
+/** What leaves the house for the prices. */
+export const PRICES_PRIVACY = "De koersdienst EODHD ziet welke ETF's je opvraagt en het adres van je server. Nooit hoeveel je ervan hebt.";
+
+const bare = (text: string) => text.replace(/[\s€]/g, '');
+/** "1.250": 1250 or 1,25? */
+const UNCLEAR = /^([1-9]\d{0,2})\.(\d{3})$/;
+
+/** A typed quantity or price as a whole number: "12,5", "1 250", "1.250,5", "12.5". `NaN` when it is unclear, has more decimals or is no number. */
+export function parseScaled(text: string, decimals: 4 | 6): number {
+  const t = bare(text);
+  const m = UNCLEAR.test(t) ? null : (/^([1-9]\d{0,2}(?:\.\d{3})+|\d+)(?:,(\d+))?$/.exec(t) ?? /^(\d+)\.(\d+)$/.exec(t));
+  const fraction = m?.[2] ?? '';
+  return m && fraction.length <= decimals ? Number(m[1].replaceAll('.', '') + fraction.padEnd(decimals, '0')) : NaN;
+}
+
+/** Why `parseScaled` cannot read a text; `what`: "het aantal". */
+export function scaledProblem(text: string, decimals: 4 | 6, what: string): string {
+  const t = bare(text);
+  const m = UNCLEAR.exec(t);
+  if (m) return 'Schrijf ' + m[1] + m[2] + ' of ' + (m[1] + ',' + m[2]).replace(/,?0+$/, '') + '.';
+  if ((/^[\d.]+[.,](\d+)$/.exec(t)?.[1] ?? '').length > decimals) return 'Hoogstens ' + decimals + ' cijfers na de komma.';
+  return 'Vul ' + what + ' in, bijvoorbeeld ' + (decimals === 6 ? '12,5' : '118,40') + '.';
+}
+
+/** A quantity ("1250", "12,5") or price ("1.184,00") as `parseScaled` reads it back: a dot only in a price, which always has its comma. */
+export function scaledText(n: number, decimals: 4 | 6): string {
+  const s = String(n).padStart(decimals + 1, '0');
+  const whole = s.slice(0, -decimals);
+  const fraction = s.slice(-decimals).replace(/0+$/, '');
+  return decimals === 4 ? whole.replace(/\B(?=(\d{3})+$)/g, '.') + ',' + fraction.padEnd(2, '0') : whole + (fraction && ',' + fraction);
+}
+
+/** The shape and the check digit of an ISIN, as the server checks them: a typing error costs no call. */
+export function validIsin(text: string): boolean {
+  if (!/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(text)) return false;
+  // Letters become two digits (A is 10), then Luhn from the right.
+  const digits = [...text].map((c) => parseInt(c, 36)).join('');
+  const sum = [...digits].reverse().reduce((s, c, i) => {
+    const n = Number(c) * (1 + (i % 2));
+    return s + Math.floor(n / 10) + (n % 10);
+  }, 0);
+  return sum % 10 === 0;
+}
+
+/** What a quantity costs at a price, in cents, half a cent up, as the server stores it. */
+export const tradeTotal = (quantity: number, price: number): number => Number((BigInt(quantity) * BigInt(price) + 50_000_000n) / 100_000_000n);

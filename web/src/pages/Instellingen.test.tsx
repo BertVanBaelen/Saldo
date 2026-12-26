@@ -62,7 +62,7 @@ describe('Instellingen · Vorderingen uit (1.3-3)', () => {
     expect(screen.queryByText('Wekelijkse herinnering')).toBeNull();
     expect(screen.queryByLabelText('Dag')).toBeNull();
     expect(document.querySelector('.in-layout--index')).toBeTruthy();
-    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, gegevens en gebruikers');
+    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, koersen, gegevens en gebruikers');
     // The other sections are still there.
     expect(within(nav()).getByRole('link', { name: /Gegevens/ })).toBeTruthy();
   });
@@ -72,7 +72,7 @@ describe('Instellingen · Vorderingen uit (1.3-3)', () => {
     stubNotifications();
     renderAt('/instellingen');
     expect(await within(nav()).findByRole('link', { name: /Vorderingen/ })).toBeTruthy();
-    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, vorderingen, gegevens en gebruikers');
+    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, koersen, vorderingen, gegevens en gebruikers');
   });
 });
 

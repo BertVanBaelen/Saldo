@@ -27,6 +27,9 @@ import type {
   Me,
   PendingJoinOffer,
   Permission,
+  Position,
+  PriceKey,
+  PriceLookup,
   ReceiptItem,
   ReceiptView,
   Receivable,
@@ -290,6 +293,41 @@ export const PENDING: Connection = { id: 3, bank: 'Argenta', since: null, validU
 export const NEW_MANUAL: Account = { ...SPAAR, id: 7, name: 'Vakantiepot', iban: null, balance: 0, balanceDate: null, estimate: null };
 /** An investment kept by its total value: € 1.200,00 typed on 2 October. */
 export const FONDS: Account = { ...SPAAR, id: 6, name: 'Pensioenfonds', type: 'investment', tracking: 'total', colour: 'blue', iban: null, balance: 120000, estimate: null };
+/** An investment kept per ETF or share, with 12,5 pieces of one ETF and one that was sold; all invented. */
+export const ETFS: Account = { ...FONDS, id: 8, name: 'Effectenrekening', tracking: 'positions', balance: 148000, balanceDate: '2026-11-17' };
+const holding = { exchange: 'Euronext Amsterdam', price: 1184000, priceDate: '2026-11-17', closeDate: '2026-11-17', priced: true, brokerQuantity: null };
+export const POSITION: Position = {
+  ...holding,
+  id: 1,
+  isin: 'XS0000000009',
+  name: 'Fonds Wereld',
+  quantity: 12500000,
+  value: 148000,
+  own: 125295,
+  growth: 22705,
+  percentTenths: 181,
+  trades: [{ id: 11, kind: 'buy', date: '2026-02-02', quantity: 12500000, price: 1000000, amount: 125000, costs: 295, origin: 'typed' }],
+};
+export const SOLD: Position = {
+  ...holding,
+  id: 2,
+  isin: 'XS0000000017',
+  name: 'Fonds Verkocht',
+  quantity: 0,
+  value: 0,
+  own: -2000,
+  growth: 2000,
+  percentTenths: 200,
+  trades: [
+    { id: 12, kind: 'buy', date: '2026-03-02', quantity: 1000000, price: 1000000, amount: 10000, costs: 0, origin: 'typed' },
+    { id: 13, kind: 'sell', date: '2026-06-02', quantity: 1000000, price: 1200000, amount: 12000, costs: 0, origin: 'typed' },
+  ],
+};
+/** GET /api/prices/lookup. */
+export const LOOKUP: PriceLookup = { isin: 'IE00B4L5Y983', name: 'iShares Core MSCI World', exchange: 'Euronext Amsterdam', price: 1184000, date: '2026-11-17' };
+/** GET /api/prices/key without a key, and with one whose last night went well. */
+export const NO_PRICE_KEY: PriceKey = { configured: false, outcome: null, day: null };
+export const PRICE_KEY: PriceKey = { configured: true, outcome: 'ok', day: '2026-12-24' };
 /** A bank account whose link was removed with "keep history". */
 export const UNLINKED: Account = { ...ZICHT, syncStatus: 'unlinked', lastSync: null, balanceDate: '2026-11-17', sourceRole: null, carriedBy: null };
 
@@ -510,6 +548,8 @@ interface Stub {
   wealth?: (scope: Scope, period: GrowthPeriod) => Wealth;
   devices?: Device[];
   enableBanking?: EnableBanking;
+  /** GET /api/prices/key; default none stored. */
+  priceKey?: PriceKey;
   /** GET /api/users/{id}/removal-preview; default `REMOVAL`. */
   removal?: UserRemovalPreview;
   /** GET /api/join-offers; default none. */
@@ -700,6 +740,12 @@ export function stubApi(s: Stub = {}) {
     devices: vi.spyOn(api, 'devices').mockImplementation(async () => structuredClone(s.devices ?? DEVICES)),
     users: vi.spyOn(api, 'users').mockImplementation(async () => structuredClone(USERS)),
     enableBanking: vi.spyOn(api, 'enableBanking').mockImplementation(async () => structuredClone(s.enableBanking ?? EB_ON)),
+    priceKey: vi.spyOn(api, 'priceKey').mockImplementation(async () => structuredClone(s.priceKey ?? NO_PRICE_KEY)),
+    savePriceKey: vi.spyOn(api, 'savePriceKey').mockResolvedValue({ ...PRICE_KEY, outcome: null, day: null }),
+    removePriceKey: vi.spyOn(api, 'removePriceKey').mockResolvedValue(null),
+    lookup: vi.spyOn(api, 'lookup').mockImplementation(async (isin) => ({ ...LOOKUP, isin })),
+    addTrade: vi.spyOn(api, 'addTrade').mockImplementation(async () => structuredClone(POSITION)),
+    updateTrade: vi.spyOn(api, 'updateTrade').mockImplementation(async () => structuredClone(POSITION)),
     balances: vi.spyOn(api, 'balances').mockImplementation(async (id) => structuredClone((s.balances ?? BALANCES)[id] ?? [])),
     growth: vi.spyOn(api, 'growth').mockImplementation(async (id, period) => structuredClone({ ...(id === SPAAR.id ? GROWTH : NO_GROWTH), ...s.growth, period })),
     wealth: vi.spyOn(api, 'wealth').mockImplementation(async (scope, period) => structuredClone(s.wealth?.(scope, period) ?? { ...NO_WEALTH, period })),

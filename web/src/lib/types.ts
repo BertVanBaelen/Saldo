@@ -167,8 +167,8 @@ export interface Account {
   convertibleRules: number;
   /** The open invitations of the account for its manager, oldest first; `[]` for everyone else. Always sent; optional here so older fixtures compile. */
   invitations?: AccountInvitation[];
-  /** How an investment is kept, by its total value; `null` for the other types (2.0). */
-  tracking: 'total' | null;
+  /** How an investment is kept, per ETF or share or by its total value; `null` for the other types (2.0). */
+  tracking: 'positions' | 'total' | null;
   /** While `balance` is the amount typed on `since` plus this many recognised transfers, else `null` (2.0; savings and investments kept by hand). */
   estimate: { since: string; transfers: number } | null;
 }
@@ -206,8 +206,8 @@ export interface AccountPatch {
 export interface NewAccount {
   name: string;
   type: Account['type'];
-  /** An investment needs it, the other types may not have it. */
-  tracking?: 'total';
+  /** An investment needs it, the other types may not have it; `positions` goes without `balance` and `ownIn`. */
+  tracking?: 'positions' | 'total';
   colour?: AccountColour;
   /** Cents, current accounts only. */
   buffer?: number;
@@ -271,6 +271,71 @@ export interface Wealth extends WealthFigures {
   investments: { value: number; growth: number; total: number; unknown: boolean; totalUnknown: boolean; percentTenths: number | null };
   savings: { value: number; growth: number; total: number; unknown: boolean; totalUnknown: boolean };
   accounts: { id: number; value: number; total: number; totalUnknown: boolean; percentTenths: number | null }[];
+}
+
+/** A purchase or sale as it is typed, whole: a quantity in millionths of a piece, a price in hundredths of a cent, the costs in cents. */
+export interface TradeInput {
+  kind: 'buy' | 'sell';
+  date: string;
+  quantity: number;
+  price: number;
+  costs: number;
+}
+
+/** A stored purchase or sale; `amount` (cents) is without the costs. */
+export interface Trade extends TradeInput {
+  id: number;
+  amount: number;
+  /** `typed`, or the broker it came from. */
+  origin: string;
+}
+
+/** One ETF or share of an account over its whole life (docs/api.md "Positions"); sold when `quantity` is 0. */
+export interface Position {
+  id: number;
+  /** With `price` and `priceDate` `null` while no price is linked. */
+  isin: string | null;
+  name: string;
+  exchange: string;
+  /** Millionths of a piece. */
+  quantity: number;
+  /** Hundredths of a cent, the last known one, only to show: `value` is not always `quantity` at this price. */
+  price: number | null;
+  priceDate: string | null;
+  /** The day of its newest closing price. */
+  closeDate: string | null;
+  /** Cents, as `own` and `growth`. */
+  value: number;
+  own: number;
+  growth: number;
+  percentTenths: number | null;
+  priced: boolean;
+  brokerQuantity: number | null;
+  /** Oldest first. */
+  trades: Trade[];
+}
+
+/** GET /api/accounts/{id}/positions. */
+export interface Positions {
+  prices: { configured: boolean; outcome: PriceKey['outcome']; newest: string | null; since: string | null };
+  positions: Position[];
+}
+
+/** GET /api/prices/key: the state of the viewer's own key, never the key. */
+export interface PriceKey {
+  configured: boolean;
+  /** How the last night went, and which one; `null` before the first one with this key. */
+  outcome: 'ok' | 'key' | 'limit' | 'offline' | null;
+  day: string | null;
+}
+
+/** GET /api/prices/lookup: what an ISIN is; `price` in hundredths of a cent. */
+export interface PriceLookup {
+  isin: string;
+  name: string;
+  exchange: string;
+  price: number;
+  date: string;
 }
 
 /** Answer of DELETE /api/connections/{id}: account ids. */

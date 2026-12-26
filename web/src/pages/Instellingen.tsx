@@ -1,5 +1,5 @@
 // Instellingen: Profiel (name, password), Toestellen (trusted devices), Enable Banking (the viewer's own app for
-// the bank link), Vorderingen (when the weekly receivables reminder comes), Gegevens (the export) and, for admins, Gebruikers.
+// the bank link), Koersen (the viewer's own key for closing prices), Vorderingen (when the weekly receivables reminder comes), Gegevens (the export) and, for admins, Gebruikers.
 // Phone: an index list (Meer style) that opens one section per path
 // (/instellingen/toestellen); desktop: a section nav left of the content, /instellingen shows Profiel.
 // Design: finance-mockup/js/screens/instellingen.js; spec: analysis/screens/instellingen.md.
@@ -16,10 +16,12 @@ import { DAYS, dateYear, isoDate, momentLabel } from '../lib/format';
 import type { Device, EnableBanking, Invitation, ReceivableReminder, User, UserList } from '../lib/types';
 import { useAsync, type AsyncState } from '../lib/useAsync';
 import { SegmentedControl, Select } from '../ui';
+import { Steps, type Step } from './InstellingenParts';
+import { Koersen } from './Koersen';
 import { useNotificationSettings } from './MeldingenSettings';
 import './Instellingen.css';
 
-type SectionId = 'profiel' | 'toestellen' | 'enable-banking' | 'vorderingen' | 'gegevens' | 'gebruikers';
+type SectionId = 'profiel' | 'toestellen' | 'enable-banking' | 'koersen' | 'vorderingen' | 'gegevens' | 'gebruikers';
 
 interface Section {
   id: SectionId;
@@ -44,6 +46,7 @@ const SECTIONS: Section[] = [
     ink: 'var(--greenText)',
     intro: 'Je eigen app bij Enable Banking. Daarmee leest Saldo je bank.',
   },
+  { id: 'koersen', group: 'jij', title: 'Koersen', icon: 'chart', tile: 'var(--c6)', intro: "Je eigen sleutel voor de koersen van je ETF's en aandelen." },
   { id: 'vorderingen', group: 'jij', title: 'Vorderingen', icon: 'people', tile: 'var(--c3)', intro: 'Wanneer Saldo je herinnert aan geld dat nog openstaat.' },
   { id: 'gegevens', group: 'jij', title: 'Gegevens', icon: 'download', tile: 'var(--c5)', intro: 'Download je eigen gegevens als CSV of JSON.' },
   { id: 'gebruikers', group: 'beheer', title: 'Gebruikers', icon: 'people', tile: 'var(--c4)', admin: true, intro: 'Wie mag inloggen op deze Saldo. Alleen beheerders zien dit.' },
@@ -412,31 +415,6 @@ function RedirectUrl({ url }: { url: string | null }) {
         <Icon name="copy" size={18} />
       </button>
     </div>
-  );
-}
-
-interface Step {
-  title: ReactNode;
-  text: ReactNode;
-  extra?: ReactNode;
-}
-
-function Steps({ list }: { list: Step[] }) {
-  return (
-    <ol className="in-steps">
-      {list.map((s, i) => (
-        <li className="in-step" key={i}>
-          <span className="in-step-num" aria-hidden="true">
-            {i + 1}
-          </span>
-          <div className="in-step-body">
-            <span className="in-step-title">{s.title}</span>
-            <span className="in-step-text">{s.text}</span>
-            {s.extra}
-          </div>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -1122,6 +1100,7 @@ export function Instellingen() {
   const devices = useAsync((signal) => api.devices(signal), []);
   const users = useAsync<UserList | null>((signal) => (admin ? api.users(signal) : Promise.resolve(null)), [admin]);
   const bank = useAsync((signal) => api.enableBanking(signal), []);
+  const prices = useAsync((signal) => api.priceKey(signal), []);
   const [inviting, setInviting] = useState(false);
   const h1 = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
@@ -1140,6 +1119,7 @@ export function Instellingen() {
     if (s.id === 'profiel') return 'Naam en wachtwoord';
     if (s.id === 'toestellen') return devices.data ? (devices.data.length === 1 ? 'Alleen dit toestel' : devices.data.length + ' toestellen aangemeld') : 'Waar je aangemeld blijft';
     if (s.id === 'enable-banking') return bank.data ? (bank.data.configured ? 'Ingesteld · sleutel versleuteld' : 'Nog niet ingesteld') : 'Je eigen app voor je bank';
+    if (s.id === 'koersen') return prices.data ? (prices.data.configured ? 'Ingesteld · sleutel versleuteld' : 'Nog niet ingesteld') : 'Je eigen sleutel voor koersen';
     if (s.id === 'vorderingen') return 'Wekelijkse herinnering';
     if (s.id === 'gegevens') return 'Exporteren als CSV of JSON';
     const d = users.data;
@@ -1224,6 +1204,7 @@ export function Instellingen() {
           {shown.id === 'profiel' && <Profiel onPasswordChanged={devices.reload} />}
           {shown.id === 'toestellen' && <Toestellen devices={devices} />}
           {shown.id === 'enable-banking' && <EnableBankingSection eb={bank} />}
+          {shown.id === 'koersen' && <Koersen prices={prices} />}
           {shown.id === 'vorderingen' && <Vorderingen />}
           {shown.id === 'gegevens' && <Gegevens />}
           {shown.id === 'gebruikers' && <Gebruikers users={users} inviting={inviting} setInviting={setInviting} />}

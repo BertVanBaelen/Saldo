@@ -1,0 +1,13 @@
+/* "Aankoop toevoegen" (TradeForm.tsx), after the board Telefoon-Aankoop. The fields are those of Rekeningen. */
+
+.tf-form { gap: 14px; }
+.tf-form .tf-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; align-items: start; }
+.tf-form .rk-field { min-width: 0; }
+
+.tf-found { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 12px 14px; border-radius: 14px; background: var(--soft); color: var(--greenText); }
+.tf-found svg { flex: none; }
+.tf-found-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; overflow-wrap: anywhere; }
+.tf-found-main strong { font-size: 15px; font-weight: 600; }
+.tf-found-price { flex: none; font-weight: 600; }
+
+.tf-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 15px; font-weight: 600; }

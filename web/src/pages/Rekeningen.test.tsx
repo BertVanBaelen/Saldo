@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNTS, asMember, GEDEELD, NEW_MANUAL, renderAt, SPAAR, stubApi, ZICHT } from '../test/helpers';
+import { ACCOUNTS, asMember, GEDEELD, NEW_MANUAL, PRICE_KEY, renderAt, SPAAR, stubApi, ZICHT } from '../test/helpers';
 import { patchOf, values } from './Rekeningen';
 import { looksLikeIban } from './AddAccount';
 
@@ -59,6 +59,7 @@ describe('Rekeningen · add an account', () => {
     // The arrows go through the three kinds.
     fireEvent.keyDown(within(sheet).getByRole('radio', { name: /Spaarrekening/ }), { key: 'ArrowDown' });
     expect(within(sheet).getByRole('radio', { name: /Belegging/ }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Totale waarde' }));
     expect(within(sheet).queryByLabelText('Saldo vandaag')).toBeNull();
     expect(within(sheet).queryByLabelText('Minimumbuffer')).toBeNull();
 
@@ -83,6 +84,7 @@ describe('Rekeningen · add an account', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: /Handmatige rekening/ }));
     fireEvent.change(await within(sheet).findByLabelText('Naam'), { target: { value: 'Pot' } });
     fireEvent.click(within(sheet).getByRole('radio', { name: /Belegging/ }));
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Totale waarde' }));
     fireEvent.change(within(sheet).getByLabelText('Zelf ingelegd'), { target: { value: '1.000' } });
     fireEvent.click(within(sheet).getByRole('radio', { name: /Spaarrekening/ }));
     expect(within(sheet).queryByLabelText('Zelf ingelegd')).toBeNull();
@@ -92,6 +94,47 @@ describe('Rekeningen · add an account', () => {
     expect(body.type).toBe('savings');
     expect(body.ownIn).toBeUndefined();
     expect(body.tracking).toBeUndefined();
+  });
+
+  it('adds an investment per ETF or share without an amount: its value follows from the purchases', async () => {
+    const api = stubApi({ priceKey: PRICE_KEY });
+    renderAt('/rekeningen');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Rekening toevoegen' }))[0]);
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('button', { name: /Handmatige rekening/ }));
+    fireEvent.change(await within(sheet).findByLabelText('Naam'), { target: { value: 'Effectenrekening' } });
+    fireEvent.click(within(sheet).getByRole('radio', { name: /Belegging/ }));
+    // Amounts typed for the other way are not sent along; the server refuses them.
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Totale waarde' }));
+    fireEvent.change(within(sheet).getByLabelText('Waarde vandaag'), { target: { value: 'geen bedrag' } });
+    fireEvent.change(within(sheet).getByLabelText('Zelf ingelegd'), { target: { value: '1.000' } });
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Per ETF of aandeel' }));
+    expect(await within(sheet).findByText('Je vult je aankopen in. Saldo haalt elke nacht de slotkoers op en rekent je winst uit.')).toBeTruthy();
+    expect(within(sheet).queryByLabelText('Waarde vandaag')).toBeNull();
+    expect(within(sheet).queryByLabelText('Zelf ingelegd')).toBeNull();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Toevoegen' }));
+    await waitFor(() =>
+      expect(api.createAccount).toHaveBeenCalledWith({ name: 'Effectenrekening', type: 'investment', tracking: 'positions', colour: 'blue', buffer: 0, iban: undefined, balance: undefined, ownIn: undefined }),
+    );
+  });
+
+  it('says that a key is needed per ETF or share, with the way to it; by total value goes without', async () => {
+    const api = stubApi();
+    renderAt('/rekeningen');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Rekening toevoegen' }))[0]);
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('button', { name: /Handmatige rekening/ }));
+    await within(sheet).findByLabelText('Naam');
+    // Nobody else needs to know about the key.
+    expect(api.priceKey).not.toHaveBeenCalled();
+    const add = () => within(sheet).getByRole('button', { name: 'Toevoegen' }) as HTMLButtonElement;
+    fireEvent.click(within(sheet).getByRole('radio', { name: /Belegging/ }));
+    expect(await within(sheet).findByText(/Hiervoor heb je een gratis sleutel voor koersen nodig\./)).toBeTruthy();
+    expect(within(sheet).getByRole('link', { name: 'Naar Koersen in Instellingen' }).getAttribute('href')).toBe('/instellingen/koersen');
+    expect(add().disabled).toBe(true);
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Totale waarde' }));
+    expect(within(sheet).queryByRole('link', { name: 'Naar Koersen in Instellingen' })).toBeNull();
+    expect(add().disabled).toBe(false);
   });
 
   it('picks the colour with the arrow keys', async () => {

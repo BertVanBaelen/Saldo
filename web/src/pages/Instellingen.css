@@ -310,6 +310,13 @@ a.in-btn { text-decoration: none; }
 .in-paste summary { width: fit-content; padding: 6px 0; font-size: 13px; font-weight: 600; color: var(--greenText); cursor: pointer; }
 .in-paste .in-pem { height: auto; min-height: 120px; padding: 10px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.4; resize: vertical; }
 
+/* ---------- Koersen ---------- */
+
+.in-koers-next { display: block; color: var(--muted); }
+/* Two long buttons: below each other on a phone. */
+.in-actions--stack .in-btn { height: 48px; border-radius: 14px; }
+@media (max-width: 1023.98px) { .in-actions--stack { grid-auto-flow: row; } }
+
 /* ---------- Gebruikers ---------- */
 
 .in-user { gap: 12px; }

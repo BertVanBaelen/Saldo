@@ -38,7 +38,11 @@ import type {
   PaymentIban,
   PendingJoinOffer,
   Permission,
+  Position,
+  Positions,
   Preferences,
+  PriceKey,
+  PriceLookup,
   PushKey,
   PushSubscriptionBody,
   Redeem,
@@ -74,6 +78,7 @@ import type {
   SuggestionConfirmed,
   SyncStatus,
   TokenInfo,
+  TradeInput,
   Transaction,
   TransactionPage,
   TransactionPatch,
@@ -287,6 +292,20 @@ export const api = {
   growth: (id: number, period: GrowthPeriod, signal?: AbortSignal) => request<Growth>('GET', '/api/accounts/' + id + '/growth?period=' + period, { signal }),
   /** The same for all of them in the scope together. */
   wealth: (scope: Scope, period: GrowthPeriod, signal?: AbortSignal) => request<Wealth>('GET', '/api/wealth?scope=' + scope + '&period=' + period, { signal }),
+  /** The ETFs and shares of an investment kept per piece, those sold included, and how fresh their prices are. */
+  positions: (id: number, signal?: AbortSignal) => request<Positions>('GET', '/api/accounts/' + id + '/positions', { signal }),
+  /** A purchase or sale; answers its position. An ISIN that is new on the account costs two calls to the price service, a `positionId` none. */
+  addTrade: (id: number, body: TradeInput & ({ isin: string } | { positionId: number })) => request<Position>('POST', '/api/accounts/' + id + '/trades', { body }),
+  /** Always all five fields; the ETF stays. */
+  updateTrade: (id: number, body: TradeInput) => request<Position>('PATCH', '/api/trades/' + id, { body }),
+  /** With its last purchase or sale the position goes too. */
+  deleteTrade: (id: number) => request<null>('DELETE', '/api/trades/' + id),
+  priceKey: (signal?: AbortSignal) => request<PriceKey>('GET', '/api/prices/key', { signal }),
+  /** Tests the key with one call before it is stored; the one before it stays when it is refused. */
+  savePriceKey: (key: string) => request<PriceKey>('PUT', '/api/prices/key', { body: { key } }),
+  removePriceKey: () => request<null>('DELETE', '/api/prices/key'),
+  /** Costs one of the 20 calls a day of a free key. */
+  lookup: (isin: string) => request<PriceLookup>('GET', '/api/prices/lookup?isin=' + encodeURIComponent(isin)),
   /** Manager only. A single-member manual account needs no `confirm`; one with more members is deleted for everyone and needs its exact name. */
   deleteAccount: (id: number, confirm?: string) => request<null>('DELETE', '/api/accounts/' + id + (confirm === undefined ? '' : '?confirm=' + encodeURIComponent(confirm))),
   /** A member of a shared account leaves it (the manager hands the role over); the last member is refused. */

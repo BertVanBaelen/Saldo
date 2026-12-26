@@ -319,7 +319,7 @@ func TestTyped(t *testing.T) {
   func Amount(quantity, price int64) int64                     // cents, half up, 128 bits inside
   ```
 
-- [ ] **Step 1: Write the failing tests** (amounts in cents):
+- [x] **Step 1: Write the failing tests** (amounts in cents):
   - `TestAmount`: 2,5 × € 118,40 = 29600; 0,333333 × € 100,50 = 3350; a thousand million pieces at € 10.000.000 = 10^18 without overflow.
   - `TestHalfSold`: 10 at € 100 with € 2,50 costs on 2 February, 5 sold at € 140 with € 2,50 costs on 1 June, closes 100, 140, 140: own 100250, then 30500; value 100000, then 70000; growth 39500; `Percent` 394.
   - `TestOldPurchase`: 10 at € 50 in 2020, closes 2025-12-29 (€ 100) and 2026-12-24 (€ 110): value 50000 on 10 December 2025, 100000 on 25 December 2025; growth over the year to 25 December 2026 is 10000, "all" 60000.
@@ -329,10 +329,10 @@ func TestTyped(t *testing.T) {
   - `TestOversold`: with 5 held on 3 March, a sale of 6 gives that day and 5.
   - `TestUnpriced`: value equals own money, growth 0, also with two purchases at different prices; half of it sold for more than all of it cost, the value is 0 and not negative; `Unknown` is true for any period, and false for a priced holding.
   - `TestOpening`: an opening line of 100 pieces at € 60 with amount 6000 has `Opening` 0; with amount 4000 (what was paid) it is 2000 and counts in "all" only.
-- [ ] **Step 2: Run** `cd server && go test ./internal/wealth -count=1`. Expected: build failure.
-- [ ] **Step 3: Implement.** Own money: a purchase adds `Amount + Costs`, a sale takes off `Amount − Costs`. The price of a day is §3's rule: the last known on or before it (a closing price beats a trade's price of the same day), and when that is more than 10 days old and a closing price follows within 10 days, that one. `Opening()` is the sum of `Amount(Quantity, Price) − Amount` over the opening trades. `Amount` uses `bits.Mul64` and `bits.Div64`.
-- [ ] **Step 4: Run** the same command. Expected: PASS.
-- [ ] **Step 5: Commit** `wealth: value and own money of shares and ETFs`.
+- [x] **Step 2: Run** `cd server && go test ./internal/wealth -count=1`. Expected: build failure.
+- [x] **Step 3: Implement.** Own money: a purchase adds `Amount + Costs`, a sale takes off `Amount − Costs`. The price of a day is §3's rule: the last known on or before it (a closing price beats a trade's price of the same day), and when that is more than 10 days old and a closing price follows within 10 days, that one. `Opening()` is the sum of `Amount(Quantity, Price) − Amount` over the opening trades. `Amount` uses `bits.Mul64` and `bits.Div64`.
+- [x] **Step 4: Run** the same command. Expected: PASS.
+- [x] **Step 5: Commit** `wealth: value and own money of shares and ETFs`.
 
 ### Task 11: the client of the price service
 
@@ -357,11 +357,11 @@ func TestTyped(t *testing.T) {
   type Fake struct{ … } // canned listings and closes, counts calls, returns a set error
   ```
 
-- [ ] **Step 1: Write the failing tests** against `httptest`, with the field names seen in trial 1 and invented values: a year of closes in order; `null`, `0` and `"NA"` as close are skipped; each status gives its error; an answer over 1 MB, one that is no JSON, a redirect and a refused connection give `ErrOffline`; a code outside `^[A-Z0-9-]{1,20}\.[A-Z0-9]{1,10}$` is never requested and never returned by `Search`; a name of 300 characters is cut to 100; `Search` asks `limit=50` (without it EODHD answers 15 listings and Amsterdam can be missing); `Pick` takes Amsterdam over Xetra, refuses dollars, another ISIN and a price of 11 days old; `ValidISIN` accepts IE00B4L5Y983 and refuses IE00B4L5Y984. `TestKeyStaysSecret`: for every error above, neither the key nor `api_token` is in `err.Error()`, `%+v` or a `slog` line of it.
-- [ ] **Step 2: Run** `cd server && go test ./internal/prices -count=1`. Expected: build failure.
-- [ ] **Step 3: Implement.** Read numbers with `json.Decoder.UseNumber`, never through a float. Errors are fixed phrases, as in `ai/client.go`: the `*url.Error` of Go holds the address with the key, so it is dropped, not wrapped (cancel and deadline stay recognisable).
-- [ ] **Step 4: Run** the same command. Expected: PASS.
-- [ ] **Step 5: Commit** `prices: a client for closing prices that never shows its key`.
+- [x] **Step 1: Write the failing tests** against `httptest`, with the field names seen in trial 1 and invented values: a year of closes in order; `null`, `0` and `"NA"` as close are skipped; each status gives its error; an answer over 1 MB, one that is no JSON, a redirect and a refused connection give `ErrOffline`; a code outside `^[A-Z0-9-]{1,20}\.[A-Z0-9]{1,10}$` is never requested and never returned by `Search`; a name of 300 characters is cut to 100; `Search` asks `limit=50` (without it EODHD answers 15 listings and Amsterdam can be missing); `Pick` takes Amsterdam over Xetra, refuses dollars, another ISIN and a price of 11 days old; `ValidISIN` accepts IE00B4L5Y983 and refuses IE00B4L5Y984. `TestKeyStaysSecret`: for every error above, neither the key nor `api_token` is in `err.Error()`, `%+v` or a `slog` line of it.
+- [x] **Step 2: Run** `cd server && go test ./internal/prices -count=1`. Expected: build failure.
+- [x] **Step 3: Implement.** Read numbers with `json.Decoder.UseNumber`, never through a float. Errors are fixed phrases, as in `ai/client.go`: the `*url.Error` of Go holds the address with the key, so it is dropped, not wrapped (cancel and deadline stay recognisable).
+- [x] **Step 4: Run** the same command. Expected: PASS.
+- [x] **Step 5: Commit** `prices: a client for closing prices that never shows its key`.
 
 ### Task 12: the key and what an ISIN is
 
@@ -406,11 +406,11 @@ func TestTyped(t *testing.T) {
   - `prices.New(db *sql.DB, box *secrets.Box, c Client, now func() time.Time, log *slog.Logger) *Service` with `Key(ctx, viewer) (KeyState, error)`, `SaveKey(ctx, viewer, key string) error`, `RemoveKey(ctx, viewer) error`, `Lookup(ctx, viewer, isin string) (Listing, error)`, `Year(ctx, viewer, code string) ([]wealth.Close, error)`; `ErrNoKey`. `KeyState` is `{configured, outcome, day}`; `outcome` is null, `ok`, `key`, `limit` or `offline`.
   - `GET`, `PUT` (`{key}`) and `DELETE /api/prices/key`; `GET /api/prices/lookup?isin=` → `{isin, name, exchange, price, date}`, 20 per hour per user (`limits.priceLookup`).
 
-- [ ] **Step 1: Write the failing tests.** Service: a saved key is stored sealed (its text is in no column); `SaveKey` makes one call, with ISIN `IE00B4L5Y983`, and stores nothing on `ErrKey`; two lookups of one ISIN by one user within the hour make one call, another user makes their own with their own key; a wrong check digit makes none; removing the key keeps prices. Routes: no answer or log line holds the key; without a key the lookup is `409 no_price_key` "Vul eerst je sleutel voor koersen in bij Instellingen."; no listing is `400 invalid` "Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde."; `ErrKey` "De koersdienst weigert je sleutel.", `ErrLimit` "Daglimiet van de koersdienst bereikt. Probeer het morgen opnieuw." (both `409`); `ErrOffline` as `bankFail` answers `ErrUnavailable`; saving a key in demo mode is refused like the bank's. Privacy: the partner's key state is not visible.
-- [ ] **Step 2: Run** `cd server && go test ./internal/prices ./internal/db -count=1` and `go test ./internal/server -run 'TestPrice|TestEveryRoute|TestPrivacy' -count=1`. Expected: FAIL.
-- [ ] **Step 3: Implement.** The lookups of the last hour stay in memory per user and ISIN, so saving the purchase right after costs only the call for the year. `Options.Prices` nil answers 503, like `Bank`.
-- [ ] **Step 4: Run** the same commands. Expected: PASS.
-- [ ] **Step 5: Commit** `prices: a key per user, sealed, and what an ISIN is`.
+- [x] **Step 1: Write the failing tests.** Service: a saved key is stored sealed (its text is in no column); `SaveKey` makes one call, with ISIN `IE00B4L5Y983`, and stores nothing on `ErrKey`; two lookups of one ISIN by one user within the hour make one call, another user makes their own with their own key; a wrong check digit makes none; removing the key keeps prices. Routes: no answer or log line holds the key; without a key the lookup is `409 no_price_key` "Vul eerst je sleutel voor koersen in bij Instellingen."; no listing is `400 invalid` "Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde."; `ErrKey` "De koersdienst weigert je sleutel.", `ErrLimit` "Daglimiet van de koersdienst bereikt. Probeer het morgen opnieuw." (both `409`); `ErrOffline` as `bankFail` answers `ErrUnavailable`; saving a key in demo mode is refused like the bank's. Privacy: the partner's key state is not visible.
+- [x] **Step 2: Run** `cd server && go test ./internal/prices ./internal/db -count=1` and `go test ./internal/server -run 'TestPrice|TestEveryRoute|TestPrivacy' -count=1`. Expected: FAIL.
+- [x] **Step 3: Implement.** The lookups of the last hour stay in memory per user and ISIN, so saving the purchase right after costs only the call for the year. `Options.Prices` nil answers 503, like `Bank`.
+- [x] **Step 4: Run** the same commands. Expected: PASS.
+- [x] **Step 5: Commit** `prices: a key per user, sealed, and what an ISIN is`.
 
 ### Task 13: purchases and sales
 
@@ -429,11 +429,11 @@ func TestTyped(t *testing.T) {
   - `POST /api/accounts/{id}/trades` (`{isin | positionId, kind, date, quantity, price, costs}`) → 201 with the position; `PATCH` and `DELETE /api/trades/{id}`.
   - `pricesFrom` in `/growth`: the first closing price, when the account began before it.
 
-- [ ] **Step 1: Write the failing tests.** Ledger: an account with a purchase has `balance` = pieces × last price and `balanceDate` = that price's date, the same in `Accounts`, `Wealth` and `Positions`; a sale of 6 out of 5 is `Invalid("Op 3 maart had je er 5.")`, also when an earlier purchase is made smaller or deleted; refused: a date in the future, quantity 0, more than 1.000.000.000 pieces, a price above € 10.000.000, an amount above `MaxBalance`; a price of 0 is fine; deleting the last trade of a position removes the position with its prices; a second purchase of an ISIN joins the first. Routes: a new ISIN makes two calls, another purchase of it none; when the call for the year fails nothing is saved; the access check comes before any call; a trade of another user is `404` on `PATCH` and `DELETE`.
-- [ ] **Step 2: Run** `cd server && go test ./internal/ledger -run 'TestPosition|TestTrade' -count=1` and `go test ./internal/server -run 'TestTrade|TestPositions|TestEveryRoute|TestPrivacy' -count=1`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Order in the handler: `CanTrade`, then lookup and year for a new ISIN, then `AddTrade` in one transaction that ends with `Oversold` over the whole position. The quantity in "had je er 5" is written the Dutch way, up to 6 decimals, without zeros at the end.
-- [ ] **Step 4: Run** the same commands and `go test ./internal/wealth -count=1`. Expected: PASS.
-- [ ] **Step 5: Commit** `positions: purchases and sales, valued at the last closing price`.
+- [x] **Step 1: Write the failing tests.** Ledger: an account with a purchase has `balance` = pieces × last price and `balanceDate` = that price's date, the same in `Accounts`, `Wealth` and `Positions`; a sale of 6 out of 5 is `Invalid("Op 3 maart had je er 5.")`, also when an earlier purchase is made smaller or deleted; refused: a date in the future, quantity 0, more than 1.000.000.000 pieces, a price above € 10.000.000, an amount above `MaxBalance`; a price of 0 is fine; deleting the last trade of a position removes the position with its prices; a second purchase of an ISIN joins the first. Routes: a new ISIN makes two calls, another purchase of it none; when the call for the year fails nothing is saved; the access check comes before any call; a trade of another user is `404` on `PATCH` and `DELETE`.
+- [x] **Step 2: Run** `cd server && go test ./internal/ledger -run 'TestPosition|TestTrade' -count=1` and `go test ./internal/server -run 'TestTrade|TestPositions|TestEveryRoute|TestPrivacy' -count=1`. Expected: FAIL.
+- [x] **Step 3: Implement.** Order in the handler: `CanTrade`, then lookup and year for a new ISIN, then `AddTrade` in one transaction that ends with `Oversold` over the whole position. The quantity in "had je er 5" is written the Dutch way, up to 6 decimals, without zeros at the end.
+- [x] **Step 4: Run** the same commands and `go test ./internal/wealth -count=1`. Expected: PASS.
+- [x] **Step 5: Commit** `positions: purchases and sales, valued at the last closing price`.
 
 ### Task 14: prices every night
 
@@ -445,17 +445,17 @@ func TestTyped(t *testing.T) {
 **Interfaces:**
 - Produces: `func (s *Service) Nightly(ctx context.Context, now time.Time) error`, registered as `sched.Every(10*time.Minute, "prices", …)`, not in demo mode.
 
-- [ ] **Step 1: Write the failing tests,** with the fake client and a clock:
+- [x] **Step 1: Write the failing tests,** with the fake client and a clock:
   - Nothing before 04:00 in Brussels; one round after it; no second round that night, also with a new `Service` on the same database (a restart).
   - Two accounts with the same ETF cost one call and both get the price; an ETF sold completely costs none.
   - With 25 ETFs and `ErrLimit` at the 21st: 20 are done, the outcome is `limit`, and the next night starts with the five oldest.
   - `ErrKey` ends the round with outcome `key`; `ErrNotFound` of one ETF does not stop the others; `ErrOffline` is tried again after 30 minutes and after an hour, then not until the next night.
   - A corrected closing price of the last 7 days replaces the stored one; after three weeks off the call asks from the last stored price, so no gap stays.
   - A failing user does not stop the next one.
-- [ ] **Step 2: Run** `cd server && go test ./internal/prices -run TestNightly -count=1`. Expected: build failure.
-- [ ] **Step 3: Implement.** `from` is the older of 7 days ago and the newest stored price. The try is counted before the first call, as in `banklink/nightly.go`; use its backoff.
-- [ ] **Step 4: Run** `go test ./internal/prices ./cmd/saldo -count=1`. Expected: PASS.
-- [ ] **Step 5: Commit** `prices: fetch the closing prices every night, within the free plan`. **Review point: Tasks 10 to 14, with a security look at the key.**
+- [x] **Step 2: Run** `cd server && go test ./internal/prices -run TestNightly -count=1`. Expected: build failure.
+- [x] **Step 3: Implement.** `from` is the older of 7 days ago and the newest stored price. The try is counted before the first call, as in `banklink/nightly.go`; use its backoff.
+- [x] **Step 4: Run** `go test ./internal/prices ./cmd/saldo -count=1`. Expected: PASS.
+- [x] **Step 5: Commit** `prices: fetch the closing prices every night, within the free plan`. **Review point: Tasks 10 to 14, with a security look at the key.**
 
 ### Task 15: the key in Instellingen, and the purchase form
 
@@ -470,11 +470,11 @@ func TestTyped(t *testing.T) {
   - `api.positions`, `addTrade`, `updateTrade`, `deleteTrade`, `priceKey`, `savePriceKey`, `removePriceKey`, `lookup`.
   - `TradeForm({account, positions, trade?, onClose, onSaved})`, a `Sheet`.
 
-- [ ] **Step 1: Write the failing tests.** `parseScaled`: "12,5" with 6 decimals is 12500000; "0,333333" is 333333; "1.250" is `NaN` for a quantity (is it 1250 or 1,25?) while "1250", "1.250,5" and "1 250" are read; "118,40" with 4 decimals is 1184000; "0,1234567" is `NaN`. `tradeTotal(2500000, 1184000)` is 29600. Form: a complete ISIN with a right check digit is looked up once and shows "iShares Core MSCI World · Euronext Amsterdam · € 118,40"; a wrong check digit says "Dit is geen geldige ISIN. Kijk ze na op je overzicht." without a request; an ETF already on the account is chosen from a list; the total with costs is shown while typing; the unclear quantity says "Schrijf 1250 of 1,25."; the server's refusal of a sale shows at the quantity. Koersen: the steps for a free key, "Je sleutel is opgeslagen", replacing and removing, never the key itself; the last night as "Koersen opgehaald op 24 dec", "De koersdienst weigert je sleutel" or "Daglimiet bereikt". Without a key "Per ETF of aandeel" in Rekening toevoegen says a key is needed, with a link.
-- [ ] **Step 2: Run** `cd web && npx vitest run src/lib/wealth.test.ts src/pages/Koersen.test.tsx src/pages/TradeForm.test.tsx`. Expected: FAIL.
-- [ ] **Step 3: Implement** after the board `Telefoon-Aankoop`. Both the form and Koersen say what leaves the house: "De koersdienst EODHD ziet welke ETF's je opvraagt en het adres van je server. Nooit hoeveel je ervan hebt."
-- [ ] **Step 4: Run** `npm run typecheck` and the same tests with `src/pages/Instellingen.test.tsx`. Expected: PASS.
-- [ ] **Step 5: Commit** `web: a key for prices, and typing a purchase or sale`.
+- [x] **Step 1: Write the failing tests.** `parseScaled`: "12,5" with 6 decimals is 12500000; "0,333333" is 333333; "1.250" is `NaN` for a quantity (is it 1250 or 1,25?) while "1250", "1.250,5" and "1 250" are read; "118,40" with 4 decimals is 1184000; "0,1234567" is `NaN`. `tradeTotal(2500000, 1184000)` is 29600. Form: a complete ISIN with a right check digit is looked up once and shows "iShares Core MSCI World · Euronext Amsterdam · € 118,40"; a wrong check digit says "Dit is geen geldige ISIN. Kijk ze na op je overzicht." without a request; an ETF already on the account is chosen from a list; the total with costs is shown while typing; the unclear quantity says "Schrijf 1250 of 1,25."; the server's refusal of a sale shows at the quantity. Koersen: the steps for a free key, "Je sleutel is opgeslagen", replacing and removing, never the key itself; the last night as "Koersen opgehaald op 24 dec", "De koersdienst weigert je sleutel" or "Daglimiet bereikt". Without a key "Per ETF of aandeel" in Rekening toevoegen says a key is needed, with a link.
+- [x] **Step 2: Run** `cd web && npx vitest run src/lib/wealth.test.ts src/pages/Koersen.test.tsx src/pages/TradeForm.test.tsx`. Expected: FAIL.
+- [x] **Step 3: Implement** after the board `Telefoon-Aankoop`. Both the form and Koersen say what leaves the house: "De koersdienst EODHD ziet welke ETF's je opvraagt en het adres van je server. Nooit hoeveel je ervan hebt."
+- [x] **Step 4: Run** `npm run typecheck` and the same tests with `src/pages/Instellingen.test.tsx`. Expected: PASS.
+- [x] **Step 5: Commit** `web: a key for prices, and typing a purchase or sale`.
 
 ### Task 16: an investment per ETF on Rekening
 
@@ -487,12 +487,12 @@ func TestTyped(t *testing.T) {
 - Consumes: `api.positions`, `api.growth`, `GrowthCard`, `TradeForm`.
 - Produces: `PositionsCard({a, data, onChanged})`.
 
-- [ ] **Step 1: Write the failing tests:** a position shows value, gain in euro and percent, pieces and last price with its date; opening it lists its purchases, and tapping one edits it; deleting asks first and shows the server's refusal; sold positions stand under "Verkocht" with what they earned; "Geen nieuwe koers sinds 3 nov" when the newest price is more than 6 days old (a long weekend stays quiet); "De koersdienst weigert je sleutel" links to `/instellingen/koersen`, and "Daglimiet van de koersdienst bereikt" says so without a link; "Vóór 25 december 2025 kent Saldo alleen je aankoopprijzen." under a chart that starts earlier; without purchases one button, "Eerste aankoop toevoegen"; someone without Bewerken sees no buttons.
-- [ ] **Step 2: Run** `cd web && npx vitest run src/pages/RekeningBelegging.test.tsx`. Expected: FAIL.
-- [ ] **Step 3: Implement** after the board `Telefoon-Belegging`. This kind has no "Saldo bijwerken".
-- [ ] **Step 4: Run** `npm run typecheck && npx vitest run src/pages/RekeningBelegging.test.tsx src/pages/Rekening.test.tsx src/pages/Vermogen.test.tsx`. Expected: PASS.
-- [ ] **Step 5: Commit** `web: what each ETF is worth and what it earned`.
-- [ ] **Step 6: Look at it** on 375 px and 1280 px, light and dark. **Review point: Tasks 15 and 16.**
+- [x] **Step 1: Write the failing tests:** a position shows value, gain in euro and percent, pieces and last price with its date; opening it lists its purchases, and tapping one edits it; deleting asks first and shows the server's refusal; sold positions stand under "Verkocht" with what they earned; "Geen nieuwe koers sinds 3 nov" when the newest price is more than 6 days old (a long weekend stays quiet); "De koersdienst weigert je sleutel" links to `/instellingen/koersen`, and "Daglimiet van de koersdienst bereikt" says so without a link; "Vóór 25 december 2025 kent Saldo alleen je aankoopprijzen." under a chart that starts earlier; without purchases one button, "Eerste aankoop toevoegen"; someone without Bewerken sees no buttons.
+- [x] **Step 2: Run** `cd web && npx vitest run src/pages/RekeningBelegging.test.tsx`. Expected: FAIL.
+- [x] **Step 3: Implement** after the board `Telefoon-Belegging`. This kind has no "Saldo bijwerken".
+- [x] **Step 4: Run** `npm run typecheck && npx vitest run src/pages/RekeningBelegging.test.tsx src/pages/Rekening.test.tsx src/pages/Vermogen.test.tsx`. Expected: PASS.
+- [x] **Step 5: Commit** `web: what each ETF is worth and what it earned`.
+- [x] **Step 6: Look at it** on 375 px and 1280 px, light and dark. **Review point: Tasks 15 and 16.**
 
 ---
 
@@ -615,6 +615,16 @@ func TestTyped(t *testing.T) {
 
 ## Decided here, not in the spec
 
+- While building Part C (26 December 2026):
+  - A trade for € 0 (a split) counts from the first closing price on or after its day; until then the position is worth what it was. That is why no screen works out pieces × price: the server gives every amount.
+  - A position without any price counts at what was paid and says so; it is "deels onbekend" while it holds pieces.
+  - A free key follows at most 18 ETFs and shares: 20 calls a day, one per ETF, and adding a new one takes two. The nightly round does not stop at 18, because a paid key has no such limit. Koersen says so; Task 20 puts it in DOCS.
+  - One ETF the service refuses stops no other. `users.price_tried_at` and `positions.answered_at` in migration 0033 keep the order fair.
+  - When saving gets no answer, the form says to look in the list first. There is no request id against a double purchase.
+  - Rekening says "+€ … groei sinds het begin" on top and the day of the price per ETF, instead of the board's "ingelegd" and the hour of the last round.
+  - For Task 17: "Invalid or unknown client_id" and 401 can also be Saxo's maintenance (weekend). Never throw the key away or call the link broken for it: try again later, and say when it was last read.
+  - For Task 19: with an unpriced Saxo position the growth card points to "Geschiedenis", which this page does not have, and the header must say "deels onbekend".
+  - Before release: the owner saves a wrong and a right key and lets one night pass. A local database that ran an earlier 0033 of this branch must be made anew.
 - While building Part B: growth that is only partly known says "deels onbekend" and shows no percentage. `wealth.Line` has `Unknown(from)`, the routes answer `unknown` (over the period) and `totalUnknown` (since the beginning). A position is never unknown, except a "Beginstand" without what was paid (Tasks 10 and 18).
 - A fund whose first "Zelf ingelegd" was left empty says "groei onbekend"; the first amount of savings stays own money and has no field for it in the web.
 - "Zelf ingelegd" over a period counts an account that began inside it from 0; under "Alles" the sentence is "sinds het begin". Under Gedeeld, and when every account shown is shared, it says "Samen ingelegd".
@@ -622,7 +632,7 @@ func TestTyped(t *testing.T) {
 - Own money saved earlier is lowered to what Saldo recognises only when it gives a loss and the recognised sum leaves no interest.
 - For the owner to decide: a member with "Bewerken" may update a shared savings balance on the server, but the web shows the form to the manager only, as before 2.0.
 - For Task 20: `docs/local-testing.md` and `docs/phone-check.md` still say five tabs; `docs/local-testing.md` and some pages of `analysis/` quote texts that Task 9 changed.
-- Trials written on 25 December 2026, not run yet: `proef-koersen.ps1`, `proef-saxo.ps1`, `saxo-app-aanvragen.md`, with the sources per fact in `task-1-2-report.md`. The used renewal token is tried last, and the years go back until two in a row are empty.
+- Trials written on 25 December 2026; the one of prices passed on 26 December, the one of Saxo ran in the test environment and waits for the live app: `proef-koersen.ps1`, `proef-saxo.ps1`, `saxo-app-aanvragen.md`, with the sources per fact in `task-1-2-report.md`. The used renewal token is tried last, and the years go back until two in a row are empty.
 - "Verschil toevoegen" uses `POST /api/accounts/{id}/trades`; the price proposal for a Saxo position uses the lookup route. No extra routes.
 - When neither a closing price of the first day nor a later trade exists, "Beginstand" takes the first closing price known.
 - "Geen nieuwe koers sinds …" appears after 6 days, so a long weekend stays quiet.

@@ -1,6 +1,6 @@
 # Saldo 2.0: savings and investments, with real growth (design)
 
-Status: **approved by the owner on 25 December 2026, nothing built.** The owner chose the approach first (see "Decided by the owner"). Checked twice against the code by a second reader (the Saxo part in the second round); the findings are worked in, and the calculation rules were worked through with small numbers. What Saxo really sends is not tried yet: that is phase 2.0-5. Build plan: `docs/superpowers/plans/2026-12-25-saldo-2-0-savings-and-investments.md`; the small points it settles stand at its end.
+Status: **approved by the owner on 25 December 2026. Built on 26 December: 2.0-1 to 2.0-4 (savings, Vermogen, prices, ETFs). Saxo waits for the live trial.** The owner chose the approach first (see "Decided by the owner"). Checked twice against the code by a second reader (the Saxo part in the second round); the findings are worked in, and the calculation rules were worked through with small numbers. What Saxo really sends is not tried yet: that is phase 2.0-5. Build plan: `docs/superpowers/plans/2026-12-25-saldo-2-0-savings-and-investments.md`; the small points it settles stand at its end.
 
 Mockup: the canvas *Saldo – sparen en beleggen* (artifact `d673bb6a-400c-407d-b0ee-283d4d0e3fc8`): `Main` (Vermogen on a phone), `Telefoon-Belegging`, `Telefoon-Spaarrekening`, `Telefoon-Rekening-Toevoegen`, `Telefoon-Aankoop`, `Start-Kaart`, `Desktop-Vermogen`. Its figures are invented. Where this document differs from it, this document wins ("Where this differs from the mockup").
 

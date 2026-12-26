@@ -382,7 +382,7 @@ Deletes a user; `204`. A caller who is not an admin gets `403` "Alleen een behee
 - every account where the user is the only member is deleted with its history;
 - every other account the user holds is left as with `POST /api/accounts/{id}/leave` (hand-over, primary promotion, `left` and `manager` notices);
 - the user's connections are revoked and their sealed session, key and application id wiped; their join offers go;
-- the user row goes. Devices, sign-in codes, tokens, preferences, connections (and so their remaining sources), user rules, mappings, suggestions, notification rows, transfer overrides and notices addressed to the user cascade; `audit_log.user_id`, `created_by` columns and notice actors become `NULL`.
+- the user row goes, with the price key on it (2.0). Devices, sign-in codes, tokens, preferences, connections (and so their remaining sources), user rules, mappings, suggestions, notification rows, transfer overrides and notices addressed to the user cascade; `audit_log.user_id`, `created_by` columns and notice actors become `NULL`.
 
 Audit-logged (`user_deleted`, by the admin, `user=<id> deleted=<n> left=<n> connections=<n>`); that line survives the user.
 
@@ -1323,7 +1323,7 @@ The type `receivables` ("Openstaande vorderingen", group `transacties`; push on 
 
 ## Savings and investments (2.0)
 
-Both routes read only. An amount for an account is the same here as `balance` in `GET /api/accounts`. All amounts are cents. `value` is what the account is worth today, `own` the owner's own money in it; `growth` is value minus own money earned over the period, `total` the same since the beginning (a gain an account already had when it was added counts in `total` and in `all`, never in `6m` or `1y`). `period` is `6m`, `1y` or `all`, required (`400` "Kies 6 maanden, 1 jaar of alles."). `from` is the first day of the period, or the first day of the earliest account when that is later; `null` while there is nothing. `points` are `{"date", "value", "own"}`: `from`, then every 7 days counted back from today. A savings account of a bank has its bank balances only: no recognised transfers, growth 0.
+`growth` and `wealth` read only. An amount for an account is the same here as `balance` in `GET /api/accounts`. All amounts are cents. `value` is what the account is worth today, `own` the owner's own money in it; `growth` is value minus own money earned over the period, `total` the same since the beginning (a gain an account already had when it was added counts in `total` and in `all`, never in `6m` or `1y`). `period` is `6m`, `1y` or `all`, required (`400` "Kies 6 maanden, 1 jaar of alles."). `from` is the first day of the period, or the first day of the earliest account when that is later; `null` while there is nothing. `points` are `{"date", "value", "own"}`: `from`, then every 7 days counted back from today. A savings account of a bank has its bank balances only: no recognised transfers, growth 0.
 
 An amount without own money filled in counts as own money as a whole, so what was earned with it is missing. `unknown` says that of `growth`: such an amount was typed after the first day of the period (after the very first amount for an account that began later). `totalUnknown` says it of `total`: any such amount after the first one, and for an investment the first one too, as the fund may have earned something before (so also in `unknown` when `period` is `all`; the first amount of a savings account is own money). A savings account of a bank never has it filled in. A growth of 0 is then not known, any other only partly.
 
@@ -1347,6 +1347,38 @@ The viewer's savings and investment accounts together; `scope` is `alles` (defau
 ```
 `growth` is over the period everywhere, `total` since the beginning, and `percentTenths` belongs to `total` (`null` for savings). A sum is unknown when a part of it is. Without accounts in the scope: zeros, `from: null` and empty lists.
 
+### Prices
+Closing prices come from EODHD (`server/internal/prices`), asked with a key **per user**: its terms forbid sharing one. The key is stored sealed with `internal/secrets`, never returned, logged or put in an error; the service takes it in the address, so no network error is passed on as it is. What goes out is the key and an ISIN or exchange code, never a quantity, an amount, a date of purchase or a name. A free key gives 20 calls a day, so every route says what it costs. Nothing here is shared between users: not the key, not its state, not what somebody looked up.
+
+These errors are the same on every route that asks the service; nothing is stored then:
+
+| Status and code | Message | When |
+|---|---|---|
+| `409 no_price_key` | "Vul eerst je sleutel voor koersen in bij Instellingen." | the viewer has no key, or `secret.key` was replaced and it cannot be opened |
+| `409 price_key_refused` | "De koersdienst weigert je sleutel." | the service refuses the key |
+| `409 price_limit` | "Daglimiet van de koersdienst bereikt. Probeer het morgen opnieuw." | the daily limit of the key |
+| `503 unavailable` | "De koersdienst is nu niet bereikbaar. Probeer het later opnieuw." | no connection, more than 15 seconds, or an unusable answer |
+
+`503 unavailable` "Koersen zijn nog niet beschikbaar." when the server runs without the price service.
+
+#### `GET`, `PUT` and `DELETE /api/prices/key`
+`GET` answers the state of the viewer's own key:
+```json
+{"configured": true, "outcome": "ok", "day": "2026-12-24"}
+```
+`outcome` is how the last nightly round went (`ok`, `key`: refused, `limit` or `offline`) and `day` its night; both are `null` without a key and until the first round with this key.
+
+`PUT` takes `{"key": "…"}` (spaces and line ends around it are dropped), checks it with **one call** (a search for a fixed, well-known ISIN) and answers as `GET`. `400 invalid` "Vul de sleutel van je EODHD-account in." for an empty key or more than 100 characters, without a call. A key that was not accepted is not stored and the one before it stays. Demo mode: `400 invalid` "Niet beschikbaar in de demo.".
+
+`DELETE` removes it: `204`, also when there was none. The prices already there stay.
+
+#### `GET /api/prices/lookup?isin=`
+What an ISIN is, shown before a purchase is saved:
+```json
+{"isin": "XS0000000009", "name": "Fonds Wereld", "exchange": "Euronext Amsterdam", "price": 1184000, "date": "2026-11-17"}
+```
+`price` is the last closing price in **hundredths of a cent** and `date` its day. `exchange` is a name to show ("Euronext Amsterdam", "Xetra", "Euronext Parijs", "Euronext Brussel", "Borsa Italiana"), or the service's abbreviation for any other. It is the listing in euro with exactly this ISIN and a price of at most 10 days old, the exchanges in that order. Costs **one call**; the answer, also "no listing", is remembered for the viewer for an hour and then costs none, until their key is replaced or removed. `400 invalid` "Dit is geen geldige ISIN. Kijk ze na op je overzicht." for a wrong shape or check digit (no call), `400 invalid` "Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde." without such a listing. Limit: 20 requests per user per hour.
+
 ## Export (1.0-1)
 
 ### `GET /api/export?format=csv|json[&parts=accounts,transactions,categories,rules,recurring,planned,budgets,receivables]`
@@ -1365,7 +1397,7 @@ Your own data as a download (Instellingen, Gegevens links to it; no body, no upl
 
 **CSV** (`application/zip`, `filename="saldo-export-YYYY-MM-DD.zip"`): one file per array (`accounts.csv`, `balances.csv`, `transactions.csv`, …), `;` as delimiter, CRLF line ends, UTF-8 with a byte order mark (a Belgian Excel opens it correctly). The first row is always the header, the JSON keys in the API's order, so an empty part is a header-only file. A nested value (`splits`, `category`, `members`, `senders`, `shares`, …) is one cell of JSON and `null` an empty cell. **New in 1.1:** `transactions.csv` gained two columns at the end, `receivable` (`{"owed", "ownExpense", "outstanding"}` on an anchor) and `repayment` (`{"linked", "people"}` on a linked incoming row), both empty on every other row; a spreadsheet or macro that reads the columns by position keeps working, one that expects the last column to be `contribution` does not. A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so Excel never runs it as a formula; numbers (a negative amount in cents) are left alone.
 
-**Not exported:** `category_notices` (transient: 60 days, names only), sign-in data and the audit log, devices, push subscriptions, secrets (the Enable Banking key, `secret.key`) and raw import rows.
+**Not exported:** `category_notices` (transient: 60 days, names only), sign-in data and the audit log, devices, push subscriptions, secrets (the Enable Banking key, the price key, `secret.key`) and raw import rows.
 
 Both formats answer with `Cache-Control: no-store`. The audit event `data_exported` carries `format=csv parts=accounts,transactions` (the parts exported, in output order) and nothing else. Covered by the privacy suite (`TestExportIsPerViewer`).
 

@@ -34,6 +34,7 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 	"github.com/BertVanBaelen/Saldo/server/internal/mail"
 	"github.com/BertVanBaelen/Saldo/server/internal/notify"
+	"github.com/BertVanBaelen/Saldo/server/internal/prices"
 	"github.com/BertVanBaelen/Saldo/server/internal/push"
 	"github.com/BertVanBaelen/Saldo/server/internal/secrets"
 	"github.com/BertVanBaelen/Saldo/server/internal/server"
@@ -123,9 +124,14 @@ func serve() error {
 		open = demo.Bank
 	}
 	links := banklink.New(database, box, open, nil, log)
+	var priceClient prices.Client = prices.EODHD{}
+	if cfg.Demo {
+		priceClient = &prices.Fake{} // nothing leaves the demo
+	}
 
 	opts := server.Options{DB: database, Version: version, Demo: cfg.Demo, Clock: clk, WebDir: cfg.WebDir, Logger: log,
-		PublicURL: cfg.PublicURL, Bank: links, Syncer: links, ReceiptDir: filepath.Join(cfg.StateDir, "receipts")}
+		PublicURL: cfg.PublicURL, Bank: links, Syncer: links,
+		Prices: prices.New(database, box, priceClient, clk.Now, log), ReceiptDir: filepath.Join(cfg.StateDir, "receipts")}
 	switch {
 	case cfg.MailLog:
 		opts.Mailer = mail.Log{Logger: log}

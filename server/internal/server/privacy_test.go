@@ -27,6 +27,7 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/bank"
 	"github.com/BertVanBaelen/Saldo/server/internal/categorise"
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
+	"github.com/BertVanBaelen/Saldo/server/internal/prices"
 )
 
 const (
@@ -69,7 +70,8 @@ var (
 		"Spaarpot", "5615", "Geheimbakker", "bert-geheim.csv", "Geheimnotitie", "Geheimwinkel", "0071", "Geheimloon",
 		"Geheimcat", "Runwinkel Prive", "bert@jouw-domein.be", "Chrome op Windows", "nieuw@example.com", "BERTFOUT_X",
 		"7193",                                                                                                    // the masked IBAN of the contributor Bert added: the creator and the manager only
-		"Geheimvriend", "vriend-bert@example.com", "7215", "Geheimkassabon", "Geheimbrood", "Geheimkassa-uitgave"} // receivables (1.1-5): a person and e-mail of his, and the masked sender learned for the person
+		"Geheimvriend", "vriend-bert@example.com", "7215", "Geheimkassabon", "Geheimbrood", "Geheimkassa-uitgave", // receivables (1.1-5): a person and e-mail of his, and the masked sender learned for the person
+		"2026-03-07", "Geheimfonds"} // prices (2.0): the last round of his key, and what he looked up
 	partnerSecrets = []string{"Eigen rekening", "7061", "Werkgever BV", "246000", "143215", "Potje Partner", "770707", "Partnerbakker",
 		"partner-geheim.csv", "Partnergeheim", "Partnerwinkel", "0082", "Partnerloon", "Partnercat", "Partnerzaak",
 		"partner@jouw-domein.be", "Safari op iPhone", "Overschrijving Bert", "PARTNERFOUT_Y",
@@ -106,6 +108,10 @@ func newWorld(t *testing.T) *world {
 	})
 	linked := e.link(w.partner, "")
 	w.partnerConn = linked.Connection.ID
+	// Bert has a price key (2.0), looked something up and had a round; Partner has none.
+	e.prices.Listings = map[string][]prices.Listing{priceISIN: {{ISIN: priceISIN, Code: "GEHM.AS", Name: "Geheimfonds Wereld", Currency: "EUR", Price: 1184000, Date: "2026-11-17"}}}
+	w.ok(w.bert, "PUT", "/api/prices/key", `{"key":"`+priceKey+`"}`, 200)
+	w.exec(`UPDATE users SET price_day = '2026-03-07', price_outcome = 'limit' WHERE id = ?`, w.bert)
 	leaks(t, "POST /api/bank/callback", "partner", "baseline", probe{method: "POST", path: "/api/bank/callback"}, response{body: jsonBody(linked)})
 	if len(linked.Offers) != 1 {
 		t.Fatalf("Partner's offers: %+v", linked.Offers)
@@ -1231,6 +1237,29 @@ func privacyRows() []privacyRow {
 		{"PUT /api/bank/enablebanking", "own", "the viewer's own credentials", func(w *world) []probe {
 			return []probe{{as: "partner", method: "PUT", path: "/api/bank/enablebanking", body: jsonBody(map[string]string{"applicationId": testAppID, "privateKey": testKeyPEM()}), status: 200}}
 		}, []string{"TestBankCredentials"}},
+		{"GET /api/prices/key", "own", "whether the viewer has a key and how their own last round went, never the key; someone else's key is not mentioned", func(w *world) []probe {
+			return []probe{read("/api/prices/key", 200), {as: "anon", method: "GET", path: "/api/prices/key", status: 401}}
+		}, []string{"TestPriceKey"}},
+		{"PUT /api/prices/key", "own", "the viewer's own key; another user's stays", func(w *world) []probe {
+			return []probe{{as: "partner", method: "PUT", path: "/api/prices/key", body: `{"key":"` + priceKey + `"}`, status: 200, verify: func(t *testing.T, w *world) {
+				if w.int(`SELECT COUNT(*) FROM users WHERE price_key_enc IS NOT NULL`) != 2 || w.int(`SELECT COUNT(*) FROM users WHERE id = ? AND price_day = '2026-03-07'`, w.bert) != 1 {
+					t.Error("Partner's key touched Bert's, or was not stored")
+				}
+			}}}
+		}, []string{"TestPriceKey"}},
+		{"DELETE /api/prices/key", "own", "the viewer's own key; the same answer without one, and another user's stays", func(w *world) []probe {
+			return []probe{{as: "partner", method: "DELETE", path: "/api/prices/key", status: 204, verify: func(t *testing.T, w *world) {
+				if w.int(`SELECT COUNT(*) FROM users WHERE id = ? AND price_key_enc IS NOT NULL`, w.bert) != 1 {
+					t.Error("Partner removed Bert's key")
+				}
+			}}}
+		}, []string{"TestPriceKey"}},
+		{"GET /api/prices/lookup", "own", "asked with the viewer's own key and remembered for them only: without a key the answer is the same whatever another user looked up", func(w *world) []probe {
+			return []probe{
+				{as: "bert", method: "GET", path: "/api/prices/lookup?isin=" + priceISIN, status: 200},
+				{as: "partner", method: "GET", path: "/api/prices/lookup?isin=" + priceISIN, status: 409},
+			}
+		}, []string{"TestPriceLookup"}},
 		{"POST /api/bank/link", "byid", "connectionId must be the viewer's own", func(w *world) []probe {
 			return []probe{hidden("partner", "POST", "/api/bank/link", `{"connectionId":`+id(w.bertConn)+`}`, "/api/bank/link", `{"connectionId":`+none+`}`, "bert")}
 		}, []string{"TestBankLinkPrivacyAndLimits"}},

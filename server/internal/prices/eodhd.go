@@ -234,6 +234,24 @@ func rank(code string) int {
 	return len(order)
 }
 
+// Exchange is the Dutch name of the exchange of a code, or its own abbreviation.
+func Exchange(code string) string {
+	_, exchange, _ := strings.Cut(code, ".")
+	switch exchange {
+	case "AS":
+		return "Euronext Amsterdam"
+	case "XETRA":
+		return "Xetra"
+	case "PA":
+		return "Euronext Parijs"
+	case "BR":
+		return "Euronext Brussel"
+	case "MI":
+		return "Borsa Italiana"
+	}
+	return exchange
+}
+
 // Pick chooses the listing Saldo follows for an ISIN: in euro, with a price of
 // at most 10 days old, Amsterdam, Xetra, Paris, Brussels, Milan, then any other.
 func Pick(list []Listing, isin, today string) (Listing, bool) {

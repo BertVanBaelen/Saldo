@@ -26,6 +26,7 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/banklink"
 	"github.com/BertVanBaelen/Saldo/server/internal/demo"
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
+	"github.com/BertVanBaelen/Saldo/server/internal/prices"
 	"github.com/BertVanBaelen/Saldo/server/internal/push"
 	"github.com/BertVanBaelen/Saldo/server/internal/secrets"
 )
@@ -189,7 +190,8 @@ type bankEnv struct {
 	bank          *testBank
 	box           *secrets.Box
 	logs          *bytes.Buffer
-	push          *push.Fake // the push sender (0.9-2)
+	push          *push.Fake   // the push sender (0.9-2)
+	prices        *prices.Fake // the price service (2.0)
 	bert, partner int64
 }
 
@@ -202,7 +204,7 @@ func newBankEnv(t *testing.T) *bankEnv {
 	}
 	logs := &bytes.Buffer{}
 	log := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	fake := &push.Fake{}
+	fake, priced := &push.Fake{}, &prices.Fake{}
 	_, pushKey, err := push.GenerateVAPIDKeys()
 	if err != nil {
 		t.Fatal(err)
@@ -222,9 +224,10 @@ func newBankEnv(t *testing.T) *bankEnv {
 		o.Bank = banklink.New(o.DB, box, b.open, func() time.Time { return e.now }, log)
 		o.Syncer = o.Bank
 		o.Push, o.PushKey = fake, pushKey
+		o.Prices = prices.New(o.DB, box, priced, func() time.Time { return e.now }, log)
 		o.ReceiptDir, o.ReadPDF = t.TempDir(), fakeReadPDF // receipts (1.2): no PDF reader needed
 	})
-	be := &bankEnv{env: e, bank: b, box: box, logs: logs, push: fake}
+	be := &bankEnv{env: e, bank: b, box: box, logs: logs, push: fake, prices: priced}
 	be.bert = e.addUser("bert@jouw-domein.be", "Bert", "admin", bertPass)
 	be.partner = e.addUser("partner@jouw-domein.be", "Partner", "user", partnerPass)
 	return be

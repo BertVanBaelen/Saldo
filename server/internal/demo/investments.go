@@ -16,9 +16,9 @@ import (
 // The savings and investments story (plan 2.0, task 20): interest on Bert's
 // Spaarrekening, an account with three ETFs and a fund kept by its total value.
 //
-// Everything is invented. No ETF has these ISINs: XS is for bonds, and the
-// numbers only have a right check digit, so that the app takes them. Every price
-// follows from the table below, so each demo has the same amounts.
+// Everything is invented. The ISINs are made up, with a right check digit so that
+// the app takes them; none is known to belong to an ETF. Every price follows from
+// the table below, so each demo has the same amounts.
 
 // etf is an invented ETF: its first and last closing price and how far the days
 // between stray from the line between them, in cents, and what Bert did with it.

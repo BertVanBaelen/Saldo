@@ -3,6 +3,7 @@
 // A row of the history opens the same form. A manual current account uses the form too, without the question about your own money.
 // Design: design/project/sparen-en-beleggen/Telefoon-Spaarrekening; spec: docs/superpowers/specs/2026-12-25-sparen-en-beleggen-design.md, 1 and 2.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useApp } from '../app/AppContext';
 import { GrowthChart, GrowthStat } from '../components/GrowthChart';
 import { Sheet } from '../components/Sheet';
@@ -193,9 +194,10 @@ function BalanceForm({ a, points, transfers, today, wait, onField, row, onSaved,
     (recognised !== null && recognised !== ownIn ? 'Saldo herkende ' + eur(recognised) + ' aan overschrijvingen. ' : '') +
     'Zet een min voor een opname. Weet je het niet, laat het dan leeg.';
 
+  /** Draws the errors first: after an answer of the server that can come later than the next frame. */
   const fail = (e: typeof err) => {
-    setErr(e);
-    requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+    flushSync(() => setErr(e));
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   };
   const save = () => {
     const e: typeof err = {};

@@ -2,6 +2,7 @@
 // what it is before anything is saved; the total is counted as the server stores it.
 // Design: design/project/sparen-en-beleggen/Telefoon-Aankoop; spec: docs/superpowers/specs/2026-12-25-sparen-en-beleggen-design.md, 3 and 4.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { Select } from '../components/Select';
@@ -133,9 +134,10 @@ export function TradeForm({ account, positions, trade, today: pageDay, onClose, 
   const extra = costs >= 0 && costs <= MAX_COSTS ? costs : 0;
   const total = quantity <= MAX_QUANTITY && price <= MAX_PRICE ? eur(tradeTotal(quantity, price) + (selling ? -extra : extra)) : '–';
 
+  /** Draws the errors first: after an answer of the server that can come later than the next frame. */
   const fail = (e: typeof err) => {
-    setErr(e);
-    requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+    flushSync(() => setErr(e));
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   };
   const save = (event: FormEvent) => {
     event.preventDefault();

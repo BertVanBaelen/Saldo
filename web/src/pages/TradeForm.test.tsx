@@ -255,6 +255,18 @@ describe('TradeForm · what is on the account', () => {
     expect(api.addTrade).toHaveBeenCalledWith(ETFS.id, { positionId: 1, kind: 'sell', date: '2026-03-03', quantity: 6000000, price: 1000000, costs: 300 });
   });
 
+  it('goes to the refused field, however late it is drawn', async () => {
+    // A slow phone: the next frame comes before React has drawn the error.
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => (frame(0), 0));
+    stubApi().addTrade.mockRejectedValueOnce(new ApiError(400, 'invalid', 'Kies vandaag of een dag in het verleden.'));
+    open({ positions: [POSITION] });
+    choose(list(), 'Fonds Wereld');
+    fill('1', '100', '0');
+    fireEvent.click(button('Toevoegen'));
+    await waitFor(() => expect(problem('Datum')).toBe('Kies vandaag of een dag in het verleden.'));
+    expect(document.activeElement).toBe(field('Datum'));
+  });
+
   it('says that an ETF is gone when another device deleted it, and has the list loaded again', async () => {
     const api = stubApi();
     api.addTrade.mockRejectedValueOnce(new ApiError(404, 'not_found', 'ETF of aandeel niet gevonden.'));

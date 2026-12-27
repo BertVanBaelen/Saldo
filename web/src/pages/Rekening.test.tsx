@@ -550,6 +550,21 @@ describe('Rekening · interest apart from what you put in', () => {
     expect(document.getElementById(own.getAttribute('aria-describedby')!)!.textContent).toBe(message);
   });
 
+  it('goes to the refused field, however late it is drawn', async () => {
+    // A slow phone: the next frame comes before React has drawn the error.
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => (frame(0), 0));
+    const api = stubApi({ ...plain, balances: { 2: [point('2026-10-02', 100000), point('2026-11-02', 163600, 60000)] } });
+    api.setBalance.mockRejectedValue(new ApiError(400, 'invalid', 'Vul in hoeveel je zelf stortte. Er staat al een later saldo.'));
+    renderAt('/rekeningen/2');
+    const box = await update();
+    type(box, 'Datum', '2026-10-15');
+    type(box, 'Saldo', '1.200');
+    await save(box);
+    const own = field(box, /Zelf gestort/);
+    await waitFor(() => expect(own.getAttribute('aria-invalid')).toBe('true'));
+    expect(document.activeElement).toBe(own);
+  });
+
   it('refuses an amount it cannot read', async () => {
     const api = stubApi(plain);
     renderAt('/rekeningen/2');

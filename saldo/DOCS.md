@@ -51,8 +51,59 @@ Saldo tells you by push on your phone and by e-mail when an account heads into i
 - **E-mail is per person**, through the mail server of the add-on. The mail about a new device always goes out.
 - A push names the account and the key amount. Whether a locked screen shows it is the phone's own setting (Android's lock-screen notifications, the iPhone's Show Previews).
 
+## Savings and investments
+The page **Vermogen** shows what you save and invest, together and per account, and how much it grew over 6 months, over 1 year or since the beginning. A phone's tab bar holds five tabs: with everything switched on, Vermogen stands on top in **Meer**, and Meer → Onderdelen changes the order. Savings and investments never count as available money in Planning.
+
+**Growth is the value minus the money you put in yourself.** A deposit is not growth. When Saldo does not know where an amount came from, it counts it as your own money and says that the interest or growth is unknown.
+
+Add an account under **Rekeningen → Rekening toevoegen → Handmatige rekening** and choose "Spaarrekening" or "Belegging". An investment is kept "Per ETF of aandeel" or by its "Totale waarde"; that choice cannot be changed later.
+
+### A savings account
+- **Updating it.** On the page of the account, "Saldo bijwerken" asks for the balance and for "Zelf gestort sinds …": how much of it you put in yourself, with a minus for a withdrawal. The rest is interest, and the form says so before you save ("Dat geeft € 36,00 rente.").
+- **With its IBAN it follows your transfers.** Saldo recognises transfers between this account and your other accounts, adds them to the balance until your next update ("Geschat · 2 overschrijvingen sinds 2 okt") and fills them in as your own money. The interest it cannot see: type the balance now and then.
+- **"rente onbekend"** means that nobody filled in what you put in, so the whole rise counts as your own money. That is also the case for balances you typed before 2.0. Tap the row under "Geschiedenis" and fill it in. The first balance always counts as your own money.
+
+### A fund by its total value
+For a pension fund, or anything Saldo finds no price for. Type its value today and what you put in until now ("Zelf ingelegd"), then use "Waarde bijwerken" whenever you get a new statement. Leave "Zelf ingelegd" empty when you do not know it: the growth is then "groei onbekend".
+
+### ETFs and shares
+Type each purchase and sale once: the ISIN, the date, the number of pieces, the price and the costs (with the stock-exchange tax). Saldo fetches the closing price every night and shows what every position is worth and earned since you bought it. Costs count as money you put in.
+
+It works by ISIN and with prices in euro only. When Saldo says "Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde.", add a second account with "Totale waarde" for it. Saldo does not know dividends paid out in cash or crypto, cannot read purchases from a file, and an investment cannot be shared.
+
+**A free key.** The prices come from [EODHD](https://eodhd.com), with a key of your own:
+1. Open Instellingen → Koersen, press "EODHD openen" and make a free account there.
+2. Copy the key from your dashboard at EODHD, where it is called "API token".
+3. Paste it under "Plak je sleutel" and press "Opslaan en testen". Saldo tests it first, stores it encrypted and never shows it again.
+
+Everyone who uses Saldo needs their own key: the terms of EODHD forbid sharing one. A free key allows 20 calls a day. Every ETF or share takes one a night and adding a new one takes two, so a free key follows **up to 18 ETFs or shares**.
+
+**When prices come.** Every night after 04:00 (Belgian time), if the add-on runs; otherwise as soon as it runs again. You see the closing price of the last trading day, never one of today. Instellingen → Koersen and the page of the investment say how it went:
+
+| Message | What it means, and what to do |
+|---|---|
+| "Koersen opgehaald op …" | The last night went well. After a weekend or a holiday there is nothing newer, and that is no error. |
+| "Je hebt geen sleutel voor koersen" | No new prices until you fill in a key. The prices you have stay. |
+| "De koersdienst weigert je sleutel" | The key is wrong or no longer valid. Copy it again from your dashboard and use "Sleutel vervangen". |
+| "Daglimiet bereikt" | The calls of the day are used up. The rest comes the next night, the oldest price first. |
+| "De koersdienst was niet bereikbaar" | No connection. Saldo tries at most three times a night, then the next night again. |
+| "Geen nieuwe koers sinds …" | More than six days without a new closing price, for whatever reason. The value rests on the last price known. |
+
+**After a split** the price drops overnight and Saldo does not know why, so the value drops too until you add the new pieces. Press "Aankoop", choose the ETF, take the day of the split as the date, the **extra** pieces as the number (10 pieces that became 20: type 10), and 0 for the price and the costs. When you got fewer pieces instead, add a "Verkoop" of the pieces that went, also at 0. Neither counts as growth or loss.
+
+**The profit in Saldo is not your taxable gain** (*de winst in Saldo is niet je belastbare meerwaarde*). The tax rules count it in their own way, so take the figures for a tax return from your bank or broker.
+
+### What leaves your network
+Only for someone who saved a key, and only to `eodhd.com` over https: that key, the ISIN or exchange code of each ETF or share, and your server's internet address. So EODHD can see which ones belong to your key. **Never** how many pieces you have, an amount, a date of purchase, an account or a name. Savings accounts and funds kept by their total value ask nothing of anyone.
+
+Not checked yet: a whole night with a real key on a real Home Assistant server.
+
 ## Export of your data
-Instellingen → Gegevens downloads your own data: choose what to include (accounts, transactions, categories, rules, recurring items, planned items) and a format. **CSV** is a zip with one file per part, with `;` as separator, which opens correctly in a Belgian Excel; **JSON** is one file. It holds only the accounts you can see, amounts in cents and IBANs masked as in the app, plus the saldo history of manual accounts. It does not hold your sign-in data, your devices, push subscriptions, the Enable Banking key or the files you imported. Each export is written to Saldo's audit log (what was exported, never the content).
+Instellingen → Gegevens downloads your own data: choose what to include (accounts and balances, transactions, categories, rules, recurring items, planned items, budgets, receivables) and a format. **CSV** is a zip with one file per kind of data, with `;` as separator, which opens correctly in a Belgian Excel; **JSON** is one file. It holds only the accounts you can see, with IBANs masked as in the app. The part "Rekeningen en saldi" also has the saldo history of manual accounts with what you put in yourself, and your positions, purchases and sales.
+
+All numbers are whole, in the CSV too: an amount is in cents, a price per piece in hundredths of a cent (€ 104,25 is `1042500`) and a number of pieces in millionths (57,5 pieces is `57500000`).
+
+It does not hold the closing prices, your sign-in data, your devices, push subscriptions, the Enable Banking key, the key for prices or the files you imported. Each export is written to Saldo's audit log (what was exported, never the content).
 
 ## AI category suggestions (optional)
 Saldo can suggest a category for a counterparty it has not seen before: one with no rule and no earlier choices to learn from. A second add-on, **Home AI**, does the asking. Home AI is a separate add-on in a separate repository, `https://github.com/BertVanBaelen/home-ai`, not part of this one: it passes the question to the AI provider **you** choose (Gemini, OpenAI or any OpenAI-compatible server, also one on your own network). It is optional and **off by default**: while `ai_secret` is empty Saldo does not contact it and logs nothing about it. Saldo itself never holds an AI key or the address of a provider: it only knows a secret and the host name of Home AI, and it does not check what `ai_host` names, so type it with care: whatever host it names receives the secret and the masked questions.
@@ -110,7 +161,7 @@ Known limits: the host name Home AI shows and the **Configuration** tab's list o
 ## Backups and recovery
 Home Assistant backs up Saldo with the add-on stopped (a cold backup), so the database is never copied mid-write. Everything Saldo keeps is in the add-on's `/data` folder, and so in that backup:
 - `saldo.db`, the database;
-- `secret.key`, the key that encrypts your bank credentials. It sits in the same backup as the database, so **encrypt your Home Assistant backups**: only an encrypted backup keeps both safe;
+- `secret.key`, the key that encrypts your bank credentials and everyone's key for prices. It sits in the same backup as the database, so **encrypt your Home Assistant backups**: only an encrypted backup keeps both safe;
 - `options.json`, the add-on options as Home Assistant wrote them;
 - `backups/`, the last five copies of the database that Saldo made before an update changed it.
 
@@ -121,12 +172,12 @@ Do this once, on a test system (a second Home Assistant, a virtual machine or a 
 3. It starts: the **Log** tab says Saldo is listening and shows no error.
 4. You can sign in: the code arrives by e-mail.
 5. Your rows show: Rekeningen and Transacties list your accounts and transactions.
-6. The Enable Banking key is there: Instellingen → Enable Banking shows your app as set up, not "Nog niet ingesteld".
+6. The Enable Banking key is there: Instellingen → Enable Banking shows your app as set up, not "Nog niet ingesteld". The same for Instellingen → Koersen, when you use it.
 7. A sync runs: Bankkoppelingen → Nu synchroniseren finishes without an error.
 8. Remove the test copy. It has your `public_url`, your mail settings and your bank link, so it can send e-mail and ask your bank for data.
 
 ### When something is lost
-- **The key.** A database restored without `secret.key` cannot open the stored bank key: store the Enable Banking key again under Instellingen and re-authorise the link at Bankkoppelingen.
+- **The key.** A database restored without `secret.key` cannot open the stored bank key: store the Enable Banking key again under Instellingen and re-authorise the link at Bankkoppelingen. The keys for prices cannot be opened either: everyone fills in their own again under Instellingen → Koersen.
 - **Lapsed consents.** A bank consent lasts up to 180 days. After a restore from an old backup or a long stop it may have ended: re-authorise under Bankkoppelingen. A bank only returns so much history; if Saldo was off for longer than that, fill the gap with the CSV import (Meer → Importeren).
 - **Locked out as the only admin.** See "Admin recovery" under "Public access".
 

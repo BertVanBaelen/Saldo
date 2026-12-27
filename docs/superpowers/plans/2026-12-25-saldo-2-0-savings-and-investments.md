@@ -502,6 +502,14 @@ func TestTyped(t *testing.T) {
 
 ### Task 17: signing in, and staying signed in
 
+**Built on 27 December 2026.** Decided on the way:
+- Saving a key first asks Saxo's `/authorize`; only a known key with the right address is stored. `SaveApp` and `Complete` therefore take the return address, and `Session` keeps it, for a renewal needs it too.
+- `Client` has `Check` besides `AuthURL`, `Exchange` and `Renew`. `Service.Session(ctx, viewer)` gives a session with at least 5 minutes of access left, renewing first when needed.
+- `Remove` returns the id of the link, for the audit log. `Login` has no `replaceTyped` and `New` no `store` yet: Task 18.
+- The update after a renewal also compares the sealed key and the sealed session, not only `renewed_at`: a link without a session has nothing else to tell by.
+- Stopping waits for a renewal, a sign-in and an unlinking under way: at most 28 of the 30 seconds, worked out and not measured.
+- `go test -race` could not run (no C compiler on the machine); the race job of CI covers the package once this is pushed.
+
 **Files:**
 - Create: `server/internal/oauthstate/` (`git mv` of `banklink/state.go`, exported as `States`, `New(now)`, `Add(viewer, ref int64) string`, `Take(token string, viewer int64) (ref int64, ok bool)`), `server/internal/db/migrations/0034_broker_links.sql`, `server/internal/saxo/client.go`, `session.go`, `fake.go`, `server/internal/server/broker.go`
 - Modify: `server/internal/banklink/banklink.go`, `server/internal/server/server.go`, `signin.go`, `privacy_test.go`, `server/cmd/saldo/main.go`, `saldo/config.yaml` (`timeout: 30`), `docs/api.md`
@@ -526,7 +534,7 @@ func TestTyped(t *testing.T) {
     `Service`: `State(ctx, viewer) (State, error)`, `SaveApp(ctx, viewer, App) error`, `Remove(ctx, viewer) error`, `Login(ctx, viewer, redirect string, replaceTyped bool) (string, error)`, `Complete(ctx, viewer, code, state string) error`, `Keep(ctx)` (its own loop), `Wait()`.
   - `GET /api/broker/saxo` → `{state, accountId, lastFetch, sessionUntil, fetching, fetchError, skipped, redirectUrl}`, `state` null without a key; `PUT` (`{key, secret}`), `DELETE`; `POST …/login` (`{replaceTyped?}`) → `{url}`, 10 per hour; `POST …/callback` (`{code, state}`) → the state. The return address is `<public_url>/instellingen/saxo/terug`.
 
-- [ ] **Step 1: Write the failing tests** (fake Saxo over `httptest`; two connections at once where it says so):
+- [x] **Step 1: Write the failing tests** (fake Saxo over `httptest`; two connections at once where it says so):
   - `TestRenew`: due 10 minutes after the last one and at once after a start; the new session is in the database, sealed, before the renewal returns; key, secret and session are in no log, error or printed value.
   - `TestRenewOneAtATime`: `Keep`, a fetch and `Complete` at the same moment make one renewal, and the session stored last is the newest; a renewal that returns after `Remove` or after a new sign-in changes nothing.
   - `TestStopWaits`: a renewal under way when the context ends is still stored, and `Wait` returns after it.
@@ -534,12 +542,14 @@ func TestTyped(t *testing.T) {
   - `TestReturn`: a wrong, used, expired or foreign state gives one text, "Deze aanmelding is verlopen of ongeldig. Begin opnieuw."; posting the same code twice leaves the link `on`; signing in again works from `ended`.
   - `TestReadOnly`: no Go file of `internal/saxo` holds `/trade/` and the client sends only `GET`, besides `POST` to the sign-in host.
   - Routes: the rows of the privacy suite; saving in demo mode is refused; the bank link's tests still pass after the move.
-- [ ] **Step 2: Run** `cd server && go test ./internal/saxo ./internal/oauthstate ./internal/banklink -count=1` and `go test ./internal/server -run 'TestBroker|TestEveryRoute|TestPrivacy' -count=1`. Expected: FAIL.
-- [ ] **Step 3: Implement.** One mutex per link around every renewal, sign-in and removal; the update after a renewal says `WHERE id = ? AND renewed_at IS ?` with the value it started from. The call and the write run on `context.WithoutCancel` with 8 seconds, so stopping does not cut them; `main.go` calls `Wait` after `stopJobs` and before the database closes. `Keep` looks every minute, outside `jobs` (one slow job there may take 10 minutes). `Remove` empties the three sealed columns and keeps the row with state `off`, so linking again finds the account.
-- [ ] **Step 4: Run** the same commands and `go test -race ./internal/saxo -count=1`. Expected: PASS.
-- [ ] **Step 5: Commit** `saxo: sign in once and keep the session, read-only`.
+- [x] **Step 2: Run** `cd server && go test ./internal/saxo ./internal/oauthstate ./internal/banklink -count=1` and `go test ./internal/server -run 'TestBroker|TestEveryRoute|TestPrivacy' -count=1`. Expected: FAIL.
+- [x] **Step 3: Implement.** One mutex per link around every renewal, sign-in and removal; the update after a renewal says `WHERE id = ? AND renewed_at IS ?` with the value it started from. The call and the write run on `context.WithoutCancel` with 8 seconds, so stopping does not cut them; `main.go` calls `Wait` after `stopJobs` and before the database closes. `Keep` looks every minute, outside `jobs` (one slow job there may take 10 minutes). `Remove` empties the three sealed columns and keeps the row with state `off`, so linking again finds the account.
+- [x] **Step 4: Run** the same commands and `go test -race ./internal/saxo -count=1`. Expected: PASS.
+- [x] **Step 5: Commit** `saxo: sign in once and keep the session, read-only`.
 
 ### Task 18: purchases and sales from Saxo
+
+**From Task 17:** ask `Service.Session` again before every page, for it is not known whether an old access token still works after a renewal. Keep a session in an exported field only, else printing shows it. `GET /api/broker/saxo` still lacks `lastFetch`, `fetching`, `fetchError` and `skipped`; migration 0034 has their columns. The API host needs its own constant and goes through `send`. Saving another key or unlinking leaves `history_from`, `last_fetch`, `fetch_*` and `skipped` as they are: decide here what another Saxo user on the same account needs.
 
 **Files:**
 - Create: `server/internal/saxo/fetch.go`
@@ -571,6 +581,8 @@ func TestTyped(t *testing.T) {
 - [ ] **Step 5: Commit** `saxo: purchases and sales arrive by themselves, and every difference is shown`.
 
 ### Task 19: Saxo on the screens
+
+**From Task 17:** the return page posts too when Saxo sends `error=` in place of a code. `PUT` can take about 30 seconds and `DELETE` and the callback some seconds, so the buttons say that they are busy. `accountId` is also there with `state` null. Deleting the Saxo account takes the link, key and session along: the text has to say so.
 
 **Files:**
 - Create: `web/src/pages/Saxo.tsx` (`SaxoSection`, `SaxoTerug`)
@@ -609,7 +621,7 @@ func TestTyped(t *testing.T) {
 - [x] **Step 4: Write the docs.** DOCS: getting a price key, requesting the Saxo app (the guide of Task 2), what leaves your network, "de winst in Saldo is niet je belastbare meerwaarde", what to do after a split. Security baseline: the two services, their fixed hosts, the key in the address and how it stays out of logs, read-only, the sealed session.
 - [x] **Step 5: Run** the same commands. Expected: PASS.
 - [x] **Step 6: Commit** `demo, export and docs for savings and investments`.
-- [ ] **Step 7, after Task 19: Saxo.** A fake Saxo in the demo; Saxo in DOCS (requesting the app, what leaves your network), `docs/security-baseline.md` (fixed hosts, read-only, the sealed session), `docs/architecture.md`, `docs/local-testing.md` and the export if it brings new fields.
+- [ ] **Step 7, after Task 19: Saxo.** A fake Saxo in the demo; Saxo in DOCS (requesting the app, what leaves your network), `docs/security-baseline.md` (fixed hosts, read-only, the sealed session; a row of its own for what a backup holds, for the row on prices accepts it because that key "opens no bank and no broker"; what stays in the database file after unlinking), `docs/architecture.md`, `docs/local-testing.md` and the export if it brings new fields.
 
 ### Task 21: the full run and the version
 

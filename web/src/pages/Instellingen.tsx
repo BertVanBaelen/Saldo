@@ -734,7 +734,7 @@ function Vorderingen() {
 // ---------- Gegevens: the export (GET /api/export, docs/api.md "Export") ----------
 
 const PARTS = [
-  ['accounts', 'Rekeningen en saldi', 'Met de saldogeschiedenis van je manuele rekeningen'],
+  ['accounts', 'Rekeningen en saldi', 'Met de saldogeschiedenis van je manuele rekeningen, wat je zelf stortte, en je posities, aankopen en verkopen'],
   ['transactions', 'Transacties', 'Met categorie, notitie en splitsingen'],
   ['categories', 'Categorieën', 'De categorieënlijst van Saldo'],
   ['rules', 'Regels', 'Jouw regels en die van je rekeningen'],
@@ -795,7 +795,7 @@ function Gegevens() {
       </section>
       <InlineNotice icon="info" title="Zo ziet de export eruit.">
         <p>CSV gebruikt ; als scheidingsteken, zodat een Belgische Excel de kolommen meteen goed zet. IBAN's staan gemaskeerd, zoals in de app.</p>
-        <p>Niet in de export: je aanmeldgegevens, toestellen, pushmeldingen, de sleutel van Enable Banking en de bestanden die je importeerde.</p>
+        <p>Niet in de export: je aanmeldgegevens, toestellen, pushmeldingen, de sleutel van Enable Banking, de sleutel voor koersen en de bestanden die je importeerde.</p>
       </InlineNotice>
       {parts.length ? (
         <a className="in-btn in-btn--primary in-btn--block" href={href} download>

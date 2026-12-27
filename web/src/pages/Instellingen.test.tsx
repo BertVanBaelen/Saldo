@@ -20,6 +20,18 @@ it('exports ordinary budgets and monthly extras as an explicit selectable part',
   expect(link.getAttribute('href')).not.toContain('budgets');
 });
 
+it('says what the export holds of savings and investments, and that no key is in it', async () => {
+  stubApi();
+  renderAt('/instellingen/gegevens');
+  const accounts = await screen.findByRole('checkbox', { name: /Rekeningen en saldi/ });
+  expect(accounts.closest('label')?.textContent).toBe(
+    'Rekeningen en saldiMet de saldogeschiedenis van je manuele rekeningen, wat je zelf stortte, en je posities, aankopen en verkopen',
+  );
+  expect(screen.getByText(/^Niet in de export:/).textContent).toBe(
+    'Niet in de export: je aanmeldgegevens, toestellen, pushmeldingen, de sleutel van Enable Banking, de sleutel voor koersen en de bestanden die je importeerde.',
+  );
+});
+
 describe('Instellingen · Vorderingen', () => {
   it('shows the weekly reminder and saves a changed day and time together', async () => {
     stubApi();

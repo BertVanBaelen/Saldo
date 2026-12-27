@@ -2,7 +2,7 @@
 
 **After this version you can** see on one page what you save and invest and how much of it is growth, apart from what you put in yourself, with a closing price every night for the ETFs and shares you enter per purchase.
 
-Status: **2.0-1 to 2.0-4 built** on branch `v2.0-savings-and-investments` (26 December 2026). **To do:** the link with Saxo and the release. Not merged, no version number set.
+Status: **2.0-1 to 2.0-4 built** on branch `v2.0-savings-and-investments` (26 December 2026), with demo, export and docs (27 December 2026). **To do:** the link with Saxo and the release. Not merged, no version number set.
 
 Design: [2026-12-25-sparen-en-beleggen-design.md](../../docs/superpowers/specs/2026-12-25-sparen-en-beleggen-design.md). Plan: [2026-12-25-saldo-2-0-savings-and-investments.md](../../docs/superpowers/plans/2026-12-25-saldo-2-0-savings-and-investments.md). Concept: [investment](../../analysis/concepts/investment.md). Roadmap: [../README.md](../README.md).
 

@@ -596,17 +596,20 @@ func TestTyped(t *testing.T) {
 
 **Order, 26 December 2026:** the owner asked for this task before Part D, without Saxo. The fake Saxo in the demo, and Saxo in DOCS, `docs/security-baseline.md` and `docs/architecture.md`, follow after Task 19 and stay open here.
 
+**Built on 27 December 2026, without Saxo:** the demo's savings and investments are a step of their own (`demo.SeedInvestments`), as `demo.Seed` is pinned by tests in many packages. The steps below are ticked for that part; Step 7 is what is left.
+
 **Files:**
 - Modify: `server/internal/demo/demo.go`, `server/cmd/saldo/main.go`, `server/internal/server/export.go`, `saldo/DOCS.md`, `docs/security-baseline.md`, `docs/architecture.md`, `docs/api.md`, `docs/local-testing.md`, `plan/README.md`, `plan/v2.0-investments/` (rewritten to these parts; INV-1 to INV-3 replaced), `analysis/concepts/account.md`, `scope.md`, `internal-transfer.md`, `app-shell.md`
 - Create: `analysis/concepts/investment.md`
 - Test: `server/internal/demo/demo_test.go`, `server/internal/server/export_test.go`
 
-- [ ] **Step 1: Write the failing tests:** the demo has an investment with three invented ETFs, one of them sold, a fund, and interest on "Spaarrekening", with a fake price service and a fake Saxo; the network is never used. The export's part "accounts" holds `ownIn`, `positions` and `trades`, in both formats, of the viewer's own accounts only.
-- [ ] **Step 2: Run** `cd server && go test ./internal/demo -count=1` and `go test ./internal/server -run TestExport -count=1`. Expected: FAIL.
-- [ ] **Step 3: Implement** both.
-- [ ] **Step 4: Write the docs.** DOCS: getting a price key, requesting the Saxo app (the guide of Task 2), what leaves your network, "de winst in Saldo is niet je belastbare meerwaarde", what to do after a split. Security baseline: the two services, their fixed hosts, the key in the address and how it stays out of logs, read-only, the sealed session.
-- [ ] **Step 5: Run** the same commands. Expected: PASS.
-- [ ] **Step 6: Commit** `demo, export and docs for savings and investments`.
+- [x] **Step 1: Write the failing tests:** the demo has an investment with three invented ETFs, one of them sold, a fund, and interest on "Spaarrekening", with a fake price service and a fake Saxo; the network is never used. The export's part "accounts" holds `ownIn`, `positions` and `trades`, in both formats, of the viewer's own accounts only.
+- [x] **Step 2: Run** `cd server && go test ./internal/demo -count=1` and `go test ./internal/server -run TestExport -count=1`. Expected: FAIL.
+- [x] **Step 3: Implement** both.
+- [x] **Step 4: Write the docs.** DOCS: getting a price key, requesting the Saxo app (the guide of Task 2), what leaves your network, "de winst in Saldo is niet je belastbare meerwaarde", what to do after a split. Security baseline: the two services, their fixed hosts, the key in the address and how it stays out of logs, read-only, the sealed session.
+- [x] **Step 5: Run** the same commands. Expected: PASS.
+- [x] **Step 6: Commit** `demo, export and docs for savings and investments`.
+- [ ] **Step 7, after Task 19: Saxo.** A fake Saxo in the demo; Saxo in DOCS (requesting the app, what leaves your network), `docs/security-baseline.md` (fixed hosts, read-only, the sealed session), `docs/architecture.md`, `docs/local-testing.md` and the export if it brings new fields.
 
 ### Task 21: the full run and the version
 

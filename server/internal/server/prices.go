@@ -17,6 +17,18 @@ func (s *Server) pricesReady(w http.ResponseWriter) bool {
 	return true
 }
 
+// priceKeyFixed answers, and is true, when the viewer's key cannot be changed: no
+// price service, or the demo, which has a key and could not get it back.
+func (s *Server) priceKeyFixed(w http.ResponseWriter) bool {
+	if !s.pricesReady(w) {
+		return true
+	}
+	if s.opts.Demo {
+		writeError(w, http.StatusBadRequest, "invalid", "Niet beschikbaar in de demo.")
+	}
+	return s.opts.Demo
+}
+
 // priceLimited answers 429 when the viewer sent too many requests that can ask
 // the price service: they share one limit.
 func (s *Server) priceLimited(w http.ResponseWriter, r *http.Request) bool {
@@ -58,11 +70,7 @@ func (s *Server) getPriceKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) putPriceKey(w http.ResponseWriter, r *http.Request) {
-	if !s.pricesReady(w) {
-		return
-	}
-	if s.opts.Demo {
-		writeError(w, http.StatusBadRequest, "invalid", "Niet beschikbaar in de demo.")
+	if s.priceKeyFixed(w) {
 		return
 	}
 	var body struct {
@@ -83,7 +91,7 @@ func (s *Server) putPriceKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deletePriceKey(w http.ResponseWriter, r *http.Request) {
-	if !s.pricesReady(w) {
+	if s.priceKeyFixed(w) {
 		return
 	}
 	if err := s.opts.Prices.RemoveKey(r.Context(), viewerOf(r)); err != nil {

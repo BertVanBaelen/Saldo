@@ -198,8 +198,10 @@ func TestPricesOffAndDemo(t *testing.T) {
 	}
 	fake := &prices.Fake{}
 	h, _ = demoServer(t, func(o *Options) { o.Prices = prices.New(o.DB, box, fake, nil, nil) })
-	if msg := expectError(t, do(t, h, "PUT", "/api/prices/key", `{"key":"x"}`), http.StatusBadRequest, "invalid"); msg != "Niet beschikbaar in de demo." {
-		t.Errorf("PUT in demo: %q", msg)
+	for _, c := range routes[1:3] { // a key that is removed could not be saved again
+		if msg := expectError(t, do(t, h, c[0], c[1], c[2]), http.StatusBadRequest, "invalid"); msg != "Niet beschikbaar in de demo." {
+			t.Errorf("%s in demo: %q", c[0], msg)
+		}
 	}
 	if calls := fake.Calls(); !slices.Equal(calls, nil) {
 		t.Errorf("the demo asked %q", calls)

@@ -57,6 +57,8 @@ func TestDemoWealthRoutes(t *testing.T) {
 		t.Errorf("positions: %+v", p)
 	}
 	expectError(t, do(t, h, "PUT", "/api/prices/key", `{"key":"x"}`), http.StatusBadRequest, "invalid")
+	expectError(t, do(t, h, "DELETE", "/api/prices/key", ""), http.StatusBadRequest, "invalid")
+	equalJSON(t, get("/api/prices/key"), `{"configured":true,"outcome":null,"day":null}`)
 	equalJSON(t, get("/api/prices/lookup?isin=XS0000000405"),
 		`{"isin":"XS0000000405","name":"Voorbeeld Vastgoed ETF","exchange":"Euronext Parijs","price":256000,"date":"2026-11-17"}`)
 	r := do(t, h, "POST", "/api/accounts/"+etfs+"/trades", `{"isin":"XS0000000405","kind":"buy","date":"2026-11-18","quantity":4000000,"price":256000,"costs":300}`)

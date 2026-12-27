@@ -33,6 +33,7 @@ type limits struct {
 	loginIP, loginEmail, verifyIP, tokenIP, password, bankLink *ratelimit.Limiter
 	pushTest                                                   *ratelimit.Limiter // test pushes per user (0.9-2)
 	priceLookup                                                *ratelimit.Limiter // per user (2.0)
+	brokerKey, brokerLogin                                     *ratelimit.Limiter // per user (2.0)
 }
 
 func newLimits(now func() time.Time) limits {
@@ -46,6 +47,8 @@ func newLimits(now func() time.Time) limits {
 		bankLink:    ratelimit.NewLimiter(10, time.Hour, now),
 		pushTest:    ratelimit.NewLimiter(5, time.Hour, now),
 		priceLookup: ratelimit.NewLimiter(20, time.Hour, now),
+		brokerKey:   ratelimit.NewLimiter(10, time.Hour, now), // each asks Saxo
+		brokerLogin: ratelimit.NewLimiter(10, time.Hour, now),
 	}
 }
 

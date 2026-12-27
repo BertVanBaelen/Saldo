@@ -63,7 +63,7 @@ type world struct {
 	bertMatchTx                                            int64  // a booked expense of Bert's (8765 cents) without a receipt: what a ticket of that total matches
 	bertETFs, partnerETFs, bertPosition, partnerPosition   int64  // an account with one ETF each (2.0)
 	bertTrade, partnerTrade                                int64  // and its purchase
-	bertState                                              string // a pending link state of Bert
+	bertState, bertSaxoState                               string // a pending state of Bert's: linking his bank, signing in at Saxo (2.0)
 }
 
 // Strings only one user's personal data holds; each is rendered somewhere
@@ -75,6 +75,7 @@ var (
 		"7193",                                                                                                    // the masked IBAN of the contributor Bert added: the creator and the manager only
 		"Geheimvriend", "vriend-bert@example.com", "7215", "Geheimkassabon", "Geheimbrood", "Geheimkassa-uitgave", // receivables (1.1-5): a person and e-mail of his, and the masked sender learned for the person
 		"2026-03-07", "Geheimfonds", // prices (2.0): the last round of his key, and what he looked up
+		"2026-03-08",                           // Saxo (2.0): until when his session lives
 		"Geheime effecten", "626262", "626363"} // his ETF: the account, what it is worth and what it cost
 	partnerSecrets = []string{"Eigen rekening", "7061", "Werkgever BV", "246000", "143215", "Potje Partner", "770707", "Partnerbakker",
 		"partner-geheim.csv", "Partnergeheim", "Partnerwinkel", "0082", "Partnerloon", "Partnercat", "Partnerzaak",
@@ -117,6 +118,10 @@ func newWorld(t *testing.T) *world {
 	e.prices.Listings[priceISIN] = []prices.Listing{{ISIN: priceISIN, Code: "GEHM.AS", Name: "Geheimfonds Wereld", Currency: "EUR", Price: 1184000, Date: "2026-11-17"}}
 	w.ok(w.bert, "PUT", "/api/prices/key", `{"key":"`+priceKey+`"}`, 200)
 	w.exec(`UPDATE users SET price_day = '2026-03-07', price_outcome = 'limit' WHERE id = ?`, w.bert)
+	// Bert is signed in at Saxo (2.0), Partner never was.
+	e.saveSaxo(w.bert)
+	w.ok(w.bert, "POST", "/api/broker/saxo/callback", saxoReturn(e.loginSaxo(w.bert)), 200)
+	w.exec(`UPDATE broker_links SET session_until = '2026-03-08T09:10:11Z'`)
 	e.prices.Prices = map[string][]wealth.Close{"GEHM.AS": {{Date: "2026-11-17", Price: 62626200}}}
 	leaks(t, "POST /api/bank/callback", "partner", "baseline", probe{method: "POST", path: "/api/bank/callback"}, response{body: jsonBody(linked)})
 	if len(linked.Offers) != 1 {
@@ -294,6 +299,7 @@ func newWorld(t *testing.T) *world {
 	w.ok(w.bert, "POST", "/api/bank/link", `{"connectionId":`+id(w.bertConn)+`}`, 200)
 	w.bertState = e.bank.lastState()
 	e.now = e.now.Add(20 * time.Minute)
+	w.bertSaxoState = e.loginSaxo(w.bert)
 	return w
 }
 
@@ -1313,6 +1319,34 @@ func privacyRows() []privacyRow {
 				{as: "partner", method: "GET", path: "/api/prices/lookup?isin=" + priceISIN, status: 409},
 			}
 		}, []string{"TestPriceLookup"}},
+		{"GET /api/broker/saxo", "own", "the viewer's own link at Saxo, never the key, the secret or the session; someone else's is not mentioned", func(w *world) []probe {
+			return []probe{read("/api/broker/saxo", 200), {as: "anon", method: "GET", path: "/api/broker/saxo", status: 401}}
+		}, []string{"TestBroker", "TestBrokerGoesWithUserAndAccount"}},
+		{"PUT /api/broker/saxo", "own", "the viewer's own key and secret; another user's stay", func(w *world) []probe {
+			return []probe{{as: "partner", method: "PUT", path: "/api/broker/saxo", body: saxoApp, status: 200, verify: func(t *testing.T, w *world) {
+				if w.int(`SELECT COUNT(*) FROM broker_links`) != 2 || w.int(`SELECT COUNT(*) FROM broker_links WHERE user_id = ? AND state = 'on'`, w.bert) != 1 {
+					t.Error("Partner's key touched Bert's link, or was not stored")
+				}
+			}}}
+		}, []string{"TestBroker", "TestBrokerLimits"}},
+		{"DELETE /api/broker/saxo", "own", "the viewer's own link; the same answer without one, and another user's stays", func(w *world) []probe {
+			return []probe{{as: "partner", method: "DELETE", path: "/api/broker/saxo", status: 204, verify: func(t *testing.T, w *world) {
+				if w.int(`SELECT COUNT(*) FROM broker_links WHERE user_id = ? AND state = 'on'`, w.bert) != 1 {
+					t.Error("Partner removed Bert's link")
+				}
+			}}}
+		}, []string{"TestBroker"}},
+		{"POST /api/broker/saxo/login", "own", "asked with the viewer's own key: without one the answer is the same whoever else has one", func(w *world) []probe {
+			return []probe{
+				{as: "bert", method: "POST", path: "/api/broker/saxo/login", status: 200},
+				{as: "partner", method: "POST", path: "/api/broker/saxo/login", status: 400},
+			}
+		}, []string{"TestBroker", "TestBrokerLimits"}},
+		{"POST /api/broker/saxo/callback", "byid", "the state must be the viewer's own: another user's state answers as an unknown one", func(w *world) []probe {
+			p := probe{as: "partner", method: "POST", path: "/api/broker/saxo/callback", body: saxoReturn(w.bertSaxoState), status: 400, owner: "bert"}
+			p.missing = &probe{as: "partner", method: "POST", path: "/api/broker/saxo/callback", body: saxoReturn("onbekende-staat"), status: 400}
+			return []probe{p}
+		}, []string{"TestBroker"}},
 		{"POST /api/bank/link", "byid", "connectionId must be the viewer's own", func(w *world) []probe {
 			return []probe{hidden("partner", "POST", "/api/bank/link", `{"connectionId":`+id(w.bertConn)+`}`, "/api/bank/link", `{"connectionId":`+none+`}`, "bert")}
 		}, []string{"TestBankLinkPrivacyAndLimits"}},

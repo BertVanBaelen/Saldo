@@ -54,6 +54,7 @@ const (
 	EventSetupDone          = "setup_done"
 	EventRateLimited        = "rate_limited"
 	EventBankLinkRemoved    = "bank_link_removed"
+	EventBrokerLinkRemoved  = "broker_link_removed" // 2.0: the id only
 	EventAccountDeleted     = "account_deleted"
 	EventAccountJoined      = "account_joined"
 	EventAccountLeft        = "account_left"

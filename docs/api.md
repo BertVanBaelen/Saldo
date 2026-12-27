@@ -119,7 +119,7 @@ Body `{"balance": 1275000, "date": "2026-11-18"}`; `date` is optional (default t
 The balance history, oldest first, one point per date: `[{"date": "2026-10-02", "balance": 1200000, "origin": "manual", "ownIn": null}]` (`origin`: `bank` | `manual`; a manual balance wins over the bank's on the same date; `ownIn` (2.0) is the own money put in since the previous point, `null` when unknown). `[]` without history. An account the viewer cannot see answers `404`.
 
 ### `DELETE /api/accounts/{id}[?confirm=<account name>]` (0.3-4, 0.6-1c)
-Deletes an account for everyone, with its transactions, splits, balances, positions (their trades and prices too, 2.0), sources, join offers and notices; `204`. The members' connections keep their other accounts. Only its manager: a member gets `403` "Alleen de beheerder kan dit wijzigen.", someone without access `404`.
+Deletes an account for everyone, with its transactions, splits, balances, positions (their trades and prices too, 2.0), sources, join offers and notices, and the Saxo link that belongs to it with its key, secret and session (2.0); `204`. The members' connections keep their other accounts. Only its manager: a member gets `403` "Alleen de beheerder kan dit wijzigen.", someone without access `404`.
 - **One member**: a manual account goes without confirmation (as in 0.3-4); a bank account answers `400 invalid` "Een bankrekening verwijder je door haar koppeling te verwijderen." (it goes with its link, below).
 - **More than one member** (bank or manual, 0.6-1c): `confirm` must be the account's name (trimmed, any case), else `400 invalid` "Typ de naam van de rekening om te bevestigen." and nothing changes. The other members get a `deleted` notice that outlives the account (see `GET /api/alerts`).
 
@@ -382,11 +382,11 @@ Deletes a user; `204`. A caller who is not an admin gets `403` "Alleen een behee
 - every account where the user is the only member is deleted with its history;
 - every other account the user holds is left as with `POST /api/accounts/{id}/leave` (hand-over, primary promotion, `left` and `manager` notices);
 - the user's connections are revoked and their sealed session, key and application id wiped; their join offers go;
-- the user row goes, with the price key on it (2.0). Devices, sign-in codes, tokens, preferences, connections (and so their remaining sources), user rules, mappings, suggestions, notification rows, transfer overrides and notices addressed to the user cascade; `audit_log.user_id`, `created_by` columns and notice actors become `NULL`.
+- the user row goes, with the price key on it (2.0). The Saxo link with its key, secret and session (2.0), devices, sign-in codes, tokens, preferences, connections (and so their remaining sources), user rules, mappings, suggestions, notification rows, transfer overrides and notices addressed to the user cascade; `audit_log.user_id`, `created_by` columns and notice actors become `NULL`.
 
 Audit-logged (`user_deleted`, by the admin, `user=<id> deleted=<n> left=<n> connections=<n>`); that line survives the user.
 
-Audit log (`audit_log`): code sent, sign-in ok or failed, new device, device signed out, password changed or a wrong current password, invitation sent and accepted, reset sent, setup done, rate limit hit (once per window), a bank link removed, an account deleted, an account joined (`account_joined`), an account left (`account_left`), a user deleted (`user_deleted`), a member's permission changed (`member_permission`), a CSV import done (`import_done`: account, batch and counts, never file content), an import undone (`import_undone`: batch id and counts), an export of the viewer's data (`data_exported`: `format=… parts=…`, never content), a category removed (`category_removed`: the category's id and `moveTo`, never counts), and since 0.9.2-8 a category merged (`category_merged`: `category=<id> into=<id>`), archived (`category_archived`), restored (`category_unarchived`) and moved (`category_moved`: `category=<id> parent=<id|none>`, written when a `PATCH` names `parentId`), ids only, never names or counts, the user being the actor. Rules, categories set by hand, renames, recolouring and the order of categories, notes and splits are not audit-logged. IP from `CF-Connecting-IP` only when the connection comes from a loopback address or the Supervisor's add-on network `172.30.32.0/23` (the Cloudflared add-on), else the remote address.
+Audit log (`audit_log`): code sent, sign-in ok or failed, new device, device signed out, password changed or a wrong current password, invitation sent and accepted, reset sent, setup done, rate limit hit (once per window), a bank link removed, a Saxo link removed (`broker_link_removed`, 2.0: `link=<id>`), an account deleted, an account joined (`account_joined`), an account left (`account_left`), a user deleted (`user_deleted`), a member's permission changed (`member_permission`), a CSV import done (`import_done`: account, batch and counts, never file content), an import undone (`import_undone`: batch id and counts), an export of the viewer's data (`data_exported`: `format=… parts=…`, never content), a category removed (`category_removed`: the category's id and `moveTo`, never counts), and since 0.9.2-8 a category merged (`category_merged`: `category=<id> into=<id>`), archived (`category_archived`), restored (`category_unarchived`) and moved (`category_moved`: `category=<id> parent=<id|none>`, written when a `PATCH` names `parentId`), ids only, never names or counts, the user being the actor. Rules, categories set by hand, renames, recolouring and the order of categories, notes and splits are not audit-logged. IP from `CF-Connecting-IP` only when the connection comes from a loopback address or the Supervisor's add-on network `172.30.32.0/23` (the Cloudflared add-on), else the remote address.
 
 ## Bank link (phase 0.2-6)
 
@@ -1432,6 +1432,54 @@ What an ISIN is, shown before a purchase is saved:
 ```
 `price` is the last closing price in **hundredths of a cent** and `date` its day. `exchange` is a name to show ("Euronext Amsterdam", "Xetra", "Euronext Parijs", "Euronext Brussel", "Borsa Italiana"), or the service's abbreviation for any other. It is the listing in euro with exactly this ISIN and a price of at most 10 days old, the exchanges in that order. Costs **one call**; the answer, also "no listing", is remembered for the viewer for an hour and then costs none, until their key is replaced or removed. `400 invalid` "Dit is geen geldige ISIN. Kijk ze na op je overzicht." for a wrong shape or check digit (no call), `400 invalid` "Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde." without such a listing; a new purchase answers this too when the service refuses the closing prices of that one ETF. Limit: 20 requests per user per hour, together with saving a key and with purchases that ask the service (`429 rate_limited`).
 
+### Saxo
+The user signs in at the broker Saxo once and Saldo keeps that session alive (`server/internal/saxo`), with the user's **own app** at Saxo: a live app that can only read. One link per user. The app's key and secret and the session are stored sealed with `internal/secrets`, never returned, logged or put in an error; only the address of Saxo's sign-in page, which `login` gives to the user's own browser, holds the key. Saldo only reads at Saxo: it has no call of Saxo's order service, and a test guards that. The two hosts it asks are `https://live.logonvalidation.net` to sign in and, only to say what is wrong with a key, `https://sim.logonvalidation.net`.
+
+**The address to return to** is the web page `<public_url>/instellingen/saxo/terug?code=…&state=…`, for the same reason as with the bank (see "Bank link"); the page calls `POST /api/broker/saxo/callback`. The user registers that address with their app at Saxo.
+
+**Staying signed in.** A session lasts about an hour and every renewal replaces it. Saldo renews each session every 10 minutes (sooner when Saxo gives it less than 20 minutes), and at once after a start, apart from the nightly jobs and for all users at the same time. There is one renewal at a time per link, and never one next to a sign-in or an unlinking; the new session is stored before it is used, and stopping Saldo waits for that. Without an answer (no connection, `429`, a server error, anything that is not Saxo's JSON) it tries again every minute until the session is past its time. A no of Saxo (`400`, `401` or `403` with its JSON error) ends the session at once. Either way the state becomes `ended`: the key stays, and the user signs in again.
+
+These errors are the same on every route:
+
+| Status and code | Message | When |
+|---|---|---|
+| `503 unavailable` | "Saxo is nu niet bereikbaar. Probeer het later opnieuw." | no connection, too slow (15 seconds, 8 for a session), an unusable answer, or Saldo is stopping |
+| `503 unavailable` | "Vul eerst het publieke adres (public_url) in bij de add-on." | `PUT` and `login` without `public_url` |
+| `503 unavailable` | "De koppeling met Saxo is nog niet beschikbaar." | the server runs without it |
+| `400 invalid` | "Niet beschikbaar in de demo." | `PUT`, `DELETE` and `login` in demo mode, which has no link and sends nothing |
+
+#### `GET`, `PUT` and `DELETE /api/broker/saxo`
+`GET` answers the viewer's own link:
+```json
+{"state": "on", "accountId": 9, "sessionUntil": "2026-12-27T11:00:00+01:00", "redirectUrl": "https://…/instellingen/saxo/terug"}
+```
+
+| `state` | The link |
+|---|---|
+| `null` | no key: never linked, unlinked, or `secret.key` was replaced and the key cannot be opened |
+| `new` | a key, not signed in with it yet |
+| `on` | signed in; `sessionUntil` is when the session would end without a renewal |
+| `ended` | sign in again |
+
+`sessionUntil` is `null` unless `on`. `accountId` is the account of the link, `null` until there is one; it stays after unlinking. `redirectUrl` is `null` without `public_url`.
+
+`PUT` takes `{"key": "…", "secret": "…"}`, the App Key and App Secret (spaces and line ends around them are dropped), asks Saxo whether it knows that key with this address to return to, and answers as `GET` with state `new`. A saved key replaces the one before **and its session**; the account stays. After any refusal nothing is stored and the link that was there goes on. The secret cannot be checked here: a wrong one shows in the callback. Limit: 10 per user per hour. Each of these is `400 invalid`:
+
+| Message | When |
+|---|---|
+| "Vul de App Key en het App Secret van je Saxo-app in." | one is empty, longer than 100 characters, or holds a space; Saxo is not asked |
+| "Dit is de sleutel van je testapp. Neem de App Key en het App Secret van je Live-app." | only Saxo's test environment knows the key |
+| "Saxo kent deze sleutel niet. Kopieer de App Key van je Live-app opnieuw." | neither knows it, or the test environment gives no answer |
+| "Bij je app staat een ander terugkeeradres. Zet daar precies dit adres: <redirectUrl>" | the app has another address registered |
+
+`DELETE` unlinks: it wipes the key, the secret and the session and keeps the account; `204`, also when there was no link. A renewal under way ends first, so this can take some seconds. Audit event `broker_link_removed`.
+
+#### `POST /api/broker/saxo/login`
+No body. Answers `200 {"url": "https://…"}`, Saxo's sign-in page, with a random `state` that is kept as that of a bank link: for this viewer only, once, within 15 minutes, gone after a restart. `400 invalid` "Vul eerst de App Key en het App Secret van je Saxo-app in bij Instellingen." without a key. Limit: 10 per user per hour.
+
+#### `POST /api/broker/saxo/callback`
+Body `{"code": "…", "state": "…"}`. Answers as `GET`, with state `on`. Two sign-ins at once both work; the last one stays. An unknown, used, expired or someone else's state, no code, or a link that was removed in the meantime: `400 invalid` "Deze aanmelding is verlopen of ongeldig. Begin opnieuw." (posting the same code twice too, and the link stays `on`). When Saxo refuses the code or the secret: `400 invalid` "Saxo aanvaardt deze aanmelding niet. Kijk het App Secret van je app na en begin opnieuw."; a session that was there stays. A state is spent by any attempt.
+
 ## Export (1.0-1)
 
 ### `GET /api/export?format=csv|json[&parts=accounts,transactions,categories,rules,recurring,planned,budgets,receivables]`
@@ -1451,7 +1499,7 @@ Your own data as a download (Instellingen, Gegevens links to it; no body, no upl
 
 **CSV** (`application/zip`, `filename="saldo-export-YYYY-MM-DD.zip"`): one file per array (`accounts.csv`, `balances.csv`, `positions.csv`, `trades.csv`, `transactions.csv`, …), `;` as delimiter, CRLF line ends, UTF-8 with a byte order mark (a Belgian Excel opens it correctly). The first row is always the header, the JSON keys in the API's order, so an empty part is a header-only file. A nested value (`splits`, `category`, `members`, `senders`, `shares`, …) is one cell of JSON and `null` an empty cell. **New in 1.1:** `transactions.csv` gained two columns at the end, `receivable` (`{"owed", "ownExpense", "outstanding"}` on an anchor) and `repayment` (`{"linked", "people"}` on a linked incoming row), both empty on every other row; a spreadsheet or macro that reads the columns by position keeps working, one that expects the last column to be `contribution` does not. A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so Excel never runs it as a formula; numbers (a negative amount in cents) are left alone.
 
-**Not exported:** `category_notices` (transient: 60 days, names only), sign-in data and the audit log, devices, push subscriptions, secrets (the Enable Banking key, the price key, `secret.key`), raw import rows and the history of closing prices (only the last known price per position, with its date, is in `positions`).
+**Not exported:** `category_notices` (transient: 60 days, names only), sign-in data and the audit log, devices, push subscriptions, secrets (the Enable Banking key, the price key, the Saxo key, secret and session, `secret.key`), raw import rows and the history of closing prices (only the last known price per position, with its date, is in `positions`).
 
 Both formats answer with `Cache-Control: no-store`. The audit event `data_exported` carries `format=csv parts=accounts,transactions` (the parts exported, in output order) and nothing else. Covered by the privacy suite (`TestExportIsPerViewer`).
 

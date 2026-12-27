@@ -36,6 +36,7 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/notify"
 	"github.com/BertVanBaelen/Saldo/server/internal/prices"
 	"github.com/BertVanBaelen/Saldo/server/internal/push"
+	"github.com/BertVanBaelen/Saldo/server/internal/saxo"
 	"github.com/BertVanBaelen/Saldo/server/internal/secrets"
 	"github.com/BertVanBaelen/Saldo/server/internal/server"
 )
@@ -125,13 +126,15 @@ func serve() error {
 	}
 	links := banklink.New(database, box, open, nil, log)
 	var priceClient prices.Client = prices.EODHD{}
-	if cfg.Demo {
-		priceClient = demo.Prices() // nothing leaves the demo
+	var brokerClient saxo.Client = saxo.OpenAPI{}
+	if cfg.Demo { // nothing leaves the demo
+		priceClient, brokerClient = demo.Prices(), &saxo.Fake{}
 	}
+	broker := saxo.New(database, box, brokerClient, nil, log)
 
 	opts := server.Options{DB: database, Version: version, Demo: cfg.Demo, Clock: clk, WebDir: cfg.WebDir, Logger: log,
 		PublicURL: cfg.PublicURL, Bank: links, Syncer: links,
-		Prices: prices.New(database, box, priceClient, clk.Now, log), ReceiptDir: filepath.Join(cfg.StateDir, "receipts")}
+		Prices: prices.New(database, box, priceClient, clk.Now, log), Broker: broker, ReceiptDir: filepath.Join(cfg.StateDir, "receipts")}
 	switch {
 	case cfg.MailLog:
 		opts.Mailer = mail.Log{Logger: log}
@@ -281,9 +284,13 @@ func serve() error {
 		defer close(jobsDone)
 		sched.Run(jobsCtx)
 	}()
+	if !cfg.Demo {
+		go broker.Keep(jobsCtx) // beside the jobs: one of those can take ten minutes
+	}
 	defer func() {
 		stopJobs()
-		<-jobsDone // before the database closes
+		broker.Wait() // a session on its way from Saxo is stored: the one before it is worth nothing any more
+		<-jobsDone    // before the database closes
 		if aiStep != nil {
 			aiStep.Wait()
 		}

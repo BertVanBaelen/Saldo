@@ -13,7 +13,10 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 )
 
-const msgConnectionNotFound = "Bankkoppeling niet gevonden."
+const (
+	msgConnectionNotFound = "Bankkoppeling niet gevonden."
+	msgNoPublicURL        = "Vul eerst het publieke adres (public_url) in bij de add-on."
+)
 
 // bankTimeout bounds a link or a sync with the bank: a first sync fetches the
 // whole history, which can take longer than the server's write timeout.
@@ -28,8 +31,14 @@ func bankContext(w http.ResponseWriter, r *http.Request) (context.Context, conte
 }
 
 // redirectURL is the web page the bank sends the browser back to (analysis
-// 6.2), "" without public_url. Demo mode then uses the request's own origin.
+// 6.2), "" without public_url.
 func (s *Server) redirectURL(r *http.Request) string {
+	return s.returnURL(r, "/bankkoppelingen/terug")
+}
+
+// returnURL is the full address of a page of the web app, "" without public_url.
+// Demo mode then uses the request's own origin.
+func (s *Server) returnURL(r *http.Request, page string) string {
 	base := s.opts.PublicURL
 	if base == "" && s.opts.Demo {
 		scheme := "http"
@@ -41,7 +50,7 @@ func (s *Server) redirectURL(r *http.Request) string {
 	if base == "" {
 		return ""
 	}
-	return base + "/bankkoppelingen/terug"
+	return base + page
 }
 
 // bankReady answers 503 when bank linking is not wired up.
@@ -59,7 +68,7 @@ func (s *Server) bankFail(w http.ResponseWriter, r *http.Request, err error, not
 	case errors.Is(err, banklink.ErrUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "Enable Banking is nu niet bereikbaar. Probeer het later opnieuw.")
 	case errors.Is(err, banklink.ErrNoRedirectURL):
-		writeError(w, http.StatusServiceUnavailable, "unavailable", "Vul eerst het publieke adres (public_url) in bij de add-on.")
+		writeError(w, http.StatusServiceUnavailable, "unavailable", msgNoPublicURL)
 	default:
 		s.fail(w, r, err, notFound)
 	}

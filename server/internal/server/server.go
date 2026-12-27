@@ -22,6 +22,7 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/prices"
 	"github.com/BertVanBaelen/Saldo/server/internal/push"
 	"github.com/BertVanBaelen/Saldo/server/internal/ratelimit"
+	"github.com/BertVanBaelen/Saldo/server/internal/saxo"
 	"github.com/BertVanBaelen/Saldo/server/internal/till"
 )
 
@@ -62,6 +63,9 @@ type Options struct {
 	// Prices asks closing prices with each user's own key (2.0, docs/api.md,
 	// "Prices"); nil answers 503 on those routes.
 	Prices *prices.Service
+	// Broker signs users in at Saxo with their own app (2.0, docs/api.md, "Saxo");
+	// nil answers 503 on those routes.
+	Broker *saxo.Service
 	// Mailer sends the sign-in mails; nil means mail is not configured and
 	// the endpoints that need it answer 503.
 	Mailer mail.Sender
@@ -224,6 +228,11 @@ func (s *Server) routes() {
 	m.HandleFunc("PUT /api/prices/key", s.putPriceKey)
 	m.HandleFunc("DELETE /api/prices/key", s.deletePriceKey)
 	m.HandleFunc("GET /api/prices/lookup", s.getPriceLookup)
+	m.HandleFunc("GET /api/broker/saxo", s.getBroker)
+	m.HandleFunc("PUT /api/broker/saxo", s.putBroker)
+	m.HandleFunc("DELETE /api/broker/saxo", s.deleteBroker)
+	m.HandleFunc("POST /api/broker/saxo/login", s.postBrokerLogin)
+	m.HandleFunc("POST /api/broker/saxo/callback", s.postBrokerCallback)
 	m.HandleFunc("GET /api/transactions", s.listTransactions)
 	m.HandleFunc("GET /api/export", s.getExport)
 	m.HandleFunc("GET /api/reports/months", s.getReportMonths)

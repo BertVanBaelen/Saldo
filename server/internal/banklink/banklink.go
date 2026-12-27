@@ -27,6 +27,7 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/bank/enablebanking"
 	"github.com/BertVanBaelen/Saldo/server/internal/clock"
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
+	"github.com/BertVanBaelen/Saldo/server/internal/oauthstate"
 	"github.com/BertVanBaelen/Saldo/server/internal/secrets"
 )
 
@@ -101,7 +102,7 @@ type Service struct {
 	open   Opener
 	now    func() time.Time
 	log    *slog.Logger
-	states *states
+	states *oauthstate.States
 
 	mu      sync.Mutex
 	syncing map[int64]chan struct{} // connections being synced; closed when done
@@ -116,7 +117,7 @@ func New(db *sql.DB, box *secrets.Box, open Opener, now func() time.Time, log *s
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Service{db: db, box: box, open: open, now: now, log: log, states: &states{now: now}, syncing: map[int64]chan struct{}{}}
+	return &Service{db: db, box: box, open: open, now: now, log: log, states: oauthstate.New(now), syncing: map[int64]chan struct{}{}}
 }
 
 // connection is a provider_connections row with its sealed secrets.
@@ -257,7 +258,7 @@ func (s *Service) StartLink(ctx context.Context, viewer, connectionID int64, red
 	if redirectURL == "" {
 		return "", ErrNoRedirectURL
 	}
-	state := s.states.add(viewer, c.id)
+	state := s.states.Add(viewer, c.id)
 	u, err := client.StartAuth(ctx, c.aspsp, c.country, state, redirectURL, s.now().AddDate(0, 0, consentDays))
 	if err != nil {
 		return "", s.refusal("start authorisation", err,
@@ -303,7 +304,7 @@ type Skipped struct {
 // runs the first sync (SyncConnection), in the background: it can take
 // minutes. A failing first sync keeps the link; the connection shows "failed".
 func (s *Service) Complete(ctx context.Context, viewer int64, code, state string, now time.Time) (Linked, error) {
-	id, ok := s.states.take(state, viewer)
+	id, ok := s.states.Take(state, viewer)
 	if !ok || code == "" {
 		return Linked{}, apperr.Invalid(msgBadState)
 	}

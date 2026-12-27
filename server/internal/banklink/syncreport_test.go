@@ -44,7 +44,7 @@ func TestSyncReportIsPerAccountOnTheFakeBank(t *testing.T) {
 	ctx := context.Background()
 	svc, e := linkEnv(t, func(int64, string, []byte) (Client, error) { return fake.Client{Session: fake.SessionBert}, nil })
 	now := at(18, 10, 0)
-	linked, err := svc.Complete(ctx, 1, fake.DemoCode, svc.states.add(1, 1), now)
+	linked, err := svc.Complete(ctx, 1, fake.DemoCode, svc.states.Add(1, 1), now)
 	if err != nil || len(linked.Accounts) != 2 {
 		t.Fatalf("linked %+v, %v", linked, err)
 	}

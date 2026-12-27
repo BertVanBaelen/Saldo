@@ -38,7 +38,7 @@ Demo: Zichtrekening green, Spaarrekening orange, Reserve yellow, Gedeelde rekeni
   - **Naam** (label 14/600): input.
   - **Kleur**: radiogroup of 8 swatches, 40 px circles. The selected one has a 3 px `--text` ring and a check; all have an inset 2 px surface ring. Help: "Deze kleur zie je overal bij deze rekening: in lijsten, grafieken en labels."
   - **Minimumbuffer** (current accounts only): − / + buttons 44 px (step € 50, aria "€ 50 minder" / "€ 50 meer") around an input with a € prefix, Mono 16/500, centred, whole euros. Help: "Komt deze rekening onder dit bedrag, dan kleurt de planning geel. Onder € 0 wordt ze rood." For the shared account it starts "Komt de gedeelde rekening …" and adds "Geldt voor jou en Partner."
-  - Savings get a note on `--bg` instead: "Spaarrekeningen tellen niet mee als beschikbaar geld in je planning. Daarom hebben ze geen buffer."
+  - Savings get a note on `--bg` instead: "Spaarrekeningen en beleggingen tellen niet mee als beschikbaar geld in je planning. Daarom hebben ze geen buffer."
   - **Voorbeeld** strip on `--bg`: account label pill (16 px colour dot + name) and `−€ 86,42` in `--neg`.
   - Buttons Annuleren (ghost) · Opslaan (green), 48 px, radius 14. Saving shows the toast "<naam> opgeslagen". An empty name keeps the old name.
 

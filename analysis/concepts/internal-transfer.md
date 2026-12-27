@@ -1,6 +1,6 @@
 # Internal transfer and saved
 
-Analysis: 4.3, 4.4, 5.2 · Data: `transfer_override` (pairing itself is not stored) · Screens: [transacties](../screens/transacties.md), [overzicht](../screens/overzicht.md), [planning](../screens/planning.md) · Phases: [0.1-2](../../plan/v0.1-mockup/02-transacties-and-overzicht.md), [0.1-7](../../plan/v0.1-mockup/07-missing-designs.md), [0.6-3](../../plan/v0.6-shared-accounts/03-transfers-and-saved.md), [0.7-1](../../plan/v0.7-overview/01-reports-api.md), [0.8-0a](../../plan/v0.8-planning/00-saving-categories.md), [0.8-3](../../plan/v0.8-planning/03-forecast-engine.md)
+Analysis: 4.3, 4.4, 5.2 · Data: `transfer_override` (pairing itself is not stored) · Screens: [transacties](../screens/transacties.md), [overzicht](../screens/overzicht.md), [planning](../screens/planning.md) · Phases: [0.1-2](../../plan/v0.1-mockup/02-transacties-and-overzicht.md), [0.1-7](../../plan/v0.1-mockup/07-missing-designs.md), [0.6-3](../../plan/v0.6-shared-accounts/03-transfers-and-saved.md), [0.7-1](../../plan/v0.7-overview/01-reports-api.md), [0.8-0a](../../plan/v0.8-planning/00-saving-categories.md), [0.8-3](../../plan/v0.8-planning/03-forecast-engine.md), [2.0](../../plan/v2.0-investments/README.md)
 
 ## Rules
 Evaluated **per viewer, at query time**. A transaction is an internal transfer for a user when:
@@ -9,7 +9,8 @@ Evaluated **per viewer, at query time**. A transaction is an internal transfer f
 
 Then:
 - Internal transfers are excluded from income and expenses in that user's combined views.
-- A transfer **to a savings account** is always shown as **saved** ("gespaard"), not as an expense and not hidden.
+- A transfer from a current account **to a savings account or an investment** is always shown as **saved** ("gespaard"), not as an expense and not hidden.
+- Recognised transfers to and from a savings account with an IBAN also move its balance until the next update, and are proposed there as your own money, so they never count as interest (2.0, [investment](investment.md)).
 - Your monthly transfer to the shared account is internal in Alles, but an outgoing item in Persoonlijk, shown as "Naar gedeelde rekening".
 - The other user's personal accounts are never used for matching, so no label reveals them.
 - The user can mark a transaction as "is a transfer" / "is not a transfer" [S], stored per user.
@@ -29,10 +30,10 @@ Whether a transfer is "internal" depends on which accounts a sum covers. A sum c
 
 So in Alles the € 450 contribution is left out, in Persoonlijk it is "Naar gedeelde rekening", in Gedeeld both contributions are income (€ 900), and per account each account counts its own transfers (the footnote "tellen per rekening mee, maar niet in het totaal samen"). Bilance history from before the shared account's history (for example 2020–2024) shows the contributions as "Naar gedeelde rekening" in Alles too, because the other half is not in Saldo. Transacties' own transfer flag and kind (0.6-3) do not change.
 
-Known limits (plan 0.7 README): the opposite-amount match is not one-to-one (an equal contribution imported without IBAN pairs with your own and is left out in Alles); sums use today's membership, so leaving or a partner leaving reclassifies history; a transfer to an investment account counts as saved in sums while Transacties labels it `internal`.
+Known limits (plan 0.7 README): the opposite-amount match is not one-to-one (an equal contribution imported without IBAN pairs with your own and is left out in Alles); sums use today's membership, so leaving or a partner leaving reclassifies history.
 
 ## In the design (Transacties)
-A transfer row shows its amount in `--text`, not red, and its detail has no category picker but the note "Overschrijving naar je spaarrekening. Telt als gespaard, niet als uitgave." Overzicht counts the € 200 per month to savings as "Gespaard".
+A transfer row shows its amount in `--text`, not red, and its detail has no category picker but the note "Overschrijving naar je spaarrekening of belegging. Telt als gespaard, niet als uitgave." Overzicht counts the € 200 per month to savings as "Gespaard".
 
 ## Dutch labels
 Kinds (label of the transaction, [1.3-2](../../plan/v1.3-app-features-and-transfers/02-clearer-transfer-wording.md), built 10 Dec 2026): "Tussen je eigen rekeningen" (note: "Je verplaatst eigen geld tussen twee van je rekeningen. Het telt niet mee in het totaal van Overzicht; per rekening zie je het wel."), "Gespaard", "Naar gedeelde rekening" (their notes keep the bank word "Overschrijving naar …").

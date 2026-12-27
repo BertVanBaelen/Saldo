@@ -132,7 +132,7 @@ function Accounts({ kind, value, rows }: { kind: 'savings' | 'investment'; value
                   {/* The balance of the accounts list, as on every other screen. */}
                   <span className="mono rk-row-amount">{eur(a.balance)}</span>
                 </span>
-                <span className="vm-row-line vm-row-line--wrap">
+                <span className="vm-row-line">
                   <span className={'rk-row-sub' + (sub.tone ? ' rk-sub--' + sub.tone : '')}>{sub.text}</span>
                   {earns(r) && <span className={'mono vm-gain' + (signed(total) || ' muted')}>{totalText(total, percentTenths, kind, totalUnknown)}</span>}
                 </span>

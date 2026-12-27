@@ -565,6 +565,26 @@ describe('Rekening · interest apart from what you put in', () => {
     expect(document.activeElement).toBe(own);
   });
 
+  it('says a date the server refuses at the date, and in general in a row, which has no date to choose', async () => {
+    const message = 'Kies vandaag of een dag in het verleden.';
+    const api = stubApi(plain);
+    api.setBalance.mockRejectedValue(new ApiError(400, 'invalid', message));
+    renderAt('/rekeningen/2');
+    const box = await update();
+    type(box, 'Saldo', '1.200');
+    await save(box);
+    const date = field(box, 'Datum');
+    await waitFor(() => expect(date.getAttribute('aria-invalid')).toBe('true'));
+    expect(document.getElementById(date.getAttribute('aria-describedby')!)!.textContent).toBe(message);
+    expect(document.activeElement).toBe(date);
+    expect(box.getAllByText(message)).toHaveLength(1);
+
+    const sheet = await tap(box, /2 okt 2026/);
+    type(sheet, 'Saldo', '1.100');
+    await save(sheet);
+    expect(await sheet.findByText(message)).toBeTruthy();
+  });
+
   it('refuses an amount it cannot read', async () => {
     const api = stubApi(plain);
     renderAt('/rekeningen/2');

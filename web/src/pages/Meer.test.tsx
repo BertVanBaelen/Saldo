@@ -32,6 +32,16 @@ describe('Meer · Onderdelen', () => {
   });
 });
 
+describe('Meer · Instellingen', () => {
+  it('names the prices too, in the order of the page itself', async () => {
+    stubApi();
+    renderAt('/meer');
+    await screen.findByRole('heading', { name: 'Meer' });
+    const row = within(document.querySelector('.mr-page') as HTMLElement).getByRole('link', { name: /^Instellingen/ });
+    expect(row.textContent).toContain('Profiel, toestellen, Enable Banking, koersen, gebruikers');
+  });
+});
+
 describe('Meer · tabs that do not fit in the bar', () => {
   const page = () => within(document.querySelector('.mr-page') as HTMLElement);
 

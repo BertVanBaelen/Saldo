@@ -217,7 +217,9 @@ function BalanceForm({ a, points, transfers, today, wait, onField, row, onSaved,
       },
       (x) => {
         const message = errorMessage(x);
-        fail(asksOwn && message.startsWith(OWN_NEEDED) ? { own: message } : { save: message });
+        if (asksOwn && message.startsWith(OWN_NEEDED)) fail({ own: message });
+        else if (!row && /^Kies vandaag/.test(message)) fail({ date: message });
+        else fail({ save: message });
       },
     );
   };

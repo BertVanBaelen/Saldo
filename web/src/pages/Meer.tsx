@@ -118,7 +118,7 @@ export function Meer() {
     { to: '/kassabon', icon: 'receipt', tile: 'var(--c2)', name: 'Kassabon koppelen', sub: 'PDF van een kassabon bij een betaling zoeken' },
   ];
   const app: Item[] = [
-    { to: '/instellingen', icon: 'sliders', tile: 'var(--c6)', ink: 'var(--text)', name: 'Instellingen', sub: 'Profiel, toestellen, Enable Banking, gebruikers' },
+    { to: '/instellingen', icon: 'sliders', tile: 'var(--c6)', ink: 'var(--text)', name: 'Instellingen', sub: 'Profiel, toestellen, Enable Banking, koersen, gebruikers' },
     { to: '/meldingen', icon: 'bell', tile: 'var(--c5)', name: 'Meldingen', sub: 'Push en e-mail, per soort' },
     { to: '/onderdelen', icon: 'grid', tile: 'var(--c3)', name: 'Onderdelen', sub: 'Wat je gebruikt en in welke volgorde' },
   ];

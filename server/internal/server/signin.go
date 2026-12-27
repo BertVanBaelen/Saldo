@@ -128,7 +128,8 @@ func rateLimited(w http.ResponseWriter, wait time.Duration, message string) {
 
 // audit writes an audit line; a failure is logged, never shown.
 func (s *Server) audit(r *http.Request, event string, user int64, detail string) {
-	if err := s.auth.Audit(r.Context(), event, user, deviceOf(r), clientIP(r), detail); err != nil {
+	// What it tells has happened, also when the browser has left.
+	if err := s.auth.Audit(context.WithoutCancel(r.Context()), event, user, deviceOf(r), clientIP(r), detail); err != nil {
 		s.log.ErrorContext(r.Context(), "audit log", "event", event, "error", err)
 	}
 }

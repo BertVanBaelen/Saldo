@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -21,8 +23,9 @@ const (
 	keepEvery  = time.Minute
 	renewAfter = 10 * time.Minute // or half of what the session can live, when that is less
 	accessLeft = 5 * time.Minute  // what a session that is asked for is still good for, at least
-	// Stopping waits for the call and the write of what is under way. With the ten
-	// seconds the requests get that stays under the 30 of the add-on (config.yaml).
+	// Stopping waits for the call and the write of what is under way, and for the
+	// write of an unlinking that waits for those. With the ten seconds the requests
+	// get that stays under the 30 of the add-on (config.yaml).
 	sessionTime = 8 * time.Second
 	storeTime   = 5 * time.Second
 )
@@ -85,8 +88,8 @@ func (s *Service) lock(user int64) (unlock func()) {
 	return m.(*sync.Mutex).Unlock
 }
 
-// begin announces a call whose answer has to be stored; call s.calls.Done after
-// that. False once Saldo is stopping.
+// begin announces work that must reach the database; call s.calls.Done after that.
+// False once Saldo is stopping.
 func (s *Service) begin() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -97,7 +100,7 @@ func (s *Service) begin() bool {
 }
 
 // Wait stops new calls for a session and waits for those under way, until what
-// they brought is stored. Call it before the database closes.
+// they brought is stored, and for unlinking. Call it before the database closes.
 func (s *Service) Wait() {
 	s.mu.Lock()
 	s.stopping = true
@@ -113,25 +116,25 @@ type link struct {
 	State   string
 	App     App
 	Session Session // empty unless State is on
-	// The session as it is stored, when it was made, and how long it lives.
-	sealed         []byte
-	renewed, until sql.NullString
+	// The key and the session as they are stored, when it was made, and how long it lives.
+	sealedKey, sealed []byte
+	renewed, until    sql.NullString
 }
 
 // link reads the user's link. errNoKey when there is none, it has no key, or
 // what it holds cannot be opened; then only the row is filled in.
 func (s *Service) link(ctx context.Context, user int64) (link, error) {
 	var l link
-	var key, secret []byte
+	var secret []byte
 	err := s.db.QueryRowContext(ctx, `SELECT id, account_id, state, app_key_enc, app_secret_enc, session_enc, renewed_at, session_until
-		FROM broker_links WHERE user_id = ?`, user).Scan(&l.ID, &l.Account, &l.State, &key, &secret, &l.sealed, &l.renewed, &l.until)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && key == nil {
+		FROM broker_links WHERE user_id = ?`, user).Scan(&l.ID, &l.Account, &l.State, &l.sealedKey, &secret, &l.sealed, &l.renewed, &l.until)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && l.sealedKey == nil {
 		return l, errNoKey
 	}
 	if err != nil {
 		return l, err
 	}
-	k, err1 := s.box.Open(key)
+	k, err1 := s.box.Open(l.sealedKey)
 	p, err2 := s.box.Open(secret)
 	session, err3 := []byte("{}"), error(nil)
 	if l.sealed != nil {
@@ -150,9 +153,10 @@ func (s *Service) link(ctx context.Context, user int64) (link, error) {
 type sealedSession Session
 
 // replace stores the session that comes after the one of l, or none: then the
-// link has ended. False when the link is no longer as l was read; nothing is
-// written then. A sealed session is never the same twice, also not when two are
-// made in one moment.
+// link has ended. False, and nothing written, when the link is no longer as l was
+// read: another session, another key (a link without a session has only that to tell
+// by), unlinked or deleted. What is sealed is never the same twice, also not the same
+// key saved again.
 func (s *Service) replace(ctx context.Context, l link, next *Session) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTime)
 	defer cancel()
@@ -167,7 +171,8 @@ func (s *Service) replace(ctx context.Context, l link, next *Session) (bool, err
 		renewed = sql.NullString{String: s.now().UTC().Format(time.RFC3339Nano), Valid: true}
 	}
 	res, err := s.db.ExecContext(ctx, `UPDATE broker_links SET state = ?, session_enc = ?, session_until = ?, renewed_at = ?
-		WHERE id = ? AND renewed_at IS ? AND session_enc IS ?`, state, sealed, until, renewed, l.ID, l.renewed, l.sealed)
+		WHERE id = ? AND app_key_enc IS ? AND renewed_at IS ? AND session_enc IS ?`,
+		state, sealed, until, renewed, l.ID, l.sealedKey, l.renewed, l.sealed)
 	if err != nil {
 		return false, err
 	}
@@ -197,7 +202,8 @@ func (s *Service) State(ctx context.Context, viewer int64) (State, error) {
 var shape = regexp.MustCompile(`^[!-~]{1,100}$`)
 
 // SaveApp asks Saxo whether it knows the app and stores it sealed, in place of the
-// one before and its session. After a refusal everything stays as it was.
+// one before and its session. After a refusal everything stays as it was, and so it
+// does when the browser leaves while Saxo is asked: nobody was told it is saved.
 func (s *Service) SaveApp(ctx context.Context, viewer int64, app App, redirect string) error {
 	app.Key, app.Secret = strings.TrimSpace(app.Key), strings.TrimSpace(app.Secret)
 	if !shape.MatchString(app.Key) || !shape.MatchString(app.Secret) {
@@ -228,8 +234,16 @@ func (s *Service) SaveApp(ctx context.Context, viewer int64, app App, redirect s
 
 // Remove wipes the viewer's key, secret and session. The row stays, so linking
 // again finds the account. It returns the link, 0 when there was nothing to wipe.
+// It may have to wait for a renewal: a browser that leaves, or Saldo stopping, does
+// not cut it off.
 func (s *Service) Remove(ctx context.Context, viewer int64) (int64, error) {
+	if !s.begin() {
+		return 0, ErrOffline
+	}
+	defer s.calls.Done()
 	defer s.lock(viewer)()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTime)
+	defer cancel()
 	var id int64
 	err := s.db.QueryRowContext(ctx, `UPDATE broker_links SET app_key_enc = NULL, app_secret_enc = NULL, session_enc = NULL,
 		session_until = NULL, renewed_at = NULL, state = 'off' WHERE user_id = ? AND state <> 'off' RETURNING id`, viewer).Scan(&id)
@@ -385,6 +399,13 @@ func (s *Service) round(ctx context.Context, started time.Time) {
 	var all sync.WaitGroup
 	for _, u := range users {
 		all.Go(func() {
+			defer func() {
+				// As a job that panics: it must not take Saldo down, here at every start. Not
+				// the value itself, which can hold what was being read.
+				if v := recover(); v != nil {
+					s.log.Error("saxo: a renewal panicked", "user", u, "panic", fmt.Sprintf("%T", v), "stack", string(debug.Stack()))
+				}
+			}()
 			if err := s.keepOne(ctx, u, started); err != nil && ctx.Err() == nil {
 				s.log.Error("saxo: session not kept", "user", u, "err", err)
 			}

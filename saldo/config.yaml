@@ -31,7 +31,8 @@ environment:
 backup: cold
 
 # Seconds to stop in (Home Assistant's own is 10): open requests get 10, and a Saxo
-# session that is being renewed has to be stored, at most 13 more.
+# session that is being renewed has to be stored, and wiped again for a user who
+# unlinks at that moment: at most 18 more.
 timeout: 30
 
 options:

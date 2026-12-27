@@ -1463,16 +1463,16 @@ These errors are the same on every route:
 
 `sessionUntil` is `null` unless `on`. `accountId` is the account of the link, `null` until there is one; it stays after unlinking. `redirectUrl` is `null` without `public_url`.
 
-`PUT` takes `{"key": "…", "secret": "…"}`, the App Key and App Secret (spaces and line ends around them are dropped), asks Saxo whether it knows that key with this address to return to, and answers as `GET` with state `new`. A saved key replaces the one before **and its session**; the account stays. After any refusal nothing is stored and the link that was there goes on. The secret cannot be checked here: a wrong one shows in the callback. Limit: 10 per user per hour. Each of these is `400 invalid`:
+`PUT` takes `{"key": "…", "secret": "…"}`, the App Key and App Secret (spaces and line ends around them are dropped), asks Saxo whether it knows that key with this address to return to, and answers as `GET` with state `new`. A saved key replaces the one before **and its session**; the account stays. After any refusal nothing is stored and the link that was there goes on. The secret cannot be checked here: a wrong one shows in the callback. It can ask both hosts, one after the other, so the answer can take up to about 30 seconds; a browser that leaves while Saxo is asked has saved nothing. Limit: 10 per user per hour. Each of these is `400 invalid`:
 
 | Message | When |
 |---|---|
-| "Vul de App Key en het App Secret van je Saxo-app in." | one is empty, longer than 100 characters, or holds a space; Saxo is not asked |
+| "Vul de App Key en het App Secret van je Saxo-app in." | one is empty, longer than 100 characters, or holds anything but the printable characters of ASCII (so no space, accent or typographic dash); Saxo is not asked |
 | "Dit is de sleutel van je testapp. Neem de App Key en het App Secret van je Live-app." | only Saxo's test environment knows the key |
 | "Saxo kent deze sleutel niet. Kopieer de App Key van je Live-app opnieuw." | neither knows it, or the test environment gives no answer |
 | "Bij je app staat een ander terugkeeradres. Zet daar precies dit adres: <redirectUrl>" | the app has another address registered |
 
-`DELETE` unlinks: it wipes the key, the secret and the session and keeps the account; `204`, also when there was no link. A renewal under way ends first, so this can take some seconds. Audit event `broker_link_removed`.
+`DELETE` unlinks: it wipes the key, the secret and the session and keeps the account; `204`, also when there was no link. A renewal under way ends first, so this can take some seconds; it is done, and in the audit log, also when the browser does not wait for it. Audit event `broker_link_removed`.
 
 #### `POST /api/broker/saxo/login`
 No body. Answers `200 {"url": "https://…"}`, Saxo's sign-in page, with a random `state` that is kept as that of a bank link: for this viewer only, once, within 15 minutes, gone after a restart. `400 invalid` "Vul eerst de App Key en het App Secret van je Saxo-app in bij Instellingen." without a key. Limit: 10 per user per hour.

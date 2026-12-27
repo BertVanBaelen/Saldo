@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -127,6 +129,23 @@ func TestBroker(t *testing.T) {
 	e.noLeaks("the log", e.logs.String())
 	if strings.Contains(e.logs.String(), state) {
 		t.Error("the log holds a state")
+	}
+}
+
+// Unlinking is done and in the audit log, also when the browser did not wait for it.
+func TestBrokerUnlinkedByABrowserThatLeft(t *testing.T) {
+	e := newBankEnv(t)
+	e.saveSaxo(e.bert)
+	gone, leave := context.WithCancel(context.Background())
+	leave()
+	r := httptest.NewRequestWithContext(gone, "DELETE", "/api/broker/saxo", nil)
+	r.Header.Set("X-Test-User", id(e.bert))
+	e.h.ServeHTTP(httptest.NewRecorder(), r)
+	if n := e.count(`SELECT COUNT(*) FROM broker_links WHERE state = 'off' AND app_key_enc IS NULL AND app_secret_enc IS NULL`); n != 1 {
+		t.Error("the link is still there")
+	}
+	if n := e.count(`SELECT COUNT(*) FROM audit_log WHERE event = 'broker_link_removed' AND user_id = ?`, e.bert); n != 1 {
+		t.Errorf("%d audit lines, want 1", n)
 	}
 }
 

@@ -170,6 +170,37 @@ func (f *fixture) asks(what, want string) {
 	}
 }
 
+// beside runs do next to the test and returns when it is done, or cannot go on: it
+// waits for the turn of its user, or for what is under way. The channel closes when
+// it is done. Only the stacks tell that a goroutine waits for a lock.
+func (f *fixture) beside(do func()) <-chan struct{} {
+	done, id := make(chan struct{}), make(chan string, 1)
+	go func() {
+		defer close(done)
+		own := make([]byte, 64) // "goroutine 12 [running]: ..."
+		id <- strings.Fields(string(own[:runtime.Stack(own, false)]))[1]
+		do()
+	}()
+	own, buf := "goroutine "+<-id+" [sync.", make([]byte, 1<<20)
+	for limit := time.Now().Add(20 * time.Second); ; runtime.Gosched() {
+		select {
+		case <-done:
+			return done
+		default:
+		}
+		for g := range strings.SplitSeq(string(buf[:runtime.Stack(buf, true)]), "\n\n") {
+			if strings.HasPrefix(g, own+"Mutex.Lock") && strings.Contains(g, "saxo.(*Service).lock(") ||
+				strings.HasPrefix(g, own+"WaitGroup.Wait") && strings.Contains(g, "saxo.(*Service).Wait(") {
+				return done
+			}
+		}
+		if time.Now().After(limit) {
+			f.t.Error("it neither ends nor waits")
+			return done
+		}
+	}
+}
+
 func (f *fixture) refused(what string, err error, message string) {
 	f.t.Helper()
 	var invalid *apperr.InvalidError
@@ -305,7 +336,7 @@ func TestRenewOneAtATime(t *testing.T) {
 	var all sync.WaitGroup
 	all.Go(func() { f.round(ctx, started) })
 	<-entered // the renewal is at Saxo: the others come in the meantime
-	all.Go(func() {
+	fetched := f.beside(func() {
 		if s, err := f.Session(ctx, bert); err != nil || !s.AccessUntil.After(t0.Add(30*time.Minute)) {
 			t.Errorf("a fetch got a session until %v, %v", s.AccessUntil, err)
 		}
@@ -317,6 +348,7 @@ func TestRenewOneAtATime(t *testing.T) {
 		}
 	})
 	close(gate)
+	<-fetched
 	all.Wait()
 	f.asks("all at once", "refresh_token authorization_code")
 	f.wants("all at once", bert, "on", f.saxo.works(liveKey))
@@ -370,6 +402,18 @@ func TestLateRenewal(t *testing.T) {
 	other := f.box.Seal([]byte(`"another"`))
 	late("signed in again", func() { f.exec(`UPDATE broker_links SET session_enc = ?`, other) })
 	f.wants("signed in again", bert, "on", "another")
+
+	// A first sign-in has no session to compare with: the key tells.
+	for what, meanwhile := range map[string]struct{ state, do string }{
+		"another key, late": {"new", `UPDATE broker_links SET app_key_enc = x'01'`},
+		"unlinked, late":    {"off", `UPDATE broker_links SET state = 'off', app_key_enc = NULL, app_secret_enc = NULL`},
+	} {
+		f.save(bert)
+		state := f.login(bert)
+		f.saxo.during = func(string, string) { f.saxo.during = nil; f.exec(meanwhile.do) }
+		f.refused(what, f.Complete(ctx, bert, code, state, back), msgState)
+		f.wants(what, bert, meanwhile.state, "")
+	}
 	f.exec(`UPDATE broker_links SET account_id = 7`)
 	late("the account deleted", func() { f.exec(`DELETE FROM accounts`) })
 	late("the user deleted", func() { f.exec(`DELETE FROM users WHERE id = 1`) })
@@ -399,15 +443,14 @@ func TestStopWaits(t *testing.T) {
 		}
 	}
 	stop()
-	go func() { // Saxo answers only when Wait has begun
-		for stopping := false; !stopping; runtime.Gosched() {
-			f.mu.Lock()
-			stopping = f.stopping
-			f.mu.Unlock()
-		}
-		close(gate)
-	}()
-	f.Wait()
+	waited := f.beside(f.Wait)
+	select {
+	case <-waited:
+		t.Error("Wait does not wait")
+	default:
+	}
+	close(gate)
+	<-waited
 	for _, user := range []int64{bert, partner} {
 		l, err := f.link(ctx, user)
 		if err != nil || l.Session.Refresh == "" || !l.Session.AccessUntil.Equal(t0.Add(21*time.Minute)) {
@@ -424,6 +467,66 @@ func TestStopWaits(t *testing.T) {
 		t.Errorf("a sign-in after the stop: %v", err)
 	}
 	f.asks("after the stop", "")
+	if _, err := f.Remove(ctx, bert); !errors.Is(err, ErrOffline) {
+		t.Errorf("unlinking after the stop: %v", err)
+	}
+}
+
+// Unlinking that waits for its turn is work under way as well.
+func TestStopWaitsForUnlinking(t *testing.T) {
+	f := newFixture(t)
+	f.signedIn(bert)
+	unlock := f.lock(bert)
+	removed := f.beside(func() {
+		if _, err := f.Remove(ctx, bert); err != nil {
+			t.Error(err)
+		}
+	})
+	waited := f.beside(f.Wait)
+	select {
+	case <-waited:
+		t.Error("Wait does not wait for it")
+	default:
+	}
+	unlock()
+	<-waited
+	f.wants("stopped", bert, "off", "")
+	<-removed
+}
+
+// A panic in the turn of one user stops neither the others nor Saldo, leaves no lock
+// behind, and its text stays out of the log.
+func TestPanic(t *testing.T) {
+	f := newFixture(t)
+	f.signedIn(bert, partner)
+	before := f.saxo.works(partnerKey)
+	real := f.c
+	f.c = panics{real}
+	f.at(10)
+	f.round(ctx, started)
+	if now := f.saxo.works(partnerKey); now == before {
+		t.Error("the other user is not renewed")
+	} else {
+		f.wants("the other user", partner, "on", now)
+	}
+	if !strings.Contains(f.log.String(), "panicked") {
+		t.Error("the panic is not in the log")
+	}
+	f.c = real
+	f.asks("a panic", "refresh_token")
+	f.round(ctx, started)
+	f.asks("after a panic", "refresh_token")
+	f.wants("after a panic", bert, "on", f.saxo.works(liveKey))
+}
+
+// panics is a Client that fails badly on one app.
+type panics struct{ Client }
+
+func (c panics) Renew(ctx context.Context, app App, s Session) (Session, error) {
+	if app.Key == liveKey {
+		panic("cannot read " + s.Refresh)
+	}
+	return c.Client.Renew(ctx, app, s)
 }
 
 func TestSessionEnds(t *testing.T) {
@@ -574,23 +677,63 @@ func TestReturn(t *testing.T) {
 	f.save(bert)
 	f.saxo.asked()
 	bad("another link than it began with", bert, code, state)
-	entered := make(chan struct{})
-	f.saxo.during = func(string, string) { close(entered) }
-	state = f.login(bert)
-	both.Go(func() {
-		if err := f.Complete(ctx, bert, code, state, back); err != nil {
-			t.Error(err)
+}
+
+// Another key, or unlinking, while Saxo is asked for the first session: it waits for
+// its turn, and what it leaves is what stays.
+func TestFirstSignInAndMeanwhile(t *testing.T) {
+	other := App{Key: partnerKey, Secret: "x"}
+	for what, c := range map[string]struct {
+		state string
+		do    func(f *fixture) error
+	}{
+		"another key": {"new", func(f *fixture) error { return f.SaveApp(ctx, bert, other, back) }},
+		"unlinking":   {"off", func(f *fixture) error { _, err := f.Remove(ctx, bert); return err }},
+	} {
+		f := newFixture(t)
+		f.save(bert)
+		state := f.login(bert)
+		var done <-chan struct{}
+		f.saxo.during = func(string, string) { // Saxo answers when the other one is done, or waits
+			done = f.beside(func() {
+				if err := c.do(f); err != nil {
+					t.Errorf("%s: %v", what, err)
+				}
+			})
 		}
-	})
-	<-entered
-	if err := f.SaveApp(ctx, bert, App{Key: partnerKey, Secret: "x"}, back); err != nil {
+		if err := f.Complete(ctx, bert, code, state, back); err != nil {
+			t.Errorf("%s did not wait for the sign-in: %v", what, err)
+		}
+		<-done
+		f.wants(what, bert, c.state, "")
+		if l, err := f.link(ctx, bert); c.state == "new" && (err != nil || l.App != other) {
+			t.Errorf("%s is not the one that stays: %v", what, err)
+		}
+	}
+}
+
+// The code works once: a browser that leaves while Saxo is asked cuts nothing off.
+func TestBrowserLeavesSigningIn(t *testing.T) {
+	f := newFixture(t)
+	f.save(bert)
+	state := f.login(bert)
+	run, leave := context.WithCancel(ctx)
+	f.c = leaves{f.c, leave}
+	if err := f.Complete(run, bert, code, state, back); err != nil {
 		t.Error(err)
 	}
-	both.Wait()
-	f.wants("a new key while signing in", bert, "new", "")
-	if l, err := f.link(ctx, bert); err != nil || l.App != (App{Key: partnerKey, Secret: "x"}) {
-		t.Errorf("a new key while signing in is not the one that stays: %v", err)
-	}
+	f.wants("the browser left", bert, "on", f.saxo.works(liveKey))
+}
+
+// leaves is a Client whose user is gone as soon as it is asked for a session.
+type leaves struct {
+	Client
+	leave func()
+}
+
+func (c leaves) Exchange(ctx context.Context, app App, code, redirect string) (Session, error) {
+	c.leave()
+	return c.Client.Exchange(ctx, app, code, redirect)
 }
 
 func TestRemove(t *testing.T) {
@@ -612,7 +755,8 @@ func TestRemove(t *testing.T) {
 		t.Errorf("without an address to return to: %v", err)
 	}
 
-	// While a renewal is under way: it is wiped after that.
+	// While a renewal is under way: it is wiped after that, also when the browser
+	// does not wait for it.
 	f.at(10)
 	entered, gate := make(chan struct{}), make(chan struct{})
 	f.saxo.during = func(_, key string) {
@@ -621,16 +765,19 @@ func TestRemove(t *testing.T) {
 			<-gate
 		}
 	}
-	var both sync.WaitGroup
-	both.Go(func() { f.round(ctx, started) })
+	var renewal sync.WaitGroup
+	renewal.Go(func() { f.round(ctx, started) })
 	<-entered
-	both.Go(func() {
-		if id, err := f.Remove(ctx, bert); err != nil || id != before.ID {
+	run, leave := context.WithCancel(ctx)
+	removed := f.beside(func() {
+		if id, err := f.Remove(run, bert); err != nil || id != before.ID {
 			t.Errorf("remove: %d, %v; want %d", id, err, before.ID)
 		}
 	})
+	leave()
 	close(gate)
-	both.Wait()
+	<-removed
+	renewal.Wait()
 	f.saxo.during = nil
 	f.wants("removed", bert, "off", "")
 	f.wants("someone else's", partner, "on", f.saxo.works(partnerKey))

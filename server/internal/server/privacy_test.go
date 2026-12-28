@@ -75,7 +75,7 @@ var (
 		"7193",                                                                                                    // the masked IBAN of the contributor Bert added: the creator and the manager only
 		"Geheimvriend", "vriend-bert@example.com", "7215", "Geheimkassabon", "Geheimbrood", "Geheimkassa-uitgave", // receivables (1.1-5): a person and e-mail of his, and the masked sender learned for the person
 		"2026-03-07", "Geheimfonds", // prices (2.0): the last round of his key, and what he looked up
-		"2026-03-08",                           // Saxo (2.0): until when his session lives
+		"2026-03-08", "Geheimoptie", // Saxo (2.0): until when his session lives, and what a fetch left out
 		"Geheime effecten", "626262", "626363"} // his ETF: the account, what it is worth and what it cost
 	partnerSecrets = []string{"Eigen rekening", "7061", "Werkgever BV", "246000", "143215", "Potje Partner", "770707", "Partnerbakker",
 		"partner-geheim.csv", "Partnergeheim", "Partnerwinkel", "0082", "Partnerloon", "Partnercat", "Partnerzaak",
@@ -120,6 +120,7 @@ func newWorld(t *testing.T) *world {
 	w.exec(`UPDATE users SET price_day = '2026-03-07', price_outcome = 'limit' WHERE id = ?`, w.bert)
 	// Bert is signed in at Saxo (2.0), Partner never was.
 	e.saveSaxo(w.bert)
+	e.saxo.Report = []ledger.BrokerTrade{{ID: "1", Name: "Geheimoptie", Kind: "buy", Date: "2026-11-17", Unusable: true}}
 	w.ok(w.bert, "POST", "/api/broker/saxo/callback", saxoReturn(e.loginSaxo(w.bert)), 200)
 	w.exec(`UPDATE broker_links SET session_until = '2026-03-08T09:10:11Z'`)
 	e.prices.Prices = map[string][]wealth.Close{"GEHM.AS": {{Date: "2026-11-17", Price: 62626200}}}
@@ -633,7 +634,7 @@ func privacyRows() []privacyRow {
 		{"POST /api/accounts", "own", "a manual account of the viewer; another user's IBAN joins nothing and is not refused", func(w *world) []probe {
 			return []probe{{as: "partner", method: "POST", path: "/api/accounts", body: `{"name":"Zijn spaarpot","type":"savings","iban":"BE83 3630 1234 5615"}`, status: 201,
 				verify: func(t *testing.T, w *world) {
-					if n := w.int(`SELECT COUNT(*) FROM account_access WHERE user_id = ?`, w.bert); n != 4 {
+					if n := w.int(`SELECT COUNT(*) FROM account_access WHERE user_id = ?`, w.bert); n != 5 { // with the one of his link at Saxo
 						t.Errorf("Bert holds %d accounts", n)
 					}
 				}}}

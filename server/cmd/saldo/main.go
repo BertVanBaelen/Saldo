@@ -267,6 +267,7 @@ func serve() error {
 	// Demo mode has no real connections to sync at night, and tells nobody.
 	if !cfg.Demo {
 		sched.Every(10*time.Minute, "bank-sync", links.Nightly)
+		sched.Every(10*time.Minute, "saxo", broker.Nightly) // before prices: those are asked for what is held
 		// Every 15 minutes the dispatcher's triggers (bank reminders, the 07:00
 		// planning warnings, joins, invitations, contributions, the 19:00
 		// digest, ...) decide what is due at now; the log keeps every message
@@ -289,7 +290,7 @@ func serve() error {
 	}
 	defer func() {
 		stopJobs()
-		broker.Wait() // a session on its way from Saxo is stored: the one before it is worth nothing any more
+		broker.Wait() // a session on its way from Saxo is stored: the one before it is worth nothing any more; a fetch is cut off
 		<-jobsDone    // before the database closes
 		if aiStep != nil {
 			aiStep.Wait()

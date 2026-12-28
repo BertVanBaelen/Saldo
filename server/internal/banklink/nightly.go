@@ -10,7 +10,8 @@ import (
 // The nightly sync (analysis 4.1): banks allow about four background calls
 // a day, so at most maxBackground attempts per connection per day, starting
 // at nightlyHour (Brussels). A failed attempt is retried after retryAfter,
-// doubling: 30 minutes, 1 hour (the cap is reached before 2 hours).
+// doubling: 30 minutes, 1 hour (the cap is reached before 2 hours). The rule of
+// the night has twins in prices/nightly.go and saxo/fetch.go: change all three.
 const (
 	nightlyHour   = 4
 	maxBackground = 3

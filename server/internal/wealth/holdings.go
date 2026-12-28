@@ -60,6 +60,22 @@ func Amount(quantity, price int64) int64 {
 	return int64(cents)
 }
 
+// PriceOf is Amount the other way round: the price per piece of what a quantity
+// cost, half up. Nothing or less is 0; more than fits is the largest price there is.
+func PriceOf(quantity, amount int64) int64 {
+	if quantity <= 0 || amount <= 0 {
+		return 0
+	}
+	hi, lo := bits.Mul64(uint64(amount), amountUnit)
+	lo, carry := bits.Add64(lo, uint64(quantity)/2, 0)
+	hi += carry
+	if hi >= uint64(quantity) { // the outcome is 2^64 or more
+		return math.MaxInt64
+	}
+	price, _ := bits.Div64(hi, lo, uint64(quantity))
+	return int64(min(price, math.MaxInt64))
+}
+
 // own is what the trade adds to the own money.
 func (t Trade) own() int64 {
 	if t.Sell {

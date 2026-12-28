@@ -143,7 +143,7 @@ func (e EODHD) Search(ctx context.Context, key, text string) ([]Listing, error) 
 	now := today()
 	var out []Listing
 	for _, r := range rows {
-		l := Listing{ISIN: r.ISIN, Code: r.Code + "." + r.Exchange, Name: clean(r.Name), Currency: r.Currency}
+		l := Listing{ISIN: r.ISIN, Code: r.Code + "." + r.Exchange, Name: Clean(r.Name), Currency: r.Currency}
 		if !codeShape.MatchString(l.Code) {
 			continue
 		}
@@ -193,8 +193,8 @@ func pastDay(s, today string) bool {
 	return err == nil && s <= today
 }
 
-// clean strips control characters of a name and cuts it.
-func clean(name string) string {
+// Clean strips control characters of a name from outside and cuts it.
+func Clean(name string) string {
 	r := []rune(strings.Map(func(r rune) rune {
 		if unicode.Is(unicode.C, r) {
 			return -1

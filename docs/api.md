@@ -1361,8 +1361,8 @@ The purchases and sales of an investment with `"tracking": "positions"`. A quant
 - `value`, `own`, `growth` and `percentTenths` are over the whole life of the position, whatever was sold: with `quantity` 0 it is sold, worth 0, and `growth` is what it earned. The positions add up to the account's `balance` and to `value`, `own` and `total` of its growth.
 - `price` is the last price known, of `priceDate` (`null` when there is none), only to show: **`value` is not always `quantity` × `price`**. Pieces entered at € 0 (a split) count from the first price of their day or later, so until then the position is worth what it was.
 - `closeDate` is the day of the newest **closing price** of this ETF or share, `null` without one; `priceDate` can be later, that of an own purchase or sale. So it tells how long there has been no new price.
-- `trades` are oldest first, on one day purchases before sales. `kind` is `buy` or `sell`, `amount` the quantity at the price without `costs`. `origin` is `typed` for now.
-- `priced` is `false`, and `isin`, `price` and `priceDate` `null`, while no price is linked; `brokerQuantity` is what the broker counts. Neither happens yet with typed purchases.
+- `trades` are oldest first, on one day purchases before sales. `kind` is `buy` or `sell`, `amount` the quantity at the price without `costs`. `origin` is `typed`, `saxo` (came in by itself) or `opening` (a "Beginstand": what was held before the first day Saxo tells about, see "Saxo").
+- `priced` is `false`, and `isin`, `price` and `priceDate` `null`, while no price is linked; `exchange` is empty then. So it is with what comes from Saxo until its price is linked, and `value` is then the own money of what is left. `brokerQuantity` is what Saxo counted at the last good fetch, and shows a difference when it is not `quantity`: `0` when it is no longer there, `null` for what was typed, after unlinking, and when Saxo's count could not be read. `quantity` can be below 0 when a purchase is missing; `value` is 0 then.
 - `prices`: `configured` and `outcome` as `GET /api/prices/key`, of the viewer's own key; `newest` is the newest closing price of what is still held, `since` the first one of the account (both `null` without any).
 
 `404` for an account the viewer cannot see, `400` "Deze rekening houdt geen ETF's of aandelen bij." for another kind.
@@ -1433,11 +1433,20 @@ What an ISIN is, shown before a purchase is saved:
 `price` is the last closing price in **hundredths of a cent** and `date` its day. `exchange` is a name to show ("Euronext Amsterdam", "Xetra", "Euronext Parijs", "Euronext Brussel", "Borsa Italiana"), or the service's abbreviation for any other. It is the listing in euro with exactly this ISIN and a price of at most 10 days old, the exchanges in that order. Costs **one call**; the answer, also "no listing", is remembered for the viewer for an hour and then costs none, until their key is replaced or removed. `400 invalid` "Dit is geen geldige ISIN. Kijk ze na op je overzicht." for a wrong shape or check digit (no call), `400 invalid` "Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde." without such a listing; a new purchase answers this too when the service refuses the closing prices of that one ETF. Limit: 20 requests per user per hour, together with saving a key and with purchases that ask the service (`429 rate_limited`).
 
 ### Saxo
-The user signs in at the broker Saxo once and Saldo keeps that session alive (`server/internal/saxo`), with the user's **own app** at Saxo: a live app that can only read. One link per user. The app's key and secret and the session are stored sealed with `internal/secrets`, never returned, logged or put in an error; only the address of Saxo's sign-in page, which `login` gives to the user's own browser, holds the key. Saldo only reads at Saxo: it has no call of Saxo's order service, and a test guards that. The two hosts it asks are `https://live.logonvalidation.net` to sign in and, only to say what is wrong with a key, `https://sim.logonvalidation.net`.
+The user signs in at the broker Saxo once and Saldo keeps that session alive (`server/internal/saxo`), with the user's **own app** at Saxo: a live app that can only read. One link per user. The app's key and secret and the session are stored sealed with `internal/secrets`, never returned, logged or put in an error; only the address of Saxo's sign-in page, which `login` gives to the user's own browser, holds the key. Saldo only reads at Saxo: it has no call of Saxo's order service, and a test guards that. The hosts it asks are `https://live.logonvalidation.net` to sign in, `https://gateway.saxobank.com` for what was bought and sold and, only to say what is wrong with a key, `https://sim.logonvalidation.net`.
 
 **The address to return to** is the web page `<public_url>/instellingen/saxo/terug?code=…&state=…`, for the same reason as with the bank (see "Bank link"); the page calls `POST /api/broker/saxo/callback`. The user registers that address with their app at Saxo.
 
 **Staying signed in.** A session lasts about an hour and every renewal replaces it. Saldo renews each session every 10 minutes (sooner when Saxo gives it less than 20 minutes), and at once after a start, apart from the nightly jobs and for all users at the same time. There is one renewal at a time per link, and never one next to a sign-in or an unlinking; the new session is stored before it is used, and stopping Saldo waits for that. Without an answer (no connection, `429`, a server error, anything that is not Saxo's JSON) it tries again every minute until the session is past its time. A no of Saxo (`400`, `401` or `403` with its JSON error) ends the session at once. Either way the state becomes `ended`: the key stays, and the user signs in again.
+
+**What comes in by itself.** Right after a sign-in, and outside demo mode once a night, Saldo reads the user's open positions and Saxo's report of trades and puts them on an investment account "Saxo" with `"tracking": "positions"`, which the first good fetch makes. All of a fetch is stored, or nothing.
+- **The night** is as that of the bank and the prices: a job checks every 10 minutes and fetches once it is past 04:00 (Brussels), at most 3 times a night without an answer, 30 minutes and an hour apart. A fetch after a sign-in counts as that of the night. There is one fetch at a time per user; one for a link that was removed, or got another key, in the meantime is dropped.
+- **How far back:** the first time a year at a time, at most 30, until two years in a row are empty that began before the oldest thing still held. Later from 7 days before the last good fetch: within those days a trade follows what Saxo changes or cancels (typed costs stay). A trade that is missing from the report while Saxo still counts its pieces stays.
+- **Purchases and sales only,** of shares, ETFs, ETCs, ETNs and funds, for the amount **booked in euro**, costs included; `price` is that amount per piece and `costs` is 0. Anything else (an option, a transfer of pieces, a row without an amount in euro) changes nothing, and its name goes into `skipped`.
+- **"Beginstand"** (`origin` `opening`), only at the first fetch and only when it is sure that Saxo's report does not go back far enough: something held was bought before it begins, or its first trade is a sale. It is priced at the first known price after it, or 0.
+- **The report is made once a day.** A purchase of the last 3 days that is not in it yet is left out of `brokerQuantity` too; a sale that is not in it yet shows as a difference until it is.
+- **Another user of Saxo** on the same link is not noticed: what was held stays and is 0 at Saxo. To change user, delete the account "Saxo" (`DELETE /api/accounts/{id}`, which removes the link as well) and start again.
+- What was typed on that account while there was no link is replaced by the next good fetch.
 
 These errors are the same on every route:
 
@@ -1451,7 +1460,8 @@ These errors are the same on every route:
 #### `GET`, `PUT` and `DELETE /api/broker/saxo`
 `GET` answers the viewer's own link:
 ```json
-{"state": "on", "accountId": 9, "sessionUntil": "2026-12-27T11:00:00+01:00", "redirectUrl": "https://…/instellingen/saxo/terug"}
+{"state": "on", "accountId": 9, "sessionUntil": "2026-12-27T11:00:00+01:00", "lastFetch": "2026-12-27T04:00:12+01:00", "fetching": false,
+ "fetchError": null, "skipped": ["Fonds Wereld (TransferIn)"], "redirectUrl": "https://…/instellingen/saxo/terug"}
 ```
 
 | `state` | The link |
@@ -1461,7 +1471,11 @@ These errors are the same on every route:
 | `on` | signed in; `sessionUntil` is when the session would end without a renewal |
 | `ended` | sign in again |
 
-`sessionUntil` is `null` unless `on`. `accountId` is the account of the link, `null` until there is one; it stays after unlinking. `redirectUrl` is `null` without `public_url`.
+`sessionUntil` is `null` unless `on`. `accountId` is the account of the link, `null` until there is one; it stays after unlinking, as do `lastFetch` and `skipped`.
+- `lastFetch` is the last good fetch, `null` before the first. `fetching` is `true` while one is under way; ask again until it is `false`.
+- `fetchError` is `offline` when the last fetch got no usable answer (the account is as it was, and `lastFetch` that of the one before), else `null`; always `null` unless `on`. A session that ended is no error here: the state says so.
+- `skipped` names what Saldo left out, each name once, at most 50, with Saxo's word for another kind of row; `[]` without any. It only grows, until the account is deleted.
+- `redirectUrl` is `null` without `public_url`.
 
 `PUT` takes `{"key": "…", "secret": "…"}`, the App Key and App Secret (spaces and line ends around them are dropped), asks Saxo whether it knows that key with this address to return to, and answers as `GET` with state `new`. A saved key replaces the one before **and its session**; the account stays. After any refusal nothing is stored and the link that was there goes on. The secret cannot be checked here: a wrong one shows in the callback. It can ask both hosts, one after the other, so the answer can take up to about 30 seconds; a browser that leaves while Saxo is asked has saved nothing. Limit: 10 per user per hour. Each of these is `400 invalid`:
 
@@ -1472,13 +1486,13 @@ These errors are the same on every route:
 | "Saxo kent deze sleutel niet. Kopieer de App Key van je Live-app opnieuw." | neither knows it, or the test environment gives no answer |
 | "Bij je app staat een ander terugkeeradres. Zet daar precies dit adres: <redirectUrl>" | the app has another address registered |
 
-`DELETE` unlinks: it wipes the key, the secret and the session and keeps the account; `204`, also when there was no link. A renewal under way ends first, so this can take some seconds; it is done, and in the audit log, also when the browser does not wait for it. Audit event `broker_link_removed`.
+`DELETE` unlinks: it wipes the key, the secret and the session and keeps the account with its purchases and sales (their `brokerQuantity` becomes `null`); `204`, also when there was no link. A renewal under way ends first, so this can take some seconds; it is done, and in the audit log, also when the browser does not wait for it. Audit event `broker_link_removed`.
 
 #### `POST /api/broker/saxo/login`
 No body. Answers `200 {"url": "https://…"}`, Saxo's sign-in page, with a random `state` that is kept as that of a bank link: for this viewer only, once, within 15 minutes, gone after a restart. `400 invalid` "Vul eerst de App Key en het App Secret van je Saxo-app in bij Instellingen." without a key. Limit: 10 per user per hour.
 
 #### `POST /api/broker/saxo/callback`
-Body `{"code": "…", "state": "…"}`. Answers as `GET`, with state `on`. Two sign-ins at once both work; the last one stays. An unknown, used, expired or someone else's state, no code, or a link that was removed in the meantime: `400 invalid` "Deze aanmelding is verlopen of ongeldig. Begin opnieuw." (posting the same code twice too, and the link stays `on`). When Saxo refuses the code or the secret: `400 invalid` "Saxo aanvaardt deze aanmelding niet. Kijk het App Secret van je app na en begin opnieuw."; a session that was there stays. A state is spent by any attempt.
+Body `{"code": "…", "state": "…"}`. Answers as `GET`, with state `on`, and starts a fetch (`fetching` is `true`), which goes on when the browser leaves. Two sign-ins at once both work; the last one stays. An unknown, used, expired or someone else's state, no code, or a link that was removed in the meantime: `400 invalid` "Deze aanmelding is verlopen of ongeldig. Begin opnieuw." (posting the same code twice too, and the link stays `on`). When Saxo refuses the code or the secret: `400 invalid` "Saxo aanvaardt deze aanmelding niet. Kijk het App Secret van je app na en begin opnieuw."; a session that was there stays. A state is spent by any attempt.
 
 ## Export (1.0-1)
 

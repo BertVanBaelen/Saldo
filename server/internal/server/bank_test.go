@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -243,12 +244,27 @@ func (e *bankEnv) request(user int64, method, path, body string) response {
 	return e.do(call{method: method, path: path, body: body, header: map[string]string{"X-Test-User": strconv.FormatInt(user, 10)}})
 }
 
-// as calls the API as user and waits for the background syncs it started.
+// as calls the API as user and waits for the background syncs it started, and for the
+// fetch of a sign-in at Saxo.
 func (e *bankEnv) as(user int64, method, path, body string) response {
 	e.t.Helper()
 	r := e.request(user, method, path, body)
 	e.s.syncs.Wait()
+	if path == "/api/broker/saxo/callback" {
+		e.saxoIdle(user)
+	}
 	return r
+}
+
+func (e *bankEnv) saxoIdle(user int64) {
+	e.t.Helper()
+	for ; ; runtime.Gosched() {
+		if st, err := e.s.opts.Broker.State(context.Background(), user); err != nil {
+			e.t.Fatal(err)
+		} else if !st.Fetching {
+			return
+		}
+	}
 }
 
 func (e *bankEnv) saveCredentials(user int64) {

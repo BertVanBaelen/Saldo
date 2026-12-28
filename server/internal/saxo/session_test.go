@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -63,6 +64,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.restart()
 	t.Cleanup(func() {
+		f.Wait()
 		text := f.log.String()
 		for _, s := range append(f.states, marker, "127.0.0.1", "http") {
 			if strings.Contains(text, s) {
@@ -75,9 +77,42 @@ func newFixture(t *testing.T) *fixture {
 
 // restart is a new process on the same database.
 func (f *fixture) restart() {
+	if f.Service != nil {
+		f.Wait()
+	}
 	clock := func() time.Time { return t0.Add(time.Duration(f.now.Load()) * time.Second) }
 	test := newHost(f.t)
-	f.Service = New(f.d, f.box, OpenAPI{SignIn: f.saxo.URL, TestSignIn: test.URL, Now: clock}, clock, slog.New(slog.NewTextHandler(f.log, nil)))
+	f.Service = New(f.d, f.box, noFetch{OpenAPI{SignIn: f.saxo.URL, TestSignIn: test.URL, API: f.saxo.URL, Now: clock}}, clock, slog.New(slog.NewTextHandler(f.log, nil)))
+}
+
+// noFetch is a Client that signs in and finds nothing after that: the fetch of a
+// sign-in is over at its first call.
+type noFetch struct{ OpenAPI }
+
+func (noFetch) ClientKey(context.Context, Sessions) (string, error) { return "", ErrOffline }
+
+// Complete waits for the fetch that a sign-in starts.
+func (f *fixture) Complete(ctx context.Context, viewer int64, code, state, redirect string) error {
+	defer f.idle()
+	return f.Service.Complete(ctx, viewer, code, state, redirect)
+}
+
+// idle returns when no fetch is under way.
+func (f *fixture) idle() {
+	for f.busy() {
+		runtime.Gosched()
+	}
+}
+
+func (f *fixture) busy() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, n := range f.fetching {
+		if n > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (f *fixture) exec(q string, args ...any) {
@@ -189,7 +224,7 @@ func (f *fixture) beside(do func()) <-chan struct{} {
 		default:
 		}
 		for g := range strings.SplitSeq(string(buf[:runtime.Stack(buf, true)]), "\n\n") {
-			if strings.HasPrefix(g, own+"Mutex.Lock") && strings.Contains(g, "saxo.(*Service).lock(") ||
+			if strings.HasPrefix(g, own+"Mutex.Lock") && (strings.Contains(g, "saxo.(*Service).lock(") || strings.Contains(g, "saxo.(*Service).fetchNext(")) ||
 				strings.HasPrefix(g, own+"WaitGroup.Wait") && strings.Contains(g, "saxo.(*Service).Wait(") {
 				return done
 			}
@@ -228,7 +263,7 @@ func TestSaveApp(t *testing.T) {
 		f.refused("address", f.SaveApp(ctx, bert, app, back+"/x"), "Bij je app staat een ander terugkeeradres. Zet daar precies dit adres: "+back+"/x")
 	}
 	refuse()
-	if st, err := f.State(ctx, bert); err != nil || st != (State{}) {
+	if st, err := f.State(ctx, bert); err != nil || !reflect.DeepEqual(st, State{Skipped: []string{}}) {
 		t.Errorf("a refused key was stored: %+v, %v", st, err)
 	}
 

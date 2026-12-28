@@ -2,14 +2,17 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/banklink"
+	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 	"github.com/BertVanBaelen/Saldo/server/internal/saxo"
 	"github.com/BertVanBaelen/Saldo/server/internal/secrets"
 )
@@ -17,10 +20,16 @@ import (
 const (
 	saxoApp  = `{"key":"secret-marker-saxo-key","secret":"secret-marker-saxo-secret"}` // noLeaks looks for the first part
 	saxoBack = "https://saldo.example.com/instellingen/saxo/terug"
-	saxoNone = `{"state": null, "accountId": null, "sessionUntil": null, "redirectUrl": "` + saxoBack + `"}`
-	saxoNew  = `{"state": "new", "accountId": null, "sessionUntil": null, "redirectUrl": "` + saxoBack + `"}`
-	saxoOn   = `{"state": "on", "accountId": null, "sessionUntil": "2026-11-18T21:00:00+01:00", "redirectUrl": "` + saxoBack + `"}`
 )
+
+// saxoIs is the answer of GET with these fields, and the others as without a link.
+func saxoIs(fields string) string {
+	all := map[string]any{"state": nil, "accountId": nil, "sessionUntil": nil, "lastFetch": nil, "fetching": false, "fetchError": nil, "skipped": []string{}, "redirectUrl": saxoBack}
+	if err := json.Unmarshal([]byte("{"+fields+"}"), &all); err != nil {
+		panic(err)
+	}
+	return jsonBody(all)
+}
 
 func (e *bankEnv) saveSaxo(user int64) {
 	e.t.Helper()
@@ -68,7 +77,7 @@ func TestBroker(t *testing.T) {
 		}
 		e.noLeaks(what, r.body)
 	}
-	is("nothing yet", get(e.bert), saxoNone)
+	is("nothing yet", get(e.bert), saxoIs(``))
 	for _, body := range []string{`{}`, `{"key":"x"}`, `{"key":"x","secret":"y","extra":1}`} {
 		expectError(t, put(body), http.StatusBadRequest, "invalid")
 	}
@@ -90,8 +99,8 @@ func TestBroker(t *testing.T) {
 	e.saxo.Err = nil
 	refused("signing in without a key", e.as(e.bert, "POST", "/api/broker/saxo/login", ""), http.StatusBadRequest, "invalid",
 		"Vul eerst de App Key en het App Secret van je Saxo-app in bij Instellingen.")
-	is("a key not taken", get(e.bert), saxoNone)
-	is("saved", put(saxoApp), saxoNew)
+	is("a key not taken", get(e.bert), saxoIs(``))
+	is("saved", put(saxoApp), saxoIs(`"state": "new"`))
 
 	const expired = "Deze aanmelding is verlopen of ongeldig. Begin opnieuw."
 	refused("a wrong state", callback(e.bert, "wrong"), http.StatusBadRequest, "invalid", expired)
@@ -104,22 +113,41 @@ func TestBroker(t *testing.T) {
 	foreign := e.loginSaxo(e.bert)
 	refused("someone else's state", callback(e.partner, foreign), http.StatusBadRequest, "invalid", expired)
 	state := e.loginSaxo(e.bert)
-	is("signed in", callback(e.bert, state), saxoOn)
+	const on = `"state": "on", "sessionUntil": "2026-11-18T21:00:00+01:00"`
+	gate := make(chan struct{})
+	e.saxo.Asked = func() error { <-gate; return nil }
+	is("signed in", e.request(e.bert, "POST", "/api/broker/saxo/callback", saxoReturn(state)), saxoIs(on+`, "fetching": true`))
+	is("while Saldo fetches", get(e.bert), saxoIs(on+`, "fetching": true`))
+	is("Partner meanwhile", get(e.partner), saxoIs(``))
+	close(gate)
+	e.saxoIdle(e.bert)
+	account := `"accountId": ` + strconv.Itoa(e.count(`SELECT id FROM accounts WHERE name = 'Saxo'`))
+	fetched := account + `, "lastFetch": "2026-11-18T20:00:00+01:00"`
+	saxoOn := saxoIs(on + `, ` + fetched)
 	refused("posted twice", callback(e.bert, state), http.StatusBadRequest, "invalid", expired)
-	is("signed in", get(e.bert), saxoOn)
+	is("fetched", get(e.bert), saxoOn)
 
 	// Partner's own actions leave Bert's link alone.
-	is("Partner", get(e.partner), saxoNone)
+	is("Partner", get(e.partner), saxoIs(``))
 	if r := e.as(e.partner, "DELETE", "/api/broker/saxo", ""); r.status != http.StatusNoContent || r.body != "" {
 		t.Errorf("nothing to remove: %d %s", r.status, r.body)
 	}
 	is("after Partner", get(e.bert), saxoOn)
+
+	// The next one fails, and the one after that finds something Saldo does not keep.
+	e.saxo.Asked = func() error { return saxo.ErrOffline }
+	callback(e.bert, e.loginSaxo(e.bert))
+	is("a fetch that failed", get(e.bert), saxoIs(on+`, `+fetched+`, "fetchError": "offline"`))
+	e.saxo.Asked = nil
+	e.saxo.Report = []ledger.BrokerTrade{{ID: "1", Name: "Optie", Kind: "buy", Date: "2026-11-17", Unusable: true}}
+	callback(e.bert, e.loginSaxo(e.bert))
+	is("something left out", get(e.bert), saxoIs(on+`, `+fetched+`, "skipped": ["Optie"]`))
 	for range 2 {
 		if r := e.as(e.bert, "DELETE", "/api/broker/saxo", ""); r.status != http.StatusNoContent {
 			t.Errorf("remove: %d %s", r.status, r.body)
 		}
 	}
-	is("removed", get(e.bert), saxoNone)
+	is("removed", get(e.bert), saxoIs(fetched+`, "skipped": ["Optie"]`))
 	if n := e.count(`SELECT COUNT(*) FROM audit_log WHERE event LIKE 'broker%'`); n != 1 {
 		t.Errorf("%d audit lines, want only that of the link removed", n)
 	}
@@ -200,7 +228,7 @@ func TestBrokerWithoutPublicURL(t *testing.T) {
 	e := newBankEnv(t)
 	e.saveSaxo(e.bert)
 	e.s.opts.PublicURL = ""
-	equalJSON(t, e.as(e.bert, "GET", "/api/broker/saxo", "").body, `{"state": "new", "accountId": null, "sessionUntil": null, "redirectUrl": null}`)
+	equalJSON(t, e.as(e.bert, "GET", "/api/broker/saxo", "").body, saxoIs(`"state": "new", "redirectUrl": null`))
 	bank := New(Options{DB: e.db, Version: "test", Clock: demoClock, Bank: banklink.New(e.db, e.box, e.bank.open, nil, nil), Viewer: func(*http.Request) (int64, bool) { return e.bert, true }})
 	e.saveCredentials(e.bert)
 	want := expectError(t, do(t, bank, "POST", "/api/bank/link", ""), http.StatusServiceUnavailable, "unavailable")
@@ -234,7 +262,7 @@ func TestBrokerOffAndDemo(t *testing.T) {
 			t.Errorf("%s in demo: %q", c[0], msg)
 		}
 	}
-	equalJSON(t, do(t, h, "GET", "/api/broker/saxo", "").body, `{"state": null, "accountId": null, "sessionUntil": null, "redirectUrl": "http://example.com/instellingen/saxo/terug"}`)
+	equalJSON(t, do(t, h, "GET", "/api/broker/saxo", "").body, saxoIs(`"redirectUrl": "http://example.com/instellingen/saxo/terug"`))
 	expectError(t, do(t, h, "POST", "/api/broker/saxo/callback", routes[4][2]), http.StatusBadRequest, "invalid")
 	var links int
 	if err := d.QueryRow(`SELECT COUNT(*) FROM broker_links`).Scan(&links); err != nil || links != 0 {
@@ -246,23 +274,15 @@ func TestBrokerOffAndDemo(t *testing.T) {
 // the account it belongs to.
 func TestBrokerGoesWithUserAndAccount(t *testing.T) {
 	e := newBankEnv(t)
-	for i, user := range []int64{e.bert, e.partner} {
+	for _, user := range []int64{e.bert, e.partner} {
 		e.saveSaxo(user)
 		if r := e.as(user, "POST", "/api/broker/saxo/callback", saxoReturn(e.loginSaxo(user))); r.status != http.StatusOK {
 			t.Fatalf("%d %s", r.status, r.body)
 		}
-		for _, q := range []string{
-			`INSERT INTO accounts (id, type, source, name, tracking) VALUES (?1, 'investment', 'manual', 'Saxo', 'positions')`,
-			`INSERT INTO account_access (account_id, user_id, role, permission) VALUES (?1, ?2, 'manager', 'edit')`,
-			`UPDATE broker_links SET account_id = ?1 WHERE user_id = ?2`,
-		} {
-			if _, err := e.db.Exec(q, 50+i, user); err != nil {
-				t.Fatalf("%s: %v", q, err)
-			}
-		}
 	}
-	if st := decode[saxo.State](t, e.as(e.bert, "GET", "/api/broker/saxo", "").body); st.AccountID == nil || *st.AccountID != 50 {
-		t.Errorf("the account of the link: %+v", st)
+	st := decode[saxo.State](t, e.as(e.bert, "GET", "/api/broker/saxo", "").body)
+	if st.AccountID == nil {
+		t.Fatalf("no account: %+v", st)
 	}
 	if r := e.as(e.bert, "DELETE", "/api/users/"+id(e.partner), ""); r.status != http.StatusNoContent {
 		t.Fatalf("delete the user: %d %s", r.status, r.body)
@@ -270,11 +290,31 @@ func TestBrokerGoesWithUserAndAccount(t *testing.T) {
 	if n := e.count(`SELECT COUNT(*) FROM broker_links`); n != 1 {
 		t.Errorf("%d links after the user went, want Bert's", n)
 	}
-	if r := e.as(e.bert, "DELETE", "/api/accounts/50", ""); r.status != http.StatusNoContent {
+	if r := e.as(e.bert, "DELETE", "/api/accounts/"+id(*st.AccountID), ""); r.status != http.StatusNoContent {
 		t.Fatalf("delete the account: %d %s", r.status, r.body)
 	}
 	if n := e.count(`SELECT COUNT(*) FROM broker_links`); n != 0 {
 		t.Errorf("%d links after the account went", n)
 	}
-	equalJSON(t, e.as(e.bert, "GET", "/api/broker/saxo", "").body, saxoNone)
+	equalJSON(t, e.as(e.bert, "GET", "/api/broker/saxo", "").body, saxoIs(``))
+}
+
+// What a fetch brought is shown as any other ETF or share; after unlinking it stays.
+func TestBrokerPositions(t *testing.T) {
+	e := newBankEnv(t)
+	const million = 1_000_000 // all invented
+	e.saxo.Held = []ledger.BrokerPosition{{Ref: "11/Etf", Name: "Fonds Wereld", Symbol: "ABCD:xams", Opened: "2025-02-03", Quantity: 12 * million}}
+	e.saxo.Report = []ledger.BrokerTrade{{ID: "5001", Ref: "11/Etf", Name: "Fonds Wereld", Symbol: "ABCD:xams", Kind: "sell", Date: "2026-03-02", Quantity: 4 * million, Amount: 50000}}
+	e.saveSaxo(e.bert)
+	e.as(e.bert, "POST", "/api/broker/saxo/callback", saxoReturn(e.loginSaxo(e.bert)))
+	path := "/api/accounts/" + strconv.Itoa(e.count(`SELECT account_id FROM broker_links`)) + "/positions"
+	for _, count := range []string{"12000000", "null"} {
+		equalJSON(t, e.as(e.bert, "GET", path, "").body, `{"prices": {"configured": false, "outcome": null, "newest": null, "since": null}, "positions": [
+			{"id": 1, "isin": null, "name": "Fonds Wereld", "exchange": "", "quantity": 12000000, "price": null, "priceDate": null, "closeDate": null,
+			"value": 150000, "own": 150000, "growth": 0, "percentTenths": 0, "priced": false, "brokerQuantity": `+count+`, "trades": [
+			{"id": 2, "kind": "buy", "date": "2026-03-02", "quantity": 16000000, "price": 1250000, "amount": 200000, "costs": 0, "origin": "opening"},
+			{"id": 1, "kind": "sell", "date": "2026-03-02", "quantity": 4000000, "price": 1250000, "amount": 50000, "costs": 0, "origin": "saxo"}]}]}`)
+		expectError(t, e.as(e.partner, "GET", path, ""), http.StatusNotFound, "not_found")
+		e.as(e.bert, "DELETE", "/api/broker/saxo", "")
+	}
 }

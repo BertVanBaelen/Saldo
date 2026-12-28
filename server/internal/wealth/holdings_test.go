@@ -40,6 +40,23 @@ func TestAmount(t *testing.T) {
 	}
 }
 
+func TestPriceOf(t *testing.T) {
+	for _, tc := range []struct{ quantity, amount, want int64 }{
+		{10 * piece, 91837, 918370},
+		{333_333, 3350, 1_005_001}, // 1005001,005
+		{2 * piece, 1, 50},
+		{3 * piece, 5, 167}, // 166,67
+		{0, 100, 0},
+		{piece, 0, 0},
+		{1, 1e12, math.MaxInt64}, // more than a price can hold
+		{1e15, 1e12, 100_000},
+	} {
+		if got := PriceOf(tc.quantity, tc.amount); got != tc.want {
+			t.Errorf("PriceOf(%d, %d) = %d, want %d", tc.quantity, tc.amount, got, tc.want)
+		}
+	}
+}
+
 func TestPriceOn(t *testing.T) {
 	first, second := buy("2026-03-02", 1, 51), buy("2026-03-02", 1, 52)
 	first.ID, second.ID = 1, 2

@@ -12,8 +12,8 @@ import (
 
 // The nightly round (design 2.0, section 4): one call per ETF or share a user
 // holds, from nightlyHour (Brussels) on. Without a connection it is tried again
-// after retryAfter and after twice that. The rule of the night has a twin in
-// banklink/nightly.go: change both.
+// after retryAfter and after twice that. The rule of the night has twins in
+// banklink/nightly.go and saxo/fetch.go: change all three.
 //
 // shortcut: a listing that later changes its currency or ISIN is not noticed,
 // look the ISIN up again now and then if that ever happens.

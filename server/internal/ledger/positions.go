@@ -72,6 +72,8 @@ type Trade struct {
 	Amount   int64  `json:"amount"`
 	Costs    int64  `json:"costs"`
 	Origin   string `json:"origin"`
+
+	ref string // the broker's number of it
 }
 
 // Closes are the first and the last closing price known, "" without any.
@@ -409,7 +411,7 @@ func (s *Store) loadCloses(ctx context.Context, accounts, day string, history bo
 func loadTrades(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, where string, args ...any) (map[int64][]Trade, error) {
-	rows, err := q.QueryContext(ctx, `SELECT t.position_id, t.id, t.kind, t.date, t.quantity, t.price, t.amount, t.costs, t.origin
+	rows, err := q.QueryContext(ctx, `SELECT t.position_id, t.id, t.kind, t.date, t.quantity, t.price, t.amount, t.costs, t.origin, COALESCE(t.broker_ref, '')
 		FROM trades t `+where+` ORDER BY t.date, t.kind, t.id`, args...)
 	if err != nil {
 		return nil, err
@@ -419,7 +421,7 @@ func loadTrades(ctx context.Context, q interface {
 	for rows.Next() {
 		var position int64
 		var t Trade
-		if err := rows.Scan(&position, &t.ID, &t.Kind, &t.Date, &t.Quantity, &t.Price, &t.Amount, &t.Costs, &t.Origin); err != nil {
+		if err := rows.Scan(&position, &t.ID, &t.Kind, &t.Date, &t.Quantity, &t.Price, &t.Amount, &t.Costs, &t.Origin, &t.ref); err != nil {
 			return nil, err
 		}
 		out[position] = append(out[position], t)

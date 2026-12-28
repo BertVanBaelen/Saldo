@@ -77,17 +77,9 @@ func (s *Store) CreateAccount(ctx context.Context, viewer int64, n NewAccount, n
 		return Account{}, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `INSERT INTO accounts (type, source, iban, name, colour, buffer, tracking, created_by)
-		VALUES (?, 'manual', ?, ?, ?, ?, ?, ?)`, n.Type, iban, name, n.Colour, n.Buffer, n.Tracking, viewer)
+	n.Name = name
+	id, err := insertAccount(ctx, tx, viewer, n, iban)
 	if err != nil {
-		return Account{}, err
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return Account{}, err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO account_access (account_id, user_id, role, permission)
-		VALUES (?, ?, 'manager', 'edit')`, id, viewer); err != nil {
 		return Account{}, err
 	}
 	if n.Balance != nil {
@@ -99,6 +91,17 @@ func (s *Store) CreateAccount(ctx context.Context, viewer int64, n NewAccount, n
 		return Account{}, err
 	}
 	return s.Account(ctx, viewer, id, now)
+}
+
+// insertAccount stores a checked manual account, managed by the viewer.
+func insertAccount(ctx context.Context, tx *sql.Tx, viewer int64, n NewAccount, iban any) (int64, error) {
+	var id int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO accounts (type, source, iban, name, colour, buffer, tracking, created_by)
+		VALUES (?, 'manual', ?, ?, ?, ?, ?, ?) RETURNING id`, n.Type, iban, n.Name, n.Colour, n.Buffer, n.Tracking, viewer).Scan(&id); err != nil {
+		return 0, err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO account_access (account_id, user_id, role, permission) VALUES (?, ?, 'manager', 'edit')`, id, viewer)
+	return id, err
 }
 
 // manualIBAN normalises an optional IBAN; nil or blank is none (nil).

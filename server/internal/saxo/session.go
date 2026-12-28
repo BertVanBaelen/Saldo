@@ -15,6 +15,7 @@ import (
 
 	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
 	"github.com/BertVanBaelen/Saldo/server/internal/clock"
+	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 	"github.com/BertVanBaelen/Saldo/server/internal/oauthstate"
 	"github.com/BertVanBaelen/Saldo/server/internal/secrets"
 )
@@ -43,11 +44,16 @@ var (
 const msgBadState = "Deze aanmelding is verlopen of ongeldig. Begin opnieuw."
 
 // State is the link of a user as they may see it. State is nil without a key
-// (never linked, or unlinked), else new, on or ended; SessionUntil only when on.
+// (never linked, or unlinked), else new, on or ended; SessionUntil only when on, as
+// FetchError: nil or offline. LastFetch is the last good one.
 type State struct {
-	State        *string `json:"state"`
-	AccountID    *int64  `json:"accountId"`
-	SessionUntil *string `json:"sessionUntil"`
+	State        *string  `json:"state"`
+	AccountID    *int64   `json:"accountId"`
+	SessionUntil *string  `json:"sessionUntil"`
+	LastFetch    *string  `json:"lastFetch"`
+	Fetching     bool     `json:"fetching"`
+	FetchError   *string  `json:"fetchError"`
+	Skipped      []string `json:"skipped"` // what Saldo left out, by name
 }
 
 // Service keeps each user's app and session at Saxo.
@@ -56,18 +62,27 @@ type State struct {
 // writing it, with the call to Saxo in between: every session makes the one before
 // it worthless. The other writers, deleting the user or the account, take the row
 // away, and a write after that finds none.
+//
+// A fetch holds its user's turn, so there is one at a time, and that lock only to get
+// a session and to store what it found.
 type Service struct {
 	db     *sql.DB
+	store  *ledger.Store
 	box    *secrets.Box
 	c      Client
 	now    func() time.Time
 	log    *slog.Logger
 	states *oauthstate.States
 	locks  sync.Map // by user: *sync.Mutex
+	turns  sync.Map // by user: *sync.Mutex, taken before that of locks
 
-	mu       sync.Mutex // covers stopping and adding to calls
+	ctx context.Context // ends when Saldo stops, and every fetch with it
+	cut context.CancelFunc
+
+	mu       sync.Mutex // covers stopping, adding to calls, and fetching
 	stopping bool
 	calls    sync.WaitGroup
+	fetching map[int64]int // by user: the fetches under way or waiting for their turn
 }
 
 // New returns the service; now is time.Now when nil.
@@ -78,14 +93,22 @@ func New(db *sql.DB, box *secrets.Box, c Client, now func() time.Time, log *slog
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Service{db: db, box: box, c: c, now: now, log: log, states: oauthstate.New(now)}
+	ctx, cut := context.WithCancel(context.Background())
+	return &Service{db: db, store: ledger.New(db), box: box, c: c, now: now, log: log, states: oauthstate.New(now),
+		ctx: ctx, cut: cut, fetching: map[int64]int{}}
 }
 
-// lock waits for the user's turn; call what it returns to end it.
+// of is the mutex of a user.
+func of(m *sync.Map, user int64) *sync.Mutex {
+	l, _ := m.LoadOrStore(user, &sync.Mutex{})
+	return l.(*sync.Mutex)
+}
+
+// lock waits until the user's link is free; call what it returns to end that.
 func (s *Service) lock(user int64) (unlock func()) {
-	m, _ := s.locks.LoadOrStore(user, &sync.Mutex{})
-	m.(*sync.Mutex).Lock()
-	return m.(*sync.Mutex).Unlock
+	l := of(&s.locks, user)
+	l.Lock()
+	return l.Unlock
 }
 
 // begin announces work that must reach the database; call s.calls.Done after that.
@@ -100,10 +123,12 @@ func (s *Service) begin() bool {
 }
 
 // Wait stops new calls for a session and waits for those under way, until what
-// they brought is stored, and for unlinking. Call it before the database closes.
+// they brought is stored, and for unlinking. A fetch is cut off: it has changed
+// nothing. Call it before the database closes.
 func (s *Service) Wait() {
 	s.mu.Lock()
 	s.stopping = true
+	s.cut()
 	s.mu.Unlock()
 	s.calls.Wait()
 }
@@ -119,6 +144,9 @@ type link struct {
 	// The key and the session as they are stored, when it was made, and how long it lives.
 	sealedKey, sealed []byte
 	renewed, until    sql.NullString
+	// The last good fetch, how the last one went, and what was left out.
+	fetched, fetchError sql.NullString
+	skipped             string
 }
 
 // link reads the user's link. errNoKey when there is none, it has no key, or
@@ -126,8 +154,9 @@ type link struct {
 func (s *Service) link(ctx context.Context, user int64) (link, error) {
 	var l link
 	var secret []byte
-	err := s.db.QueryRowContext(ctx, `SELECT id, account_id, state, app_key_enc, app_secret_enc, session_enc, renewed_at, session_until
-		FROM broker_links WHERE user_id = ?`, user).Scan(&l.ID, &l.Account, &l.State, &l.sealedKey, &secret, &l.sealed, &l.renewed, &l.until)
+	err := s.db.QueryRowContext(ctx, `SELECT id, account_id, state, app_key_enc, app_secret_enc, session_enc, renewed_at, session_until,
+		last_fetch, fetch_error, skipped FROM broker_links WHERE user_id = ?`, user).Scan(&l.ID, &l.Account, &l.State, &l.sealedKey, &secret, &l.sealed, &l.renewed, &l.until,
+		&l.fetched, &l.fetchError, &l.skipped)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && l.sealedKey == nil {
 		return l, errNoKey
 	}
@@ -182,20 +211,39 @@ func (s *Service) replace(ctx context.Context, l link, next *Session) (bool, err
 
 // State is the viewer's link.
 func (s *Service) State(ctx context.Context, viewer int64) (State, error) {
+	// Before the row: a fetch that ends in between is still going on for who asks, and
+	// never over without what it brought.
+	s.mu.Lock()
+	st := State{Fetching: s.fetching[viewer] > 0, Skipped: []string{}}
+	s.mu.Unlock()
 	l, err := s.link(ctx, viewer)
-	st := State{AccountID: l.Account}
-	if errors.Is(err, errNoKey) {
-		return st, nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, errNoKey) {
 		return State{}, err
 	}
-	st.State = &l.State
-	if t, err := time.Parse(time.RFC3339, l.until.String); err == nil {
-		text := t.In(clock.Brussels).Format(time.RFC3339)
-		st.SessionUntil = &text
+	st.AccountID, st.LastFetch = l.Account, local(l.fetched)
+	if l.skipped != "" { // there is a row
+		if err := json.Unmarshal([]byte(l.skipped), &st.Skipped); err != nil {
+			return State{}, err
+		}
+	}
+	if err != nil {
+		return st, nil
+	}
+	st.State, st.SessionUntil = &l.State, local(l.until)
+	if l.State == "on" && l.fetchError.Valid {
+		st.FetchError = &l.fetchError.String
 	}
 	return st, nil
+}
+
+// local is a stored moment on the clock of Brussels, nil without one.
+func local(at sql.NullString) *string {
+	t, err := time.Parse(time.RFC3339, at.String)
+	if err != nil {
+		return nil
+	}
+	text := t.In(clock.Brussels).Format(time.RFC3339)
+	return &text
 }
 
 // shape is what a key or secret can look like: no space, no control character.
@@ -233,7 +281,8 @@ func (s *Service) SaveApp(ctx context.Context, viewer int64, app App, redirect s
 }
 
 // Remove wipes the viewer's key, secret and session. The row stays, so linking
-// again finds the account. It returns the link, 0 when there was nothing to wipe.
+// again finds the account; what Saxo counts of it is no longer known. It returns the
+// link, 0 when there was nothing to wipe.
 // It may have to wait for a renewal: a browser that leaves, or Saldo stopping, does
 // not cut it off.
 func (s *Service) Remove(ctx context.Context, viewer int64) (int64, error) {
@@ -244,13 +293,25 @@ func (s *Service) Remove(ctx context.Context, viewer int64) (int64, error) {
 	defer s.lock(viewer)()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTime)
 	defer cancel()
-	var id int64
-	err := s.db.QueryRowContext(ctx, `UPDATE broker_links SET app_key_enc = NULL, app_secret_enc = NULL, session_enc = NULL,
-		session_until = NULL, renewed_at = NULL, state = 'off' WHERE user_id = ? AND state <> 'off' RETURNING id`, viewer).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
 	}
-	return id, err
+	defer tx.Rollback()
+	var id int64
+	var account sql.NullInt64
+	err = tx.QueryRowContext(ctx, `UPDATE broker_links SET app_key_enc = NULL, app_secret_enc = NULL, session_enc = NULL,
+		session_until = NULL, renewed_at = NULL, state = 'off' WHERE user_id = ? AND state <> 'off' RETURNING id, account_id`, viewer).Scan(&id, &account)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE positions SET broker_quantity = NULL WHERE account_id = ?`, account); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
 }
 
 // Login starts a sign-in and returns Saxo's page for it. Saxo sends the browser
@@ -307,6 +368,7 @@ func (s *Service) Complete(ctx context.Context, viewer int64, code, state, redir
 	}
 	if err == nil {
 		s.log.Info("saxo: signed in", "link", l.ID)
+		s.fetchSoon(viewer)
 	}
 	return err
 }
@@ -399,19 +461,22 @@ func (s *Service) round(ctx context.Context, started time.Time) {
 	var all sync.WaitGroup
 	for _, u := range users {
 		all.Go(func() {
-			defer func() {
-				// As a job that panics: it must not take Saldo down, here at every start. Not
-				// the value itself, which can hold what was being read.
-				if v := recover(); v != nil {
-					s.log.Error("saxo: a renewal panicked", "user", u, "panic", fmt.Sprintf("%T", v), "stack", string(debug.Stack()))
-				}
-			}()
+			defer s.survive("a renewal", u)
 			if err := s.keepOne(ctx, u, started); err != nil && ctx.Err() == nil {
 				s.log.Error("saxo: session not kept", "user", u, "err", err)
 			}
 		})
 	}
 	all.Wait()
+}
+
+// survive is deferred by what runs beside the jobs and the requests. As a job that
+// panics, it must not take Saldo down, here at every start. Not the value itself is
+// logged, which can hold what was being read.
+func (s *Service) survive(what string, user int64) {
+	if v := recover(); v != nil {
+		s.log.Error("saxo: "+what+" panicked", "user", user, "panic", fmt.Sprintf("%T", v), "stack", string(debug.Stack()))
+	}
 }
 
 // on lists the users with a session.

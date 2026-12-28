@@ -18,11 +18,14 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 )
 
 const (
 	signInURL     = "https://live.logonvalidation.net"
 	testSignInURL = "https://sim.logonvalidation.net" // only asked whether it knows a key
+	apiURL        = "https://gateway.saxobank.com/openapi"
 	callTimeout   = 15 * time.Second
 	maxBody       = 1 << 20        // most that is read of an answer
 	maxLife       = 24 * time.Hour // most a token is believed to live
@@ -70,12 +73,25 @@ type Client interface {
 	Exchange(ctx context.Context, app App, code, redirect string) (Session, error)
 	// Renew gives the session that replaces s, which may be worth nothing after it.
 	Renew(ctx context.Context, app App, s Session) (Session, error)
+
+	// What a fetch reads: everything of a list, or an error. An error of session is
+	// passed on, any other is ErrOffline.
+
+	// ClientKey is the user's number at Saxo. It stays out of the database and the log.
+	ClientKey(ctx context.Context, session Sessions) (string, error)
+	Positions(ctx context.Context, session Sessions) ([]ledger.BrokerPosition, error)
+	// Trades reads the report from one day to another, a year at most.
+	Trades(ctx context.Context, session Sessions, clientKey, from, to string) ([]ledger.BrokerTrade, error)
 }
+
+// Sessions gives a session that is good for some minutes. It is asked before every
+// call: whether an old one still works after a renewal is not known.
+type Sessions func(ctx context.Context) (Session, error)
 
 // OpenAPI is the real Client. Its fields are empty except in tests.
 type OpenAPI struct {
-	SignIn, TestSignIn string
-	Now                func() time.Time
+	SignIn, TestSignIn, API string
+	Now                     func() time.Time
 }
 
 var client = &http.Client{

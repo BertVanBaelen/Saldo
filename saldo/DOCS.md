@@ -107,9 +107,9 @@ With an investment account at Saxo your purchases and sales come in by themselve
 **Link it in Saldo.**
 1. Open Instellingen → Saxo and paste the App Key and the App Secret of the **live** app; those of the test app are different and do not work. "Opslaan en testen" asks Saxo whether it knows them. Saldo stores them encrypted and never shows them again.
 2. Press "Aanmelden bij Saxo" and sign in there. Back in Saldo your purchases and sales come in, the first time in at most a few minutes, on a new account "Saxo".
-3. Open that account and press "Koers kiezen" once for each ETF or share. Saldo proposes a price where it can; compare the name and the exchange with Saxo. Otherwise type the ISIN. Until then it counts for what you paid, without growth.
+3. Open that account and press "Koers kiezen" once for each ETF or share. Saldo proposes a price where it can; compare the name and the exchange with Saxo. Otherwise type the ISIN. Until then it counts for what you paid, without growth; pieces from before what Saxo passes on can count for € 0 until you choose a price or type the amount.
 
-**What comes in.** Purchases and sales of shares, ETFs and funds, for the amount in euro that Saxo booked: costs and stock-exchange tax are in it, also for a purchase in dollars. Did you pay costs apart? Tap the purchase and add them. Everything else stands under "Niet overgenomen", by name. Saxo makes its list once a day, so a purchase can come a day later, and after a sale you can see a difference for a day.
+**What comes in.** Purchases and sales of shares, ETFs and funds, for the amount in euro that Saxo booked: costs and stock-exchange tax are in it, also for a purchase in dollars. Did you pay costs apart? Tap the purchase and add them. Other trades and positions, such as options or pieces moved from another broker, stand under "Niet overgenomen", by name. Dividends and cash are not read. Saxo makes its list once a day, so a purchase can come a day later, and after a sale you can see a difference for a day.
 
 | Message | What it means, and what to do |
 |---|---|
@@ -124,7 +124,7 @@ With an investment account at Saxo your purchases and sales come in by themselve
 
 **A split from before what Saxo passes on** can make your own money and growth wrong without a message. Compare the pieces and the amount of each ETF with Saxo once, after linking.
 
-**Stopping.** "Ontkoppelen" wipes your key, secret and session from Saldo; the account stays, and from then on you type new purchases yourself. Linking again goes on with the same account, and Saldo asks before it replaces what you typed. Deleting the account removes the link too. At Saxo you withdraw the access of the app in the trading platform: Account → Other → Application Access → Remove.
+**Stopping.** "Ontkoppelen" wipes your key, secret and session from Saldo; the account stays, and from then on you type new purchases yourself. Linking again goes on with the same account, and Saldo asks before it replaces what you typed. Deleting the account removes the link too. At Saxo you withdraw the access of the app in the trading platform: Account → Other → Application Access → Remove. Do that too when somebody else could have opened a backup of Saldo: with the session in a fresh one they can read, not trade, at Saxo.
 
 ### What leaves your network
 Savings accounts and funds kept by their total value ask nothing of anyone. The rest goes over https, and only for someone who saved a key:
@@ -207,7 +207,7 @@ Do this once, on a test system (a second Home Assistant, a virtual machine or a 
 3. It starts: the **Log** tab says Saldo is listening and shows no error.
 4. You can sign in: the code arrives by e-mail.
 5. Your rows show: Rekeningen and Transacties list your accounts and transactions.
-6. The Enable Banking key is there: Instellingen → Enable Banking shows your app as set up, not "Nog niet ingesteld". The same for Instellingen → Koersen, when you use it. Instellingen → Saxo, when you use it, shows "Aangemeld" or "Meld je opnieuw aan", not "Nog niet ingesteld". A copy restored within the hour can take over your session at Saxo; your own Saldo then asks you to sign in again.
+6. The Enable Banking key is there: Instellingen → Enable Banking shows your app as set up, not "Nog niet ingesteld". The same for Instellingen → Koersen, when you use it. Instellingen → Saxo, when you use it, shows "Aangemeld" or "Meld je opnieuw aan", not "Nog niet ingesteld". A copy restored within the hour can go on with your session at Saxo, next to your own Saldo or in its place: remove it soon (step 8).
 7. A sync runs: Bankkoppelingen → Nu synchroniseren finishes without an error.
 8. Remove the test copy. It has your `public_url`, your mail settings and your bank link, so it can send e-mail and ask your bank for data.
 

@@ -267,6 +267,39 @@ func TestToken(t *testing.T) {
 	noLeak(t, err)
 }
 
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// What no setting changes: the hosts and how long an answer may take. And the secret
+// goes along for a session only, never with the question whether a host knows a key.
+func TestDefaults(t *testing.T) {
+	var asked []string
+	client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		asked = append(asked, r.Method+" "+r.URL.Scheme+"://"+r.URL.Host+r.URL.Path)
+		_, secret, _ := r.BasicAuth()
+		if sent := secret == app.Secret; sent != strings.HasSuffix(r.URL.Path, "/token") || strings.Contains(fmt.Sprint(r.URL, r.Header), app.Secret) {
+			t.Errorf("%s: the secret went along: %t", r.URL.Path, sent)
+		}
+		return &http.Response{StatusCode: 400, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"error_description":"Invalid or unknown client_id"}`))}, nil
+	})
+	t.Cleanup(func() { client.Transport = nil })
+	ctx := context.Background()
+	var c OpenAPI
+	c.Check(ctx, app, back)
+	c.Exchange(ctx, app, code, back)
+	c.Renew(ctx, app, Session{Refresh: "x", Redirect: back})
+	c.ClientKey(ctx, func(context.Context) (Session, error) { return Session{Access: "x"}, nil })
+	want := []string{"GET https://live.logonvalidation.net/authorize", "GET https://sim.logonvalidation.net/authorize",
+		"POST https://live.logonvalidation.net/token", "POST https://live.logonvalidation.net/token", "GET https://gateway.saxobank.com/openapi/port/v1/clients/me"}
+	if !slices.Equal(asked, want) {
+		t.Errorf("asked\n%s\nwant\n%s", strings.Join(asked, "\n"), strings.Join(want, "\n"))
+	}
+	if client.Timeout != 15*time.Second {
+		t.Errorf("timeout = %v", client.Timeout)
+	}
+}
+
 // A key, a secret and a session print as ***, whatever holds them.
 func TestSecretsDoNotPrint(t *testing.T) {
 	s := Session{Access: marker + "-access", Refresh: marker + "-refresh", AccessUntil: t0, RefreshUntil: t0, Redirect: back}

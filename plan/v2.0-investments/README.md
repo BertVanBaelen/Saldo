@@ -2,7 +2,7 @@
 
 **After this version you can** see on one page what you save and invest and how much of it is growth, apart from what you put in yourself, with a closing price every night for the ETFs and shares you enter per purchase.
 
-Status: **2.0-1 to 2.0-4 built** on branch `v2.0-savings-and-investments` (26 December 2026), with demo, export and docs (27 December 2026). The link with Saxo, on the server and on the screens, and all six main tabs in the bar of a phone (30 December 2026). **To do:** the owner links their own account, Saxo in the demo and the docs, and the release. Not merged, no version number set.
+Status: **2.0-1 to 2.0-4 built** on branch `v2.0-savings-and-investments` (26 December 2026), with demo, export and docs (27 December 2026). The link with Saxo, on the server and on the screens, and all six main tabs in the bar of a phone (30 December 2026). Saxo in the demo and the docs (30 December 2026). **To do:** the owner links their own account, and the release. Not merged, no version number set.
 
 Design: [2026-12-25-sparen-en-beleggen-design.md](../../docs/superpowers/specs/2026-12-25-sparen-en-beleggen-design.md). Plan: [2026-12-25-saldo-2-0-savings-and-investments.md](../../docs/superpowers/plans/2026-12-25-saldo-2-0-savings-and-investments.md). Concept: [investment](../../analysis/concepts/investment.md). Roadmap: [../README.md](../README.md).
 
@@ -19,7 +19,7 @@ The ids are those of the design. They replace INV-1 to INV-3, the outline of bef
 | 2.0-5 | Trial of Saxo with the owner's own account | 2 | S | passed, 26 Dec 2026 |
 | 2.0-6 | Saxo: signing in, and staying signed in | 17, 19 | M | built, 30 Dec 2026; the owner's own account to do |
 | 2.0-7 | Saxo: purchases and sales arrive by themselves | 18, 19 | M | built, 30 Dec 2026; the owner's own account to do |
-| 2.0-8 | Demo, export, docs and release | 20, 21 | S | demo, export and docs without Saxo done; the release to do |
+| 2.0-8 | Demo, export, docs and release | 20, 21 | S | demo, export and docs done, 30 Dec 2026; the release to do |
 
 ## Decisions
 The owner's are in the design, all others in the plan under "Decided here, not in the spec". The ones that show most:

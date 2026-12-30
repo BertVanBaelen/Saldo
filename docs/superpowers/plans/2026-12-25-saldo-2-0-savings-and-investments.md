@@ -639,7 +639,7 @@ func TestTyped(t *testing.T) {
 
 **Order, 26 December 2026:** the owner asked for this task before Part D, without Saxo. The fake Saxo in the demo, and Saxo in DOCS, `docs/security-baseline.md` and `docs/architecture.md`, follow after Task 19 and stay open here.
 
-**Built on 27 December 2026, without Saxo:** the demo's savings and investments are a step of their own (`demo.SeedInvestments`), as `demo.Seed` is pinned by tests in many packages. The steps below are ticked for that part; Step 7 is what is left.
+**Built on 27 December 2026, without Saxo:** the demo's savings and investments are a step of their own (`demo.SeedInvestments`), as `demo.Seed` is pinned by tests in many packages. Saxo followed on 30 December 2026 (Step 7).
 
 **Files:**
 - Modify: `server/internal/demo/demo.go`, `server/cmd/saldo/main.go`, `server/internal/server/export.go`, `saldo/DOCS.md`, `docs/security-baseline.md`, `docs/architecture.md`, `docs/api.md`, `docs/local-testing.md`, `plan/README.md`, `plan/v2.0-investments/` (rewritten to these parts; INV-1 to INV-3 replaced), `analysis/concepts/account.md`, `scope.md`, `internal-transfer.md`, `app-shell.md`
@@ -652,7 +652,7 @@ func TestTyped(t *testing.T) {
 - [x] **Step 4: Write the docs.** DOCS: getting a price key, requesting the Saxo app (the guide of Task 2), what leaves your network, "de winst in Saldo is niet je belastbare meerwaarde", what to do after a split. Security baseline: the two services, their fixed hosts, the key in the address and how it stays out of logs, read-only, the sealed session.
 - [x] **Step 5: Run** the same commands. Expected: PASS.
 - [x] **Step 6: Commit** `demo, export and docs for savings and investments`.
-- [ ] **Step 7, after Task 19: Saxo.** A fake Saxo in the demo; Saxo in DOCS (requesting the app, what leaves your network), `docs/security-baseline.md` (fixed hosts, read-only, the sealed session; a row of its own for what a backup holds, for the row on prices accepts it because that key "opens no bank and no broker"; what stays in the database file after unlinking), `docs/architecture.md`, `docs/local-testing.md` and the export if it brings new fields.
+- [x] **Step 7, after Task 19: Saxo.** *(Built 30 December 2026. Signing in works in the demo, as linking a bank does; the key there is the demo's own and cannot be changed. The export needed no new code.)* A fake Saxo in the demo; Saxo in DOCS (requesting the app, what leaves your network), `docs/security-baseline.md` (fixed hosts, read-only, the sealed session; a row of its own for what a backup holds, for the row on prices accepts it because that key "opens no bank and no broker"; what stays in the database file after unlinking), `docs/architecture.md`, `docs/local-testing.md` and the export if it brings new fields.
 
 ### Task 21: the full run and the version
 

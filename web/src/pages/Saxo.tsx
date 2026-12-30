@@ -279,8 +279,8 @@ export function SaxoTerug() {
   const navigate = useNavigate();
   const { refreshShell } = useApp();
   const [params] = useSearchParams();
-  // As the first render saw the address. `error` is how Saxo says that signing in was stopped.
-  const [answer] = useState(() => ({ code: params.get('code'), state: params.get('state'), stopped: params.has('error') }));
+  // As the first render saw the address, without keeping what is in it. `error` is how Saxo says that signing in was stopped.
+  const [answer] = useState<'stopped' | 'code' | 'missing'>(() => (params.has('error') ? 'stopped' : params.get('code') && params.get('state') ? 'code' : 'missing'));
   const [refusal, setRefusal] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const link = useAsync<SaxoLink | undefined>((signal) => (signedIn ? api.saxo(signal) : Promise.resolve(undefined)), [signedIn]);
@@ -292,11 +292,12 @@ export function SaxoTerug() {
     // React's StrictMode runs this effect twice; the code works once, so it is posted once.
     if (sent.current) return;
     sent.current = true;
+    const [code, state] = [params.get('code') ?? '', params.get('state') ?? ''];
     if (params.toString()) navigate('/instellingen/saxo/terug', { replace: true });
     // Stopped: without a code, only to spend the state. Whatever comes back, nothing changed.
-    if (answer.stopped) return void api.saxoCallback('', answer.state ?? '').catch(() => undefined);
-    if (!answer.code || !answer.state) return;
-    api.saxoCallback(answer.code, answer.state).then(
+    if (answer === 'stopped') return void api.saxoCallback('', state).catch(() => undefined);
+    if (answer === 'missing') return;
+    api.saxoCallback(code, state).then(
       (l) => {
         link.setData(l);
         setSignedIn(true);
@@ -315,8 +316,7 @@ export function SaxoTerug() {
   }, [!!over, account, navigate, refreshShell]);
 
   let view: View = 'busy';
-  if (answer.stopped) view = 'stopped';
-  else if (!answer.code || !answer.state) view = 'missing';
+  if (answer !== 'code') view = answer;
   else if (refusal !== null) view = 'refused';
   else if (over && account === null) view = over.state !== 'on' ? 'again' : over.fetchError || !over.lastFetch ? 'failed' : 'empty';
   else if (signedIn) view = 'fetching';

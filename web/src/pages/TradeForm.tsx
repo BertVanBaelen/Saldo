@@ -51,17 +51,19 @@ export const cleanIsin = (text: string) => text.replace(/\s/g, '').toUpperCase()
 export const isinProblem = (isin: string, error: unknown) => (isin.length >= 12 && !validIsin(isin) ? WRONG_ISIN : error ? errorMessage(error) : undefined);
 export const noIsin = (isin: string) => (isin ? WRONG_ISIN : 'Vul de ISIN in. Je vindt ze op je overzicht.');
 
-// Every lookup costs the owner 1 of 20 calls a day. So an answer is kept for the day, whatever happens to the form, and so is a failure
+// Every lookup costs the owner 1 of 20 calls a day. So the answer for an ISIN is kept for the day, whatever happens to the form, and so is a failure
 // that may have cost a call, until the owner asks again.
 const asked = new Map<string, Promise<PriceLookup>>();
 
 function ask(key: string, what: string | number): Promise<PriceLookup> {
+  // The server remembers a proposal for an hour, and links the one it knows then. Kept any longer here, it could be another than on screen.
+  if (typeof what === 'number') return api.lookupPosition(what);
   const before = asked.get(key);
   if (before) return before;
-  const answer = typeof what === 'number' ? api.lookupPosition(what) : api.lookup(what);
+  const answer = api.lookup(what);
   asked.set(key, answer);
   answer.catch((e: unknown) => {
-    if (!['invalid', 'unavailable', 'not_found'].includes(codeOf(e))) asked.delete(key);
+    if (!['invalid', 'unavailable'].includes(codeOf(e))) asked.delete(key);
   });
   return answer;
 }

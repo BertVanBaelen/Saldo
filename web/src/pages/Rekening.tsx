@@ -950,7 +950,10 @@ export function Rekening() {
       const list = await api.accounts(signal);
       if (list.find((x) => x.id === id)?.tracking !== 'positions') return { list };
       const link = await api.saxo(signal);
-      return { list, link, positions: await api.positions(id, signal) };
+      const positions = await api.positions(id, signal);
+      // A fetch that ended after the list was asked: the rows are of after it and the value on top is not.
+      const same = list.find((x) => x.id === id)!.balance === positions.positions.reduce((sum, p) => sum + p.value, 0);
+      return { list: same ? list : await api.accounts(signal), link, positions };
     },
     [id, dataVersion],
   );

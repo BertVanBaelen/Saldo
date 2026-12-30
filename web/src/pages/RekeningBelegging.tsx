@@ -236,7 +236,13 @@ function PositionRow({ p, today, quiet, onOpen }: { p: Position; today: string; 
           )}
           {!p.priced && (
             <>
-              <p>{listed ? 'Dit telt mee voor wat je ervoor betaalde, zonder groei, tot je een koers kiest.' : 'Zonder koers kent Saldo de groei per periode niet.'}</p>
+              <p>
+                {!listed
+                  ? 'Zonder koers kent Saldo de groei per periode niet.'
+                  : estimate
+                    ? 'Je beginstand telt nog voor € 0 mee, tot je een koers kiest of het bedrag invult.'
+                    : 'Dit telt mee voor wat je ervoor betaalde, zonder groei, tot je een koers kiest.'}
+              </p>
               {onOpen && (
                 <button type="button" className="btn btn--secondary" aria-haspopup="dialog" onClick={() => start('price')}>
                   Koers kiezen
@@ -397,7 +403,9 @@ export function PositionsCard({ a, data, today, linked, onChanged }: { a: Accoun
     (to ?? title.current)?.focus();
     onChanged();
   };
-  const ofSaxo = form?.position && { position: form.position, onClose: () => setForm(null), onDone: () => finish(form.from ?? null), onStale: onChanged };
+  // With none left at Saxo the row moves to "Verkocht", and is another one there.
+  const leaves = form?.what === 'difference' && form.position?.brokerQuantity === 0;
+  const ofSaxo = form?.position && { position: form.position, onClose: () => setForm(null), onDone: () => finish((!leaves && form.from) || null), onStale: onChanged };
   return (
     <section className="card rkd-card anim-in" style={delay(80)} id="posities" aria-labelledby="rkd-h-pos">
       <div className="rkd-card-head">

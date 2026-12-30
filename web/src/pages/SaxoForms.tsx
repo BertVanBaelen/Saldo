@@ -227,6 +227,7 @@ export function DifferenceForm({ account, position, today, onClose, onDone, onSt
       setRefusal(message + ' De nieuwe aantallen ophalen lukt niet. Probeer het opnieuw.');
       return;
     }
+    if (now?.brokerQuantity === null) return settled('Saxo gaf nu geen aantal door. Kijk later opnieuw.');
     if (!now || !differenceOf(now)) return settled('Er is geen verschil meer met Saxo');
     onStale();
     const turned = differenceOf(now) > 0 !== more;
@@ -260,8 +261,8 @@ export function DifferenceForm({ account, position, today, onClose, onDone, onSt
         () => settled('Verschil toegevoegd'),
         (x) => {
           const message = errorMessage(x);
-          if (codeOf(x) === 'conflict') return lookAgain(message);
-          if (message.startsWith('Er is nu geen verschil met Saxo')) return settled('Er is geen verschil meer met Saxo');
+          // No difference, or no number from Saxo to compare with: the server says the same for both.
+          if (codeOf(x) === 'conflict' || message.startsWith('Er is nu geen verschil met Saxo')) return lookAgain(message);
           if (oversold(message)) return fail({ date: message + ' Kies een andere dag.' });
           if (message.startsWith('Kies vandaag')) return fail({ date: message });
           const lost = answerLost(x);
@@ -364,7 +365,9 @@ export function AmountForm({ trade: t, position, onClose, onDone, onStale, onDel
   const sold = t.kind === 'sell';
 
   const save = () => {
-    const problem = amountProblem(text, costs ? 'Vul de kosten in, of 0 als er geen zijn.' : 'Vul een bedrag in zoals 7,50, of 0.');
+    const wrong = amountProblem(text, costs ? 'Vul de kosten in, of 0 als er geen zijn.' : 'Vul een bedrag in zoals 7,50, of 0.');
+    // With 0 all of a "Beginstand" would be a gain, so that is not proposed to who does not know the amount.
+    const problem = t.origin === 'opening' ? wrong?.replace(', of 0.', '.') : wrong;
     setRefusal(null);
     showErrors(formRef.current, () => setError(problem));
     if (problem) return;
@@ -413,7 +416,7 @@ export function AmountForm({ trade: t, position, onClose, onDone, onStale, onDel
           <>
             <p>
               {'Wat Saxo doorgeeft, begint op ' + dateYear(t.date) + '. Je had toen al ' + piecesText(t.quantity) + '.'}
-              {estimate && (t.price ? ' Saldo telt nu ' + eur(t.amount) + ', een schatting met de koers van toen.' : ' Een schatting is er nog niet, want Saldo kent geen koers van toen.')}
+              {estimate && (t.price ? ' Saldo telt nu ' + eur(t.amount) + ', een schatting met de koers van toen, of de eerste die Saldo kent.' : ' Een schatting is er nog niet, want Saldo kent nog geen koers.')}
             </p>
             <p>De winst van voor die dag telt alleen mee in "Alles".</p>
           </>
@@ -430,7 +433,7 @@ export function AmountForm({ trade: t, position, onClose, onDone, onStale, onDel
         help={
           costs
             ? 'Alleen wat je apart betaalde.'
-            : together(t.quantity) + (sold ? ', na kosten.' : ', met kosten.') + (t.origin === 'difference' ? (sold ? ' 0 voor een omgekeerde splitsing.' : ' 0 voor een splitsing of gratis stukken.') : '')
+            : together(t.quantity) + (sold ? ', na kosten.' : ', met kosten.') + (estimate && t.price ? ' Weet je het niet meer? Laat de schatting dan staan.' : '') + (t.origin === 'difference' ? (sold ? ' 0 voor een omgekeerde splitsing.' : ' 0 voor een splitsing of gratis stukken.') : '')
         }
         onText={(v) => {
           setText(v);

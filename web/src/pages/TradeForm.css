@@ -1,4 +1,5 @@
-/* "Aankoop toevoegen" (TradeForm.tsx), after the board Telefoon-Aankoop. The fields are those of Rekeningen. */
+/* "Aankoop toevoegen" (TradeForm.tsx), after the board Telefoon-Aankoop, and the forms for what Saxo does not say (SaxoForms.tsx).
+   The fields are those of Rekeningen. */
 
 /* .rk-sheet has no gap of its own between the header and the form. */
 .tf-form { gap: 14px; margin-top: 16px; }
@@ -12,3 +13,11 @@
 .tf-found-price { flex: none; font-weight: 600; }
 
 .tf-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 15px; font-weight: 600; }
+.tf-form .tf-check { margin-top: 8px; }
+.tf-form [role="status"]:focus, .tf-figures:focus { outline: none; }
+
+.tf-figures { display: flex; flex-direction: column; gap: 12px; }
+.tf-figures dl { display: grid; gap: 6px; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--bg); font-size: 14px; }
+.tf-figures dl > div { display: flex; justify-content: space-between; gap: 10px; }
+.tf-figures dl > div:last-child { padding-top: 6px; border-top: 1px solid var(--line); font-weight: 600; }
+.tf-figures dd { margin: 0; }

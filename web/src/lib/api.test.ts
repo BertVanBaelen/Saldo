@@ -114,6 +114,23 @@ describe('api client', () => {
     ]);
   });
 
+  it('sends what Saxo does not say with exactly the fields the server takes', async () => {
+    const fetch = vi.fn().mockImplementation(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    await api.lookupPosition(5);
+    await api.linkPrice(5);
+    await api.linkPrice(5, 'XS0000000009');
+    await api.addDifference(8, { positionId: 5, quantity: -60000000, date: '2026-11-16', amount: 0 });
+    await api.updateTrade(11, { costs: 295 });
+    expect(fetch.mock.calls.map(([url, init]) => [init.method, url, init.body])).toEqual([
+      ['GET', '/api/prices/lookup?position=5', undefined],
+      ['PUT', '/api/positions/5/price', '{}'],
+      ['PUT', '/api/positions/5/price', '{"isin":"XS0000000009"}'],
+      ['POST', '/api/accounts/8/trades', '{"positionId":5,"quantity":-60000000,"date":"2026-11-16","amount":0}'],
+      ['PATCH', '/api/trades/11', '{"costs":295}'],
+    ]);
+  });
+
   it('reports a 401 as signed out, except the sign-in routes’ own 401 (a wrong code)', async () => {
     const signedOut = vi.fn();
     const off = onUnauthorized(signedOut);

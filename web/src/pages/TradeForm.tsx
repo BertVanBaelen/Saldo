@@ -1,7 +1,7 @@
 // "Aankoop toevoegen" (2.0): typing a purchase or sale of an ETF or share, or changing one. A new ISIN is looked up once, so the form says
-// what it is before anything is saved; the total is counted as the server stores it.
+// what it is before anything is saved; the total is counted as the server stores it. The lookup and the fields are also those of SaxoForms.
 // Design: design/project/sparen-en-beleggen/Telefoon-Aankoop; spec: docs/superpowers/specs/2026-12-25-sparen-en-beleggen-design.md, 3 and 4.
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
 import { flushSync } from 'react-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
@@ -20,7 +20,7 @@ import './TradeForm.css';
 // What the server takes at most (docs/api.md, "Positions"); above it a number may not be whole any more either.
 const MAX_QUANTITY = 1_000_000_000_000_000; // 1.000.000.000 pieces
 const MAX_PRICE = 100_000_000_000; // € 10.000.000
-const MAX_COSTS = 1_000_000_000_000; // € 10.000.000.000
+const MAX_AMOUNT = 1_000_000_000_000; // € 10.000.000.000
 
 const KINDS: { value: Trade['kind']; label: string }[] = [
   { value: 'buy', label: 'Aankoop' },
@@ -30,53 +30,199 @@ const KINDS: { value: Trade['kind']; label: string }[] = [
 const NEW = 'new';
 const WRONG_ISIN = 'Dit is geen geldige ISIN. Kijk ze na op je overzicht.';
 
-const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : '');
-const keyProblem = (e: unknown) => ['no_price_key', 'price_key_refused'].includes(codeOf(e));
+export const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : '');
+export const keyProblem = (e: unknown) => ['no_price_key', 'price_key_refused'].includes(codeOf(e));
 /** "Op 3 maart had je er 5.": the server refuses to sell more than there was on that day. */
-const oversold = (message: string) => /^Op .* had je er /.test(message);
+export const oversold = (message: string) => /^Op .* had je er /.test(message);
 /** That refusal with its reason, for who sold nothing now but makes a purchase smaller or deletes it. Any other message stays as it is. */
 export const laterSale = (message: string) => (oversold(message) ? 'Dat kan niet: dan verkocht je later meer dan je had. ' : '') + message;
-/** Asking again helps today, unlike with a missing key, the daily limit or an ISIN without a price in euro. */
-const canRetry = (e: unknown) => !keyProblem(e) && !['price_limit', 'invalid'].includes(codeOf(e));
+/** Asking again helps today, unlike with a missing key, the daily limit, an ISIN without a price in euro or an ETF without a proposal. */
+const canRetry = (e: unknown) => !keyProblem(e) && !['price_limit', 'invalid', 'not_found'].includes(codeOf(e));
+
+export const dayProblem = (date: string, today: string) => (!date || date > today ? 'Kies vandaag of een dag in het verleden.' : undefined);
+/** Why a typed amount cannot be stored; `empty` when there is none. 0 can. */
+export function amountProblem(text: string, empty: string): string | undefined {
+  const cents = parseMoney(text);
+  if (cents >= 0) return cents > MAX_AMOUNT ? 'Dit bedrag is te groot.' : undefined;
+  return text.trim() ? 'Vul een bedrag in zoals 7,50, of 0.' : empty;
+}
+export const cleanIsin = (text: string) => text.replace(/\s/g, '').toUpperCase();
+/** Why a typed ISIN cannot be used; `error` is that of its lookup. It has 12 characters: a shorter one is still being typed. */
+export const isinProblem = (isin: string, error: unknown) => (isin.length >= 12 && !validIsin(isin) ? WRONG_ISIN : error ? errorMessage(error) : undefined);
+export const noIsin = (isin: string) => (isin ? WRONG_ISIN : 'Vul de ISIN in. Je vindt ze op je overzicht.');
 
 // Every lookup costs the owner 1 of 20 calls a day. So an answer is kept for the day, whatever happens to the form, and so is a failure
 // that may have cost a call, until the owner asks again.
 const asked = new Map<string, Promise<PriceLookup>>();
 
-function ask(key: string, isin: string): Promise<PriceLookup> {
+function ask(key: string, what: string | number): Promise<PriceLookup> {
   const before = asked.get(key);
   if (before) return before;
-  const answer = api.lookup(isin);
+  const answer = typeof what === 'number' ? api.lookupPosition(what) : api.lookup(what);
   asked.set(key, answer);
   answer.catch((e: unknown) => {
-    if (!['invalid', 'unavailable'].includes(codeOf(e))) asked.delete(key);
+    if (!['invalid', 'unavailable', 'not_found'].includes(codeOf(e))) asked.delete(key);
   });
   return answer;
 }
 
-/** What an ISIN is; `null` asks nothing. The answer for an ISIN typed before never counts for this one. */
-function useLookup(isin: string | null, day: string) {
+/**
+ * What an ISIN is, or the proposal for the position from Saxo with this number; `null` asks nothing. The answer for an ISIN typed before
+ * never counts for this one.
+ */
+export function useLookup(what: string | number | null, day: string) {
   const { me } = useApp();
-  const key = isin && [me.user.id, day, isin].join(' ');
+  const key = what && [me.user.id, day, what].join(' ');
   const [answer, setAnswer] = useState<{ key: string; found?: PriceLookup; error?: unknown } | null>(null);
   const current = answer && answer.key === key ? answer : null;
   const waiting = !!key && !current;
   useEffect(() => {
-    if (!key || !isin || !waiting) return;
+    if (!key || !what || !waiting) return;
     let on = true;
-    ask(key, isin).then(
+    ask(key, what).then(
       (found) => on && setAnswer({ key, found }),
       (error: unknown) => on && setAnswer({ key, error }),
     );
     return () => {
       on = false;
     };
-  }, [key, isin, waiting]);
+  }, [key, what, waiting]);
   const retry = () => {
     if (key) asked.delete(key);
     setAnswer(null);
   };
   return { found: current?.found, error: current?.error, waiting, retry };
+}
+
+// ---------- The fields ----------
+
+// A radiogroup takes no focus itself.
+const FIRST_WRONG = '[aria-invalid="true"]:not([role="radiogroup"]), [role="radiogroup"][aria-invalid="true"] [role="radio"]';
+/** Draws the errors first, for an answer of the server can come later than the next frame, and goes to the first of them. */
+export function showErrors(form: HTMLElement | null, draw: () => void) {
+  flushSync(draw);
+  form?.querySelector<HTMLElement>(FIRST_WRONG)?.focus();
+}
+
+/** What is wrong with a field, or else how to fill it in; the field names it with `aria-describedby`. */
+export function FieldMessage({ id, error, help }: { id: string; error?: string; help?: string }) {
+  const text = error ?? help;
+  return (
+    text && (
+      <span className={error ? 'rk-err' : 'rk-help'} id={id}>
+        {text}
+      </span>
+    )
+  );
+}
+
+interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'onChange'> {
+  id: string;
+  label: string;
+  error?: string;
+  help?: string;
+  /** An amount or a price: with the euro sign in front. */
+  euro?: boolean;
+  onText: (value: string) => void;
+}
+
+/** An input with its label, and its message below it. */
+export function TextField({ id, label, error, help, euro, onText, className = '', ...rest }: TextFieldProps) {
+  const input = (
+    <input
+      autoComplete="off"
+      inputMode={euro ? 'decimal' : undefined}
+      {...rest}
+      id={id}
+      className={'input ' + (euro ? 'rk-money-input rk-money-input--left' : className) + (error ? ' rk-input--err' : '')}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={(error ?? help) ? id + '-msg' : undefined}
+      onChange={(e) => onText(e.target.value)}
+    />
+  );
+  return (
+    <div className="rk-field rk-field--tight">
+      <label className="rk-label" htmlFor={id}>
+        {label}
+      </label>
+      {euro ? (
+        <div className="rk-money">
+          <span aria-hidden="true">€</span>
+          {input}
+        </div>
+      ) : (
+        input
+      )}
+      <FieldMessage id={id + '-msg'} error={error} help={help} />
+    </div>
+  );
+}
+
+/** What was found, before anything is saved. `note`: the day of its price. */
+export function Found({ found, note }: { found: Pick<Position, 'name' | 'exchange' | 'price'>; note?: string }) {
+  return (
+    <div className="tf-found">
+      <Icon name="check" size={20} stroke={2.6} />
+      <span className="tf-found-main">
+        <strong>{found.name}</strong>
+        <span className="visually-hidden"> · </span>
+        <span>{found.exchange + (note ? ' · ' + note : '')}</span>
+      </span>
+      {found.price !== null && (
+        <span className="mono tf-found-price">
+          <span className="visually-hidden"> · </span>
+          {'€ ' + scaledText(found.price, 4)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** What helps after a lookup that failed: the way to the key, or asking again. */
+export function LookupHelp({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  if (keyProblem(error)) return <KoersenLink />;
+  if (!error || !canRetry(error)) return null;
+  return (
+    <button type="button" className="btn btn--secondary" onClick={onRetry}>
+      Opnieuw proberen
+    </button>
+  );
+}
+
+/** The ISIN of another ETF or share, and below it what it is. */
+export function IsinField({ id, value, problem, lookup, found, onText, onRetry }: { id: string; value: string; problem?: string; lookup: ReturnType<typeof useLookup>; found?: Pick<Position, 'name' | 'exchange' | 'price'>; onText: (value: string) => void; onRetry: () => void }) {
+  return (
+    <div className="rk-field rk-field--tight">
+      <label className="rk-label" htmlFor={id}>
+        ISIN
+      </label>
+      <input
+        id={id}
+        className={'input rk-iban-input' + (problem ? ' rk-input--err' : '')}
+        autoComplete="off"
+        autoCapitalize="characters"
+        spellCheck={false}
+        placeholder="IE00 0000 0000"
+        data-autofocus
+        value={value}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={id + '-msg'}
+        onChange={(e) => onText(e.target.value)}
+      />
+      <div role="status" id={id + '-msg'}>
+        {problem ? <span className="rk-err">{problem}</span> : lookup.waiting ? <span className="rk-help">Even zoeken…</span> : found && <Found found={found} />}
+      </div>
+      <LookupHelp
+        error={lookup.error}
+        onRetry={() => {
+          onRetry();
+          lookup.retry();
+          // This button goes while it looks.
+          document.getElementById(id)?.focus();
+        }}
+      />
+    </div>
+  );
 }
 
 type Field = 'choice' | 'isin' | 'date' | 'quantity' | 'price' | 'costs';
@@ -120,39 +266,31 @@ export function TradeForm({ account, positions, trade, today: pageDay, onClose, 
   const choices = [...(selling ? held : positions).map((p) => ({ value: String(p.id), label: p.name })), ...(selling ? [] : [{ value: NEW, label: 'Nieuwe ETF of nieuw aandeel' }])];
   const picked = choices.length === 1 ? choices[0].value : choices.some((c) => c.value === choice) ? choice : '';
   const asksIsin = !trade && picked === NEW;
-  const isin = isinText.replace(/\s/g, '').toUpperCase();
+  const isin = cleanIsin(isinText);
   const position = trade ? positions.find((p) => p.trades.some((t) => t.id === trade.id)) : positions.find((p) => (asksIsin ? p.isin === isin : String(p.id) === picked));
   const lookup = useLookup(asksIsin && !position && validIsin(isin) ? isin : null, today);
   const found = asksIsin ? (position ?? lookup.found) : undefined;
-  // An ISIN has 12 characters: a shorter one is still being typed.
-  const isinProblem = err.isin ?? (!asksIsin ? undefined : isin.length >= 12 && !validIsin(isin) ? WRONG_ISIN : lookup.error ? errorMessage(lookup.error) : undefined);
+  const wrongIsin = err.isin ?? (asksIsin ? isinProblem(isin, lookup.error) : undefined);
 
   const date = chosen ?? today;
   const quantity = parseScaled(quantityText, 6);
   const price = parseScaled(priceText, 4);
   const costs = costsText.trim() ? parseMoney(costsText) : NaN;
-  const extra = costs >= 0 && costs <= MAX_COSTS ? costs : 0;
+  const extra = costs >= 0 && costs <= MAX_AMOUNT ? costs : 0;
   const total = quantity <= MAX_QUANTITY && price <= MAX_PRICE ? eur(tradeTotal(quantity, price) + (selling ? -extra : extra)) : '–';
 
-  /** Draws the errors first: after an answer of the server that can come later than the next frame. */
-  const fail = (e: typeof err) => {
-    flushSync(() => setErr(e));
-    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  };
+  const fail = (e: typeof err) => showErrors(formRef.current, () => setErr(e));
   const save = (event: FormEvent) => {
     event.preventDefault();
-    const e: typeof err = {};
+    const e: typeof err = { date: dayProblem(date, today), costs: amountProblem(costsText, 'Vul de kosten in, of 0 als er geen zijn.') };
     if (!trade && !picked) e.choice = 'Kies een ETF of aandeel.';
-    if (asksIsin && !found) e.isin = isinProblem ?? (isin ? WRONG_ISIN : 'Vul de ISIN in. Je vindt ze op je overzicht.');
-    if (!date || date > today) e.date = 'Kies vandaag of een dag in het verleden.';
+    if (asksIsin && !found) e.isin = wrongIsin ?? noIsin(isin);
     if (!(quantity > 0)) e.quantity = scaledProblem(quantityText, 6, 'het aantal');
     else if (quantity > MAX_QUANTITY) e.quantity = 'Dit aantal is te groot.';
     if (isNaN(price)) e.price = scaledProblem(priceText, 4, 'de prijs');
     else if (price > MAX_PRICE) e.price = 'Deze prijs is te hoog.';
-    if (!(costs >= 0)) e.costs = costsText.trim() ? 'Vul een bedrag in zoals 7,50, of 0.' : 'Vul de kosten in, of 0 als er geen zijn.';
-    else if (costs > MAX_COSTS) e.costs = 'Dit bedrag is te groot.';
     setRefusal(null);
-    if (Object.keys(e).length) return fail(e);
+    if (Object.values(e).some(Boolean)) return fail(e);
     setErr({});
     const body = { kind, date, quantity, price, costs };
     // One at a time: a double tap would make two purchases.
@@ -183,36 +321,11 @@ export function TradeForm({ account, positions, trade, today: pageDay, onClose, 
     if (!busy) onClose();
   };
 
-  /** What an input shares with the others: its value, its error and the message below it, which clears once you type. */
-  const input = (key: Field, value: string, set: (v: string) => void, help?: string) => ({
-    id: 'tf-' + key,
-    autoComplete: 'off',
-    value,
-    'aria-invalid': err[key] ? true : undefined,
-    'aria-describedby': (err[key] ?? help) ? 'tf-' + key + '-msg' : undefined,
-    onChange: (e: { target: { value: string } }) => {
-      set(e.target.value);
-      setErr((x) => ({ ...x, [key]: undefined }));
-    },
-  });
-  const message = (key: Field, help?: string) =>
-    (err[key] ?? help) && (
-      <span className={err[key] ? 'rk-err' : 'rk-help'} id={'tf-' + key + '-msg'}>
-        {err[key] ?? help}
-      </span>
-    );
-  const money = (key: 'price' | 'costs', label: string, value: string, set: (v: string) => void, help?: string) => (
-    <div className="rk-field rk-field--tight">
-      <label className="rk-label" htmlFor={'tf-' + key}>
-        {label}
-      </label>
-      <div className="rk-money">
-        <span aria-hidden="true">€</span>
-        <input {...input(key, value, set, help)} className={'input rk-money-input rk-money-input--left' + (err[key] ? ' rk-input--err' : '')} inputMode="decimal" />
-      </div>
-      {message(key, help)}
-    </div>
-  );
+  /** What a field does with what you type: keep it, and drop its error. */
+  const typed = (key: Field, set: (v: string) => void) => (v: string) => {
+    set(v);
+    setErr((x) => ({ ...x, [key]: undefined }));
+  };
   const inStock = selling && !trade && position ? 'Je hebt er nu ' + scaledText(position.quantity, 6) + '.' : undefined;
   const which = position && !asksIsin && [position.isin, position.exchange].filter(Boolean).join(' · ');
 
@@ -240,89 +353,29 @@ export function TradeForm({ account, positions, trade, today: pageDay, onClose, 
               options={picked ? choices : [{ value: '', label: 'Kies een ETF of aandeel' }, ...choices]}
               invalid={!!err.choice}
               describedBy={err.choice || which ? 'tf-choice-msg' : undefined}
-              onChange={(v) => {
-                setChoice(v);
-                setErr((x) => ({ ...x, choice: undefined }));
-              }}
+              onChange={typed('choice', setChoice)}
             />
-            {message('choice', which || undefined)}
+            <FieldMessage id="tf-choice-msg" error={err.choice} help={which || undefined} />
           </div>
         )}
         {asksIsin && (
-          <div className="rk-field rk-field--tight">
-            <label className="rk-label" htmlFor="tf-isin">
-              ISIN
-            </label>
-            <input
-              {...input('isin', isinText, setIsinText)}
-              className={'input rk-iban-input' + (isinProblem ? ' rk-input--err' : '')}
-              autoCapitalize="characters"
-              spellCheck={false}
-              placeholder="IE00 0000 0000"
-              data-autofocus
-              aria-invalid={isinProblem ? true : undefined}
-              aria-describedby="tf-isin-msg"
-            />
-            <div role="status" id="tf-isin-msg">
-              {isinProblem ? (
-                <span className="rk-err">{isinProblem}</span>
-              ) : lookup.waiting ? (
-                <span className="rk-help">Even zoeken…</span>
-              ) : (
-                found && (
-                  <div className="tf-found">
-                    <Icon name="check" size={20} stroke={2.6} />
-                    <span className="tf-found-main">
-                      <strong>{found.name}</strong>
-                      <span className="visually-hidden"> · </span>
-                      <span>{found.exchange}</span>
-                    </span>
-                    {found.price !== null && (
-                      <span className="mono tf-found-price">
-                        <span className="visually-hidden"> · </span>
-                        {'€ ' + scaledText(found.price, 4)}
-                      </span>
-                    )}
-                  </div>
-                )
-              )}
-            </div>
-            {keyProblem(lookup.error) && <KoersenLink />}
-            {!!lookup.error && canRetry(lookup.error) && (
-              <button
-                type="button"
-                className="btn btn--secondary"
-                onClick={() => {
-                  setErr((x) => ({ ...x, isin: undefined }));
-                  lookup.retry();
-                  // This button goes while it looks.
-                  document.getElementById('tf-isin')?.focus();
-                }}
-              >
-                Opnieuw proberen
-              </button>
-            )}
-          </div>
+          <IsinField id="tf-isin" value={isinText} problem={wrongIsin} lookup={lookup} found={found} onText={typed('isin', setIsinText)} onRetry={() => setErr((x) => ({ ...x, isin: undefined }))} />
         )}
 
         <div className="tf-two">
-          <div className="rk-field rk-field--tight">
-            <label className="rk-label" htmlFor="tf-date">
-              Datum
-            </label>
-            <input {...input('date', date, setChosen)} className={'input rkd-date' + (err.date ? ' rk-input--err' : '')} type="date" max={today} />
-            {message('date')}
-          </div>
-          <div className="rk-field rk-field--tight">
-            <label className="rk-label" htmlFor="tf-quantity">
-              Aantal
-            </label>
-            <input {...input('quantity', quantityText, setQuantityText, inStock)} className={'input mono' + (err.quantity ? ' rk-input--err' : '')} inputMode="decimal" />
-            {message('quantity', inStock)}
-          </div>
+          <TextField id="tf-date" label="Datum" type="date" className="rkd-date" max={today} value={date} error={err.date} onText={typed('date', setChosen)} />
+          <TextField id="tf-quantity" label="Aantal" className="mono" inputMode="decimal" value={quantityText} error={err.quantity} help={inStock} onText={typed('quantity', setQuantityText)} />
           {/* Pieces of a split count from the first price of their day or later. */}
-          {money('price', 'Prijs per stuk', priceText, setPriceText, price === 0 ? 'Door een split? Kies de dag van de split als datum.' : undefined)}
-          {money('costs', 'Kosten', costsText, setCostsText, 'Met de beurstaks.')}
+          <TextField
+            id="tf-price"
+            label="Prijs per stuk"
+            euro
+            value={priceText}
+            error={err.price}
+            help={price === 0 ? 'Door een split? Kies de dag van de split als datum.' : undefined}
+            onText={typed('price', setPriceText)}
+          />
+          <TextField id="tf-costs" label="Kosten" euro value={costsText} error={err.costs} help="Met de beurstaks." onText={typed('costs', setCostsText)} />
         </div>
 
         <div className="tf-total">

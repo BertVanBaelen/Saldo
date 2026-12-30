@@ -286,8 +286,8 @@ export interface TradeInput {
 export interface Trade extends TradeInput {
   id: number;
   amount: number;
-  /** `typed`, or the broker it came from. */
-  origin: string;
+  /** `opening`: a "Beginstand", what was held before the first day Saxo tells about. `difference`: settled by the user. */
+  origin: 'typed' | 'saxo' | 'opening' | 'difference';
 }
 
 /** One ETF or share of an account over its whole life (docs/api.md "Positions"); sold when `quantity` is 0. */
@@ -310,6 +310,7 @@ export interface Position {
   growth: number;
   percentTenths: number | null;
   priced: boolean;
+  /** What Saxo counted; `null` for what was typed and after unlinking. Another number than `quantity`, which can be below 0, is a difference. */
   brokerQuantity: number | null;
   /** Oldest first. */
   trades: Trade[];

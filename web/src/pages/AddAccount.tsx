@@ -1,10 +1,11 @@
 // "Rekening toevoegen": link a bank account (the existing wizard), add a manual account (POST /api/accounts), or link Saxo (Instellingen).
 // Design: finance-mockup/js/screens/rekeningen.js (addChooser, addForm); analysis 6.3 (manual accounts are private,
 // their IBAN only recognises transfers).
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
+import { RadioCards, type RadioCard } from '../components/RadioCards';
 import { Sheet } from '../components/Sheet';
 import { FormError, OfflineHint, SheetActions, SheetHeader } from '../components/ui';
 import { accColour, COLOURS } from '../lib/accounts';
@@ -93,19 +94,11 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
     );
   };
 
-  const kinds: { key: Account['type']; title: string; sub: string }[] = [
+  const kinds: RadioCard<Account['type']>[] = [
     { key: 'savings', title: 'Spaarrekening', sub: 'Telt niet mee in de planning. Geen buffer.' },
     { key: 'investment', title: 'Belegging', sub: 'ETF’s, aandelen of fondsen. Telt niet mee in de planning.' },
     { key: 'current', title: 'Zichtrekening zonder bankkoppeling', sub: 'Telt mee in de planning, met een eigen buffer. Transacties importeer je zelf.' },
   ];
-  const onKindKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key];
-    if (!step) return;
-    e.preventDefault();
-    const next = kinds[(kinds.findIndex((k) => k.key === type) + step + kinds.length) % kinds.length].key;
-    setType(next);
-    requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[data-kind="' + next + '"]')?.focus());
-  };
   const field = (key: string, help?: string) => ({
     'aria-invalid': err[key] ? true : undefined,
     'aria-describedby': err[key] ? 'rk-n-' + key + '-err' : help ? 'rk-n-' + key + '-help' : undefined,
@@ -189,27 +182,7 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
               <span className="rk-label" id="rk-n-kind">
                 Soort
               </span>
-              <div className="rk-kinds" role="radiogroup" aria-labelledby="rk-n-kind">
-                {kinds.map((k) => (
-                  <button
-                    key={k.key}
-                    type="button"
-                    className="rk-kind"
-                    role="radio"
-                    aria-checked={type === k.key}
-                    tabIndex={type === k.key ? 0 : -1}
-                    data-kind={k.key}
-                    onClick={() => setType(k.key)}
-                    onKeyDown={onKindKey}
-                  >
-                    <span className="rk-kind-dot" aria-hidden="true" />
-                    <span className="rk-kind-main">
-                      <span className="rk-kind-title">{k.title}</span>
-                      <span className="rk-kind-sub">{k.sub}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
+              <RadioCards aria-labelledby="rk-n-kind" options={kinds} value={type} onChange={setType} />
             </div>
             {investment && (
               <div className="rk-field">

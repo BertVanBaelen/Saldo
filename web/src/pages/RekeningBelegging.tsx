@@ -1,5 +1,6 @@
 // Rekening, an investment kept per ETF or share (2.0): its value on top, why a price stands still, and the card "Posities": what each one is
-// worth and earned, with its purchases and sales. The card "Groei" is that of RekeningSparen.
+// worth and earned, with its purchases and sales, and for those of Saxo what is still to be said (SaxoForms). The card "Groei" is that of
+// RekeningSparen.
 // Every figure is the server's: after a split the pieces at the last price are not the value.
 // Design: design/project/sparen-en-beleggen/Telefoon-Belegging; spec: docs/superpowers/specs/2026-12-25-sparen-en-beleggen-design.md, 3 and 4.
 import { useEffect, useId, useRef, useState } from 'react';
@@ -10,12 +11,13 @@ import { Sheet } from '../components/Sheet';
 import { AsyncButton, delay, FormError, InlineNotice, OfflineHint, SheetActions, SheetHeader } from '../components/ui';
 import { answerLost, api, ApiError, errorMessage } from '../lib/api';
 import { plural } from '../lib/categories';
-import { cap, dateShort, daysBetween, eur } from '../lib/format';
+import { cap, dateShort, dateYear, daysBetween, eur } from '../lib/format';
 import type { Account, Growth, Position, Positions, SaxoLink, Trade } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 import { useMutationGuard } from '../lib/useMutationGuard';
-import { averageCost, percentText, scaledText, totalText } from '../lib/wealth';
+import { averageCost, differenceOf, fromSaxo, isEstimate, lineGone, lineName, percentText, piecesText, scaledText, totalText } from '../lib/wealth';
 import { KoersenLink } from './Koersen';
+import { AmountForm, DifferenceForm, PriceForm } from './SaxoForms';
 import { NOTHING_LOST, SaxoSignIn, SIGN_IN_AGAIN, Skipped } from './SaxoParts';
 import { laterSale, TradeForm } from './TradeForm';
 
@@ -39,6 +41,8 @@ export function useKeepTrying({ data, error, loading, reload }: Omit<AsyncState<
 }
 
 const isHeld = (p: Position) => p.quantity > 0;
+/** Not under "Verkocht": held, or Saxo counts another number, also when Saldo has none left. */
+const isListed = (p: Position) => isHeld(p) || differenceOf(p) !== 0;
 /** No closing price for more than 6 days: a long weekend stays quiet. */
 const isBehind = (p: Position, today: string) => isHeld(p) && p.closeDate !== null && daysBetween(p.closeDate, today) > 6;
 /** Then it is said once, above the figures, and not at every ETF. */
@@ -73,8 +77,10 @@ export function HoldingsValue({ a, data, growth: g, today }: { a: Account; data?
       <span className="mono rkd-bal">{eur(a.balance)}</span>
       {current && g.from && (
         <span className="rkd-state">
-          {g.percentTenths !== null && <span className={'mono chip ' + (g.total > 0 ? 'chip--ok' : g.total < 0 ? 'chip--neg' : 'rkd-chip-plain')}>{percentText(g.percentTenths)}</span>}
-          <span className="rkd-state-text">{eur(g.total, true) + (g.total < 0 ? ' verlies' : ' groei') + ' sinds het begin'}</span>
+          {g.percentTenths !== null && !g.totalUnknown && <span className={'mono chip ' + (g.total > 0 ? 'chip--ok' : g.total < 0 ? 'chip--neg' : 'rkd-chip-plain')}>{percentText(g.percentTenths)}</span>}
+          <span className="rkd-state-text">
+            {g.totalUnknown && !g.total ? 'groei onbekend' : eur(g.total, true) + (g.total < 0 ? ' verlies' : ' groei') + ' sinds het begin' + (g.totalUnknown ? ' · deels onbekend' : '')}
+          </span>
         </span>
       )}
     </div>
@@ -147,43 +153,74 @@ export function SaxoSkipped({ list }: { list: string[] }) {
 
 // ---------- Posities ----------
 
-/** "14 apr 2026 · 12 × € 106,50"; a narrow line breaks before the pieces. */
-const tradeText = (t: Trade) => dateShort(t.date) + ' ' + t.date.slice(0, 4) + ' · ' + scaledText(t.quantity, 6) + '\u00a0×\u00a0€\u00a0' + scaledText(t.price, 4);
+/**
+ * "14 apr 2026 · 12 × € 106,50"; a narrow line breaks before the pieces. Only the pieces when that is not the sum of the amount beside it:
+ * a price of 0 is none, and what you typed for a "Beginstand" or a difference is not what the pieces were worth that day.
+ */
+function tradeText(t: Trade): string {
+  const on = dateShort(t.date) + ' ' + t.date.slice(0, 4) + ' · ';
+  if (t.origin === 'difference') return on + piecesText(t.kind === 'sell' ? -t.quantity : t.quantity, true);
+  if (!t.price || (t.origin === 'opening' && !isEstimate(t))) return on + piecesText(t.quantity);
+  return on + scaledText(t.quantity, 6) + '\u00a0×\u00a0€\u00a0' + scaledText(t.price, 4);
+}
+const lineText = (t: Trade) =>
+  (t.origin === 'opening' || t.origin === 'difference' || t.kind === 'sell' ? cap(lineName(t)) + ' · ' : '') + tradeText(t) + (isEstimate(t) ? (t.price ? ' · geschat' : ' · nog geen schatting') : '');
 
-/** One ETF or share, which opens to its purchases and sales. `onEdit`: who may change them. */
-function PositionRow({ p, today, quiet, onEdit }: { p: Position; today: string; quiet: boolean; onEdit?: (t: Trade) => void }) {
+/** What is open above the list; without a position "Aankoop toevoegen". */
+interface Opened {
+  /** `typed`: a purchase or sale of your own. `saxo`: a line of which only the costs or the amount can be typed. */
+  what: 'typed' | 'saxo' | 'price' | 'difference';
+  position?: Position;
+  trade?: Trade;
+  /** Takes the focus after a save: Safari gives a tapped button none to return to, and the button may be gone. */
+  from?: HTMLElement | null;
+}
+
+/** One ETF or share, which opens to its purchases and sales. `onOpen`: who may change them. */
+function PositionRow({ p, today, quiet, onOpen }: { p: Position; today: string; quiet: boolean; onOpen?: (form: Opened) => void }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const row = useRef<HTMLButtonElement>(null);
   const held = isHeld(p);
+  const listed = isListed(p);
+  const differs = differenceOf(p) !== 0;
   const behind = !quiet && isBehind(p, today);
   // On one day a closing price goes before the price of an own purchase or sale.
   const own = p.priceDate !== p.closeDate;
   const last = p.trades[p.trades.length - 1];
   const onlyBought = p.trades.every((t) => t.kind === 'buy');
+  const estimate = p.trades.find(isEstimate);
+  // These buttons go once it is saved.
+  const start = (what: Opened['what'], trade?: Trade) => onOpen?.({ what, position: p, trade, from: row.current });
   return (
     <li>
-      <button type="button" className="rkb-row" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+      <button type="button" className="rkb-row" ref={row} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         <span className="rkb-text">
           <span className="rkb-line">
             <span className="rkb-name">{p.name}</span>
-            {held && <span className="mono rkb-value">{eur(p.value)}</span>}
+            {listed && <span className="mono rkb-value">{eur(p.value)}</span>}
           </span>
           <span className="rkb-line rkb-line--wrap">
             <span className="rkb-sub">
-              {held ? (
+              {listed ? (
                 <>
-                  <span>{scaledText(p.quantity, 6) + (p.quantity === 1_000_000 ? ' stuk' : ' stuks') + (p.price === null ? '' : ' · € ' + scaledText(p.price, 4))}</span>
-                  {p.priceDate && (own || !behind) && <span>{(own ? 'jouw prijs van ' : 'slotkoers ') + day(p.priceDate, today)}</span>}
+                  <span>{piecesText(p.quantity) + (held && p.price !== null ? ' · € ' + scaledText(p.price, 4) : '')}</span>
+                  {held && p.priceDate && (own || !behind) && <span>{(own ? 'jouw prijs van ' : 'slotkoers ') + day(p.priceDate, today)}</span>}
                   {behind && <span className="rkd-sync--warn">{NO_NEW_PRICE + day(p.closeDate!, today)}</span>}
                 </>
               ) : (
                 last && <span>{'Verkocht op ' + dateShort(last.date) + ' ' + last.date.slice(0, 4)}</span>
               )}
+              {!p.priced && <span className="rkd-sync--warn">Nog geen koers</span>}
+              {differs && <span className="rkd-sync--warn">{'Saxo telt ' + piecesText(p.brokerQuantity!) + ', Saldo ' + piecesText(p.quantity).split(' ')[0]}</span>}
             </span>
-            <span className={'mono rkb-gain' + (p.growth > 0 ? ' pos' : p.growth < 0 ? ' neg' : ' muted')}>
-              <span className="visually-hidden">groei </span>
-              {totalText(p.growth, p.percentTenths, 'investment', false)}
-            </span>
+            {/* Without a price it counts for its own money: that it earned nothing would not be true. What was sold did earn this. */}
+            {(p.priced || !listed) && (
+              <span className={'mono rkb-gain' + (p.growth > 0 ? ' pos' : p.growth < 0 ? ' neg' : ' muted')}>
+                <span className="visually-hidden">groei </span>
+                {totalText(p.growth, p.percentTenths, 'investment', false)}
+              </span>
+            )}
           </span>
         </span>
         <span className="rkb-chev">
@@ -192,11 +229,33 @@ function PositionRow({ p, today, quiet, onEdit }: { p: Position; today: string; 
       </button>
       {open && (
         <div className="rkb-detail" id={id}>
+          {differs && onOpen && (
+            <button type="button" className="btn btn--secondary" aria-haspopup="dialog" onClick={() => start('difference')}>
+              Verschil toevoegen
+            </button>
+          )}
+          {!p.priced && (
+            <>
+              <p>{listed ? 'Dit telt mee voor wat je ervoor betaalde, zonder groei, tot je een koers kiest.' : 'Zonder koers kent Saldo de groei per periode niet.'}</p>
+              {onOpen && (
+                <button type="button" className="btn btn--secondary" aria-haspopup="dialog" onClick={() => start('price')}>
+                  Koers kiezen
+                </button>
+              )}
+            </>
+          )}
           <dl>
             {p.isin && (
               <div>
                 <dt>ISIN</dt>
-                <dd className="mono">{p.isin}</dd>
+                <dd>
+                  <span className="mono">{p.isin}</span>
+                  {p.priced && fromSaxo(p) && onOpen && (
+                    <button type="button" className="rkb-quiet" aria-label="Andere koers kiezen" aria-haspopup="dialog" onClick={() => start('price')}>
+                      Andere koers
+                    </button>
+                  )}
+                </dd>
               </div>
             )}
             {held && (
@@ -205,36 +264,50 @@ function PositionRow({ p, today, quiet, onEdit }: { p: Position; today: string; 
                 <dd className="mono">{eur(p.own)}</dd>
               </div>
             )}
-            {/* After a sale own money is no longer what the pieces cost. */}
-            {held && onlyBought && (
+            {/* After a sale own money is no longer what the pieces cost, and with a "Beginstand" that counts for nothing yet it never was. */}
+            {held && onlyBought && (!estimate || estimate.price > 0) && (
               <div>
                 <dt>Gemiddeld per stuk</dt>
                 <dd className="mono">{eur(averageCost(p.own, p.quantity))}</dd>
               </div>
             )}
           </dl>
-          <ul aria-label={'Aankopen en verkopen van ' + p.name}>
-            {[...p.trades].reverse().map((t) => {
-              const cells = (
-                <>
-                  <span>{(t.kind === 'sell' ? 'Verkoop · ' : '') + tradeText(t)}</span>
-                  <span className="mono">{eur(t.kind === 'sell' ? t.amount - t.costs : t.amount + t.costs)}</span>
-                </>
-              );
-              return (
-                <li key={t.id}>
-                  {onEdit ? (
-                    <button type="button" className="rkb-trade" aria-haspopup="dialog" onClick={() => onEdit(t)}>
-                      {cells}
-                    </button>
-                  ) : (
-                    <div className="rkb-trade">{cells}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          {onEdit && <p className="rkd-help">Tik op een aankoop of verkoop om ze te wijzigen of te verwijderen.</p>}
+          {estimate && onOpen && (
+            <>
+              <p>
+                {'Wat betaalde je echt voor je beginstand? Wat Saxo doorgeeft, begint op ' + dateYear(estimate.date) + ', dus ' + (estimate.price ? 'het bedrag is een schatting.' : 'Saldo kent het bedrag niet.')}
+              </p>
+              <button type="button" className="btn btn--secondary" aria-haspopup="dialog" onClick={() => start('saxo', estimate)}>
+                Betaald bedrag invullen
+              </button>
+            </>
+          )}
+          {p.trades.length > 0 && (
+            <ul aria-label={'Aankopen en verkopen van ' + p.name}>
+              {[...p.trades].reverse().map((t) => {
+                const cells = (
+                  <>
+                    <span>{lineText(t)}</span>
+                    {!(isEstimate(t) && !t.price) && <span className="mono">{eur(t.kind === 'sell' ? t.amount - t.costs : t.amount + t.costs)}</span>}
+                  </>
+                );
+                return (
+                  <li key={t.id}>
+                    {onOpen ? (
+                      <button type="button" className="rkb-trade" aria-haspopup="dialog" onClick={(e) => onOpen({ what: t.origin === 'typed' ? 'typed' : 'saxo', position: p, trade: t, from: e.currentTarget })}>
+                        {cells}
+                      </button>
+                    ) : (
+                      <div className="rkb-trade">{cells}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {onOpen && p.trades.length > 0 && (
+            <p className="rkd-help">{fromSaxo(p) ? 'Tik op een lijn om kosten of een bedrag aan te vullen.' : 'Tik op een aankoop of verkoop om ze te wijzigen of te verwijderen.'}</p>
+          )}
         </div>
       )}
     </li>
@@ -249,7 +322,7 @@ function DeleteTrade({ trade, position, onClose, onDone, onStale }: { trade: Tra
   const close = () => {
     if (!busy) onClose();
   };
-  const what = trade.kind === 'sell' ? 'verkoop' : 'aankoop';
+  const what = lineName(trade);
   const remove = () =>
     api.deleteTrade(trade.id).then(
       () => {
@@ -258,7 +331,7 @@ function DeleteTrade({ trade, position, onClose, onDone, onStale }: { trade: Tra
       },
       (e) => {
         if (e instanceof ApiError && e.status === 404) {
-          toast('Deze ' + what + ' was al verwijderd');
+          toast(lineGone(trade));
           onDone();
           return;
         }
@@ -269,8 +342,15 @@ function DeleteTrade({ trade, position, onClose, onDone, onStale }: { trade: Tra
   return (
     <Sheet onClose={close} labelledBy="rkb-del-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
       <SheetHeader id="rkb-del-title" title={cap(what) + ' verwijderen?'} lead={<span className="rkd-dlg-icon"><Icon name="trash" size={20} stroke={2.2} /></span>} busy={busy} onClose={close} />
-      <p className="rkd-dlg-text">{tradeText(trade) + ' van ' + position.name + '. Saldo berekent de waarde en de groei opnieuw. Dit kan je niet ongedaan maken.'}</p>
-      {position.trades.length === 1 && <p className="rkd-dlg-text">{'Het is de enige van ' + position.name + ', dus die verdwijnt ook uit je posities.'}</p>}
+      <p className="rkd-dlg-text">
+        {tradeText(trade) +
+          ' van ' +
+          position.name +
+          '. Saldo berekent de waarde en de groei opnieuw. ' +
+          (trade.origin === 'difference' && position.brokerQuantity !== null ? 'Het verschil met Saxo staat daarna weer bij Posities.' : 'Dit kan je niet ongedaan maken.')}
+      </p>
+      {/* One from Saxo stays, also without a line. */}
+      {position.trades.length === 1 && !fromSaxo(position) && <p className="rkd-dlg-text">{'Het is de enige van ' + position.name + ', dus die verdwijnt ook uit je posities.'}</p>}
       {error && <FormError>{error}</FormError>}
       <OfflineHint action="Verwijderen" />
       <SheetActions>
@@ -290,21 +370,21 @@ function DeleteTrade({ trade, position, onClose, onDone, onStale }: { trade: Tra
  * everything that follows from it is asked again.
  */
 export function PositionsCard({ a, data, today, linked, onChanged }: { a: Account; data: Positions; today: string; linked: boolean; onChanged: () => void }) {
-  // The form, for a new purchase or a stored one, and above it the question whether that may go.
-  const [form, setForm] = useState<{ trade?: Trade; position?: Position } | null>(null);
+  // The form, and above it the question whether a line may go.
+  const [form, setForm] = useState<Opened | null>(null);
   const [removing, setRemoving] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const edits = a.permission === 'edit';
   // The largest first, as on the board.
-  const held = data.positions.filter(isHeld).sort((x, y) => y.value - x.value);
-  const sold = data.positions.filter((p) => !isHeld(p));
+  const listed = data.positions.filter(isListed).sort((x, y) => y.value - x.value);
+  const sold = data.positions.filter((p) => !isListed(p));
   const quiet = allBehind(data, today);
-  const add = () => setForm({});
+  const add = () => setForm({ what: 'typed' });
   const list = (positions: Position[]) => (
     <ul className="rkb-list">
       {positions.map((p) => (
-        <PositionRow key={p.id} p={p} today={today} quiet={quiet} onEdit={edits ? (trade) => setForm({ trade, position: p }) : undefined} />
+        <PositionRow key={p.id} p={p} today={today} quiet={quiet} onOpen={edits ? setForm : undefined} />
       ))}
     </ul>
   );
@@ -317,6 +397,7 @@ export function PositionsCard({ a, data, today, linked, onChanged }: { a: Accoun
     (to ?? title.current)?.focus();
     onChanged();
   };
+  const ofSaxo = form?.position && { position: form.position, onClose: () => setForm(null), onDone: () => finish(form.from ?? null), onStale: onChanged };
   return (
     <section className="card rkd-card anim-in" style={delay(80)} id="posities" aria-labelledby="rkd-h-pos">
       <div className="rkd-card-head">
@@ -343,14 +424,14 @@ export function PositionsCard({ a, data, today, linked, onChanged }: { a: Accoun
           )}
         </div>
       )}
-      {held.length > 0 && list(held)}
+      {listed.length > 0 && list(listed)}
       {sold.length > 0 && (
         <div className="rkd-sub">
           <h3 className="label rkd-sub-label">Verkocht</h3>
           {list(sold)}
         </div>
       )}
-      {form && (
+      {form?.what === 'typed' && (
         <TradeForm
           account={a}
           positions={data.positions}
@@ -366,6 +447,9 @@ export function PositionsCard({ a, data, today, linked, onChanged }: { a: Accoun
           onDelete={() => setRemoving(true)}
         />
       )}
+      {ofSaxo && form?.what === 'saxo' && form.trade && <AmountForm {...ofSaxo} trade={form.trade} onDelete={() => setRemoving(true)} />}
+      {ofSaxo && form?.what === 'price' && <PriceForm {...ofSaxo} today={today} />}
+      {ofSaxo && form?.what === 'difference' && <DifferenceForm {...ofSaxo} account={a} today={today} />}
       {removing && form?.trade && form.position && <DeleteTrade trade={form.trade} position={form.position} onClose={() => setRemoving(false)} onDone={() => finish(null)} onStale={onChanged} />}
     </section>
   );

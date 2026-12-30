@@ -84,7 +84,9 @@ export function GrowthCard({ a, growth }: { a: Account; growth: ReturnType<typeo
   } else {
     const last = g.points[g.points.length - 1];
     const unknown = g.unknown && g.growth === 0;
-    const hint = [g.unknown && !unknown && 'Deels onbekend.', g.unknown && canManage(a) && 'Vul bij Geschiedenis in wat ' + w.didPut + '.'].filter(Boolean).join(' ');
+    // Per ETF or share there is no history to fill in: what is missing is the price of one from Saxo.
+    const way = perPiece ? a.permission === 'edit' && 'Kies bij Posities nog een koers.' : canManage(a) && 'Vul bij Geschiedenis in wat ' + w.didPut + '.';
+    const hint = [g.unknown && !unknown && 'Deels onbekend.', g.unknown && way].filter(Boolean).join(' ');
     figure = (
       <>
         <span className={(unknown ? '' : 'mono ') + 'rkg-big' + signed(g.growth)}>{unknown ? w.unknown : eur(g.growth, true)}</span>

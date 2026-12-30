@@ -297,8 +297,13 @@ export const api = {
   positions: (id: number, signal?: AbortSignal) => request<Positions>('GET', '/api/accounts/' + id + '/positions', { signal }),
   /** A purchase or sale; answers its position. An ISIN that is new on the account costs two calls to the price service, a `positionId` none. */
   addTrade: (id: number, body: TradeInput & ({ isin: string } | { positionId: number })) => request<Position>('POST', '/api/accounts/' + id + '/trades', { body }),
-  /** Always all five fields; the ETF stays. */
-  updateTrade: (id: number, body: TradeInput) => request<Position>('PATCH', '/api/trades/' + id, { body }),
+  /**
+   * Settles what Saxo counts more or less: `quantity` is the difference that was shown, with its sign, `amount` what was paid or received for
+   * all of them. `409 conflict` when it is another one by now; nothing is saved then.
+   */
+  addDifference: (id: number, body: { positionId: number; quantity: number; date: string; amount: number }) => request<Position>('POST', '/api/accounts/' + id + '/trades', { body }),
+  /** A typed one always with all five fields; the ETF stays. One from Saxo only with its `costs`, a "Beginstand" or difference with its `amount`. */
+  updateTrade: (id: number, body: TradeInput | { costs: number } | { amount: number }) => request<Position>('PATCH', '/api/trades/' + id, { body }),
   /** With its last purchase or sale the position goes too. */
   deleteTrade: (id: number) => request<null>('DELETE', '/api/trades/' + id),
   priceKey: (signal?: AbortSignal) => request<PriceKey>('GET', '/api/prices/key', { signal }),
@@ -307,6 +312,10 @@ export const api = {
   removePriceKey: () => request<null>('DELETE', '/api/prices/key'),
   /** Costs one of the 20 calls a day of a free key. */
   lookup: (isin: string) => request<PriceLookup>('GET', '/api/prices/lookup?isin=' + encodeURIComponent(isin)),
+  /** The proposal for an ETF or share from Saxo: one call to the price service; `404` without one. */
+  lookupPosition: (id: number) => request<PriceLookup>('GET', '/api/prices/lookup?position=' + id),
+  /** The price an ETF or share from Saxo follows from now on: of this ISIN, or without one the proposal. At most two calls. */
+  linkPrice: (id: number, isin?: string) => request<Position>('PUT', '/api/positions/' + id + '/price', { body: isin ? { isin } : {} }),
   saxo: (signal?: AbortSignal) => request<SaxoLink>('GET', '/api/broker/saxo', { signal }),
   /** Asks Saxo whether it knows the key before both are stored, which can take 30 seconds. A sign-in with the key before it ends. */
   saveSaxo: (key: string, secret: string) => request<SaxoLink>('PUT', '/api/broker/saxo', { body: { key, secret } }),

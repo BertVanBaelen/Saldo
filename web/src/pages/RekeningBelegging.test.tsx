@@ -2,8 +2,8 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, browser, NETWORK_MESSAGE } from '../lib/api';
-import type { Account, Growth, Position, Positions, Trade } from '../lib/types';
-import { ETFS, HOLDINGS, NO_GROWTH, POSITION, renderAt, SAXO, SOLD, stubApi } from '../test/helpers';
+import type { Account, Growth, Position, Positions, PriceLookup, Trade } from '../lib/types';
+import { ETFS, FONDS, HOLDINGS, LOOKUP, NO_GROWTH, POSITION, renderAt, SAXO, SOLD, stubApi } from '../test/helpers';
 
 /** The account of `HOLDINGS`, that began on 2 February: € 1.480,00 now, € 247,05 earned with the ETF that was sold. */
 const growth: Partial<Growth> = {
@@ -116,7 +116,7 @@ describe('Rekening · an investment per ETF', () => {
     expect(rows()).toEqual([
       'Fonds Wereld€ 1.480,0012,5 stuks · € 118,40slotkoers 17 novgroei +€ 227,05 · + 18,1 %',
       'Fonds Twee€ 95,401 stuk · € 118,40slotkoers 17 novgroei −€ 4,60 verlies · − 4,6 %',
-      'Fonds Zonder€ 50,0012,5 stuksgroei € 0,00',
+      'Fonds Zonder€ 50,0012,5 stuksNog geen koers',
     ]);
     fireEvent.click(row('Fonds Zonder'));
     expect(text(hero())).toContain('3 posities');
@@ -240,6 +240,502 @@ describe('Rekening · linked to Saxo', () => {
     expect(text(document.querySelector('.rkd-page'))).not.toContain('Saxo');
     tap('Rekening verwijderen');
     expect(text(await screen.findByRole('dialog'))).not.toContain('Saxo');
+  });
+});
+
+// ---------- What Saxo does not say: the price, a difference in pieces, and what something cost ----------
+
+const LOST = new ApiError(0, 'network', NETWORK_MESSAGE);
+// A proposal is remembered per ETF for the day: every test has its own.
+let lastId = 50;
+const line = (extra: Partial<Trade>): Trade => ({ ...POSITION.trades[0], id: ++lastId * 100, costs: 0, origin: 'saxo', ...extra });
+/** An ETF from Saxo: 12,5 pieces on both sides, and a price. */
+const fromSaxo = (name: string, extra: Partial<Position> = {}) => held(++lastId, name, { brokerQuantity: 12500000, trades: [line({})], ...extra });
+const UNPRICED: Partial<Position> = { isin: null, exchange: '', price: null, priceDate: null, closeDate: null, priced: false, value: 125000, own: 125000, growth: 0, percentTenths: null };
+/** 60 pieces in Saldo and another number at Saxo. */
+const sixty = (brokerQuantity: number, extra: Partial<Position> = {}) => fromSaxo('Fonds Wereld', { quantity: 60000000, brokerQuantity, ...extra });
+const BEGIN: Partial<Trade> = { origin: 'opening', quantity: 100000000, price: 1065000, amount: 1065000 };
+const linkedTo = (positions: Position[], s: Parameters<typeof stubApi>[0] = {}) => open({ saxo: SAXO, holdings: holdings(positions), ...s });
+const detail = (name: string) => document.getElementById(row(name).getAttribute('aria-controls')!)!;
+const lines = (name: string) => within(detail(name)).getAllByRole('listitem').map(text);
+/** Opens an ETF and one of its forms. */
+async function sheet(button: string | RegExp, name = 'Fonds Wereld') {
+  if (row(name).getAttribute('aria-expanded') === 'false') fireEvent.click(row(name));
+  tap(button);
+  return within(await screen.findByRole('dialog'));
+}
+type Sheet = Awaited<ReturnType<typeof sheet>>;
+const fill = (form: Sheet, label: string | RegExp, value: string) => fireEvent.change(form.getByLabelText(label), { target: { value } });
+const press = (form: Sheet, name: string) => fireEvent.click(form.getByRole('button', { name }));
+const problem = (form: Sheet, label: string | RegExp) => text(document.getElementById(form.getByLabelText(label).getAttribute('aria-describedby') ?? ''));
+const figures = (form: Sheet) => [...form.getByText('Saxo telt').closest('dl')!.children].map(text);
+const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+describe('Rekening · the ETFs of Saxo', () => {
+  it('says "Nog geen koers" without a price or a result, and asks for one', async () => {
+    const api = await linkedTo([fromSaxo('Fonds Zonder', UNPRICED), POSITION], { growth: { ...growth, value: 148000, total: 22705, totalUnknown: true } });
+    expect(rows()).toEqual(['Fonds Wereld€ 1.480,0012,5 stuks · € 118,40slotkoers 17 novgroei +€ 227,05 · + 18,1 %', 'Fonds Zonder€ 1.250,0012,5 stuksNog geen koers']);
+    // On top neither a percentage of a part.
+    await waitFor(() => expect(text(hero())).toContain('€ 1.480,00+€ 227,05 groei sinds het begin · deels onbekend'));
+    fireEvent.click(row('Fonds Zonder'));
+    expect(within(detail('Fonds Zonder')).getByRole('button', { name: 'Koers kiezen' })).toBeTruthy();
+    expect(text(detail('Fonds Zonder'))).toContain('telt mee voor wat je ervoor betaalde, zonder groei');
+    // An ETF that you typed has its price by its own ISIN.
+    fireEvent.click(row('Fonds Wereld'));
+    expect(within(detail('Fonds Wereld')).queryByRole('button', { name: /koers/i })).toBeNull();
+    // Nothing is asked before the form opens.
+    expect(api.lookupPosition).not.toHaveBeenCalled();
+  });
+
+  it('says no growth on top when none is known', async () => {
+    await linkedTo([fromSaxo('Fonds Zonder', { ...UNPRICED, value: 148000, own: 148000 })], { growth: { ...growth, value: 148000, own: 148000, growth: 0, total: 0, percentTenths: 0, unknown: true, totalUnknown: true } });
+    await waitFor(() => expect(text(hero())).toMatch(/groei onbekend$/));
+  });
+
+  it('says a price for a sold ETF is missing too, beside what it earned', async () => {
+    await linkedTo([{ ...SOLD, ...UNPRICED, value: 0, growth: 2000, own: -2000, percentTenths: 200, brokerQuantity: 0 }]);
+    expect(rows()).toEqual(['Fonds VerkochtVerkocht op 2 jun 2026Nog geen koersgroei +€ 20,00 · + 20,0 %']);
+    fireEvent.click(row('Fonds Verkocht'));
+    expect(screen.getByRole('button', { name: 'Koers kiezen' })).toBeTruthy();
+  });
+
+  it('shows what Saxo counts more or less, and keeps such an ETF among those you hold', async () => {
+    await linkedTo([
+      sixty(120000000),
+      fromSaxo('Fonds Nieuw', { quantity: 0, brokerQuantity: 10000000, value: 0, own: 0, growth: 0, percentTenths: null, trades: [] }),
+      fromSaxo('Fonds Min', { quantity: -500000, brokerQuantity: 1000000, value: 0, own: -5000, growth: 5000, percentTenths: null, trades: [line({ kind: 'sell', quantity: 500000 })] }),
+      fromSaxo('Fonds Gelijk'),
+      { ...SOLD, brokerQuantity: 0 },
+    ]);
+    const list = (await card()).getAllByRole('list')[0];
+    expect([...list.querySelectorAll('.rkb-name')].map(text)).toEqual(['Fonds Wereld', 'Fonds Gelijk', 'Fonds Nieuw', 'Fonds Min']);
+    expect(rows().map((r) => /Saxo telt.*?(?=groei|$)/.exec(r)?.[0])).toEqual(['Saxo telt 120 stuks, Saldo 60', undefined, 'Saxo telt 10 stuks, Saldo 0', 'Saxo telt 1 stuk, Saldo −0,5', undefined]);
+    expect(rows()[2]).toContain('Fonds Nieuw€ 0,000 stuks');
+    // What is held, not what has a row.
+    expect(text(hero())).toContain('2 posities');
+    fireEvent.click(row('Fonds Nieuw'));
+    expect(within(detail('Fonds Nieuw')).getByRole('button', { name: 'Verschil toevoegen' })).toBeTruthy();
+    fireEvent.click(row('Fonds Gelijk'));
+    expect(within(detail('Fonds Gelijk')).queryByRole('button', { name: 'Verschil toevoegen' })).toBeNull();
+  });
+
+  it('names each line, and never says that a piece cost € 0', async () => {
+    await linkedTo([
+      fromSaxo('Fonds Wereld', {
+        trades: [
+          line(BEGIN),
+          line({ date: '2026-03-02', kind: 'sell', quantity: 1000000, price: 1100000, amount: 11000, costs: 100 }),
+          line({ date: '2026-04-02', origin: 'difference', quantity: 60000000, price: 0, amount: 0 }),
+          // What was paid is not what they were worth: no sum that is not right.
+          line({ date: '2026-05-02', origin: 'difference', quantity: 2000000, price: 1200000, amount: 15000 }),
+          line({ date: '2026-06-02', origin: 'difference', kind: 'sell', quantity: 3000000, price: 0, amount: 30000 }),
+          line({ date: '2026-07-02', origin: 'typed', quantity: 4000000, price: 0, amount: 0 }),
+        ],
+      }),
+    ]);
+    fireEvent.click(row('Fonds Wereld'));
+    expect(lines('Fonds Wereld')).toEqual([
+      '2 jul 2026 · 4 stuks€ 0,00',
+      'Verschil · 2 jun 2026 · −3 stuks€ 300,00',
+      'Verschil · 2 mei 2026 · +2 stuks€ 150,00',
+      'Verschil · 2 apr 2026 · +60 stuks€ 0,00',
+      'Verkoop · 2 mrt 2026 · 1 × € 110,00€ 109,00',
+      'Beginstand · 2 feb 2026 · 100 × € 106,50 · geschat€ 10.650,00',
+    ]);
+  });
+
+  it('asks what was really paid for a "Beginstand" as long as it is an estimate', async () => {
+    const ask = 'Betaald bedrag invullen';
+    await linkedTo([fromSaxo('Fonds Wereld', { trades: [line(BEGIN)] }), fromSaxo('Fonds Echt', { trades: [line({ ...BEGIN, amount: 800000 })] }), fromSaxo('Fonds Leeg', { ...UNPRICED, value: 0, own: 0, trades: [line({ ...BEGIN, price: 0, amount: 0 })] })]);
+    for (const name of ['Fonds Wereld', 'Fonds Echt', 'Fonds Leeg']) fireEvent.click(row(name));
+    expect(within(detail('Fonds Wereld')).getByRole('button', { name: ask })).toBeTruthy();
+    expect(text(detail('Fonds Wereld'))).toContain('Wat Saxo doorgeeft, begint op 2 februari 2026');
+    // Typed: no estimate any more, and the price of that day is not what was paid.
+    expect(lines('Fonds Echt')).toEqual(['Beginstand · 2 feb 2026 · 100 stuks€ 8.000,00']);
+    expect(within(detail('Fonds Echt')).queryByRole('button', { name: ask })).toBeNull();
+    // Without a price there is nothing to estimate with, and nothing to take an average of.
+    expect(lines('Fonds Leeg')).toEqual(['Beginstand · 2 feb 2026 · 100 stuks · nog geen schatting']);
+    expect(within(detail('Fonds Leeg')).getByRole('button', { name: ask })).toBeTruthy();
+    expect(text(detail('Fonds Leeg'))).not.toContain('Gemiddeld');
+  });
+
+  it('gives who may not edit the facts without a button', async () => {
+    await linkedTo([sixty(120000000, { ...UNPRICED, trades: [line(BEGIN)] })], { accounts: [{ ...ETFS, role: 'member', permission: 'read' }] });
+    expect(rows()[0]).toContain('Nog geen koersSaxo telt 120 stuks, Saldo 60');
+    fireEvent.click(row('Fonds Wereld'));
+    expect(within(detail('Fonds Wereld')).queryAllByRole('button')).toEqual([]);
+    expect(lines('Fonds Wereld')[0]).toContain('geschat');
+  });
+
+  it('keeps the price and the lines of Saxo after unlinking, without a difference', async () => {
+    const api = await linkedTo([fromSaxo('Fonds Wereld', { ...UNPRICED, brokerQuantity: null })], { saxo: { ...SAXO, state: null } });
+    const form = await sheet('Koers kiezen');
+    await form.findByText(LOOKUP.name);
+    press(form, 'Annuleren');
+    await closed();
+    fireEvent.click(within(detail('Fonds Wereld')).getAllByRole('listitem')[0].querySelector('button')!);
+    fill(within(await screen.findByRole('dialog')), 'Kosten die er niet in zitten', '3');
+    press(within(screen.getByRole('dialog')), 'Opslaan');
+    await waitFor(() => expect(api.updateTrade.mock.calls[0][1]).toEqual({ costs: 300 }));
+  });
+
+  it.each([
+    ['an ETF from Saxo', ETFS, 'edit', 'Deels onbekend. Kies bij Posities nog een koers.'],
+    ['an ETF from Saxo, only to read', ETFS, 'read', 'Deels onbekend.'],
+    ['a fund', FONDS, 'edit', 'Deels onbekend. Vul bij Geschiedenis in wat je zelf inlegde.'],
+  ] as const)('says under a growth that is partly unknown what to do: %s', async (_, a, permission, says) => {
+    stubApi({ accounts: [{ ...a, permission }], growth: { ...growth, unknown: true }, saxo: SAXO, holdings: holdings([fromSaxo('Fonds Zonder', UNPRICED)]) });
+    renderAt('/rekeningen/' + a.id);
+    expect(await screen.findByText(/^Deels onbekend/)).toHaveProperty('textContent', says);
+  });
+});
+
+describe('Rekening · choosing the price of an ETF from Saxo', () => {
+  const NO_EURO = new ApiError(400, 'invalid', 'Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde.');
+  const NONE = new ApiError(404, 'not_found', 'Saldo vond zelf geen koers voor deze ETF of dit aandeel. Vul de ISIN in.');
+  const unpriced = () => fromSaxo('Fonds Wereld', UNPRICED);
+
+  it('shows the proposal, asked for once, and links it', async () => {
+    const p = unpriced();
+    const api = await linkedTo([p]);
+    let answer = (_: PriceLookup) => {};
+    api.lookupPosition.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const form = await sheet('Koers kiezen');
+    expect(form.getByText('Even zoeken…')).toBeTruthy();
+    expect(form.getByRole('button', { name: 'Deze koers kiezen' })).toHaveProperty('disabled', true);
+    answer(LOOKUP);
+    expect(text((await form.findByText(LOOKUP.name)).closest('.tf-found'))).toBe('iShares Core MSCI World · Euronext Amsterdam · slotkoers 17 nov · € 118,40');
+    api.positions.mockResolvedValue(holdings([{ ...p, ...POSITION, id: p.id }]));
+    press(form, 'Deze koers kiezen');
+    await closed();
+    expect(api.linkPrice.mock.calls).toEqual([[p.id, undefined]]);
+    expect(api.lookupPosition.mock.calls).toEqual([[p.id]]);
+    await waitFor(() => expect(rows()[0]).toContain('€ 118,40'));
+    // The button that was tapped is gone.
+    expect(document.activeElement).toBe(row('Fonds Wereld'));
+  });
+
+  it('takes another ISIN, one tap away, without asking for the proposal again', async () => {
+    const p = fromSaxo('Fonds Wereld');
+    const api = await linkedTo([p]);
+    const form = await sheet('Andere koers kiezen');
+    await form.findByText(LOOKUP.name);
+    press(form, 'Andere ISIN invullen');
+    await waitFor(() => expect(document.activeElement).toBe(form.getByLabelText('ISIN')));
+    press(form, 'Deze koers kiezen');
+    expect(problem(form, 'ISIN')).toBe('Vul de ISIN in. Je vindt ze op je overzicht.');
+    fill(form, 'ISIN', 'xs00 0000 0025');
+    await waitFor(() => expect(problem(form, 'ISIN')).toContain(LOOKUP.name));
+    press(form, 'Deze koers kiezen');
+    await closed();
+    expect(api.linkPrice.mock.calls).toEqual([[p.id, 'XS0000000025']]);
+    expect([api.lookupPosition.mock.calls.length, api.lookup.mock.calls]).toEqual([1, [['XS0000000025']]]);
+  });
+
+  it('asks for the ISIN at once when there is no proposal, and says what an ISIN without a price means here', async () => {
+    const api = await linkedTo([unpriced()]);
+    api.lookupPosition.mockRejectedValueOnce(NONE);
+    const form = await sheet('Koers kiezen');
+    expect(await form.findByText(NONE.message)).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(form.getByLabelText('ISIN')));
+    expect(form.queryByRole('button', { name: 'Opnieuw proberen' })).toBeNull();
+    api.lookup.mockRejectedValueOnce(NO_EURO);
+    fill(form, 'ISIN', 'XS0000000033');
+    await waitFor(() => expect(problem(form, 'ISIN')).toBe('Voor deze ISIN vond Saldo geen koers in euro. Deze ETF of dit aandeel telt dan mee voor wat je ervoor betaalde, zonder groei.'));
+    press(form, 'Deze koers kiezen');
+    expect(api.linkPrice).not.toHaveBeenCalled();
+  });
+
+  it('leads to the key when it is missing, and asks again only when you do', async () => {
+    const api = await linkedTo([unpriced(), fromSaxo('Fonds Twee', UNPRICED)]);
+    api.lookupPosition.mockRejectedValueOnce(new ApiError(409, 'no_price_key', 'Vul eerst je sleutel voor koersen in bij Instellingen.'));
+    let form = await sheet('Koers kiezen');
+    expect(text(await form.findByRole('alert'))).toBe('Vul eerst je sleutel voor koersen in bij Instellingen.');
+    expect(form.getByRole('link', { name: 'Naar Koersen in Instellingen' })).toBeTruthy();
+    press(form, 'Annuleren');
+    await closed();
+    fireEvent.click(row('Fonds Wereld'));
+    api.lookupPosition.mockRejectedValueOnce(new ApiError(503, 'unavailable', 'De koersdienst is nu niet bereikbaar. Probeer het later opnieuw.'));
+    form = await sheet('Koers kiezen', 'Fonds Twee');
+    expect(text(await form.findByRole('alert'))).toContain('niet bereikbaar');
+    expect(api.lookupPosition).toHaveBeenCalledTimes(2);
+    press(form, 'Opnieuw proberen');
+    expect(await form.findByText(LOOKUP.name)).toBeTruthy();
+    expect(api.lookupPosition).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the form with the refusal of a save, and closes when the ETF is gone', async () => {
+    const api = await linkedTo([fromSaxo('Fonds Wereld')]);
+    api.linkPrice
+      .mockRejectedValueOnce(new ApiError(409, 'price_limit', 'Daglimiet van de koersdienst bereikt. Probeer het morgen opnieuw.'))
+      .mockRejectedValueOnce(NO_EURO)
+      .mockRejectedValueOnce(new ApiError(404, 'not_found', 'ETF of aandeel niet gevonden.'));
+    const form = await sheet('Andere koers kiezen');
+    await form.findByText(LOOKUP.name);
+    press(form, 'Deze koers kiezen');
+    expect(text(await form.findByRole('alert'))).toContain('Daglimiet');
+    press(form, 'Deze koers kiezen');
+    // It has a price already, so it goes on growing with that one.
+    await waitFor(() => expect(text(form.getByRole('alert'))).toBe('Voor deze ISIN vond Saldo geen koers in euro. De koers die er nu is, blijft.'));
+    expect(api.positions).toHaveBeenCalledTimes(1);
+    press(form, 'Deze koers kiezen');
+    await closed();
+    await waitFor(() => expect(api.positions).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('Rekening · settling a difference with Saxo', () => {
+  const MOVED = new ApiError(409, 'conflict', 'Het verschil met Saxo is intussen veranderd. Kijk het opnieuw na.');
+  const PAID = 'Wat je ervoor betaalde';
+  const GOT = 'Wat je ervoor kreeg';
+  const pick = (form: Sheet, name: RegExp) => fireEvent.click(form.getByRole('radio', { name }));
+  const add = (form: Sheet) => press(form, 'Toevoegen');
+
+  it('adds the 60 pieces that Saxo has more, for what they cost together', async () => {
+    const p = sixty(120000000);
+    const api = await linkedTo([p]);
+    const form = await sheet('Verschil toevoegen');
+    expect(figures(form)).toEqual(['Saxo telt120 stuks', 'Saldo telt60 stuks', 'Verschil+60 stuks']);
+    // Nothing is chosen for you.
+    expect(form.getAllByRole('radio').map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    expect(document.activeElement).toBe(form.getAllByRole('radio')[0]);
+    expect(form.queryByRole('textbox')).toBeNull();
+    pick(form, /^Gekocht of overgebracht/);
+    expect((form.getByLabelText('Dag waarop ze erbij kwamen') as HTMLInputElement).value).toBe('');
+    fill(form, PAID, '1.250');
+    fill(form, 'Dag waarop ze erbij kwamen', '2026-11-16');
+    api.positions.mockResolvedValue(holdings([{ ...p, quantity: 120000000 }]));
+    add(form);
+    await closed();
+    expect(api.addDifference.mock.calls).toEqual([[ETFS.id, { positionId: p.id, quantity: 60000000, date: '2026-11-16', amount: 125000 }]]);
+    await waitFor(() => expect(rows()[0]).not.toContain('Saxo telt'));
+    expect(document.activeElement).toBe(row('Fonds Wereld'));
+  });
+
+  it('takes away the 60 pieces that Saxo has fewer: what you got for them, or nothing for a reverse split', async () => {
+    const p = fromSaxo('Fonds Wereld', { quantity: 120000000, brokerQuantity: 60000000 });
+    const api = await linkedTo([p]);
+    let form = await sheet('Verschil toevoegen');
+    expect(figures(form)[2]).toBe('Verschil−60 stuks');
+    expect(form.getByText(/^Net verkocht\?/)).toBeTruthy();
+    pick(form, /^Verkocht of overgebracht/);
+    fill(form, GOT, '7.000,50');
+    // The amount was for a sale: it does not come along with another choice.
+    pick(form, /^Omgekeerde splitsing/);
+    expect(form.queryByLabelText(GOT)).toBeNull();
+    fill(form, 'Dag van de splitsing', '2026-11-10');
+    add(form);
+    await closed();
+    form = await sheet('Verschil toevoegen');
+    pick(form, /^Verkocht of overgebracht/);
+    fill(form, GOT, '7.000,50');
+    fill(form, 'Dag waarop ze weggingen', '2026-11-10');
+    add(form);
+    await closed();
+    const body = { positionId: p.id, quantity: -60000000, date: '2026-11-10' };
+    expect(api.addDifference.mock.calls.map((c) => c[1])).toEqual([{ ...body, amount: 0 }, { ...body, amount: 700050 }]);
+  });
+
+  it('refuses what is missing at its field: a choice, a day, and more than € 0 for what was bought', async () => {
+    const api = await linkedTo([sixty(120000000)]);
+    const form = await sheet('Verschil toevoegen');
+    add(form);
+    expect(text(document.getElementById(form.getByRole('radiogroup').getAttribute('aria-describedby')!))).toBe('Kies wat het was.');
+    expect(document.activeElement).toBe(form.getAllByRole('radio')[0]);
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(form.getByRole('radio', { name: /^Gekocht of overgebracht/, checked: true }));
+    for (const amount of ['', '0', '-5', 'veel', '3,555']) {
+      fill(form, PAID, amount);
+      add(form);
+      expect(problem(form, PAID)).toMatch(/^Vul een bedrag in van meer dan € 0/);
+    }
+    expect(document.activeElement).toBe(form.getByLabelText(PAID));
+    expect(problem(form, 'Dag waarop ze erbij kwamen')).toBe('Kies vandaag of een dag in het verleden.');
+    fill(form, PAID, '99999999999');
+    fill(form, 'Dag waarop ze erbij kwamen', '2026-11-19');
+    add(form);
+    expect(problem(form, PAID)).toBe('Dit bedrag is te groot.');
+    expect(problem(form, 'Dag waarop ze erbij kwamen')).toBe('Kies vandaag of een dag in het verleden.');
+    expect(api.addDifference).not.toHaveBeenCalled();
+  });
+
+  it('shows the new figures when the difference changed, keeps what was typed, and posts nothing by itself', async () => {
+    const p = sixty(120000000);
+    const api = await linkedTo([p]);
+    const form = await sheet('Verschil toevoegen');
+    pick(form, /^Gekocht of overgebracht/);
+    fill(form, PAID, '600');
+    fill(form, 'Dag waarop ze erbij kwamen', '2026-11-16');
+    api.addDifference.mockRejectedValueOnce(MOVED);
+    api.positions.mockResolvedValue(holdings([{ ...p, brokerQuantity: 110000000 }]));
+    add(form);
+    expect(text(await form.findByRole('alert'))).toBe(MOVED.message);
+    expect(figures(form)).toEqual(['Saxo telt110 stuks', 'Saldo telt60 stuks', 'Verschil+50 stuks']);
+    expect([PAID, 'Dag waarop ze erbij kwamen'].map((l) => (form.getByLabelText(l) as HTMLInputElement).value)).toEqual(['600', '2026-11-16']);
+    await waitFor(() => expect(rows()[0]).toContain('Saxo telt 110 stuks'));
+    expect(api.addDifference).toHaveBeenCalledTimes(1);
+    add(form);
+    await closed();
+    expect(api.addDifference.mock.calls[1][1]).toEqual({ positionId: p.id, quantity: 50000000, date: '2026-11-16', amount: 60000 });
+  });
+
+  it('asks again what it was when Saxo now has fewer in place of more', async () => {
+    const p = sixty(120000000);
+    const api = await linkedTo([p]);
+    const form = await sheet('Verschil toevoegen');
+    pick(form, /^Gekocht of overgebracht/);
+    fill(form, PAID, '600');
+    fill(form, 'Dag waarop ze erbij kwamen', '2026-11-16');
+    api.addDifference.mockRejectedValueOnce(MOVED);
+    api.positions.mockResolvedValue(holdings([{ ...p, brokerQuantity: 50000000 }]));
+    add(form);
+    await waitFor(() => expect(figures(form)[2]).toBe('Verschil−10 stuks'));
+    expect(form.getAllByRole('radio').map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    // What was paid is not what you got.
+    pick(form, /^Verkocht of overgebracht/);
+    expect((form.getByLabelText(GOT) as HTMLInputElement).value).toBe('');
+  });
+
+  it('says that it could not ask the new figures, and keeps the old ones on screen', async () => {
+    const api = await linkedTo([sixty(120000000)]);
+    const form = await sheet('Verschil toevoegen');
+    pick(form, /^Splitsing of gratis stukken/);
+    fill(form, 'Dag van de splitsing', '2026-11-16');
+    api.addDifference.mockRejectedValueOnce(MOVED);
+    api.positions.mockRejectedValueOnce(LOST);
+    add(form);
+    expect(text(await form.findByRole('alert'))).toBe(MOVED.message + ' De nieuwe aantallen ophalen lukt niet. Probeer het opnieuw.');
+    expect(figures(form)[2]).toBe('Verschil+60 stuks');
+    expect(api.addDifference).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so and closes when there is no difference any more', async () => {
+    const p = sixty(120000000);
+    const api = await linkedTo([p]);
+    const form = await sheet('Verschil toevoegen');
+    pick(form, /^Splitsing of gratis stukken/);
+    fill(form, 'Dag van de splitsing', '2026-11-16');
+    api.addDifference.mockRejectedValueOnce(MOVED);
+    api.positions.mockResolvedValue(holdings([{ ...p, brokerQuantity: 60000000 }]));
+    add(form);
+    await closed();
+    expect(screen.getByText('Er is geen verschil meer met Saxo')).toBeTruthy();
+    await waitFor(() => expect(rows()[0]).not.toContain('Saxo telt'));
+    expect(api.addDifference).toHaveBeenCalledTimes(1);
+  });
+
+  it('posts the difference that it shows, also when the list behind it has another one by now', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = sixty(120000000);
+    const api = await linkedTo([p], { saxo: { ...SAXO, fetching: true } });
+    const form = await sheet('Verschil toevoegen');
+    pick(form, /^Gekocht of overgebracht/);
+    fill(form, PAID, '600');
+    fill(form, 'Dag waarop ze erbij kwamen', '2026-11-16');
+    api.positions.mockResolvedValue(holdings([{ ...p, brokerQuantity: 110000000 }]));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    await waitFor(() => expect(rows()[0]).toContain('Saxo telt 110 stuks'));
+    expect(figures(form)[2]).toBe('Verschil+60 stuks');
+    add(form);
+    await waitFor(() => expect(api.addDifference.mock.calls[0][1].quantity).toBe(60000000));
+  });
+
+  it('says to look first when the answer got lost, and puts a refusal of the day at the day', async () => {
+    const api = await linkedTo([fromSaxo('Fonds Wereld', { quantity: 120000000, brokerQuantity: 60000000 })]);
+    const form = await sheet('Verschil toevoegen');
+    pick(form, /^Omgekeerde splitsing/);
+    fill(form, 'Dag van de splitsing', '2026-03-03');
+    api.addDifference.mockRejectedValueOnce(LOST).mockRejectedValueOnce(new ApiError(400, 'invalid', 'Op 3 maart had je er 5.'));
+    add(form);
+    expect(text(await form.findByRole('alert'))).toMatch(/^Saldo kreeg geen antwoord\. Misschien is het verschil toch toegevoegd\./);
+    await waitFor(() => expect(api.positions).toHaveBeenCalledTimes(2));
+    expect(api.addDifference).toHaveBeenCalledTimes(1);
+    add(form);
+    await waitFor(() => expect(problem(form, 'Dag van de splitsing')).toBe('Op 3 maart had je er 5. Kies een andere dag.'));
+    expect(form.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('Rekening · what a line of Saxo cost', () => {
+  const value = (form: Sheet, label: string) => (form.getByLabelText(label) as HTMLInputElement).value;
+
+  it('takes only the costs that are not in what Saxo booked', async () => {
+    const t = line({ amount: 125000 });
+    const api = await linkedTo([fromSaxo('Fonds Wereld', { trades: [t] })]);
+    const form = await sheet(/^2 feb 2026/);
+    expect(form.getByRole('heading', { name: 'Kosten van je aankoop' })).toBeTruthy();
+    expect(text(screen.getByRole('dialog'))).toContain('Saxo boekte € 1.250,00. Daar zitten de kosten en de beurstaks al in.');
+    // One field, and nothing that goes.
+    expect(form.getAllByRole('textbox')).toHaveLength(1);
+    expect(form.queryByRole('button', { name: /verwijderen/ })).toBeNull();
+    const field = 'Kosten die er niet in zitten';
+    expect(document.activeElement).toBe(form.getByLabelText(field));
+    for (const [typed, says] of [['', 'Vul de kosten in, of 0 als er geen zijn.'], ['-3', 'Vul een bedrag in zoals 7,50, of 0.'], ['99999999999', 'Dit bedrag is te groot.']]) {
+      fill(form, field, typed);
+      press(form, 'Opslaan');
+      expect(problem(form, field)).toBe(says);
+    }
+    expect(api.updateTrade).not.toHaveBeenCalled();
+    fill(form, field, '2,95');
+    press(form, 'Opslaan');
+    await closed();
+    expect(api.updateTrade.mock.calls).toEqual([[t.id, { costs: 295 }]]);
+    await waitFor(() => expect(api.positions).toHaveBeenCalledTimes(2));
+  });
+
+  it('takes what was really paid for a "Beginstand", and never proposes the estimate as that', async () => {
+    const t = line(BEGIN);
+    const api = await linkedTo([fromSaxo('Fonds Wereld', { trades: [t] })]);
+    const form = await sheet('Betaald bedrag invullen');
+    const says = text(screen.getByRole('dialog'));
+    expect(says).toContain('begint op 2 februari 2026');
+    expect(says).toContain('Saldo telt nu € 10.650,00, een schatting');
+    expect(says).toContain('De winst van voor die dag telt alleen mee in "Alles".');
+    expect(value(form, 'Wat je ervoor betaalde')).toBe('');
+    expect(form.queryByRole('button', { name: /verwijderen/ })).toBeNull();
+    fill(form, 'Wat je ervoor betaalde', '8.000');
+    press(form, 'Opslaan');
+    await closed();
+    expect(api.updateTrade.mock.calls).toEqual([[t.id, { amount: 800000 }]]);
+    expect(document.activeElement).toBe(row('Fonds Wereld'));
+  });
+
+  it('changes the amount of a "Verschil", or removes it after a question', async () => {
+    const t = line({ origin: 'difference', kind: 'sell', quantity: 3000000, price: 0, amount: 30000 });
+    const api = await linkedTo([fromSaxo('Fonds Wereld', { trades: [t] })]);
+    let form = await sheet(/^Verschil · 2 feb 2026/);
+    expect(value(form, 'Wat je ervoor kreeg')).toBe('300,00');
+    fill(form, 'Wat je ervoor kreeg', '0');
+    press(form, 'Opslaan');
+    await closed();
+    expect(api.updateTrade.mock.calls).toEqual([[t.id, { amount: 0 }]]);
+
+    form = await sheet(/^Verschil · 2 feb 2026/);
+    press(form, 'Verschil verwijderen');
+    const ask = within(await screen.findByRole('dialog', { name: 'Verschil verwijderen?' }));
+    expect(ask.getByText(/^2 feb 2026 · −3 stuks van Fonds Wereld\./).textContent).toContain('Het verschil met Saxo staat daarna weer bij Posities.');
+    // The ETF stays, also without a line.
+    expect(ask.queryByText(/verdwijnt/)).toBeNull();
+    expect(api.deleteTrade).not.toHaveBeenCalled();
+    press(ask, 'Verwijderen');
+    await closed();
+    expect(api.deleteTrade).toHaveBeenCalledWith(t.id);
+    expect(screen.getByText('Verschil verwijderd')).toBeTruthy();
+  });
+
+  it('says that a line is gone, and keeps what was typed when the answer got lost', async () => {
+    const api = await linkedTo([fromSaxo('Fonds Wereld', { trades: [line({ origin: 'difference', amount: 5000, price: 0 })] })]);
+    api.updateTrade.mockRejectedValueOnce(LOST).mockRejectedValueOnce(new ApiError(404, 'not_found', 'Aankoop of verkoop niet gevonden.'));
+    const form = await sheet(/^Verschil/);
+    fill(form, 'Wat je ervoor betaalde', '60');
+    press(form, 'Opslaan');
+    expect(text(await form.findByRole('alert'))).toBe(NETWORK_MESSAGE);
+    expect(value(form, 'Wat je ervoor betaalde')).toBe('60');
+    await waitFor(() => expect(api.positions).toHaveBeenCalledTimes(2));
+    press(form, 'Opslaan');
+    await closed();
+    expect(screen.getByText('Dit verschil was al verwijderd')).toBeTruthy();
+    await waitFor(() => expect(api.positions).toHaveBeenCalledTimes(3));
   });
 });
 

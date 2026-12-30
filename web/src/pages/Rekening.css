@@ -183,10 +183,14 @@
 
 .rkb-detail { display: flex; flex-direction: column; gap: 10px; margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; background: var(--bg); font-size: 13px; }
 .rkb-detail dl { display: grid; gap: 6px; margin: 0; }
+.rkb-detail dl:empty { display: none; }
 .rkb-detail dl > div { display: flex; justify-content: space-between; gap: 10px; }
 .rkb-detail dt { color: var(--muted); }
 .rkb-detail dd { margin: 0; white-space: nowrap; }
 .rkb-detail ul { list-style: none; margin: 0; padding: 4px 0 0; border-top: 1px solid var(--line); }
+/* Beside the ISIN: tall enough to tap, without making the line taller. */
+.rkb-quiet { min-height: 44px; margin: -13px -8px -13px 4px; padding: 0 8px; border: none; border-radius: 10px; background: transparent; color: var(--greenText); font-family: inherit; font-size: 13px; font-weight: 600; }
+.rkb-quiet:hover { background: var(--surface); }
 .rkb-trade { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 6px 0; color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
 .rkb-trade .mono { flex: none; }
 button.rkb-trade { min-height: 44px; border: none; background: transparent; font-family: inherit; text-align: left; }

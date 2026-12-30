@@ -1,7 +1,7 @@
 // Savings and investments (2.0): what the update form proposes and says, the wording of growth, and typed quantities and prices. Amounts are whole cents.
 // The figures themselves come from the server (GET /api/accounts/{id}/growth, GET /api/wealth); nothing here is stored.
 import { dateYear, eur, MINUS } from './format';
-import type { DayTransfers, Growth, GrowthPeriod } from './types';
+import type { DayTransfers, Growth, GrowthPeriod, Position, Trade } from './types';
 
 export const PERIODS: { id: GrowthPeriod; label: string }[] = [
   { id: '6m', label: '6 mnd' },
@@ -132,3 +132,22 @@ export const averageCost = (own: number, quantity: number): number => Number((Bi
 
 /** What a quantity costs at a price, in cents, half a cent up, as the server stores it. */
 export const tradeTotal = (quantity: number, price: number): number => Number((BigInt(quantity) * BigInt(price) + 50_000_000n) / 100_000_000n);
+
+/** "12,5 stuks", "1 stuk"; below 0 when a purchase is missing. `signed`: what comes in or goes out, "+60 stuks". */
+export const piecesText = (n: number, signed = false): string =>
+  (n < 0 ? MINUS : signed ? '+' : '') + scaledText(Math.abs(n), 6) + (Math.abs(n) === 1_000_000 ? ' stuk' : ' stuks');
+
+// ---------- What came from Saxo ----------
+
+/** Also after unlinking, and then its price can still be chosen. */
+export const fromSaxo = (p: Position): boolean => p.brokerQuantity !== null || p.trades.some((t) => t.origin !== 'typed');
+
+/** The pieces that Saxo counts more than Saldo, below 0 for fewer; 0 when they agree or Saxo's count is not known. */
+export const differenceOf = (p: Position): number => (p.brokerQuantity === null ? 0 : p.brokerQuantity - p.quantity);
+
+/** A "Beginstand" for which nobody typed what was paid: it counts for its pieces at the price of that day, 0 while that is not known. */
+export const isEstimate = (t: Trade): boolean => t.origin === 'opening' && t.amount === tradeTotal(t.quantity, t.price);
+
+/** What a line of an ETF or share is called in a sentence. */
+export const lineName = (t: Trade): string => (t.origin === 'opening' ? 'beginstand' : t.origin === 'difference' ? 'verschil' : t.kind === 'sell' ? 'verkoop' : 'aankoop');
+export const lineGone = (t: Trade): string => (t.origin === 'difference' ? 'Dit ' : 'Deze ') + lineName(t) + ' was al verwijderd';

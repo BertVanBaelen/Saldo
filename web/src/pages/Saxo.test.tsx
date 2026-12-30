@@ -7,8 +7,8 @@ import type { SaxoLink } from '../lib/types';
 import { ETFS, ME, NO_SAXO, renderAt, SAXO, stubApi } from '../test/helpers';
 
 // Invented, as everything here.
-const KEY = 'verzonnen-app-key-123';
-const SECRET = 'verzonnen-app-secret-456';
+const KEY = 'verzonnen-app-key';
+const SECRET = 'verzonnen-app-secret';
 const CODE = 'c0de-7f3a91';
 const STATE = 'st4te-b25e04';
 const AGAIN = 'Saxo vraagt om je opnieuw aan te melden';

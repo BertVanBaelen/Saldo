@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../lib/api';
 import { PRICE_KEY, renderAt, stubApi } from '../test/helpers';
 
-const KEY = 'verzonnen-sleutel-123';
+const KEY = 'verzonnen-sleutel';
 const content = () => within(document.getElementById('in-content') as HTMLElement);
 const toast = () => document.querySelector('.toast')?.textContent;
 const shown = () => document.body.innerHTML.includes(KEY) || Array.from(document.querySelectorAll('input')).some((i) => i.value.includes(KEY));

@@ -79,6 +79,13 @@ describe('Instellingen · Vorderingen uit (1.3-3)', () => {
     expect(within(nav()).getByRole('link', { name: /Gegevens/ })).toBeTruthy();
   });
 
+  it('says in the list that the price service refuses the key', async () => {
+    stubApi({ priceKey: { configured: true, outcome: 'key', day: null } });
+    stubNotifications();
+    renderAt('/instellingen');
+    expect(await screen.findByRole('link', { name: /Koersen\s*Sleutel geweigerd/ })).toBeTruthy();
+  });
+
   it('keeps the section when Vorderingen is on', async () => {
     stubApi();
     stubNotifications();

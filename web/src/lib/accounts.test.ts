@@ -43,6 +43,8 @@ describe('syncLine', () => {
     expect(syncLine(SPAAR, '2026-11-18').text).toBe('Geschat · 2 overschrijvingen sinds 2 okt');
     expect(syncLine({ ...SPAAR, estimate: { since: '2026-10-02', transfers: 1 } }, '2026-11-18').text).toBe('Geschat · 1 overschrijving sinds 2 okt');
     expect(syncLine({ ...SPAAR, estimate: null }, '2026-11-18').text).toBe('Handmatig · bijgewerkt 2 okt');
+    // In January a day of last year is not a recent one.
+    expect(syncLine(SPAAR, '2027-01-05').text).toBe('Geschat · 2 overschrijvingen sinds 2 okt 2026');
     // Nobody types the value of an investment per ETF: it is that of its newest price.
     expect(syncLine(ETFS, '2026-11-18').text).toBe('Waarde op 17 nov');
     expect(syncLine({ ...ETFS, balance: 0, balanceDate: null }, '2026-11-18').text).toBe('Nog geen aankopen');

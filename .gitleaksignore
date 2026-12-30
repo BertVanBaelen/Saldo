@@ -17,3 +17,8 @@ e98cff61773894bdaba8b64333d597859024faa9:server/cmd/saldo/main_test.go:generic-a
 9c85b4e1291774ee192f714d7591afdb9bf2293f:server/cmd/saldo/main_test.go:generic-api-key:13
 9c85b4e1291774ee192f714d7591afdb9bf2293f:server/internal/server/ai_test.go:generic-api-key:35
 9c85b4e1291774ee192f714d7591afdb9bf2293f:server/internal/server/ai_test.go:generic-api-key:105
+# Made-up keys of the pretend price service and the pretend Saxo in the web tests of 2.0, not secrets. The files themselves no
+# longer hold them (the values lost their digits), so the squash commit on main needs no entry.
+37fb576d612e138108597235e0cd168171bd5cad:web/src/pages/Koersen.test.tsx:generic-api-key:7
+fd183f4b527c6082d19b8b2680cfb9d7c6a28af3:web/src/pages/Saxo.test.tsx:generic-api-key:10
+fd183f4b527c6082d19b8b2680cfb9d7c6a28af3:web/src/pages/Saxo.test.tsx:generic-api-key:11

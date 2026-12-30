@@ -1095,7 +1095,7 @@ export function Instellingen() {
     if (s.id === 'profiel') return 'Naam en wachtwoord';
     if (s.id === 'toestellen') return devices.data ? (devices.data.length === 1 ? 'Alleen dit toestel' : devices.data.length + ' toestellen aangemeld') : 'Waar je aangemeld blijft';
     if (s.id === 'enable-banking') return bank.data ? (bank.data.configured ? 'Ingesteld · sleutel versleuteld' : 'Nog niet ingesteld') : 'Je eigen app voor je bank';
-    if (s.id === 'koersen') return prices.data ? (prices.data.configured ? 'Ingesteld · sleutel versleuteld' : 'Nog niet ingesteld') : 'Je eigen sleutel voor koersen';
+    if (s.id === 'koersen') return prices.data ? (!prices.data.configured ? 'Nog niet ingesteld' : prices.data.outcome === 'key' ? 'Sleutel geweigerd' : 'Ingesteld · sleutel versleuteld') : 'Je eigen sleutel voor koersen';
     if (s.id === 'saxo') return saxo.data ? saxoStatus(saxo.data) : 'Je aankopen bij Saxo';
     if (s.id === 'vorderingen') return 'Wekelijkse herinnering';
     if (s.id === 'gegevens') return 'Exporteren als CSV of JSON';

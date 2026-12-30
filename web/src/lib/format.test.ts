@@ -84,4 +84,14 @@ describe('helpers', () => {
     expect(parseMoney('\u221225,5')).toBe(-2550);
     expect(parseMoney('abc')).toBeNaN();
   });
+
+  it('takes a space only where it groups thousands, also a pasted one that does not break', () => {
+    for (const s of ['1 250,00', '1 250', '1\u00a0250,00', '1\u202f250,00', '€ 1.250,00', '1.250,00 €', ' 1250 ']) expect(parseMoney(s), s).toBe(125000);
+    expect(parseMoney('1 234 567,89')).toBe(123456789);
+    for (const s of ['\u2212€ 1.250,00', '- € 1250', '€ -1250', '-1 250']) expect(parseMoney(s), s).toBe(-125000);
+  });
+
+  it('refuses a space that may stand for a comma, instead of making the amount a hundred times larger', () => {
+    for (const s of ['7 50', '12 5', '1 25', '12,5 0', '12, 50', '1 2500', '5  000', '']) expect(parseMoney(s), s).toBeNaN();
+  });
 });

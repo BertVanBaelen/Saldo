@@ -11,7 +11,7 @@ import { Sheet } from '../components/Sheet';
 import { AsyncButton, delay, FormError, InlineNotice, OfflineHint, SheetActions, SheetHeader } from '../components/ui';
 import { answerLost, api, ApiError, errorMessage } from '../lib/api';
 import { plural } from '../lib/categories';
-import { cap, dateShort, dateYear, daysBetween, eur } from '../lib/format';
+import { cap, dateNear, dateShort, dateYear, daysBetween, eur } from '../lib/format';
 import type { Account, Growth, Position, Positions, SaxoLink, Trade } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 import { useMutationGuard } from '../lib/useMutationGuard';
@@ -51,8 +51,6 @@ function allBehind({ positions }: Positions, today: string): boolean {
   return held.length > 0 && held.every((p) => isBehind(p, today));
 }
 
-/** "17 nov", with its year when that is another one. */
-const day = (d: string, today: string) => dateShort(d) + (d.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + d.slice(0, 4));
 const NO_NEW_PRICE = 'Geen nieuwe koers sinds ';
 
 // ---------- On top ----------
@@ -69,7 +67,7 @@ export function heldText({ positions }: Positions): string {
  */
 export function HoldingsValue({ a, data, growth: g, today }: { a: Account; data?: Positions; growth?: Growth; today: string }) {
   // The newest price can also be that of an own purchase.
-  const from = data && a.balanceDate ? (data.prices.newest === a.balanceDate ? ' · slotkoers ' : ' op ') + day(a.balanceDate, today) : '';
+  const from = data && a.balanceDate ? (data.prices.newest === a.balanceDate ? ' · slotkoers ' : ' op ') + dateNear(a.balanceDate, today) : '';
   const current = g?.value === a.balance && g.total === data?.positions.reduce((sum, p) => sum + p.growth, 0);
   return (
     <div className="rkd-hero-bal">
@@ -101,7 +99,7 @@ export function PricesNotice({ data, today }: { data: Positions; today: string }
   if (!data.positions.some(isHeld)) return null;
   const { configured, outcome, newest } = data.prices;
   const problem = priceProblem(data, today);
-  const stale = newest && allBehind(data, today) ? NO_NEW_PRICE + day(newest, today) : null;
+  const stale = newest && allBehind(data, today) ? NO_NEW_PRICE + dateNear(newest, today) : null;
   const title = stale ?? problem?.[0];
   if (!title) return null;
   return (
@@ -205,8 +203,8 @@ function PositionRow({ p, today, quiet, onOpen }: { p: Position; today: string; 
               {listed ? (
                 <>
                   <span>{piecesText(p.quantity) + (held && p.price !== null ? ' · € ' + scaledText(p.price, 4) : '')}</span>
-                  {held && p.priceDate && (own || !behind) && <span>{(own ? 'jouw prijs van ' : 'slotkoers ') + day(p.priceDate, today)}</span>}
-                  {behind && <span className="rkd-sync--warn">{NO_NEW_PRICE + day(p.closeDate!, today)}</span>}
+                  {held && p.priceDate && (own || !behind) && <span>{(own ? 'jouw prijs van ' : 'slotkoers ') + dateNear(p.priceDate, today)}</span>}
+                  {behind && <span className="rkd-sync--warn">{NO_NEW_PRICE + dateNear(p.closeDate!, today)}</span>}
                 </>
               ) : (
                 last && <span>{'Verkocht op ' + dateShort(last.date) + ' ' + last.date.slice(0, 4)}</span>

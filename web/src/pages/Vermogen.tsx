@@ -12,7 +12,7 @@ import { Icon } from '../components/Icon';
 import { delay, ErrorState, Skel, SkelList, useTitle } from '../components/ui';
 import { accountIcon, grows, isCurrent, isShared, syncLine } from '../lib/accounts';
 import { api } from '../lib/api';
-import { dateShort, eur } from '../lib/format';
+import { dateNear, eur } from '../lib/format';
 import type { Account, GrowthPeriod, Scope, Wealth } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import { overText, ownOver, PERIODS, totalText } from '../lib/wealth';
@@ -104,7 +104,7 @@ function GrowthCard({ w, rows, period, setPeriod, error, reload }: { w: Wealth; 
 /** Where the amount of a row comes from: "Bijgewerkt 2 okt", "Waarde op 17 nov", "Geschat · 2 overschrijvingen sinds 2 okt", "Argenta · vandaag 04:02". */
 function subline(a: Account, today: string): { text: string; tone: string } {
   if (a.source !== 'manual' || a.estimate || a.tracking === 'positions') return syncLine(a, today);
-  return { text: a.balanceDate ? 'Bijgewerkt ' + dateShort(a.balanceDate) : 'Nog geen ' + (a.type === 'investment' ? 'waarde' : 'saldo'), tone: '' };
+  return { text: a.balanceDate ? 'Bijgewerkt ' + dateNear(a.balanceDate, today) : 'Nog geen ' + (a.type === 'investment' ? 'waarde' : 'saldo'), tone: '' };
 }
 
 function Accounts({ kind, value, rows }: { kind: 'savings' | 'investment'; value: number; rows: Row[] }) {

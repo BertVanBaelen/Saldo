@@ -3,7 +3,7 @@
 import type { Account, AccountColour, AccountState, Member, SaxoLink, Scope, SyncReport } from './types';
 import type { IconName } from '../components/Icon';
 import { plural } from './categories';
-import { dateShort, momentLabel, MONTHS, toDate } from './format';
+import { dateNear, dateShort, momentLabel, MONTHS, toDate } from './format';
 
 export const COLOURS: { key: AccountColour; label: string }[] = [
   { key: 'green', label: 'Groen' },
@@ -81,9 +81,9 @@ export type Tone = '' | 'warn' | 'neg';
  */
 export function syncLine(a: Account, today: string): { text: string; tone: Tone; manual: boolean } {
   if (a.source === 'manual') {
-    if (a.tracking === 'positions') return { text: a.balanceDate ? 'Waarde op ' + dateShort(a.balanceDate) : 'Nog geen aankopen', tone: '', manual: true };
-    if (a.estimate) return { text: 'Geschat · ' + plural(a.estimate.transfers, 'overschrijving', 'overschrijvingen') + ' sinds ' + dateShort(a.estimate.since), tone: '', manual: true };
-    return { text: 'Handmatig · bijgewerkt ' + (a.balanceDate ? dateShort(a.balanceDate) : 'nog niet'), tone: '', manual: true };
+    if (a.tracking === 'positions') return { text: a.balanceDate ? 'Waarde op ' + dateNear(a.balanceDate, today) : 'Nog geen aankopen', tone: '', manual: true };
+    if (a.estimate) return { text: 'Geschat · ' + plural(a.estimate.transfers, 'overschrijving', 'overschrijvingen') + ' sinds ' + dateNear(a.estimate.since, today), tone: '', manual: true };
+    return { text: 'Handmatig · bijgewerkt ' + (a.balanceDate ? dateNear(a.balanceDate, today) : 'nog niet'), tone: '', manual: true };
   }
   const bank = a.bank || 'Bank';
   if (a.syncStatus === 'unlinked') return { text: bank + ' · niet meer gekoppeld', tone: 'warn', manual: false };

@@ -1,6 +1,6 @@
 # Saldo 2.0: savings and investments, with real growth (design)
 
-Status: **approved by the owner on 25 December 2026. Built on 26 December: 2.0-1 to 2.0-4 (savings, Vermogen, prices, ETFs). The Saxo trial passed the same day; the link was built by 30 December.** The owner chose the approach first (see "Decided by the owner"). Checked twice against the code by a second reader (the Saxo part in the second round); the findings are worked in, and the calculation rules were worked through with small numbers. What Saxo really sends is not tried yet: that is phase 2.0-5. Build plan: `docs/superpowers/plans/2026-12-25-saldo-2-0-savings-and-investments.md`; the small points it settles stand at its end.
+Status: **approved by the owner on 25 December 2026. Built on 26 December: 2.0-1 to 2.0-4 (savings, Vermogen, prices, ETFs). The Saxo trial passed the same day; the link was built by 30 December, version 2.0.0.** The owner chose the approach first (see "Decided by the owner"). Checked twice against the code by a second reader (the Saxo part in the second round); the findings are worked in, and the calculation rules were worked through with small numbers. What Saxo really sends is not tried yet: that is phase 2.0-5. Build plan: `docs/superpowers/plans/2026-12-25-saldo-2-0-savings-and-investments.md`; the small points it settles stand at its end.
 
 Mockup: the canvas *Saldo – sparen en beleggen* (artifact `d673bb6a-400c-407d-b0ee-283d4d0e3fc8`): `Main` (Vermogen on a phone), `Telefoon-Belegging`, `Telefoon-Spaarrekening`, `Telefoon-Rekening-Toevoegen`, `Telefoon-Aankoop`, `Start-Kaart`, `Desktop-Vermogen`. Its figures are invented. Where this document differs from it, this document wins ("Where this differs from the mockup").
 
@@ -168,6 +168,7 @@ Writing needs Bewerken, as for every account. Every route gets its rows in the p
 
 **When the quantities differ**
 - After every fetch Saldo compares with the positions at Saxo. A difference is shown ("Saxo telt 120 stuks, Saldo 60") and never repaired by itself.
+- When more is sold than Saldo saw bought, the growth of that ETF stands still from that day on and says "onbekend" or "deels onbekend", until the missing purchase is added, on that day or before it.
 - "Verschil toevoegen" makes a line for it: at € 0 for a split or free shares, or with what the owner paid for shares moved in from elsewhere. What was paid is not what they were worth: the line takes the price of its day, and the gain from before counts in "Alles" only. That line, the costs and what was paid for a "Beginstand" are the only things that can be typed on this account.
 
 **Rules**

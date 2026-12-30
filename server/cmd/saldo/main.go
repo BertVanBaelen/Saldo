@@ -41,8 +41,8 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/server"
 )
 
-// version is set at build time: -ldflags "-X main.version=1.4.4".
-var version = "1.4.4"
+// version is set at build time: -ldflags "-X main.version=2.0.0".
+var version = "2.0.0"
 
 func main() {
 	cmd := "serve"

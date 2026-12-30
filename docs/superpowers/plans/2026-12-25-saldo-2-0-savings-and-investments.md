@@ -656,12 +656,19 @@ func TestTyped(t *testing.T) {
 
 ### Task 21: the full run and the version
 
-- [ ] **Step 1: The Go gates:** `cd server && go build ./... && go vet ./... && test -z "$(gofmt -l .)"`, `go test -count=1 -skip 'TestTransferDetectionSpeed|TestReportMonthsSpeed' ./...`, then the two speed tests alone. Run the race shards as `ci.yml` does. Expected: all PASS.
-- [ ] **Step 2: The web gates:** `cd web && npm run typecheck && npm test && npm run build && npm audit --audit-level=high`. Expected: all PASS.
-- [ ] **Step 3: An upgrade:** start this version on a copy of a 1.4.4 database. Expected: the migrations run, a copy stands in `backups`, the old savings rows say "rente onbekend", no amount typed before has changed.
-- [ ] **Step 4: Look at it** on 375 px and 1280 px, light and dark, with the keyboard only: every new screen against its board. Note what was not checked (Safari on an iPhone, Firefox).
-- [ ] **Step 5: The version** (`analysis.md` 13.7): 2.0.0 in `saldo/config.yaml`, `server/cmd/saldo/main.go`, `web/package.json` and `web/package-lock.json`; `## 2.0.0` in `saldo/CHANGELOG.md`, which says to take a Home Assistant backup first (migrations 0032 to 0034), that the balance of a savings account with an IBAN now follows the transfers, that old interest is unknown until you tap a row, that Vermogen stands under Meer on a phone, and that the add-on may take 30 seconds to stop; the status in `plan/README.md` and `plan/v2.0-investments/README.md`.
-- [ ] **Step 6: Commit** `version 2.0.0: savings and investments, with real growth`, then the review of the whole branch. Pushing and merging wait for the owner.
+- [x] **Step 1: The Go gates:** `cd server && go build ./... && go vet ./... && test -z "$(gofmt -l .)"`, `go test -count=1 -skip 'TestTransferDetectionSpeed|TestReportMonthsSpeed' ./...`, then the two speed tests alone. Run the race shards as `ci.yml` does. Expected: all PASS.
+- [x] **Step 2: The web gates:** `cd web && npm run typecheck && npm test && npm run build && npm audit --audit-level=high`. Expected: all PASS.
+- [x] **Step 3: An upgrade:** start this version on a copy of a 1.4.4 database. Expected: the migrations run, a copy stands in `backups`, the old savings rows say "rente onbekend", no amount typed before has changed.
+- [x] **Step 4: Look at it** on 375 px and 1280 px, light and dark, with the keyboard only: every new screen against its board. Note what was not checked (Safari on an iPhone, Firefox).
+- [x] **Step 5: The version** (`analysis.md` 13.7): 2.0.0 in `saldo/config.yaml`, `server/cmd/saldo/main.go`, `web/package.json` and `web/package-lock.json`; `## 2.0.0` in `saldo/CHANGELOG.md`, which says to take a Home Assistant backup first (migrations 0032 to 0034), that the balance of a savings account with an IBAN now follows the transfers, that old interest is unknown until you tap a row, that Vermogen stands under Meer on a phone, and that the add-on may take 30 seconds to stop; the status in `plan/README.md` and `plan/v2.0-investments/README.md`.
+- [x] **Step 6: Commit** `version 2.0.0: savings and investments, with real growth`, then the review of the whole branch. Pushing and merging wait for the owner.
+
+**What came out (30 December 2026):**
+- The race shards were not run here (no C compiler on this computer): they run in CI after a push.
+- The upgrade was tried on a database that 1.4.4 made with demo data and typed savings balances. Migrations 0032 to 0034 ran, all 46 old tables stayed the same, and 1.4.4 still answers the same on the copy in `backups`. With 60.000 transactions the start took 0,7 s.
+- Vermogen stands in the bar of a phone, not under Meer (step 5): the owner chose that on 30 December.
+- The review of the whole branch found one wrong sum: selling pieces Saldo never saw bought counted as growth. Now the growth of that ETF stands still from that day on (`Holding.Short`). It also found that "7 50" was read as € 750.
+- Not checked: a real Saxo account and a night with a real price key in the app, a real phone, Safari on an iPhone, Firefox.
 
 ## Decided here, not in the spec
 

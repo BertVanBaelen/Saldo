@@ -257,7 +257,7 @@ func TestBrokerOffAndDemo(t *testing.T) {
 		t.Fatal(err)
 	}
 	h, d := demoServer(t, func(o *Options) { o.Broker = saxo.New(o.DB, box, &saxo.Fake{}, nil, nil) })
-	for _, c := range routes[:3] {
+	for _, c := range routes[:2] { // the key; signing in with the one of the demo is TestDemoSaxoRoutes
 		if msg := expectError(t, do(t, h, c[0], c[1], c[2]), http.StatusBadRequest, "invalid"); msg != "Niet beschikbaar in de demo." {
 			t.Errorf("%s in demo: %q", c[0], msg)
 		}

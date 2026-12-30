@@ -19,8 +19,8 @@ func (s *Server) brokerReady(w http.ResponseWriter) bool {
 	return true
 }
 
-// brokerFixed answers, and is true, when nothing can be linked: no service, or the
-// demo, which sends nothing.
+// brokerFixed answers, and is true, when the key cannot be changed: no service, or the
+// demo, which has one of its own, so nobody leaves a real one there.
 func (s *Server) brokerFixed(w http.ResponseWriter) bool {
 	if !s.brokerReady(w) {
 		return true
@@ -116,7 +116,7 @@ func (s *Server) deleteBroker(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) postBrokerLogin(w http.ResponseWriter, r *http.Request) {
-	if s.brokerFixed(w) {
+	if !s.brokerReady(w) {
 		return
 	}
 	var body struct {

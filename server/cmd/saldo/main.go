@@ -127,10 +127,11 @@ func serve() error {
 	links := banklink.New(database, box, open, nil, log)
 	var priceClient prices.Client = prices.EODHD{}
 	var brokerClient saxo.Client = saxo.OpenAPI{}
+	brokerNow := time.Now
 	if cfg.Demo { // nothing leaves the demo
-		priceClient, brokerClient = demo.Prices(), &saxo.Fake{}
+		priceClient, brokerClient, brokerNow = demo.Prices(), demo.Saxo(clk.Now), clk.Now
 	}
-	broker := saxo.New(database, box, brokerClient, nil, log)
+	broker := saxo.New(database, box, brokerClient, brokerNow, log)
 
 	opts := server.Options{DB: database, Version: version, Demo: cfg.Demo, Clock: clk, WebDir: cfg.WebDir, Logger: log,
 		PublicURL: cfg.PublicURL, Bank: links, Syncer: links,
@@ -186,6 +187,9 @@ func serve() error {
 			return err
 		}
 		if _, err := demo.SeedInvestments(ctx, database, opts.Prices, log); err != nil {
+			return err
+		}
+		if err := demo.SeedSaxo(ctx, broker); err != nil {
 			return err
 		}
 		// The seeded demo connections hold no session to fetch with, and the

@@ -2,12 +2,14 @@ package server
 
 import (
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"testing"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/demo"
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 	"github.com/BertVanBaelen/Saldo/server/internal/prices"
+	"github.com/BertVanBaelen/Saldo/server/internal/saxo"
 	"github.com/BertVanBaelen/Saldo/server/internal/secrets"
 )
 
@@ -71,4 +73,44 @@ func TestDemoWealthRoutes(t *testing.T) {
 		t.Errorf("Partner's wealth: %+v", got)
 	}
 	expectError(t, do(t, partner, "GET", "/api/accounts/"+etfs+"/positions", ""), http.StatusNotFound, "not_found")
+}
+
+// Signing in at the invented Saxo works in the demo and never leaves its address; its key stays.
+func TestDemoSaxoRoutes(t *testing.T) {
+	box, err := secrets.Load(filepath.Join(t.TempDir(), "secret.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var broker *saxo.Service
+	h, _ := demoServer(t, func(o *Options) {
+		broker = saxo.New(o.DB, box, demo.Saxo(demoClock.Now), demoClock.Now, nil)
+		t.Cleanup(broker.Wait)
+		o.Broker = broker
+		if err := demo.SeedSaxo(t.Context(), broker); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, method := range []string{"PUT", "DELETE"} {
+		if msg := expectError(t, do(t, h, method, "/api/broker/saxo", saxoApp), http.StatusBadRequest, "invalid"); msg != "Niet beschikbaar in de demo." {
+			t.Errorf("%s: %q", method, msg)
+		}
+	}
+	page, err := url.Parse(decode[struct{ URL string }](t, do(t, h, "POST", "/api/broker/saxo/login", "").body).URL)
+	if err != nil || page.Host != "example.com" || page.Path != "/instellingen/saxo/terug" {
+		t.Fatalf("the sign-in page: %v, %v", page, err)
+	}
+	r := do(t, h, "POST", "/api/broker/saxo/callback", jsonBody(map[string]string{"code": page.Query().Get("code"), "state": page.Query().Get("state")}))
+	if r.status != http.StatusOK {
+		t.Fatalf("back from it: %d %s", r.status, r.body)
+	}
+	if err := broker.Fetch(t.Context(), demo.Bert, demoClock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	st := decode[saxo.State](t, do(t, h, "GET", "/api/broker/saxo", "").body)
+	if st.AccountID == nil {
+		t.Fatalf("signed in: %+v", st)
+	}
+	if p := decode[positionsBody](t, do(t, h, "GET", "/api/accounts/"+id(*st.AccountID)+"/positions", "").body); len(p.Positions) != 3 {
+		t.Errorf("positions: %+v", p)
+	}
 }

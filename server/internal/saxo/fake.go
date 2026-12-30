@@ -25,7 +25,10 @@ type Fake struct {
 
 func (f *Fake) Check(context.Context, App, string) error { return f.Err }
 
-func (f *Fake) AuthURL(_ App, _, state string) string { return "https://saxo.example/?state=" + state }
+// AuthURL is no page of anyone: the browser is back at once, as with the fake bank.
+func (f *Fake) AuthURL(_ App, redirect, state string) string {
+	return redirect + "?code=demo&state=" + state
+}
 
 func (f *Fake) Exchange(_ context.Context, _ App, _, redirect string) (Session, error) {
 	return f.session(redirect)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/bank/fake"
@@ -97,17 +98,37 @@ func (e etf) closes() []wealth.Close {
 	return out
 }
 
+// booked is what a trade comes to at the closing price of its day, with € 3,00 for the
+// broker and 0,12 % stock-exchange tax as its costs.
+func (t etfTrade) booked(closes []wealth.Close) (price, amount, costs int64, err error) {
+	i := slices.IndexFunc(closes, func(c wealth.Close) bool { return c.Date == t.date })
+	if i < 0 {
+		return 0, 0, 0, fmt.Errorf("investments: no price on %s", t.date)
+	}
+	price = closes[i].Price
+	amount = wealth.Amount(max(t.pieces, -t.pieces), price)
+	return price, amount, 300 + (amount*12+5000)/10000, nil
+}
+
 // Prices is demo mode's price service: it asks nobody and knows only the ETFs
-// above.
+// above, and by their ticker too those of saxo.go.
 func Prices() *prices.Fake {
 	// Saving a key searches for this one. It has no price, so nobody can buy it.
 	const checkISIN = "IE00B4L5Y983"
 	f := &prices.Fake{Listings: map[string][]prices.Listing{checkISIN: {{ISIN: checkISIN}}}, Prices: map[string][]wealth.Close{}}
-	for _, e := range etfs {
+	add := func(e etf) []prices.Listing {
 		closes := e.closes()
 		last := closes[len(closes)-1]
 		f.Listings[e.isin] = []prices.Listing{{ISIN: e.isin, Code: e.code, Name: e.name, Currency: "EUR", Price: last.Price, Date: last.Date}}
 		f.Prices[e.code] = closes
+		return f.Listings[e.isin]
+	}
+	for _, e := range etfs {
+		add(e)
+	}
+	for _, e := range saxoETFs {
+		ticker, _, _ := strings.Cut(e.code, ".")
+		f.Listings[ticker] = add(e.etf)
 	}
 	return f
 }
@@ -213,18 +234,16 @@ func seedInvestments(ctx context.Context, tx *sql.Tx) error {
 			}
 		}
 		for _, t := range e.trades {
-			i := slices.IndexFunc(closes, func(c wealth.Close) bool { return c.Date == t.date })
-			if i < 0 {
-				return fmt.Errorf("investments: no price of %s on %s", e.name, t.date)
+			price, amount, costs, err := t.booked(closes)
+			if err != nil {
+				return err
 			}
 			kind, pieces := "buy", t.pieces
 			if pieces < 0 {
 				kind, pieces = "sell", -pieces
 			}
-			amount := wealth.Amount(pieces, closes[i].Price)
-			costs := 300 + (amount*12+5000)/10000 // € 3,00 for the broker and 0,12 % stock-exchange tax
 			if err := exec(`INSERT INTO trades (position_id, kind, date, quantity, price, amount, costs) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-				position, kind, t.date, pieces, closes[i].Price, amount, costs); err != nil {
+				position, kind, t.date, pieces, price, amount, costs); err != nil {
 				return err
 			}
 		}

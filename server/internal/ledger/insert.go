@@ -34,6 +34,7 @@ type NewTransaction struct {
 	// ImportPair is the two parts of the file's category on an imported row
 	// (nil for none), kept so a changed mapping can be re-applied (0.5-3).
 	ImportPair *[2]string
+	Created    string // when the payment first arrived ("" for now): a booked row takes it from its pending row
 	bank.Transaction
 }
 
@@ -87,14 +88,14 @@ func InsertTransactions(ctx context.Context, db execer, rows []NewTransaction) (
 			INSERT INTO transactions (account_id, amount, currency, booking_date, value_date,
 			    counterparty_name, counterparty_iban, communication, status, external_id,
 			    dedupe_key, occurrence, source_connection_id, import_batch_id, raw_payload,
-			    category_id, category_origin, rule_id, note, import_category, import_subcategory)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			    category_id, category_origin, rule_id, note, import_category, import_subcategory, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))
 			ON CONFLICT (account_id, dedupe_key, occurrence) DO NOTHING`,
 			r.AccountID, r.Amount, currencyOr(r.Currency), r.BookingDate, nullIfEmpty(r.ValueDate),
 			r.CounterpartyName, nullIfEmpty(r.CounterpartyIBAN), r.Communication, r.Status,
 			nullIfEmpty(r.EntryReference), r.DedupeKey, r.Occurrence, nullIfZero(r.ConnectionID), nullIfZero(r.ImportBatch), nullIfEmpty(string(r.Raw)),
 			nullIfZero(r.CategoryID), nullIfEmpty(r.CategoryOrigin), nullIfZero(r.RuleID), nullIfEmpty(r.Note),
-			pairPart(r.ImportPair, 0), pairPart(r.ImportPair, 1))
+			pairPart(r.ImportPair, 0), pairPart(r.ImportPair, 1), nullIfEmpty(r.Created))
 		if err != nil {
 			return inserted, err
 		}
@@ -143,7 +144,7 @@ func nullIfZero(n int64) any {
 // Booked rows are never deleted or changed. Call it only after the whole
 // fetch succeeded: a failed or partial fetch must change nothing.
 //
-// A deleted pending row hands its note, and a manual category, to the booked
+// A deleted pending row hands its note, a manual category and the time it arrived to the booked
 // row of the same fetch that replaces it (carryOver). New rows get the
 // category of the first matching rule of the account (tagByRules); stored
 // rows are never re-evaluated here.
@@ -165,7 +166,7 @@ func StoreFetch(ctx context.Context, tx *sql.Tx, accountID, connectionID int64, 
 
 	// Rows before from were not asked for, so their absence says nothing.
 	q, err := tx.QueryContext(ctx, `SELECT id, dedupe_key, occurrence, amount, counterparty_name, booking_date,
-		    COALESCE(category_id, 0), COALESCE(category_origin, ''), COALESCE(note, '')
+		    COALESCE(category_id, 0), COALESCE(category_origin, ''), COALESCE(note, ''), created_at
 		FROM transactions
 		WHERE account_id = ? AND source_connection_id = ? AND status = 'pending' AND booking_date >= ?`,
 		accountID, connectionID, from)
@@ -176,7 +177,7 @@ func StoreFetch(ctx context.Context, tx *sql.Tx, accountID, connectionID int64, 
 	for q.Next() {
 		var p pendingRow
 		var s slot
-		if err := q.Scan(&p.id, &s.key, &s.occ, &p.amount, &p.counterparty, &p.date, &p.category, &p.origin, &p.note); err != nil {
+		if err := q.Scan(&p.id, &s.key, &s.occ, &p.amount, &p.counterparty, &p.date, &p.category, &p.origin, &p.note, &p.created); err != nil {
 			q.Close()
 			return 0, err
 		}
@@ -234,6 +235,7 @@ type pendingRow struct {
 	id, amount, category int64
 	counterparty, date   string
 	origin, note         string
+	created              string
 }
 
 // carryWindow is how far a booked row's date may lie from its pending row's.
@@ -241,7 +243,8 @@ const carryWindow = 7 * 24 * time.Hour
 
 // carryOver hands what the user set on a deleted pending row to the booked
 // row of the same fetch that replaces it (plan 0.4-3): its note, and its
-// category with origin manual when the pending row's was manual. Nothing
+// category with origin manual when the pending row's was manual, and when it
+// arrived, because it is the same payment (AIStateOf compares that time). Nothing
 // else (a rule's category comes back through tagByRules). Only a booked row
 // that is going to be inserted qualifies, never a stored one. Pairs have the
 // same signed amount, an equal normalised counterparty and dates at most 7
@@ -253,13 +256,6 @@ func carryOver(ctx context.Context, tx *sql.Tx, stale []pendingRow, rows []NewTr
 		gap  time.Duration
 	}
 	var pairs []pair
-	carries := false
-	for _, p := range stale {
-		carries = carries || p.note != "" || p.origin == "manual" && p.category != 0
-	}
-	if !carries {
-		return nil
-	}
 	isNew := map[int]bool{}
 	for pi, p := range stale {
 		pd, err := time.Parse(time.DateOnly, p.date)
@@ -301,7 +297,7 @@ func carryOver(ctx context.Context, tx *sql.Tx, stale []pendingRow, rows []NewTr
 		}
 		usedP[x.p], usedB[x.b] = true, true
 		p, b := stale[x.p], &rows[x.b]
-		b.Note = p.note
+		b.Note, b.Created = p.note, p.created
 		if p.origin == "manual" && p.category != 0 {
 			b.CategoryID, b.CategoryOrigin, b.RuleID = p.category, "manual", 0
 		}

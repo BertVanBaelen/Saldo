@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.3
+- Version 1.4.3 (design in docs/superpowers/specs/2026-12-22-saldo-1-4-3-ask-ai-design.md): **ask AI about one transaction**. No database migration and no new option. It works with the Home AI you have: nothing changes in what Saldo and Home AI say to each other.
+- **What AI did.** An uncategorised transaction without an AI suggestion now says so in its detail: "AI heeft dit nog niet bekeken.", "AI vond geen voorstel (22 dec)." or "AI stelde Boodschappen voor (22 dec).". You see it only while Home AI is on and ready.
+- **Vraag AI.** The button beside that line asks Home AI about the counterparty now, also for a transaction of more than 90 days ago. When Saldo suggests a category itself, the button is a small "↻ AI" beside "Gebruik voorstel". Nothing is applied until you press "Gebruik voorstel". Each press is one question of Home AI's daily limit, and sends the same masked text as the step after a bank sync.
+- **Saldo's own suggestion stays first**, as before. The answer to "↻ AI" takes its place only in the detail where you asked; later that detail says what AI chose, for example "AI stelde Wonen › Energie voor (22 dec).".
+- Known limits: a question that takes more than 45 seconds is given up, with a message. Not checked: a real provider's answer time through Home Assistant's own page, Safari on an iPhone and Firefox.
+
 ## 1.4.2
 - Version 1.4.2: **an import of one file over several accounts can no longer be split into two runs**. No database migration, no new option and no change to the Home AI contract, so no backup is needed for this update.
 - **What was wrong.** A file that goes to several accounts makes one batch per account, and the batches of one import form one "run" (the import history groups them, and "Alles ongedaan maken" removes all of them). A run is the batches with the same file, creator and creation second, and each batch took its time at its own insert. When the clock moved on to the next second between two of them, the import showed as two runs and undoing the run removed only part of the file. It was rare, and a heavily loaded machine (the CI with the race detector) made it likelier.

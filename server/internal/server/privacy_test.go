@@ -982,6 +982,18 @@ func privacyRows() []privacyRow {
 		{"POST /api/transactions/{id}/similar", "byid", "editable(); the rule is the account's or the viewer's", func(w *world) []probe {
 			return []probe{hidden("bert", "POST", txPath(w.partnerTx, "/similar"), "", txPath(999999, "/similar"), "", "partner")}
 		}, []string{"TestWritePermissions"}},
+		{"GET /api/transactions/{id}/ai", "byid", "AIUnitOf: editable(); the state is stored per counterparty, without a user", func(w *world) []probe {
+			return []probe{
+				hidden("partner", "GET", txPath(w.bertTx, "/ai"), "", txPath(999999, "/ai"), "", "bert"),
+				{as: "anon", method: "GET", path: txPath(w.bertTx, "/ai"), status: 401},
+			}
+		}, []string{"TestTransactionAIState"}},
+		{"POST /api/transactions/{id}/ai", "byid", "AIUnitOf: editable(), before the add-on is asked", func(w *world) []probe {
+			return []probe{
+				hidden("bert", "POST", txPath(w.partnerTx, "/ai"), "", txPath(999999, "/ai"), "", "partner"),
+				{as: "anon", method: "POST", path: txPath(w.bertTx, "/ai"), status: 401},
+			}
+		}, []string{"TestAskAI"}},
 		{"PUT /api/transactions/{id}/split", "byid", "editable()", func(w *world) []probe {
 			body := `{"parts":[{"categoryId":2,"amount":-615},{"categoryId":3,"amount":-615}]}`
 			return []probe{hidden("partner", "PUT", txPath(w.bertSplit, "/split"), body, txPath(999999, "/split"), body, "bert")}

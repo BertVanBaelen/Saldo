@@ -1,6 +1,7 @@
 // Typed client for the Saldo JSON API (docs/api.md). Every call answers the parsed body or throws an
 // ApiError that carries the server's Dutch message, ready to show to the user.
 import type {
+  AIState,
   AIStatus,
   Account,
   AccountInvitation,
@@ -323,6 +324,10 @@ export const api = {
   similarPreview: (id: number, signal?: AbortSignal) => request<SimilarPreview>('GET', '/api/transactions/' + id + '/similar', { signal }),
   /** Keeps the row's category, creates (or reuses) the rule for its counterparty and applies it. */
   applySimilar: (id: number) => request<SimilarResult>('POST', '/api/transactions/' + id + '/similar', { body: {} }),
+  /** What AI said about this row before; asks nobody. 400 for a row it cannot be asked about, 403 for a read-only one. */
+  aiState: (id: number, signal?: AbortSignal) => request<AIState>('GET', '/api/transactions/' + id + '/ai', { signal }),
+  /** Asks AI about this row now (up to 45 s) and answers the new state; the suggestions change with it. */
+  askAI: (id: number) => request<AIState>('POST', '/api/transactions/' + id + '/ai'),
   /** 2 to 10 parts that add up to the amount; replaces earlier parts. */
   splitTransaction: (id: number, parts: SplitPartInput[]) => request<Transaction>('PUT', '/api/transactions/' + id + '/split', { body: { parts } }),
   /** Removes the parts; the row gets its earlier category back. */

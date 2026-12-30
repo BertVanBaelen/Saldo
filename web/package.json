@@ -1,7 +1,7 @@
 {
   "name": "saldo-web",
   "private": true,
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Saldo web app (PWA)",
   "type": "module",
   "scripts": {

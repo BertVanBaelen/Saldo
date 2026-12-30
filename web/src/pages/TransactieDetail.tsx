@@ -17,9 +17,9 @@ import { FormError, OfflineHint, SheetHeader } from '../components/ui';
 import { accColour, contributionLabel, isShared, manager } from '../lib/accounts';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { catColours, CATEGORY_ARCHIVED, categoryLabel, offered, offerFor, plural, ruleLabel, skippedText, splitState, toParts, type SplitDraft } from '../lib/categories';
-import { dateFull, eur } from '../lib/format';
+import { dateFull, dateShort, eur, isoDate } from '../lib/format';
 import { rememberCategory } from '../lib/recentCategories';
-import type { Account, Receivable, ReceiptView, Rule, SimilarPreview, Split, Suggestion, Transaction, TransferKind, TreeCategory } from '../lib/types';
+import type { Account, AIState, Receivable, ReceiptView, Rule, SimilarPreview, Split, Suggestion, Transaction, TransferKind, TreeCategory } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 import { useAsync } from '../lib/useAsync';
 import { useMutationGuard } from '../lib/useMutationGuard';
@@ -181,6 +181,10 @@ interface DetailProps {
   rules: Rule[] | undefined;
   /** GET /api/suggestions, fetched once by the page: the "Voorstel" pill of an uncategorised row. Absent while loading and after a failure: no pill. */
   suggestions?: Suggestion[];
+  /** The home-ai add-on is on and ready (1.4.3): a row without an AI offer says what AI did and has "Vraag AI". */
+  aiReady?: boolean;
+  /** AI answered: load the suggestions again. */
+  onAsked?: () => void;
   /** The rule just made from this row with "apply to similar" (the mockup's "Via nieuwe regel"). */
   newRule: JustRule | null;
   /** The server's answer for this row; `rule` set: after "apply to similar", `null`: the category changed. */
@@ -191,7 +195,7 @@ interface DetailProps {
 
 // ---------- Detail ----------
 
-export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRule, onChange, onReload }: DetailProps) {
+export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, aiReady, onAsked, newRule, onChange, onReload }: DetailProps) {
   const { me, toast, online, featureOn } = useApp();
   const sheet = mode === 'sheet';
   const pending = t.status === 'pending';
@@ -201,6 +205,27 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
   const byId = useMemo(() => new Map((tree ?? []).map((c) => [c.id, c])), [tree]);
   // The live categories (the pickers' set), as the list row has them: an offer needs one, and a live subcategory's top is in it for the path.
   const live = useMemo(() => new Map(offered(tree ?? []).map((c) => [c.id, c])), [tree]);
+
+  // An uncategorised row: what GET /api/suggestions offers for its counterparty, said in a line with one button (no pill, no drawer chip for it).
+  const open = !ro && !t.category && !t.splits && !t.transfer;
+  const listed = open ? offerFor(suggestions, t.counterparty, t.amount) : null;
+  /** The category AI chose when asked in this detail: it takes the place of Saldo's own suggestion here, and only here. */
+  const [chosen, setChosen] = useState<number | null>(null);
+  const offer: Pick<Suggestion, 'source' | 'categoryId'> | null = open && chosen !== null && chosen !== listed?.categoryId ? { source: 'ai', categoryId: chosen } : listed;
+  const offerCat = offer ? live.get(offer.categoryId) : undefined;
+  // What AI did for the row, once everything that decides whether there is an AI offer has loaded. A failed read shows nothing.
+  const askable = !!aiReady && open && !!suggestions && !!tree && offer?.source !== 'ai';
+  const ai = useAsync<AIState | null>(
+    async (signal) => {
+      if (!askable) return null;
+      const st = await api.aiState(t.id, signal);
+      // The page has its suggestions from before the step that asks after a sync: an answer to a row without any may be newer.
+      if (st.state === 'answer' && !offer) onAsked?.();
+      return st;
+    },
+    [t.id, askable],
+  );
+  const [asking, setAsking] = useState(false);
 
   const [note, setNote] = useState(t.note ?? '');
   const [rule, setRule] = useState(false);
@@ -270,6 +295,26 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
       onChange(n, null);
       if (said) toast(said);
     });
+  };
+
+  /** Asks AI about this row now. Its own busy state, not `run`: an answer can take 45 s and the rest of the detail stays usable meanwhile. */
+  const ask = async () => {
+    if (!online) return toast(OFFLINE_TOAST);
+    if (asking || busy) return;
+    setAsking(true);
+    try {
+      const st = await api.askAI(t.id);
+      if (st.categoryId !== null && st.categoryId !== listed?.categoryId && live.has(st.categoryId)) {
+        setChosen(st.categoryId);
+        // "Vraag AI" makes way for the offer: its focus goes along, a user who went elsewhere meanwhile stays there.
+        if ((document.activeElement as HTMLElement | null)?.dataset.key === 'ask-ai') focusKey.current = 'use-offer';
+      } else ai.setData(st);
+      onAsked?.(); // for the list of transactions
+    } catch (e) {
+      toast(errorMessage(e));
+    } finally {
+      setAsking(false);
+    }
   };
 
   const confirm = () =>
@@ -666,11 +711,44 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
       );
     }
   } else if (!ro && !(t.transfer && !t.category)) {
-    // An uncategorised row: what GET /api/suggestions offers for its counterparty, said in a line with one button (no pill, no drawer chip for it).
-    const offer = t.category ? null : offerFor(suggestions, t.counterparty, t.amount);
-    const offerCat = offer ? live.get(offer.categoryId) : undefined;
     const offerPath = offerCat ? categoryLabel(offerCat, live) : '';
     const offerId = 'tx-offer-' + mode;
+
+    const st = askable ? ai.data : null;
+    const when = st?.askedAt ? ' (' + dateShort(isoDate(st.askedAt)) + ').' : '.';
+    let aiLine = '';
+    if (st?.state === 'unasked') aiLine = offerCat ? '' : 'AI heeft dit nog niet bekeken.';
+    else if (st?.state === 'none') aiLine = 'AI vond geen voorstel' + when;
+    else if (st && st.categoryId === offer?.categoryId) aiLine = 'AI stelt hetzelfde voor' + when;
+    else if (st) {
+      const c = live.get(st.categoryId!);
+      aiLine = (c ? 'AI stelde ' + categoryLabel(c, live) + ' voor' : 'AI deed al een voorstel') + when;
+    }
+    const askLabel = asking ? 'AI denkt na…' : st?.state === 'unasked' ? 'Vraag AI' : 'Vraag AI opnieuw';
+    // In the line of an offer it is a short button beside "Gebruik voorstel"; on its own it says what it does.
+    const askBtn = st && (
+      <button
+        type="button"
+        className="tx-offer-btn"
+        data-key="ask-ai"
+        aria-label={offerCat ? askLabel : undefined}
+        title={offerCat ? askLabel : undefined}
+        aria-disabled={off || asking || undefined}
+        aria-busy={asking || undefined}
+        onClick={() => void ask()}
+      >
+        {offerCat ? (
+          <>
+            <span className={asking ? 'spin' : undefined}>
+              <Icon name="sync" size={16} stroke={2.2} />
+            </span>
+            AI
+          </>
+        ) : (
+          askLabel
+        )}
+      </button>
+    );
 
     let desc: ReactNode = null;
     let skipped = '';
@@ -689,24 +767,33 @@ export function Detail({ t, acc, mode, onClose, cats, rules, suggestions, newRul
           Categorie
         </span>
         {offer && offerCat && (
-          <div className="tx-offer">
+          <div className={'tx-offer' + (askBtn ? ' tx-offer--ask' : '')}>
             <span className="tx-offer-text" id={offerId}>
               {(offer.source === 'ai' ? 'Voorstel van AI: ' : 'Voorstel: ') + offerPath}
             </span>
-            <button
-              type="button"
-              className="tx-offer-btn"
-              data-key="use-offer"
-              aria-describedby={offerId}
-              aria-disabled={off || undefined}
-              aria-busy={busy === 'pick' || undefined}
-              onClick={() => {
-                pick(offerCat.id, 'Suggestie bevestigd · ' + offerPath);
-                if (!off) rememberCategory(me.user.id, offerCat.id); // the drawer's recents, as a pick there does
-              }}
-            >
-              Gebruik voorstel
-            </button>
+            <span className="tx-offer-btns">
+              {askBtn}
+              <button
+                type="button"
+                className="tx-offer-btn"
+                data-key="use-offer"
+                aria-describedby={offerId}
+                aria-disabled={off || undefined}
+                aria-busy={busy === 'pick' || undefined}
+                onClick={() => {
+                  pick(offerCat.id, 'Suggestie bevestigd · ' + offerPath);
+                  if (!off) rememberCategory(me.user.id, offerCat.id); // the drawer's recents, as a pick there does
+                }}
+              >
+                Gebruik voorstel
+              </button>
+            </span>
+          </div>
+        )}
+        {st && (!offerCat || aiLine) && (
+          <div className="tx-ask">
+            <span role="status">{aiLine}</span>
+            {!offerCat && askBtn}
           </div>
         )}
         <CategoryField

@@ -39,8 +39,8 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/server"
 )
 
-// version is set at build time: -ldflags "-X main.version=1.4.2".
-var version = "1.4.2"
+// version is set at build time: -ldflags "-X main.version=1.4.3".
+var version = "1.4.3"
 
 func main() {
 	cmd := "serve"
@@ -193,6 +193,14 @@ func serve() error {
 	case cfg.Demo:
 		fake := &ai.Fake{}
 		fake.SetStatus(ai.Status{Enabled: true, Provider: "demo", Model: "demo", Ready: true})
+		fake.Func = func(r ai.Req) (ai.Answer, error) { // "Vraag AI" has one answer to show
+			for _, c := range r.Candidates {
+				if r.Counterparty == "Bakkerij De Graankorrel" && c.Path == "Boodschappen" {
+					return ai.Answer{CategoryID: c.ID}, nil
+				}
+			}
+			return ai.Answer{}, nil
+		}
 		opts.AI = fake
 	case cfg.AI.Secret != "": // config.Load trimmed it
 		host, ok := aiHost(cfg.AI)

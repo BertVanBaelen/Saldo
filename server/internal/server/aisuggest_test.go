@@ -2,11 +2,14 @@ package server
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
 	"github.com/BertVanBaelen/Saldo/server/internal/categorise"
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 )
@@ -263,6 +266,116 @@ func TestAISuggestionHiddenWhenFrequencyOffered(t *testing.T) {
 		t.Errorf("%d items for %s, want the frequency one", n, key)
 	}
 	expectError(t, p.bert("POST", "/api/suggestions/confirm", `{"counterpartyKey":"bakker beide proef","categoryId":9101}`), http.StatusNotFound, "not_found")
+}
+
+// AIUnitOf: the question about one row, for an editor of its account only.
+func TestAIUnitOf(t *testing.T) {
+	p := newPair(t)
+	s, ctx := ledger.New(p.db), context.Background()
+	const day = "2025-01-15" // long before the 90 days of AIUnits: the owner asked, so its age does not matter
+	open := p.aiRow(1, "Winkel  ALFA Proef", -1200, day, "aankoop", "")
+	refund := p.aiRow(1, "Winkel Alfa Proef", 500, day, "terug", "")
+	shared := p.aiRow(4, "Gedeeld Proef", -100, day, "", "")
+	for id, want := range map[int64]ledger.AIUnit{
+		open:   {Key: "winkel alfa proef", Direction: "out", Counterparty: "Winkel  ALFA Proef", Communication: "aankoop"},
+		refund: {Key: "winkel alfa proef", Direction: "in", Counterparty: "Winkel Alfa Proef", Communication: "terug"},
+	} {
+		if u, err := s.AIUnitOf(ctx, 1, id); err != nil || u != want {
+			t.Errorf("unit %+v, %v, want %+v", u, err, want)
+		}
+	}
+
+	p.exec(`UPDATE account_access SET permission = 'read' WHERE account_id = 4 AND user_id = 2`)
+	if _, err := s.AIUnitOf(ctx, 2, open); !errors.Is(err, apperr.ErrNotFound) {
+		t.Errorf("a hidden row: %v", err)
+	}
+	if _, err := s.AIUnitOf(ctx, 2, shared); !errors.Is(err, apperr.ErrForbidden) {
+		t.Errorf("a read-only row: %v", err)
+	}
+
+	var ownIBAN string
+	if err := p.db.QueryRow(`SELECT iban FROM accounts WHERE id = 2`).Scan(&ownIBAN); err != nil {
+		t.Fatal(err)
+	}
+	categorised := p.aiRow(1, "Gecategoriseerd Proef", -100, day, "", "")
+	p.exec(`UPDATE transactions SET category_id = 16, category_origin = 'manual' WHERE id = ?`, categorised)
+	split := p.aiRow(1, "Gesplitst Proef", -350, day, "", "")
+	p.exec(`INSERT INTO transaction_splits (transaction_id, category_id, amount) VALUES (?, 2, -200), (?, 3, -150)`, split, split)
+	for name, id := range map[string]int64{
+		"categorised": categorised,
+		"split":       split,
+		"amount 0":    p.aiRow(1, "Nul Proef", 0, day, "", ""),
+		"nameless":    p.aiRow(1, "  ", -100, day, "mededeling proef", ""),
+		"own account": p.aiRow(1, "Eigen Rekening Proef", -100, day, "", " "+strings.ToLower(ownIBAN)+" "),
+	} {
+		var invalid *apperr.InvalidError
+		if _, err := s.AIUnitOf(ctx, 1, id); !errors.As(err, &invalid) || invalid.Message != "Voor deze transactie kan AI geen voorstel doen." {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// AIStateOf: what is stored for a unit, with the rule of what is offered (a live category of the direction's type).
+func TestAIStateOf(t *testing.T) {
+	p := newPair(t)
+	s := ledger.New(p.db)
+	p.exec(`INSERT INTO categories (id, name, type, archived_at) VALUES (9001, 'Weg Proef', 'expense', '2026-10-01T00:00:00Z')`)
+	for _, name := range []string{"Geen Proef", "Archief Proef", "Type Proef", "Wel Proef"} {
+		p.exec(`UPDATE transactions SET created_at = '2026-11-02T09:00:00Z' WHERE id = ?`, p.addRow(1, name, -100, "booked", nil, nil))
+	}
+	p.exec(`INSERT INTO ai_suggestions (counterparty_key, direction, category_id, model, created_at) VALUES
+		('geen proef', 'out', NULL, 'fake/a', '2026-11-02T10:00:00Z'), ('archief proef', 'out', 9001, 'fake/a', '2026-11-02T10:00:00Z'),
+		('type proef', 'out', 7, 'fake/a', '2026-11-02T10:00:00Z'), ('wel proef', 'out', 16, 'fake/a', '2026-11-02T10:00:00Z')`)
+	for _, c := range []struct{ key, direction, want string }{
+		{"nooit proef", "out", "unasked - -"},
+		{"wel proef", "in", "unasked - -"},
+		{"geen proef", "out", "none 2026-11-02T10:00:00Z -"},
+		{"archief proef", "out", "none 2026-11-02T10:00:00Z -"},
+		{"type proef", "out", "none 2026-11-02T10:00:00Z -"},
+		{"wel proef", "out", "answer 2026-11-02T10:00:00Z 16"},
+	} {
+		st, err := s.AIStateOf(context.Background(), 1, ledger.AIUnit{Key: c.key, Direction: c.direction})
+		at, category := "-", "-"
+		if st.AskedAt != nil {
+			at = *st.AskedAt
+		}
+		if st.CategoryID != nil {
+			category = fmt.Sprint(*st.CategoryID)
+		}
+		if got := st.State + " " + at + " " + category; err != nil || got != c.want {
+			t.Errorf("%s/%s: %q, %v, want %q", c.key, c.direction, got, err, c.want)
+		}
+	}
+}
+
+// One answer per household, but its state tells nobody that somebody else had such a row: a question of before the
+// viewer had one themselves is "unasked" to them.
+func TestAIStateIsPerViewer(t *testing.T) {
+	p := newPair(t)
+	s := ledger.New(p.db)
+	row := func(account int64, amount int64, created string) {
+		t.Helper()
+		p.exec(`UPDATE transactions SET created_at = ? WHERE id = ?`, created, p.addRow(account, "Juwelier Proef", amount, "booked", nil, nil))
+	}
+	state := func(viewer int64) string {
+		t.Helper()
+		st, err := s.AIStateOf(context.Background(), viewer, ledger.AIUnit{Key: "juwelier proef", Direction: "out"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.State
+	}
+	p.exec(`INSERT INTO ai_suggestions (counterparty_key, direction, model, created_at) VALUES ('juwelier proef', 'out', 'fake/a', '2026-11-03T04:12:09Z')`)
+	row(1, -100, "2026-11-01T10:00:00Z") // Bert's own account
+	row(5, 100, "2026-11-01T10:00:00Z")  // Partner's own: money in, another question
+	row(5, -100, "2026-11-10T10:00:00Z") // Partner's own, a week after the question
+	if b, partner := state(1), state(2); b != "none" || partner != "unasked" {
+		t.Errorf("Bert %s, want none; Partner %s, want unasked", b, partner)
+	}
+	row(4, -100, "2026-11-03T04:12:09Z") // the shared account, at the latest when it was asked
+	if got := state(2); got != "none" {
+		t.Errorf("Partner with a row of that time: %s, want none", got)
+	}
 }
 
 // Review Focus 5: an answer is stored viewer-free, the list is per viewer.

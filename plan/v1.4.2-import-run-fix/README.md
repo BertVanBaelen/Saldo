@@ -2,7 +2,7 @@
 
 **After this version** one file imported over several accounts is always one run in the import history, so "Alles ongedaan maken" removes the whole file.
 
-Status: **built, to verify** on the branch `fix-import-run-second-boundary` (22 December 2026, version 1.4.2 set; PR #46, not merged yet). No migration, no new option, no change to Home AI or to contract v1, so no backup note. Roadmap: [../README.md](../README.md).
+Status: **built** (22 December 2026) and merged to `main` as PR #46 (30 December 2026), version 1.4.2. No migration, no new option, no change to Home AI or to contract v1, so no backup note. Roadmap: [../README.md](../README.md).
 
 ## What was wrong
 A run is the batches of one file with the same creator and the same creation second (`Batches()` and `undoBatches()` in `server/internal/ledger`). Each batch took its time from the database default at its own insert, so a second boundary between two inserts of one multi-account import split it in two. It was found as a flaky test (`TestImportRunIsPerViewer` in the `race (0)` shard of the CI run of PR #45); `TestUndoRun` is the same family.

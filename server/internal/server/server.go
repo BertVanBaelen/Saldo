@@ -260,6 +260,8 @@ func (s *Server) routes() {
 	m.HandleFunc("PUT /api/notifications", s.putNotifications)
 	m.HandleFunc("POST /api/notifications/test", s.postNotificationTest)
 	m.HandleFunc("GET /api/ai/status", s.getAIStatus)
+	m.HandleFunc("GET /api/transactions/{id}/ai", s.getTransactionAI)
+	m.HandleFunc("POST /api/transactions/{id}/ai", s.postTransactionAI)
 	m.HandleFunc("GET /api/suggestions", s.listSuggestions)
 	m.HandleFunc("POST /api/suggestions/confirm", s.postSuggestionConfirm)
 	m.HandleFunc("POST /api/suggestions/dismiss", s.postSuggestionDismiss)

@@ -6,6 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { CatEmoji, CatIcon } from '../components/CatIcon';
 import { EmptyState, StackedCards } from '../components/EmptyState';
+import { ProfileLink } from '../components/AppPageHeader';
 import { Icon } from '../components/Icon';
 import { ResponsivePicker } from '../components/ResponsivePicker';
 import { Sheet } from '../components/Sheet';
@@ -573,18 +574,14 @@ export function Transacties() {
     <div className="tx-head tx-head--empty">
       <div className="tx-title anim-fade">
         <h1>Transacties</h1>
-        <Link className="avatar only-phone" to="/meer" aria-label="Profiel en meer" style={{ background: 'var(--c2)' }}>
-          {me.user.initial}
-        </Link>
+        <ProfileLink />
       </div>
     </div>
   ) : (
     <div className="tx-head">
       <div className="tx-title anim-fade">
         <h1>Transacties</h1>
-        <Link className="avatar only-phone" to="/meer" aria-label="Profiel en meer" style={{ background: 'var(--c2)' }}>
-          {me.user.initial}
-        </Link>
+        <ProfileLink />
       </div>
       <div className="tx-search anim-in" style={delay(30)}>
         <Icon name="search" size={18} stroke={2.2} />

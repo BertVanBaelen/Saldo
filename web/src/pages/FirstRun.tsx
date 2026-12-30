@@ -23,8 +23,8 @@ export function FirstRun() {
           <h1 id="fr-title" tabIndex={-1} ref={heading}>
             Welkom bij Saldo
           </h1>
-          <p>Kies wat je wilt gebruiken. Later wijzigen kan onder Meer › Onderdelen.</p>
-          <p className="fr-always">Altijd aan: Start, Transacties en Meer.</p>
+          <p>Kies wat je wilt gebruiken. Later wijzigen kan bij Onderdelen. Op je telefoon tik je daarvoor rechtsboven op je profiel.</p>
+          <p className="fr-always">Altijd aan: Start en Transacties.</p>
         </div>
         <div className="fr-list">
           {FEATURES.map((f) => (

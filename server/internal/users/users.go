@@ -38,9 +38,8 @@ var (
 	Themes = []string{"system", "light", "dark"}
 )
 
-// TabIDs are the six main tabs (Meer is always last and not in the list) and
-// FeatureIDs the four of them that can be off. Keep in step with NAV and
-// features.ts in web/src/app.
+// TabIDs are the six main tabs and FeatureIDs the four of them that can be off.
+// Keep in step with NAV and features.ts in web/src/app.
 var (
 	TabIDs     = []string{"start", "transacties", "overzicht", "planning", "vorderingen", "vermogen"}
 	FeatureIDs = []string{"overzicht", "planning", "vorderingen", "vermogen"}

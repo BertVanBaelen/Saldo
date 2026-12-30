@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Tabs } from '../lib/types';
-import { barTabs, DEFAULT_TABS, featureOfScreen, moreTabs, orderedTabs, resolveTabs } from './nav';
+import { DEFAULT_TABS, featureOfScreen, orderedTabs, resolveTabs } from './nav';
 
 const ids = (t: Tabs | null) => orderedTabs(t).map((n) => n.id);
 
@@ -33,7 +33,7 @@ describe('resolveTabs', () => {
 });
 
 describe('orderedTabs', () => {
-  it('lists the main tabs in the saved order, never Meer', () => {
+  it('lists the main tabs in the saved order', () => {
     expect(ids(null)).toEqual(['start', 'transacties', 'overzicht', 'planning', 'vorderingen', 'vermogen']);
     expect(ids({ order: ['vorderingen', 'planning', 'overzicht', 'transacties', 'start', 'vermogen'], disabled: [] })).toEqual(['vorderingen', 'planning', 'overzicht', 'transacties', 'start', 'vermogen']);
   });
@@ -56,24 +56,5 @@ describe('featureOfScreen', () => {
     expect(featureOfScreen('transacties')).toBeNull();
     expect(featureOfScreen('meer')).toBeNull();
     expect(featureOfScreen(null)).toBeNull();
-  });
-});
-
-describe('barTabs and moreTabs', () => {
-  const bar = (t: Tabs | null) => barTabs(t).map((n) => n.id);
-  const more = (t: Tabs | null) => moreTabs(t).map((n) => n.id);
-
-  it('puts the first five that are on in the bar and the rest in Meer', () => {
-    expect(bar(null)).toEqual(['start', 'transacties', 'overzicht', 'planning', 'vorderingen']);
-    expect(more(null)).toEqual(['vermogen']);
-  });
-
-  it('has Vermogen in the bar when a tab is off or it is dragged forward', () => {
-    const off: Tabs = { ...DEFAULT_TABS, disabled: ['planning'] };
-    expect(bar(off)).toEqual(['start', 'transacties', 'overzicht', 'vorderingen', 'vermogen']);
-    expect(more(off)).toEqual([]);
-    const third: Tabs = { order: ['start', 'transacties', 'vermogen', 'overzicht', 'planning', 'vorderingen'], disabled: [] };
-    expect(bar(third)).toEqual(['start', 'transacties', 'vermogen', 'overzicht', 'planning']);
-    expect(more(third)).toEqual(['vorderingen']);
   });
 });

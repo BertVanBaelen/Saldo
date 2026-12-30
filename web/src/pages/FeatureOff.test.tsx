@@ -35,7 +35,7 @@ describe('FeatureOff', () => {
     tx.unmount();
 
     const meer = renderAt('/meer', all);
-    expect(await screen.findByRole('heading', { name: 'Meer', level: 1 })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Profiel en beheer', level: 1 })).toBeTruthy();
     expect(screen.queryByText(/staat uit/)).toBeNull();
     meer.unmount();
 
@@ -47,6 +47,8 @@ describe('FeatureOff', () => {
     stubApi();
     renderAt('/vermogen', off('vermogen'));
     expect(await screen.findByRole('heading', { name: 'Vermogen staat uit' })).toBeTruthy();
+    // The bar has no tab for it, so this screen holds the way to Profiel en beheer too.
+    expect(screen.getByRole('link', { name: 'Profiel en beheer' }).getAttribute('href')).toBe('/meer');
   });
 
   it('turns the feature on and opens the page with its query intact (Review Focus 5)', async () => {

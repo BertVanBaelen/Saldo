@@ -12,7 +12,7 @@ Analysis: 12 (screen 4), 4.4 · Design: Telefoon-Overzicht, Desktop-Overzicht ·
 From Telefoon-Overzicht and Desktop-Overzicht. Mockup: `js/screens/overzicht.js`, `css/screens/overzicht.css`.
 
 ### Layout
-- **Phone** (top to bottom): header "Overzicht" + avatar (→ Meer); scope switch; **period picker**; chart card; three summary tiles; "Per categorie" list.
+- **Phone** (top to bottom): header "Overzicht" + avatar (→ Profiel en beheer); scope switch; **period picker**; chart card; three summary tiles; "Per categorie" list.
 - **Desktop**: header row = title with subtitle "Al mijn rekeningen · mei – oktober 2026", scope switch (text only, no icons), period picker (buttons min 92 px). Below a 2-column grid 1.2fr / 1fr, gap 20: left the chart card (padding 20) + summary tiles, right the category card.
 
 ### Components

@@ -18,7 +18,7 @@ A person with their own login. v1 is used by two: Bert (admin, Android phone) an
 
 ## In the design
 - Avatar circle with initial on pastel `--c2` (Bert) and `--c3` (Partner). The desktop sidebar footer shows name and role ("Beheerder").
-- "Meer" profile card: name, "Profiel, wachtwoord, taal", role chip "Beheerder".
+- "Profiel en beheer" profile card: name, "Profiel, wachtwoord, taal", role chip "Beheerder".
 - "Beheerder" is used both for the admin role (profile chip) and for the manager of a shared account. Keep the meanings apart in code: `user.role = admin` vs `account_access.role = manager`.
 
 ## Related

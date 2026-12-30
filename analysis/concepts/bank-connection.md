@@ -32,7 +32,7 @@ Designed in the mockup (`bankkoppelingen.html`, see [bank-koppelen](../screens/b
 ## In the design
 - Start alert (warn): clock icon, "Toestemming verloopt over 12 dagen" / "Argenta · opnieuw autoriseren" (→ Bankkoppelingen, re-authorise).
 - Sync button (44 px, refresh icon) spins while syncing; a 3 px green progress bar runs over the top; toast "Bijgewerkt · 2 nieuwe transacties". Account subtitle "Argenta · vandaag 04:02", "Synchroniseren…", "Argenta · zojuist".
-- Meer: "Bankkoppelingen" subtitle in warn colour "Argenta · toestemming nog 12 dagen" (red "synchronisatie mislukt" when a sync fails). Desktop sidebar shows a warn dot, red on failure.
+- Profiel en beheer: "Bankkoppelingen" subtitle in warn colour "Argenta · toestemming nog 12 dagen" (red "synchronisatie mislukt" when a sync fails). Desktop sidebar shows a warn dot, red on failure.
 - Label style: "Laatst gesynchroniseerd vandaag 04:02".
 
 Email copy (0.1-5): consent lasts 180 days ("Sinds 3 juni 2026", last day 30 november). After a stop, Saldo fetches the missed transactions once you reconnect. If Partner also linked the shared account, that link takes over (fallback source).

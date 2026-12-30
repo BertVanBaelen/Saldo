@@ -15,7 +15,7 @@ List, labels and category sheet are designed. Split, transfer, note and rule are
 From Telefoon-Transacties and Desktop-Transacties. Mockup: `finance-mockup/transacties.html`, `js/screens/transacties.js`, `css/screens/transacties.css`.
 
 ### Layout
-- **Phone** (< 1024 px), top to bottom: title "Transacties" (26/600) with the avatar "B" → Meer; search field; scope switch (full width, with icons); a horizontally scrolling chip row; day groups; "Oudere transacties laden" (full-width button). No sync button.
+- **Phone** (< 1024 px), top to bottom: title "Transacties" (26/600) with the avatar "B" → Profiel en beheer; search field; scope switch (full width, with icons); a horizontally scrolling chip row; day groups; "Oudere transacties laden" (full-width button). No sync button.
 - **Desktop** (≥ 1024 px): the page fills the viewport height. A fixed header (padding 24 32 16, bottom border): title (28/600) left, search (360 px) right; second row: a **compact scope switch** (30 px buttons, 13/600, no icons, radius 9 in a 12 px frame) followed by the chips. Below, the list scrolls on its own (padding 16 24 24 32) next to a **380 px detail panel** (surface, left border) that is always open; it starts on Colruyt Laagste Prijzen.
 
 ### Search and chips

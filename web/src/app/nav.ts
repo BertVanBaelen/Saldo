@@ -27,9 +27,6 @@ export interface NavItem {
   tab?: boolean;
   /** Sidebar group on desktop. */
   side?: 'main' | 'beheer';
-  /** The tab marked current for a sub page (phone). */
-  tabParent?: ScreenId;
-  stroke?: number;
 }
 
 // Main destinations (analysis 12, "Navigation"; analysis/concepts/app-shell.md).
@@ -41,14 +38,15 @@ export const NAV: NavItem[] = [
   { id: 'planning', label: 'Planning', to: '/planning', icon: 'calendar', tab: true, side: 'main' },
   { id: 'vorderingen', label: 'Vorderingen', to: '/vorderingen', icon: 'people', tab: true, side: 'main' },
   { id: 'vermogen', label: 'Vermogen', to: '/vermogen', icon: 'coins', tab: true, side: 'main' },
-  { id: 'meer', label: 'Meer', to: '/meer', icon: 'more', tab: true, stroke: 3 },
-  { id: 'rekeningen', label: 'Rekeningen', to: '/rekeningen', icon: 'card', side: 'beheer', tabParent: 'meer' },
-  { id: 'bankkoppelingen', label: 'Bankkoppelingen', to: '/bankkoppelingen', icon: 'link', side: 'beheer', tabParent: 'meer' },
-  { id: 'categorieen', label: 'Categorieën', to: '/categorieen', icon: 'tag', side: 'beheer', tabParent: 'meer' },
-  { id: 'importeren', label: 'Importeren', to: '/importeren', icon: 'upload', side: 'beheer', tabParent: 'meer' },
-  { id: 'meldingen', label: 'Meldingen', to: '/meldingen', icon: 'bell', side: 'beheer', tabParent: 'meer' },
-  { id: 'onderdelen', label: 'Onderdelen', to: '/onderdelen', icon: 'grid', side: 'beheer', tabParent: 'meer' },
-  { id: 'instellingen', label: 'Instellingen', to: '/instellingen', icon: 'sliders', side: 'beheer', tabParent: 'meer' },
+  // On a phone behind the profile avatar, on a desktop behind the user in the sidebar.
+  { id: 'meer', label: 'Profiel en beheer', to: '/meer', icon: 'person' },
+  { id: 'rekeningen', label: 'Rekeningen', to: '/rekeningen', icon: 'card', side: 'beheer' },
+  { id: 'bankkoppelingen', label: 'Bankkoppelingen', to: '/bankkoppelingen', icon: 'link', side: 'beheer' },
+  { id: 'categorieen', label: 'Categorieën', to: '/categorieen', icon: 'tag', side: 'beheer' },
+  { id: 'importeren', label: 'Importeren', to: '/importeren', icon: 'upload', side: 'beheer' },
+  { id: 'meldingen', label: 'Meldingen', to: '/meldingen', icon: 'bell', side: 'beheer' },
+  { id: 'onderdelen', label: 'Onderdelen', to: '/onderdelen', icon: 'grid', side: 'beheer' },
+  { id: 'instellingen', label: 'Instellingen', to: '/instellingen', icon: 'sliders', side: 'beheer' },
 ];
 
 export const navItem = (id: ScreenId) => NAV.find((n) => n.id === id);
@@ -66,18 +64,12 @@ export function resolveTabs(tabs: Tabs | null): Tabs {
   };
 }
 
-/** The enabled main tabs in the saved order, without Meer (which is always last). */
+/** The enabled main tabs in the saved order: the phone's tab bar holds them all, and the sidebar. */
 export function orderedTabs(tabs: Tabs | null): NavItem[] {
   const { order, disabled } = resolveTabs(tabs);
   const off: TabId[] = disabled;
   return order.filter((id) => !off.includes(id)).map((id) => navItem(id)!);
 }
-
-/** A phone's tab bar holds this many main tabs, plus Meer. */
-export const BAR_TABS = 5;
-export const barTabs = (tabs: Tabs | null): NavItem[] => orderedTabs(tabs).slice(0, BAR_TABS);
-/** The enabled tabs that do not fit in the bar: they are on top in Meer. */
-export const moreTabs = (tabs: Tabs | null): NavItem[] => orderedTabs(tabs).slice(BAR_TABS);
 
 /** The feature a screen belongs to; null for the screens that are always on. */
 export const featureOfScreen = (id: ScreenId | null): FeatureId | null => FEATURES.find((f) => f.id === id)?.id ?? null;

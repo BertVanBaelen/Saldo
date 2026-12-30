@@ -99,7 +99,7 @@ Everything is stored as whole numbers: quantity in millionths, prices in hundred
 ### 5. The screens
 - **Vermogen** as in the mockup: the total ("Samen, ter info"), Beleggen and Sparen with their growth, the growth card with 6 mnd / 1 jaar / Alles, and the accounts. Above it the switch Alles / Persoonlijk / Gedeeld of the other main tabs, so its total always equals the card on Start. Without accounts: an empty state that explains both kinds and leads to "Rekening toevoegen".
 - **Rekening**: an investment has growth, positions and purchases, or growth and the update form. A savings account has a "Rente" card instead of "Saldoverloop". "Rekening toevoegen" gets the third kind, "Belegging". Recent transactions and Delen are not shown on an investment, and the server refuses to share one, to invite someone to it and to import a CSV file into it.
-- **A main tab, switched in Onderdelen, on by default.** The tab bar of a phone has room for five and Meer. So: the first five that are on, in your own order, stand in the bar; the rest is on top in Meer. With everything on, Vermogen is in Meer, and Meer lights up while it is open; whoever has a tab off, or drags Vermogen forward, gets it in the bar. On a desktop it is in the sidebar. New users see it in the first-sign-in list like the others. An app that is still open on the old version cannot save its tabs until it is reloaded.
+- **A main tab, switched in Onderdelen, on by default.** **On a phone all six stand in the bar** (owner, 30 Dec 2026): the tab Meer went, and its page, now "Profiel en beheer", opens from the profile avatar on top of every main tab. Built before that: five in the bar and the rest on top in Meer. On a desktop it is in the sidebar. New users see it in the first-sign-in list like the others. An app that is still open on the old version cannot save its tabs until it is reloaded.
 - **Start** gets the card "Sparen en beleggen" for the chosen scope. While Vermogen is on, those accounts stand in that card and not in the account lists as well. While it is off, Start is as today.
 - Every text that says "spaarrekening" and now also means an investment is corrected (Start, Rekeningen, Rekening, Transacties, Overzicht, the transfer texts).
 
@@ -183,7 +183,7 @@ Writing needs Bewerken, as for every account. Every route gets its rows in the p
 | Mockup | Here | Why |
 |---|---|---|
 | "ISIN of naam" | ISIN only | a name gives many listings and costs a call per try; the ISIN is on every broker's statement |
-| Vermogen always under Meer | in the tab bar when there is room | follows from your own order in Onderdelen |
+| Vermogen always under Meer | in the tab bar, always; no tab Meer | owner, 30 Dec 2026: the profile avatar already opened Meer |
 | Updating savings: balance and date | also "Zelf gestort sinds …", with the interest that follows from it | without it a deposit Saldo cannot see would count as interest |
 | Interest of the whole past at once | "rente onbekend" on the old rows until you tap them | the same reason |
 | No Alles / Persoonlijk / Gedeeld on Vermogen | the switch, as on the other main tabs | otherwise its total can differ from Start's |

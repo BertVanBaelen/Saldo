@@ -109,7 +109,7 @@ describe('Categorieën en regels · screen', () => {
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map((t) => t.textContent)).toEqual(['Categorieën', 'Regels4', 'Suggesties3']);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('link', { name: 'Terug naar Meer' }).getAttribute('href')).toBe('/meer');
+    expect(screen.getByRole('link', { name: 'Terug naar Profiel en beheer' }).getAttribute('href')).toBe('/meer');
     // The tree is the new list: search, the segments and the tops of Uitgaven.
     expect(screen.getByRole('searchbox', { name: 'Zoek een categorie' })).toBeTruthy();
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Uitgaven', 'Inkomsten']);

@@ -418,7 +418,7 @@ export function Bankkoppelingen() {
   return (
     <div className="page bk-page">
       <div className="bk-head anim-fade">
-        <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Meer">
+        <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Profiel en beheer">
           <Icon name="back" size={22} stroke={2.4} />
         </Link>
         <div className="bk-head-title">

@@ -47,7 +47,7 @@ const SECTIONS: Section[] = [
     ink: 'var(--greenText)',
     intro: 'Je eigen app bij Enable Banking. Daarmee leest Saldo je bank.',
   },
-  { id: 'koersen', group: 'jij', title: 'Koersen', icon: 'chart', tile: 'var(--c6)', intro: "Je eigen sleutel voor de koersen van je ETF's en aandelen." },
+  { id: 'koersen', group: 'jij', title: 'Koersen', icon: 'chart', tile: 'var(--c6)', ink: 'var(--text)', intro: "Je eigen sleutel voor de koersen van je ETF's en aandelen." },
   { id: 'saxo', group: 'jij', title: 'Saxo', icon: 'coins', tile: 'var(--c4)', intro: 'Je aankopen en verkopen bij Saxo, vanzelf in Saldo.' },
   { id: 'vorderingen', group: 'jij', title: 'Vorderingen', icon: 'people', tile: 'var(--c3)', intro: 'Wanneer Saldo je herinnert aan geld dat nog openstaat.' },
   { id: 'gegevens', group: 'jij', title: 'Gegevens', icon: 'download', tile: 'var(--c5)', intro: 'Download je eigen gegevens als CSV of JSON.' },
@@ -1113,7 +1113,7 @@ export function Instellingen() {
   return (
     <div className="page in-page">
       <div className="in-head anim-fade">
-        <Link className="page-back only-phone" to={active ? '/instellingen' : '/meer'} aria-label={active ? 'Terug naar Instellingen' : 'Terug naar Meer'}>
+        <Link className="page-back only-phone" to={active ? '/instellingen' : '/meer'} aria-label={active ? 'Terug naar Instellingen' : 'Terug naar Profiel en beheer'}>
           <Icon name="back" size={22} stroke={2.4} />
         </Link>
         <div className="in-head-title">

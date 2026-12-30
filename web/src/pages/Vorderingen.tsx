@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { AdvanceEditor } from '../components/AdvanceEditor';
+import { ProfileLink } from '../components/AppPageHeader';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { ReceivablePeopleSheet } from '../components/ReceivablePeopleSheet';
@@ -159,11 +160,12 @@ export function Vorderingen() {
           <span className="vd-head-sub only-desktop">Wat je voor anderen betaalde en nog terugkrijgt</span>
         </div>
         {editable.length > 0 && (
-          <button type="button" className="btn btn--secondary vd-people-btn" aria-haspopup="dialog" onClick={() => setPeople(true)}>
+          <button type="button" className="btn btn--secondary vd-people-btn" aria-label="Personen" aria-haspopup="dialog" onClick={() => setPeople(true)}>
             <Icon name="people" size={18} stroke={2.2} />
-            Personen
+            <span>Personen</span>
           </button>
         )}
+        <ProfileLink />
       </header>
       <ScopeSwitch className="vd-scope anim-in" style={delay(30)} />
       <div className="vd-controls anim-in" style={delay(60)}>

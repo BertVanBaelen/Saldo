@@ -9,7 +9,7 @@ const tabbar = () => document.querySelector('.tabbar') as HTMLElement;
 const current = (root: HTMLElement) => Array.from(root.querySelectorAll('[aria-current="page"]')).map((el) => el.textContent?.trim());
 
 describe('app shell', () => {
-  it('shows the sidebar groups with all six main tabs, and five of them in the bar before Meer, with Start current', async () => {
+  it('shows the sidebar groups and the bar with all six main tabs, with Start current', async () => {
     stubApi();
     renderAt('/');
     await screen.findByText('Saldo nu · alle rekeningen');
@@ -22,7 +22,7 @@ describe('app shell', () => {
     expect(side.getByRole('link', { name: /Bert/ }).getAttribute('href')).toBe('/meer');
 
     const tabs = within(tabbar()).getAllByRole('link').map((a) => a.textContent);
-    expect(tabs).toEqual(['Start', 'Transacties', 'Overzicht', 'Planning', 'Vorderingen', 'Meer']);
+    expect(tabs).toEqual(['Start', 'Transacties', 'Overzicht', 'Planning', 'Vorderingen', 'Vermogen']);
     // Vorderingen is a tab of its own now: the sidebar and the tab bar link to the same page.
     expect(within(tabbar()).getByRole('link', { name: 'Vorderingen' }).getAttribute('href')).toBe('/vorderingen');
     expect(current(sidebar())).toEqual(['Start']);
@@ -38,40 +38,50 @@ describe('app shell', () => {
     const mainLinks = () => within(within(sidebar()).getByRole('navigation', { name: 'Hoofdmenu' })).getAllByRole('link').map((a) => a.textContent?.replace(/\d+$/, '')); // Transacties carries the uncategorised badge
     const tabTexts = () => within(tabbar()).getAllByRole('link').map((a) => a.textContent);
 
-    it('shows the tabs in the saved order, Meer last', async () => {
+    it('shows the tabs in the saved order', async () => {
       await renderWith({ order: ['vorderingen', 'planning', 'overzicht', 'transacties', 'start', 'vermogen'], disabled: [] });
-      expect(tabTexts()).toEqual(['Vorderingen', 'Planning', 'Overzicht', 'Transacties', 'Start', 'Meer']);
+      expect(tabTexts()).toEqual(['Vorderingen', 'Planning', 'Overzicht', 'Transacties', 'Start', 'Vermogen']);
       expect(mainLinks()).toEqual(['Vorderingen', 'Planning', 'Overzicht', 'Transacties', 'Start', 'Vermogen']);
     });
 
     it('leaves a disabled feature out of the tab bar and the sidebar', async () => {
       await renderWith({ order: DEFAULT_TABS.order, disabled: ['planning', 'vorderingen'] });
-      expect(tabTexts()).toEqual(['Start', 'Transacties', 'Overzicht', 'Vermogen', 'Meer']);
+      expect(tabTexts()).toEqual(['Start', 'Transacties', 'Overzicht', 'Vermogen']);
       expect(within(sidebar()).queryByRole('link', { name: /^Planning/ })).toBeNull();
       expect(within(sidebar()).queryByRole('link', { name: /^Vorderingen/ })).toBeNull();
       expect(within(sidebar()).getByRole('link', { name: /^Overzicht/ })).toBeTruthy();
     });
 
-    it('keeps Start, Transacties and Meer when every feature is off', async () => {
+    it('keeps Start and Transacties when every feature is off', async () => {
       await renderWith({ order: DEFAULT_TABS.order, disabled: ['overzicht', 'planning', 'vorderingen', 'vermogen'] });
-      expect(tabTexts()).toEqual(['Start', 'Transacties', 'Meer']);
+      expect(tabTexts()).toEqual(['Start', 'Transacties']);
       expect(mainLinks()).toEqual(['Start', 'Transacties']);
     });
   });
 
-  it('marks Meer on the phone for a main tab that did not fit in the bar', async () => {
+  // The bar has no tab for the rest (Profiel en beheer), so every main tab must hold the way to it.
+  it.each([
+    ['/', 'Start'],
+    ['/transacties', 'Transacties'],
+    ['/overzicht', 'Overzicht'],
+    ['/planning', 'Planning'],
+    ['/vorderingen', 'Vorderingen'],
+    ['/vermogen', 'Vermogen'],
+  ])('opens Profiel en beheer from the profile on top of %s', async (path, title) => {
     stubApi();
-    renderAt('/vermogen');
-    await screen.findByRole('heading', { level: 1, name: 'Vermogen' });
-    expect(current(sidebar())).toEqual(['Vermogen']);
-    expect(current(tabbar())).toEqual(['Meer']);
-  });
+    renderAt(path);
+    await screen.findByRole('heading', { level: 1, name: title }, { timeout: 25_000 });
+    expect(current(tabbar())).toEqual([title]);
+    fireEvent.click(within(document.getElementById('main')!).getByRole('link', { name: 'Profiel en beheer' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Profiel en beheer' })).toBeTruthy();
+    expect(current(tabbar())).toEqual([]);
+  }, 30_000); // Planning is a lazy chunk
 
-  it('marks Vermogen itself when it is in the bar', async () => {
-    stubApi();
-    renderAt('/vermogen', { ...ME, preferences: { ...ME.preferences, tabs: { ...DEFAULT_TABS, disabled: ['planning'] } } });
-    await screen.findByRole('heading', { level: 1, name: 'Vermogen' });
-    expect(current(tabbar())).toEqual(['Vermogen']);
+  it('has that way without an account too', async () => {
+    stubApi({ accounts: [] });
+    renderAt('/transacties');
+    await screen.findByRole('heading', { level: 1, name: 'Transacties' });
+    expect(within(document.getElementById('main')!).getByRole('link', { name: 'Profiel en beheer' }).getAttribute('href')).toBe('/meer');
   });
 
   it('has a skip link as the first stop of the keyboard, that moves the focus to the page without changing the address', async () => {
@@ -96,17 +106,17 @@ describe('app shell', () => {
     expect(bank.querySelector('.side-dot--neg')).toBeNull();
   });
 
-  it('lists Onderdelen in Beheer and marks Meer for it on the phone', async () => {
+  it('lists Onderdelen in Beheer and marks no tab for it on the phone', async () => {
     stubApi();
     renderAt('/onderdelen');
     await screen.findByRole('heading', { level: 1, name: 'Onderdelen' }, { timeout: 5000 });
     expect(within(sidebar()).getByRole('link', { name: /^Onderdelen/ }).getAttribute('href')).toBe('/onderdelen');
     expect(current(sidebar())).toEqual(['Onderdelen']);
-    expect(current(tabbar())).toEqual(['Meer']);
+    expect(current(tabbar())).toEqual([]);
     // The page is a lazy chunk: its first import is slow when the whole suite runs in parallel, so the test gets more than the default 5 s.
   }, 20000);
 
-  it('navigates with the tab bar and marks Meer for a Beheer page', async () => {
+  it('navigates with the tab bar and marks no tab for a Beheer page', async () => {
     stubApi();
     renderAt('/');
     await screen.findByText('Saldo nu · alle rekeningen');
@@ -118,7 +128,7 @@ describe('app shell', () => {
 
     fireEvent.click(within(sidebar()).getByRole('link', { name: /^Rekeningen/ }));
     expect(screen.getByTestId('location').textContent).toBe('/rekeningen');
-    expect(current(tabbar())).toEqual(['Meer']);
+    expect(current(tabbar())).toEqual([]);
     expect(current(sidebar())).toEqual(['Rekeningen']);
 
     fireEvent.click(within(sidebar()).getByRole('link', { name: /^Planning/ }));
@@ -150,7 +160,7 @@ describe('app shell', () => {
     await waitFor(() => expect(api.transactions).toHaveBeenCalledWith(expect.objectContaining({ scope: 'gedeeld' }), expect.anything()));
   });
 
-  it('applies and saves the theme from Meer → Weergave', async () => {
+  it('applies and saves the theme from Weergave', async () => {
     const api = stubApi();
     renderAt('/meer');
     fireEvent.click(await screen.findByRole('button', { name: /Weergave/ }));

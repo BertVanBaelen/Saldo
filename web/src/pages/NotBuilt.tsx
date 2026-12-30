@@ -18,14 +18,14 @@ export function NotBuilt({ id }: { id: ScreenId | null }) {
   const soon = id ? SOON[id] : undefined;
   const title = item?.label ?? 'Niet gevonden';
   useTitle(title);
-  const sub = item?.tabParent === 'meer';
+  const sub = item?.side === 'beheer';
   const icon: IconName = item?.icon ?? 'info';
 
   return (
     <div className="page">
       <div className="sub-head anim-fade">
         {sub && (
-          <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Meer">
+          <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Profiel en beheer">
             <Icon name="back" size={22} stroke={2.4} />
           </Link>
         )}

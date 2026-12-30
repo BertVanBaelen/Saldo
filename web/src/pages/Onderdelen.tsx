@@ -8,7 +8,7 @@ import { Button, GridList, GridListItem, I18nProvider, useDragAndDrop } from 're
 import { Link } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { FEATURES } from '../app/features';
-import { BAR_TABS, DEFAULT_TABS, moreTabs, navItem, resolveTabs } from '../app/nav';
+import { DEFAULT_TABS, navItem, resolveTabs } from '../app/nav';
 import { FeatureSwitch } from '../components/FeatureSwitch';
 import { Icon } from '../components/Icon';
 import { delay, useTitle } from '../components/ui';
@@ -88,10 +88,8 @@ export function Onderdelen() {
     return () => cancelAnimationFrame(id);
   });
 
-  // A change is said with what it leaves under Meer: the line in the list is not heard by someone who drags with the keyboard.
   const change = (what: string, next: Tabs) => {
-    const more = moreTabs(next).map((n) => n.label);
-    setSaid(more.length ? what + '. Onder Meer op je telefoon: ' + more.join(', ') + '.' : what);
+    setSaid(what);
     setTabs(next);
   };
 
@@ -120,7 +118,7 @@ export function Onderdelen() {
   return (
     <div className="page od-page" ref={page}>
       <div className="od-head anim-fade">
-        <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Meer">
+        <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Profiel en beheer">
           <Icon name="back" size={22} stroke={2.4} />
         </Link>
         <h1>Onderdelen</h1>
@@ -135,7 +133,6 @@ export function Onderdelen() {
           <GridList aria-labelledby="od-on" className="mr-list od-list" items={inUse.map((id) => ({ id }))} dragAndDropHooks={dragAndDropHooks}>
             {({ id }: { id: TabId }) => (
               <GridListItem id={id} textValue={navItem(id)!.label} className="od-row">
-                {id === inUse[BAR_TABS] && <p className="od-more">Vanaf hier onder Meer op je telefoon.</p>}
                 <Button slot="drag" className="od-handle" aria-label={'Verplaats ' + navItem(id)!.label} isDisabled={!online}>
                   <Icon name="drag" size={20} stroke={2} />
                 </Button>
@@ -167,7 +164,6 @@ export function Onderdelen() {
         {said}
       </p>
       <div className="od-foot anim-in" style={delay(60)}>
-        <p className="od-note">Meer staat altijd onderaan</p>
         <button type="button" className="btn btn--ghost" disabled={!online} onClick={() => setTabs(DEFAULT_TABS)}>
           Standaard herstellen
         </button>

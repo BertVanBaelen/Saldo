@@ -56,7 +56,7 @@ describe('Onderdelen', () => {
       }),
     );
     expect(screen.getByRole('heading', { name: 'Onderdelen' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Terug naar Meer' }).getAttribute('href')).toBe('/meer');
+    expect(screen.getByRole('link', { name: 'Terug naar Profiel en beheer' }).getAttribute('href')).toBe('/meer');
     expect(screen.getByText('Kies wat je gebruikt en sleep om de volgorde van de tabs te wijzigen.')).toBeTruthy();
     expect(names('In gebruik')).toEqual(['Transacties', 'Start', 'Overzicht', 'Planning', 'Vermogen']);
     expect(names('Uitgeschakeld')).toEqual(['Vorderingen']);
@@ -65,7 +65,6 @@ describe('Onderdelen', () => {
     // No handle in the off section.
     expect(within(screen.getByRole('list', { name: 'Uitgeschakeld' })).queryAllByRole('button')).toHaveLength(0);
     expect(screen.getByText('Zie hoe elke komende maand eindigt, met terugkerende posten, budgetten en waarschuwingen vooraf.')).toBeTruthy();
-    expect(screen.getByText('Meer staat altijd onderaan')).toBeTruthy();
     // Each row starts with its drag handle.
     const rows = screen.getAllByRole('row');
     expect(rows.map((r) => within(r).getAllByRole('button')[0].getAttribute('aria-label'))).toEqual([
@@ -93,15 +92,6 @@ describe('Onderdelen', () => {
     }
     expect(screen.getAllByText('Altijd aan')).toHaveLength(2);
     for (const name of ['Overzicht', 'Planning', 'Vorderingen', 'Vermogen']) expect((screen.getByRole('switch', { name }) as HTMLInputElement).disabled).toBe(false);
-  });
-
-  it('says above the sixth tab that is on that the rest is under Meer, and moves that line with it', async () => {
-    await open(withTabs({ order: ['start', 'transacties', 'vermogen', 'overzicht', 'planning', 'vorderingen'], disabled: [] }));
-    const line = () => screen.queryByText('Vanaf hier onder Meer op je telefoon.');
-    expect(line()!.closest('[role="row"]')!.getAttribute('aria-label')).toBe('Vorderingen');
-    fireEvent.click(screen.getByRole('switch', { name: 'Planning' }));
-    expect(line()).toBeNull();
-    expect(document.querySelector('.od-page > [role="status"]')!.textContent).toBe('Planning staat uit');
   });
 
   it('moves a switched-off feature below and back to its slot, saves the list and keeps the focus on its switch', async () => {
@@ -141,7 +131,7 @@ describe('Onderdelen', () => {
     expect(names('In gebruik')).toEqual(['Start', 'Planning', 'Transacties', 'Overzicht', 'Vorderingen', 'Vermogen']);
     expect(screen.queryByRole('list', { name: 'Uitgeschakeld' })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('switch', { name: 'Planning' })));
-    expect(document.querySelector('.od-page > [role="status"]')!.textContent).toBe('Planning staat aan. Onder Meer op je telefoon: Vermogen.');
+    expect(document.querySelector('.od-page > [role="status"]')!.textContent).toBe('Planning staat aan');
   });
 
   it('moves a tab with the keyboard drag on its handle and saves the new order', async () => {
@@ -169,7 +159,7 @@ describe('Onderdelen', () => {
       }),
     );
     expect(names('In gebruik')).toEqual(['Start', 'Transacties', 'Planning', 'Overzicht', 'Vorderingen', 'Vermogen']);
-    expect(document.querySelector('.od-page > [role="status"]')!.textContent).toBe('Overzicht verplaatst. Onder Meer op je telefoon: Vermogen.');
+    expect(document.querySelector('.od-page > [role="status"]')!.textContent).toBe('Overzicht verplaatst');
   });
 
   it('restores the default list with "Standaard herstellen"', async () => {

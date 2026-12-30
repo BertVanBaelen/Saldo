@@ -53,7 +53,7 @@ describe('Meer · Categorieën en regels line', () => {
     renderAt('/meer');
     await waitFor(() => expect(api.suggestions).toHaveBeenCalled());
     expect(await line()).toBe('Categorieën, regels en suggesties');
-    expect(screen.getByRole('heading', { name: 'Meer' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Profiel en beheer' })).toBeTruthy();
   });
 });
 
@@ -62,7 +62,7 @@ describe('Meer · menus', () => {
     stubApi();
     renderAt('/meer');
     // The sidebar has the same links: look at the page's own rows only.
-    const page = within(((await screen.findByRole('heading', { name: 'Meer' })).closest('.mr-page') as HTMLElement) ?? document.body);
+    const page = within(((await screen.findByRole('heading', { name: 'Profiel en beheer' })).closest('.mr-page') as HTMLElement) ?? document.body);
     await page.findByRole('link', { name: /^Rekeningen/ });
     expect(page.queryByRole('link', { name: /^Vorderingen/ })).toBeNull();
     for (const name of [/^Rekeningen/, /^Bankkoppelingen/, /^Categorieën en regels/, /^Importeren/, /^Instellingen/, /^Meldingen/]) {

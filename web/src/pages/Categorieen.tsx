@@ -292,7 +292,7 @@ export function Categorieen() {
     tab === 'categorieen' ? (ordering ? null : ['Categorie toevoegen', () => open({ kind: 'cat', id: null }, 'head-add', true)]) : tab === 'regels' ? ['Regel toevoegen', () => open({ kind: 'rule', id: null }, 'head-add', true)] : null;
   const header = (
     <div className="ct-head anim-fade">
-      <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Meer">
+      <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Profiel en beheer">
         <Icon name="back" size={22} stroke={2.4} />
       </Link>
       <div className="ct-head-title">

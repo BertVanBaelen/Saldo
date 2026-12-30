@@ -24,4 +24,4 @@ Analysis: 4.1 (CSV fallback), 4.6, risks 1, 10, 11 · Data: `import_batch`, `cat
 - The full Bilance import comes **before planning** (decision 3 Nov 2026), so the forecast can find quarterly and yearly items in 12+ months of history.
 
 ## In the design
-Designed in the mockup (`importeren.html`, see [importeren](../screens/importeren.md)): wizard with five steps and the import history with undo. Meer row: "Importeren · CSV-bestand, bv. de export uit Bilance" with an upload icon on `--c4`.
+Designed in the mockup (`importeren.html`, see [importeren](../screens/importeren.md)): wizard with five steps and the import history with undo. Profiel en beheer row: "Importeren · CSV-bestand, bv. de export uit Bilance" with an upload icon on `--c4`.

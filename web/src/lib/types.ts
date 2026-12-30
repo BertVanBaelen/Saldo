@@ -73,7 +73,7 @@ export interface User {
   initial: string;
 }
 
-/** The six main tabs (Meer is always last and not in the list). Keep in step with `TabIDs` in server/internal/users/users.go. */
+/** The six main tabs. Keep in step with `TabIDs` in server/internal/users/users.go. */
 export type TabId = 'start' | 'transacties' | 'overzicht' | 'planning' | 'vorderingen' | 'vermogen';
 /** The tabs a user can switch off. Keep in step with `FeatureIDs` in server/internal/users/users.go. */
 export type FeatureId = 'overzicht' | 'planning' | 'vorderingen' | 'vermogen';

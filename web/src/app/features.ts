@@ -1,6 +1,6 @@
 import type { FeatureId } from '../lib/types';
 
-/** The tabs a user can switch off, with the one copy of their Dutch name and explanation (Meer › Onderdelen, the first-sign-in step). */
+/** The tabs a user can switch off, with the one copy of their Dutch name and explanation (Onderdelen, the first-sign-in step). */
 export const FEATURES: { id: FeatureId; name: string; explanation: string }[] = [
   { id: 'overzicht', name: 'Overzicht', explanation: 'Zie per maand, kwartaal of jaar wat je verdient, uitgeeft en spaart, per categorie.' },
   { id: 'planning', name: 'Planning', explanation: 'Zie hoe elke komende maand eindigt, met terugkerende posten, budgetten en waarschuwingen vooraf.' },

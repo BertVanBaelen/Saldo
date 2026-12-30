@@ -239,7 +239,7 @@ function PositionRow({ p, today, quiet, onOpen }: { p: Position; today: string; 
               <p>
                 {!listed
                   ? 'Zonder koers kent Saldo de groei per periode niet.'
-                  : estimate
+                  : estimate && !estimate.price
                     ? 'Je beginstand telt nog voor € 0 mee, tot je een koers kiest of het bedrag invult.'
                     : 'Dit telt mee voor wat je ervoor betaalde, zonder groei, tot je een koers kiest.'}
               </p>

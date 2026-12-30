@@ -365,6 +365,11 @@ describe('Rekening · the ETFs of Saxo', () => {
     // It counts for nothing yet, not for what was paid.
     expect(text(detail('Fonds Leeg'))).toContain('Je beginstand telt nog voor € 0 mee, tot je een koers kiest of het bedrag invult.');
     expect(text(detail('Fonds Leeg'))).not.toContain('wat je ervoor betaalde');
+    cleanup();
+    // Priced by a later purchase of Saxo: it does count, also while no price is linked.
+    await linkedTo([fromSaxo('Fonds Later', { ...UNPRICED, trades: [line(BEGIN)] })]);
+    fireEvent.click(row('Fonds Later'));
+    expect(text(detail('Fonds Later'))).not.toContain('€ 0 mee');
   });
 
   it('gives who may not edit the facts without a button', async () => {

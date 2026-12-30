@@ -139,10 +139,14 @@ func (s *Store) ImportFiles(ctx context.Context, viewer int64, files []ImportFil
 			return nil, nil, err
 		}
 	}
+	at, err := importTime(ctx, tx)
+	if err != nil {
+		return nil, nil, err
+	}
 	var batches []Batch
 	var errs []LineError
 	for _, f := range files {
-		b, e, err := importIn(ctx, tx, viewer, f, plan != nil, targets, opts, dryRun)
+		b, e, err := importIn(ctx, tx, viewer, f, plan != nil, targets, opts, dryRun, at)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -175,8 +179,19 @@ func (s *Store) ImportFiles(ctx context.Context, viewer int64, files []ImportFil
 
 const msgNoRows = "Geen enkele regel van het bestand kon gelezen worden. Er is niets geïmporteerd."
 
-// importIn is the body of Import, inside the caller's transaction.
-func importIn(ctx context.Context, tx *sql.Tx, viewer int64, f ImportFile, withPairs bool, targets resolved, opts ImportOptions, dryRun bool) (Batch, []LineError, error) {
+// importTime is the creation time of every batch of one import, read once.
+// A run is the batches of one file with the same creation second, so a time
+// taken per insert let a second boundary between two parts split one import
+// into two runs. A variable so a test can move the clock.
+var importTime = func(ctx context.Context, tx *sql.Tx) (string, error) {
+	var at string
+	err := tx.QueryRowContext(ctx, `SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`).Scan(&at)
+	return at, err
+}
+
+// importIn is the body of Import, inside the caller's transaction; at is the
+// creation time of its batch (importTime, the same for every part of a file).
+func importIn(ctx context.Context, tx *sql.Tx, viewer int64, f ImportFile, withPairs bool, targets resolved, opts ImportOptions, dryRun bool, at string) (Batch, []LineError, error) {
 	a, err := accessOf(ctx, tx, viewer, f.AccountID)
 	if err != nil {
 		return Batch{}, nil, err
@@ -229,8 +244,8 @@ func importIn(ctx context.Context, tx *sql.Tx, viewer int64, f ImportFile, withP
 		return Batch{}, nil, apperr.Invalid(msgNoRows)
 	}
 	b := Batch{Source: f.Source, FileName: f.FileName, AccountID: f.AccountID, Invalid: f.Invalid + len(errs), AfterCutoff: afterCutoff}
-	if err := tx.QueryRowContext(ctx, `INSERT INTO import_batches (source, file_name, file_hash, account_id, created_by)
-		VALUES (?, ?, ?, ?, ?) RETURNING id`, f.Source, f.FileName, f.FileHash, f.AccountID, viewer).Scan(&b.ID); err != nil {
+	if err := tx.QueryRowContext(ctx, `INSERT INTO import_batches (source, file_name, file_hash, account_id, created_by, created_at)
+		VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, f.Source, f.FileName, f.FileHash, f.AccountID, viewer, at).Scan(&b.ID); err != nil {
 		return Batch{}, nil, err
 	}
 	rows := Keyed(f.AccountID, iban, 0, txs)

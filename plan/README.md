@@ -17,7 +17,7 @@ Set on 3 Nov 2026 (analysis 10 and 11), extended on 30 Nov 2026 with local recei
 11. **Suggestions where you work** (1.4.1, built 22 Dec 2026, version 1.4.1 set): a small improvements version after using 1.4.0 with the owner's four requests. Confirming a suggestion makes a rule only when a box is ticked, the suggestion shows on the uncategorised transaction (list row and detail, one button to use it) and Opslaan stays in view in the detail; the guide for adding a client to Home AI is designed and planned in the `home-ai` repository, not here. No migration. To verify in the demo and on a real phone: see [v1.4.1-improvements](v1.4.1-improvements/README.md).
 12. **Vraag AI** (1.4.3, built 24 Dec 2026, version 1.4.3 set): an uncategorised transaction says what Home AI did for it and has a button to ask it now, also beside a suggestion of Saldo itself. No migration. See [v1.4.3-ask-ai](v1.4.3-ask-ai/README.md).
 13. **AI on receipt lines** (1.4.4, built 24 Dec 2026, version 1.4.4 set): the review of a till receipt asks Home AI about the lines Saldo does not know, on a tap. Migration 0031. See [v1.4.4-ai-receipt-lines](v1.4.4-ai-receipt-lines/README.md).
-14. **Savings and investments** (2.0, 2.0-1 to 2.0-4 built 26 Dec 2026): what you save and invest and how much of it is growth, on the page Vermogen, with closing prices every night. Migrations 0032 and 0033. The link with Saxo comes next, then the release. See [v2.0-investments](v2.0-investments/README.md).
+14. **Savings and investments** (2.0, 2.0-1 to 2.0-4 built 26 Dec 2026): what you save and invest and how much of it is growth, on the page Vermogen, with closing prices every night. Migrations 0032 and 0033. The link with Saxo was built by 30 Dec 2026; the release comes next. See [v2.0-investments](v2.0-investments/README.md).
 
 ```mermaid
 flowchart LR
@@ -52,7 +52,7 @@ flowchart LR
 | [1.4.1](v1.4.1-improvements/README.md) | Improvements | confirm a suggestion without making a rule unless you tick "Ook een regel maken", see the suggestion on an uncategorised transaction in the list and in its detail and use it with one button, and keep Opslaan in view while the detail scrolls (phone sheet, desktop panel, split editor) | user requests, 22 Dec 2026 | 6 S · 1 M | built, version 1.4.1 set on branch `v1.4.1-transaction-suggestions` (22 Dec 2026), to verify in the demo and on a real phone; released on merge to `main` |
 | [1.4.3](v1.4.3-ask-ai/README.md) | Vraag AI | see on an uncategorised transaction whether AI looked at it and what it found, and ask it now with one button, also when Saldo already suggests a category itself | user requests, 22 and 24 Dec 2026 | 5 S · 1 M | built on branch `v1.4.3-ask-ai`, version 1.4.3 set; released on merge to `main` |
 | [1.4.4](v1.4.4-ai-receipt-lines/README.md) | AI on receipt lines | get a suggestion from AI for every line of a till receipt that Saldo does not know, with one tap per receipt | user request, 24 Dec 2026 (RECEIPT-5 of 1.2) | 4 S · 1 M | built on branch `v1.4.4-ai-receipt-lines`, version 1.4.4 set; released on merge to `main`, after 1.4.3 and the trial with a real model |
-| [2.0](v2.0-investments/README.md) | Savings and investments | see what you save and invest and how much of it is growth, with a closing price every night for ETFs and shares | design of 25 Dec 2026 | 3 S · 5 M · 1 L | 2.0-1 to 2.0-4 built on branch `v2.0-savings-and-investments` (26 Dec 2026); Saxo works on the server (30 Dec 2026); its screens and the release to do |
+| [2.0](v2.0-investments/README.md) | Savings and investments | see what you save and invest and how much of it is growth, with a closing price every night for ETFs and shares | design of 25 Dec 2026 | 3 S · 5 M · 1 L | 2.0-1 to 2.0-4 built on branch `v2.0-savings-and-investments` (26 Dec 2026); Saxo built too (30 Dec 2026); the owner's own account, Saxo in the demo and docs, and the release to do |
 | [vX](vX-later/README.md) | Later, not scheduled | ask an outside AI about your budget through a read-only MCP server; chat with your budget inside Saldo | user request, 15 Dec 2026 | to size | parked, analysis notes only |
 
 **Sizes** are relative effort, not dates: **S** = a few days of focused work, **M** = about a week, **L** = about two weeks or more. They help to pick the next phase and to see which versions are heavy (0.2 and 0.8).
@@ -293,7 +293,7 @@ Scope confirmed on 8 Dec 2026; the [analysis](v1.1-receivables-and-planning/READ
 | WEALTH-1 | The page Vermogen, a main tab, and the card "Sparen en beleggen" on Start | 2.0-2 |
 | PRICE-1 | A key for prices per user (EODHD) and closing prices every night | 2.0-3 |
 | INVEST-1 | ETFs and shares per purchase and sale, by ISIN | 2.0-4 |
-| INVEST-2 | Purchases and sales from Saxo (to do) | 2.0-6, 2.0-7 |
+| INVEST-2 | Purchases and sales from Saxo | 2.0-6, 2.0-7 |
 
 ## Concepts per version
 From the "Concepts" row of every phase file (2.0 from its design). Version 1.1 is being analysed and is not listed here until its phase files are approved; the former receipt column is now 1.2. Versions 1.3 and 1.4 are not listed either.

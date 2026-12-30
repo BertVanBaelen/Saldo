@@ -279,6 +279,8 @@ func TestTyped(t *testing.T) {
 - [x] **Step 4: Run** the same commands plus `npx vitest run src/pages/Onderdelen.test.tsx src/pages/FirstRun.test.tsx src/pages/FeatureOff.test.tsx` and `npm run typecheck`. Expected: PASS; tests that count five tabs change with the list.
 - [x] **Step 5: Commit** `Vermogen is a main tab: in the bar when there is room, else on top in Meer`.
 
+**Changed on 30 December 2026, by the owner:** all six main tabs stand in the bar of a phone and the tab Meer went. Its page is now "Profiel en beheer" (still `/meer`), opened by the profile avatar on top of every main tab, Vorderingen and a feature that is off included. `barTabs` and `moreTabs` are gone. Commit `web: all six main tabs in the bar, the rest behind the profile`.
+
 ### Task 9: the card on Start, and the texts
 
 **Files:**
@@ -593,6 +595,13 @@ func TestTyped(t *testing.T) {
 
 ### Task 19: Saxo on the screens
 
+**Built on 30 December 2026** in two parts (`fd183f4` link and sign in, `38bca6e` prices, differences and lines), reviewed as one, its eight small points put right in `3a25b9f`. Looked at in a browser with an imitated Saxo, 375 px and 1280 px, light and dark. Step 6 is the owner's and waits. What was decided on the way:
+- No new field on a position: from Saxo is one with a `brokerQuantity`, or with a line that was not typed. An estimate is a "Beginstand" whose amount is its pieces × its price; typed exactly like that, it still says "geschat". The totals are right either way.
+- The web asks for the proposal of a price on every opening. The server remembers it for an hour without a call, so what `PUT {}` links is what was on screen.
+- A "Beginstand" never proposes 0 as what was paid: that would make all of it a gain.
+- Signed out of Saldo when Saxo sends you back: code and state wait in the address of the sign-in page, as with the bank. They work once, for 15 minutes, and only with the secret on the server.
+- Not seen yet: the real Saxo and price service, a real phone, and the app installed on an iPhone (whether the button comes free when Saxo opens on top of it).
+
 **From Task 17:** the return page posts too when Saxo sends `error=` in place of a code. `PUT` can take about 30 seconds and `DELETE` and the callback some seconds, so the buttons say that they are busy. `accountId` is also there with `state` null. Deleting the Saxo account takes the link, key and session along: the text has to say so.
 
 **From Task 18:**
@@ -615,11 +624,11 @@ func TestTyped(t *testing.T) {
 - Consumes: the routes of Tasks 17 and 18.
 - Produces: `api.saxo`, `saveSaxo`, `removeSaxo`, `saxoLogin`, `saxoCallback`, `linkPrice`, `addDifference`.
 
-- [ ] **Step 1: Write the failing tests:** the section shows the return address with a copy button, takes key and secret and never shows them again, and says "Saldo kan alleen lezen en nooit iets kopen of verkopen."; the return page posts the code once (also under StrictMode), cleans the address, and opens the account; a reload says the attempt expired and links to the section; `ended` shows "Saxo vraagt om je opnieuw aan te melden" on the account and in Instellingen, with the button; "Nog geen koers" offers the proposal, or a field for the ISIN; "Saxo telt 120 stuks, Saldo 60" has "Verschil toevoegen" with the amount paid (0 for a split or free shares) and the date; the account has no "Aankoop toevoegen" and only costs can be edited; the 409 on linking again asks first; deleting the account says the link with Saxo goes too.
-- [ ] **Step 2: Run** `cd web && npx vitest run src/pages/Saxo.test.tsx src/pages/RekeningBelegging.test.tsx`. Expected: FAIL.
-- [ ] **Step 3: Implement**, in the style of the Enable Banking section and `BankTerug`.
-- [ ] **Step 4: Run** `npm run typecheck` and the same tests with `src/pages/Instellingen.test.tsx`. Expected: PASS.
-- [ ] **Step 5: Commit** `web: link Saxo, sign in again, and settle what differs`.
+- [x] **Step 1: Write the failing tests:** the section shows the return address with a copy button, takes key and secret and never shows them again, and says "Saldo kan alleen lezen en nooit iets kopen of verkopen."; the return page posts the code once (also under StrictMode), cleans the address, and opens the account; a reload says the attempt expired and links to the section; `ended` shows "Saxo vraagt om je opnieuw aan te melden" on the account and in Instellingen, with the button; "Nog geen koers" offers the proposal, or a field for the ISIN; "Saxo telt 120 stuks, Saldo 60" has "Verschil toevoegen" with the amount paid (0 for a split or free shares) and the date; the account has no "Aankoop toevoegen" and only costs can be edited; the 409 on linking again asks first; deleting the account says the link with Saxo goes too.
+- [x] **Step 2: Run** `cd web && npx vitest run src/pages/Saxo.test.tsx src/pages/RekeningBelegging.test.tsx`. Expected: FAIL.
+- [x] **Step 3: Implement**, in the style of the Enable Banking section and `BankTerug`.
+- [x] **Step 4: Run** `npm run typecheck` and the same tests with `src/pages/Instellingen.test.tsx`. Expected: PASS.
+- [x] **Step 5: Commit** `web: link Saxo, sign in again, and settle what differs`.
 - [ ] **Step 6: The owner links their own account** on a test installation and compares pieces and amounts per ETF with Saxo. **Review point: Tasks 17 to 19, with a security look at the session.**
 
 ---

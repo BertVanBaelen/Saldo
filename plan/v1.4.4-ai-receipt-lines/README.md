@@ -2,7 +2,7 @@
 
 **After this version you can** get a suggestion from AI for every line of a till receipt that Saldo does not know, with one tap per receipt.
 
-Status: **built** on branch `v1.4.4-ai-receipt-lines` (24 December 2026, version 1.4.4 set), cut from `v1.4.3-ask-ai`. It releases when merged to `main` after the owner's say-so, after 1.4.3 and after the trial below.
+Status: **built** on branch `v1.4.4-ai-receipt-lines` (24 December 2026, version 1.4.4 set), cut from `v1.4.3-ask-ai`. It releases when merged to `main` after the owner's say-so and after the trial below; 1.4.3 is already there.
 
 Design: [2026-12-24-saldo-1-4-4-ai-receipt-lines-design.md](../../docs/superpowers/specs/2026-12-24-saldo-1-4-4-ai-receipt-lines-design.md). Plan: [2026-12-24-saldo-1-4-4-ai-receipt-lines.md](../../docs/superpowers/plans/2026-12-24-saldo-1-4-4-ai-receipt-lines.md).
 

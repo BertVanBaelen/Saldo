@@ -393,7 +393,7 @@ describe('Rekening · the ETFs of Saxo', () => {
   });
 
   it.each([
-    ['an ETF from Saxo', ETFS, 'edit', 'Deels onbekend. Kies bij Posities nog een koers.'],
+    ['an ETF from Saxo', ETFS, 'edit', 'Deels onbekend. Kijk bij Posities wat er nog ontbreekt.'],
     ['an ETF from Saxo, only to read', ETFS, 'read', 'Deels onbekend.'],
     ['a fund', FONDS, 'edit', 'Deels onbekend. Vul bij Geschiedenis in wat je zelf inlegde.'],
   ] as const)('says under a growth that is partly unknown what to do: %s', async (_, a, permission, says) => {

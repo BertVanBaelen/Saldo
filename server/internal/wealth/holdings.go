@@ -176,7 +176,10 @@ func (h Holding) at(day string) (value, own int64) {
 			own += t.own()
 		}
 	}
-	if h.Quantity(day) <= 0 {
+	if held := h.Quantity(day); held < 0 {
+		// pieces Saldo never saw bought were sold: what came in for them is not growth
+		return 0, max(own, 0)
+	} else if held == 0 {
 		return 0, own
 	}
 	price, from, ok := h.PriceOn(day)
@@ -219,7 +222,11 @@ func (hs Holdings) OwnDays() []string {
 	return slices.Sorted(maps.Keys(change))
 }
 
-// Unknown: what an unpriced holding earned is not known for any period.
+// Unknown: what an unpriced holding earned is not known for any period, nor what one
+// did of which more was sold than Saldo saw bought.
 func (hs Holdings) Unknown(string) bool {
-	return slices.ContainsFunc(hs, func(h Holding) bool { return h.Unpriced && len(h.Trades) > 0 })
+	return slices.ContainsFunc(hs, func(h Holding) bool {
+		_, _, short := h.Oversold()
+		return short || h.Unpriced && len(h.Trades) > 0
+	})
 }

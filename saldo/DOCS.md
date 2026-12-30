@@ -60,7 +60,7 @@ Add an account under **Rekeningen → Rekening toevoegen → Handmatige rekening
 
 ### A savings account
 - **Updating it.** On the page of the account, "Saldo bijwerken" asks for the balance and for "Zelf gestort sinds …": how much of it you put in yourself, with a minus for a withdrawal. The rest is interest, and the form says so before you save ("Dat geeft € 36,00 rente.").
-- **With its IBAN it follows your transfers.** Saldo recognises transfers between this account and your other accounts, adds them to the balance until your next update ("Geschat · 2 overschrijvingen sinds 2 okt") and fills them in as your own money. The interest it cannot see: type the balance now and then.
+- **With its IBAN it follows your transfers.** Saldo recognises transfers between this account and your other accounts, adds them to the balance until your next update ("Geschat · 2 overschrijvingen sinds 2 okt") and fills them in as your own money. The interest it cannot see: type the balance now and then, also right after an update to 2.0 when the last balance you typed is old. A transfer that your bank books after the day you typed is added too, so when the balance you typed already held it, it counts twice until you type the next one.
 - **"rente onbekend"** means that nobody filled in what you put in, so the whole rise counts as your own money. That is also the case for balances you typed before 2.0. Tap the row under "Geschiedenis" and fill it in. The first balance always counts as your own money.
 
 ### A fund by its total value
@@ -113,7 +113,7 @@ With an investment account at Saxo your purchases and sales come in by themselve
 
 | Message | What it means, and what to do |
 |---|---|
-| "Saxo telt 25 stuks, Saldo 10" | Saxo has another number of pieces, for instance after a split or when you moved pieces from another broker. Saldo changes nothing by itself: press "Verschil toevoegen" and say what it was. You can delete that line again. |
+| "Saxo telt 25 stuks, Saldo 10" | Saxo has another number of pieces, for instance after a split or when you moved pieces from another broker. Saldo changes nothing by itself: press "Verschil toevoegen" and say what it was. You can delete that line again. When you sold pieces that Saldo never saw you buy, the growth says "deels onbekend" or "groei onbekend" until you do. |
 | "Beginstand … geschat" | What Saxo passes on does not go back to your first purchase. Saldo puts the older pieces on one line with an estimate. Press "Betaald bedrag invullen" and type what you really paid; without it your growth since the beginning is an estimate too. |
 | "Saxo vraagt om je opnieuw aan te melden" | The session ended. Nothing is lost: after signing in Saldo fetches what you missed. |
 | "Saxo was niet bereikbaar" | Saldo tries again by itself. Saxo does maintenance at weekends. |

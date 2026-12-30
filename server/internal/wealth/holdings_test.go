@@ -244,6 +244,32 @@ func TestOversold(t *testing.T) {
 	}
 }
 
+// More pieces sold than Saldo ever saw bought: 15 came from another broker. What came in for
+// those is not growth, for what they cost is not known here.
+func TestSoldUnseen(t *testing.T) {
+	first, all := buy("2026-01-05", 10, 100), sell("2026-06-01", 25, 120)
+	h := Holding{Trades: []Trade{first, all}, Closes: []Close{{"2026-05-29", 120 * euro}}}
+	checkAt(t, Holdings{h}, map[string][2]int64{"2026-05-31": {120000, 100000}, "2026-06-01": {0, 0}, "2026-12-25": {0, 0}})
+	checkGrowth(t, []Line{Holdings{h}}, "", "2026-12-25", 0)
+	// a loss is not made nicer than it looks
+	cheap := Holding{Trades: []Trade{first, sell("2026-06-01", 25, 20)}}
+	checkAt(t, Holdings{cheap}, map[string][2]int64{"2026-06-01": {0, 50000}})
+	// the missing pieces are filled in, for € 100 each: (120 - 100) × 25
+	moved := Trade{Date: "2026-03-02", Quantity: 15 * piece, Amount: 150000}
+	settled := Holding{Trades: []Trade{first, moved, all}, Closes: h.Closes}
+	checkGrowth(t, []Line{Holdings{settled}}, "", "2026-12-25", 50000)
+	// bought again before anybody filled them in: it still misses a part
+	again := Holding{Trades: []Trade{first, all, buy("2026-07-01", 20, 120)}}
+	for name, c := range map[string]struct {
+		h    Holding
+		want bool
+	}{"unseen": {h, true}, "a loss": {cheap, true}, "bought again": {again, true}, "filled in": {settled, false}} {
+		if got := (Holdings{c.h}).Unknown(""); got != c.want {
+			t.Errorf("%s: Unknown = %v", name, got)
+		}
+	}
+}
+
 func TestUnpriced(t *testing.T) {
 	first, second := buy("2026-01-05", 10, 100), buy("2026-02-02", 10, 200)
 	second.Costs = 250

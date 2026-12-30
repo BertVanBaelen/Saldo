@@ -385,8 +385,9 @@ func TestBrokerOpening(t *testing.T) {
 			"11/Etf 120 | buy 2026-02-10 60 600000", 0},
 		"a split, and sold more than was bought": {rows(buy("T1", "2026-02-10", 60, 600000), sell("T2", "2026-04-10", 100, 550000)), []ledger.BrokerPosition{open(etf, "2026-02-10", 20)},
 			"11/Etf 20 | buy 2026-02-10 60 600000 | sell 2026-04-10 100 550000", -50000},
+		// what came in for the 10 pieces nobody saw bought is not growth
 		"bought and sold on the first day": {rows(sell("T1", "2026-02-10", 70, 70000), buy("T2", "2026-02-10", 60, 60000)), nil,
-			"11/Etf 0 | buy 2026-02-10 60 60000 | sell 2026-02-10 70 70000", 10000},
+			"11/Etf 0 | buy 2026-02-10 60 60000 | sell 2026-02-10 70 70000", 0},
 		// Signs of a split: then the pieces agree with a "Beginstand" at a wrong price, and
 		// nobody sees it. 10 old ones, and 90 more for nothing or outside the report.
 		"free pieces": {rows(buy("T1", "2026-05-04", 90, 0)), []ledger.BrokerPosition{open(etf, "2019-05-06", 10), open(etf, "2026-05-04", 90)},

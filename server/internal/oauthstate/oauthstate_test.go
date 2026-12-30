@@ -35,6 +35,15 @@ func TestStates(t *testing.T) {
 		t.Error("a state shown by someone else must be spent")
 	}
 
+	mine, others := s.Add(1, 7), s.Add(2, 8)
+	s.Forget(1)
+	if _, ok := s.Take(mine, 1); ok {
+		t.Error("a forgotten state works")
+	}
+	if c, ok := s.Take(others, 2); !ok || c != 8 {
+		t.Errorf("someone else's state is forgotten too: %d, %v", c, ok)
+	}
+
 	c := s.Add(1, 7)
 	now = now.Add(ttl)
 	if _, ok := s.Take(c, 1); ok {

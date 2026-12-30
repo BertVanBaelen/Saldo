@@ -40,6 +40,14 @@ var (
 	errNoKey = errors.New("saxo: no key") // or one that can no longer be opened
 )
 
+// TypedTrades is the error of a sign-in after which Saxo replaces so many purchases and
+// sales that the user typed: they have to say yes first.
+type TypedTrades int
+
+func (n TypedTrades) Error() string {
+	return fmt.Sprintf("saxo: %d typed trades on the account", int(n))
+}
+
 // msgBadState is the one answer for every return that does not check out.
 const msgBadState = "Deze aanmelding is verlopen of ongeldig. Begin opnieuw."
 
@@ -284,13 +292,15 @@ func (s *Service) SaveApp(ctx context.Context, viewer int64, app App, redirect s
 // again finds the account; what Saxo counts of it is no longer known. It returns the
 // link, 0 when there was nothing to wipe.
 // It may have to wait for a renewal: a browser that leaves, or Saldo stopping, does
-// not cut it off.
+// not cut it off. A sign-in that was under way ends: purchases can be typed from now
+// on, and only a new sign-in asks whether Saxo may replace them.
 func (s *Service) Remove(ctx context.Context, viewer int64) (int64, error) {
 	if !s.begin() {
 		return 0, ErrOffline
 	}
 	defer s.calls.Done()
 	defer s.lock(viewer)()
+	s.states.Forget(viewer)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTime)
 	defer cancel()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -316,8 +326,9 @@ func (s *Service) Remove(ctx context.Context, viewer int64) (int64, error) {
 
 // Login starts a sign-in and returns Saxo's page for it. Saxo sends the browser
 // back to redirect with a code and a state that only this viewer can use, once,
-// within 15 minutes.
-func (s *Service) Login(ctx context.Context, viewer int64, redirect string) (string, error) {
+// within 15 minutes. The first good fetch after it replaces what the user typed on the
+// account while there was no link: TypedTrades without their yes to that.
+func (s *Service) Login(ctx context.Context, viewer int64, redirect string, replaceTyped bool) (string, error) {
 	l, err := s.link(ctx, viewer)
 	if errors.Is(err, errNoKey) {
 		return "", apperr.Invalid("Vul eerst de App Key en het App Secret van je Saxo-app in bij Instellingen.")
@@ -327,6 +338,16 @@ func (s *Service) Login(ctx context.Context, viewer int64, redirect string) (str
 	}
 	if redirect == "" {
 		return "", ErrNoRedirectURL
+	}
+	if !replaceTyped {
+		var typed TypedTrades
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM trades t JOIN positions p ON p.id = t.position_id
+			WHERE t.origin = 'typed' AND p.account_id = ?`, l.Account).Scan(&typed); err != nil {
+			return "", err
+		}
+		if typed > 0 {
+			return "", typed
+		}
 	}
 	return s.c.AuthURL(l.App, redirect, s.states.Add(viewer, l.ID)), nil
 }

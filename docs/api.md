@@ -1361,8 +1361,8 @@ The purchases and sales of an investment with `"tracking": "positions"`. A quant
 - `value`, `own`, `growth` and `percentTenths` are over the whole life of the position, whatever was sold: with `quantity` 0 it is sold, worth 0, and `growth` is what it earned. The positions add up to the account's `balance` and to `value`, `own` and `total` of its growth.
 - `price` is the last price known, of `priceDate` (`null` when there is none), only to show: **`value` is not always `quantity` × `price`**. Pieces entered at € 0 (a split) count from the first price of their day or later, so until then the position is worth what it was.
 - `closeDate` is the day of the newest **closing price** of this ETF or share, `null` without one; `priceDate` can be later, that of an own purchase or sale. So it tells how long there has been no new price.
-- `trades` are oldest first, on one day purchases before sales. `kind` is `buy` or `sell`, `amount` the quantity at the price without `costs`. `origin` is `typed`, `saxo` (came in by itself) or `opening` (a "Beginstand": what was held before the first day Saxo tells about, see "Saxo").
-- `priced` is `false`, and `isin`, `price` and `priceDate` `null`, while no price is linked; `exchange` is empty then. So it is with what comes from Saxo until its price is linked, and `value` is then the own money of what is left. `brokerQuantity` is what Saxo counted at the last good fetch, and shows a difference when it is not `quantity`: `0` when it is no longer there, `null` for what was typed, after unlinking, and when Saxo's count could not be read. `quantity` can be below 0 when a purchase is missing; `value` is 0 then.
+- `trades` are oldest first, on one day purchases before sales. `kind` is `buy` or `sell`, `amount` the quantity at the price without `costs`. `origin` is `typed`, `saxo` (came in by itself), `opening` (a "Beginstand": what was held before the first day Saxo tells about, see "Saxo") or `difference` (settled by the user, see below).
+- `priced` is `false`, and `isin`, `price` and `priceDate` `null`, while no price is linked; `exchange` is empty then. So it is with what comes from Saxo until its price is linked (`PUT /api/positions/{id}/price`), and `value` is then the own money of what is left. `brokerQuantity` is what Saxo counted at the last good fetch, and shows a difference when it is not `quantity`: `0` when it is no longer there, `null` for what was typed, after unlinking, and when Saxo's count could not be read. `quantity` can be below 0 when a purchase is missing; `value` is 0 then.
 - `prices`: `configured` and `outcome` as `GET /api/prices/key`, of the viewer's own key; `newest` is the newest closing price of what is still held, `since` the first one of the account (both `null` without any).
 
 `404` for an account the viewer cannot see, `400` "Deze rekening houdt geen ETF's of aandelen bij." for another kind.
@@ -1384,11 +1384,39 @@ An ISIN that is new on the account costs **two calls** to the price service (non
 
 A `positionId` that is not on the account is `404` "ETF of aandeel niet gevonden.".
 
+**On an account that is linked to Saxo** purchases and sales come in by themselves, so any body but the one below is `400` "Aankopen op deze rekening komen van Saxo.", before a call. After unlinking it is an account like any other, until Saxo is linked again.
+
+**To settle a difference** between `brokerQuantity` and `quantity`, exactly these four fields:
+`{"positionId": 1, "quantity": 12000000, "date": "2026-11-16", "amount": 0}`
+- `quantity` is the difference that was shown, `brokerQuantity` − `quantity`: below 0 when Saxo counts fewer. When it is another one by now: `409 conflict` "Het verschil met Saxo is intussen veranderd. Kijk het opnieuw na.", so an amount never lands on another number of pieces, and a double tap changes nothing.
+- `amount` is what was paid (or received, for fewer pieces) for all of them, in cents, costs included; 0 for a split or free pieces. The line gets `origin` `difference`, that amount, the price per piece that follows from it, and no costs.
+- `400` "Er is nu geen verschil met Saxo om toe te voegen." without one or without a `brokerQuantity`, "Het bedrag kan niet negatief zijn.", and those of the table for the date, the amount and the price. Fewer pieces than there were on that day is refused as a sale ("Op 3 maart had je er 5."); later days are not checked, a difference is shown there.
+- No call, and no key needed.
+
 #### `PATCH` and `DELETE /api/trades/{id}`
-`PATCH` takes `kind`, `date`, `quantity`, `price` and `costs`, **all five**, and answers `200` with the position; the ISIN stays (delete the purchase and type it again). Refused as above, also when a later sale would then sell more than there was. `DELETE` answers `204`; with its last purchase or sale the position and its closing prices go too. `404` "Aankoop of verkoop niet gevonden." for one the viewer cannot see, `400` "Aankopen op deze rekening komen van Saxo." for one that was not typed. Neither costs a call.
+What `PATCH` takes depends on the `origin`, linked or not; it answers `200` with the position:
+
+| `origin` | Body | |
+|---|---|---|
+| `typed` | `kind`, `date`, `quantity`, `price` and `costs`, **all five** | the ISIN stays (delete the purchase and type it again). Refused as above, also when a later sale would then sell more than there was |
+| `saxo` | `{"costs": 295}` and nothing else | **what Saxo booked already holds its costs and the stock-exchange tax**: `costs` is only for what is not in it. A later fetch leaves it |
+| `opening`, `difference` | `{"amount": 160000}` and nothing else | what was paid or received for all its pieces. A "Beginstand" keeps its `price`, the value on that day, and its amount stays when another price is linked; the price of a difference follows from the amount |
+
+Another body is `400`: "Aankopen op deze rekening komen van Saxo." or "De gegevens kloppen niet.". Amounts have the bounds of the table above.
+
+`DELETE` answers `204`, for what was typed and for a `difference`, which is then shown again; the others are `400` "Aankopen op deze rekening komen van Saxo.". With its last purchase or sale a position that was typed goes too, and its closing prices. One from Saxo stays: the next fetch adds what is missing, or removes it.
+
+`404` "Aankoop of verkoop niet gevonden." for one the viewer cannot see. Neither costs a call.
+
+#### `PUT /api/positions/{id}/price`
+Links a price to an ETF or share from Saxo, which gives no ISIN: `{"isin": "XS0000000009"}`, or `{}` for the proposal of `GET /api/prices/lookup?position=`. Answers `200` with the position. Needs `permission: edit`. Costs **at most two calls**: the listing (none when it was looked up or proposed within the hour) and its closing prices of a year. From then on the nightly round follows it.
+- The closing prices replace those that were there, so a wrong choice is put right by linking again. Two positions of an account may have the same ISIN. The name stays that of Saxo.
+- A "Beginstand" is priced again: the last closing price of its day or of the 10 days before it, else the first known price after it. Its `amount` follows, unless that was typed.
+- Nothing is stored without a full answer; the errors are those of "Prices", with `503 unavailable` too when the year has no price at all. It counts in the 20 requests per hour of the lookup.
+- `404` "ETF of aandeel niet gevonden.", `403`, and `400` "De ISIN van deze ETF of dit aandeel typte je zelf. Verwijder de aankoop en typ ze opnieuw." for one that is not from Saxo: all before a call. `404` without a proposal, as the lookup.
 
 ### Prices
-Closing prices come from EODHD (`server/internal/prices`), asked with a key **per user**: its terms forbid sharing one. The key is stored sealed with `internal/secrets`, never returned, logged or put in an error; the service takes it in the address, so no network error is passed on as it is. What goes out is the key and an ISIN or exchange code, never a quantity, an amount, a date of purchase or a name. A free key gives 20 calls a day, so every route says what it costs. Nothing here is shared between users: not the key, not its state, not what somebody looked up.
+Closing prices come from EODHD (`server/internal/prices`), asked with a key **per user**: its terms forbid sharing one. The key is stored sealed with `internal/secrets`, never returned, logged or put in an error; the service takes it in the address, so no network error is passed on as it is. What goes out is the key and an ISIN, an exchange code or the ticker of an ETF or share from Saxo, never a quantity, an amount, a date of purchase or a name. A free key gives 20 calls a day, so every route says what it costs. Nothing here is shared between users: not the key, not its state, not what somebody looked up.
 
 These errors are the same on every route that asks the service; nothing is stored then:
 
@@ -1430,7 +1458,10 @@ What an ISIN is, shown before a purchase is saved:
 ```json
 {"isin": "XS0000000009", "name": "Fonds Wereld", "exchange": "Euronext Amsterdam", "price": 1184000, "date": "2026-11-17"}
 ```
-`price` is the last closing price in **hundredths of a cent** and `date` its day. `exchange` is a name to show ("Euronext Amsterdam", "Xetra", "Euronext Parijs", "Euronext Brussel", "Borsa Italiana"), or the service's abbreviation for any other. It is the listing in euro with exactly this ISIN and a price of at most 10 days old, the exchanges in that order. Costs **one call**; the answer, also "no listing", is remembered for the viewer for an hour and then costs none, until their key is replaced or removed. `400 invalid` "Dit is geen geldige ISIN. Kijk ze na op je overzicht." for a wrong shape or check digit (no call), `400 invalid` "Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde." without such a listing; a new purchase answers this too when the service refuses the closing prices of that one ETF. Limit: 20 requests per user per hour, together with saving a key and with purchases that ask the service (`429 rate_limited`).
+`price` is the last closing price in **hundredths of a cent** and `date` its day. `exchange` is a name to show ("Euronext Amsterdam", "Xetra", "Euronext Parijs", "Euronext Brussel", "Borsa Italiana"), or the service's abbreviation for any other. It is the listing in euro with exactly this ISIN and a price of at most 10 days old, the exchanges in that order. Costs **one call**; the answer, also "no listing", is remembered for the viewer for an hour and then costs none, until their key is replaced or removed. `400 invalid` "Dit is geen geldige ISIN. Kijk ze na op je overzicht." for a wrong shape or check digit (no call), `400 invalid` "Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde." without such a listing; a new purchase answers this too when the service refuses the closing prices of that one ETF. Limit: 20 requests per user per hour, together with saving a key, linking a price and purchases that ask the service (`429 rate_limited`).
+
+#### `GET /api/prices/lookup?position=`
+The proposal for an ETF or share from Saxo, which gives a symbol such as `ABCD:xams` and no ISIN. Answers as the lookup of an ISIN, to show before it is accepted with `PUT /api/positions/{id}/price`. Costs **one call**, a search for the ticker, remembered as above. It is the listing with exactly that ticker on the exchange of the symbol (`xams`, `xpar`, `xetr`, `xbru` or `xmil`), in euro, with an ISIN and a price of at most 10 days old. `404` "Saldo vond zelf geen koers voor deze ETF of dit aandeel. Vul de ISIN in." when there is none, without a call for another exchange or no symbol. A position the viewer cannot see, or that is not from Saxo, is refused as by that `PUT`, before a call; `isin` and `position` together are `400` "De gegevens kloppen niet.". The same limit.
 
 ### Saxo
 The user signs in at the broker Saxo once and Saldo keeps that session alive (`server/internal/saxo`), with the user's **own app** at Saxo: a live app that can only read. One link per user. The app's key and secret and the session are stored sealed with `internal/secrets`, never returned, logged or put in an error; only the address of Saxo's sign-in page, which `login` gives to the user's own browser, holds the key. Saldo only reads at Saxo: it has no call of Saxo's order service, and a test guards that. The hosts it asks are `https://live.logonvalidation.net` to sign in, `https://gateway.saxobank.com` for what was bought and sold and, only to say what is wrong with a key, `https://sim.logonvalidation.net`.
@@ -1441,12 +1472,13 @@ The user signs in at the broker Saxo once and Saldo keeps that session alive (`s
 
 **What comes in by itself.** Right after a sign-in, and outside demo mode once a night, Saldo reads the user's open positions and Saxo's report of trades and puts them on an investment account "Saxo" with `"tracking": "positions"`, which the first good fetch makes. All of a fetch is stored, or nothing.
 - **The night** is as that of the bank and the prices: a job checks every 10 minutes and fetches once it is past 04:00 (Brussels), at most 3 times a night without an answer, 30 minutes and an hour apart. A fetch after a sign-in counts as that of the night. There is one fetch at a time per user; one for a link that was removed, or got another key, in the meantime is dropped.
-- **How far back:** the first time a year at a time, at most 30, until two years in a row are empty that began before the oldest thing still held. Later from 7 days before the last good fetch: within those days a trade follows what Saxo changes or cancels (typed costs stay). A trade that is missing from the report while Saxo still counts its pieces stays.
-- **Purchases and sales only,** of shares, ETFs, ETCs, ETNs and funds, for the amount **booked in euro**, costs included; `price` is that amount per piece and `costs` is 0. Anything else (an option, a transfer of pieces, a row without an amount in euro) changes nothing, and its name goes into `skipped`.
+- **How far back:** the first time a year at a time, at most 30, until two years in a row are empty that began before the oldest thing still held. Later from 7 days before the last good fetch: within those days a trade follows what Saxo changes or cancels (typed `costs` stay). A trade that is missing from the report while Saxo still counts its pieces stays.
+- **Purchases and sales only,** of shares, ETFs, ETCs, ETNs and funds, for the amount **booked in euro**, costs and tax included; `price` is that amount per piece and `costs` is 0, until the user adds what is not in it. Anything else (an option, a transfer of pieces, a row without an amount in euro) changes nothing, and its name goes into `skipped`.
 - **"Beginstand"** (`origin` `opening`), only at the first fetch and only when it is sure that Saxo's report does not go back far enough: something held was bought before it begins, or its first trade is a sale. It is priced at the first known price after it, or 0.
 - **The report is made once a day.** A purchase of the last 3 days that is not in it yet is left out of `brokerQuantity` too; a sale that is not in it yet shows as a difference until it is.
 - **Another user of Saxo** on the same link is not noticed: what was held stays and is 0 at Saxo. To change user, delete the account "Saxo" (`DELETE /api/accounts/{id}`, which removes the link as well) and start again.
-- What was typed on that account while there was no link is replaced by the next good fetch.
+- **A difference** between `quantity` and `brokerQuantity` (a split, a transfer, a purchase in another currency) is shown and never settled by Saldo itself: the user does, with `POST /api/accounts/{id}/trades`. That line stays, whatever comes in later.
+- What was typed on that account while there was no link is replaced by the next good fetch, after a yes at `login`. While it is linked nothing can be typed on it.
 
 These errors are the same on every route:
 
@@ -1486,10 +1518,12 @@ These errors are the same on every route:
 | "Saxo kent deze sleutel niet. Kopieer de App Key van je Live-app opnieuw." | neither knows it, or the test environment gives no answer |
 | "Bij je app staat een ander terugkeeradres. Zet daar precies dit adres: <redirectUrl>" | the app has another address registered |
 
-`DELETE` unlinks: it wipes the key, the secret and the session and keeps the account with its purchases and sales (their `brokerQuantity` becomes `null`); `204`, also when there was no link. A renewal under way ends first, so this can take some seconds; it is done, and in the audit log, also when the browser does not wait for it. Audit event `broker_link_removed`.
+`DELETE` unlinks: it wipes the key, the secret and the session and keeps the account with its purchases and sales (their `brokerQuantity` becomes `null`); `204`, also when there was no link. A renewal under way ends first, so this can take some seconds; it is done, and in the audit log, also when the browser does not wait for it. A sign-in that was under way no longer works. Audit event `broker_link_removed`.
 
 #### `POST /api/broker/saxo/login`
-No body. Answers `200 {"url": "https://…"}`, Saxo's sign-in page, with a random `state` that is kept as that of a bank link: for this viewer only, once, within 15 minutes, gone after a restart. `400 invalid` "Vul eerst de App Key en het App Secret van je Saxo-app in bij Instellingen." without a key. Limit: 10 per user per hour.
+No body, or `{"replaceTyped": true}`. Answers `200 {"url": "https://…"}`, Saxo's sign-in page, with a random `state` that is kept as that of a bank link: for this viewer only, once, within 15 minutes, gone after a restart. `400 invalid` "Vul eerst de App Key en het App Secret van je Saxo-app in bij Instellingen." without a key. Limit: 10 per user per hour.
+
+When the user typed purchases or sales on the account while there was no link, the first good fetch replaces them. So without `replaceTyped` the answer is `409 typed_trades` "Op deze rekening staan 3 aankopen die je zelf intikte. Saxo vervangt ze." ("staat 1 aankoop" for one; sales count too). Nothing is removed by the yes itself, nor by a fetch that fails; until a good one, every new `login` asks again.
 
 #### `POST /api/broker/saxo/callback`
 Body `{"code": "…", "state": "…"}`. Answers as `GET`, with state `on`, and starts a fetch (`fetching` is `true`), which goes on when the browser leaves. Two sign-ins at once both work; the last one stays. An unknown, used, expired or someone else's state, no code, or a link that was removed in the meantime: `400 invalid` "Deze aanmelding is verlopen of ongeldig. Begin opnieuw." (posting the same code twice too, and the link stays `on`). When Saxo refuses the code or the secret: `400 invalid` "Saxo aanvaardt deze aanmelding niet. Kijk het App Secret van je app na en begin opnieuw."; a session that was there stays. A state is spent by any attempt.

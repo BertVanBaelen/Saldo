@@ -139,7 +139,7 @@ func (f *fixture) save(user int64) {
 // login starts a sign-in and returns its state.
 func (f *fixture) login(user int64) string {
 	f.t.Helper()
-	page, err := f.Login(ctx, user, back)
+	page, err := f.Login(ctx, user, back, false)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -777,7 +777,7 @@ func TestRemove(t *testing.T) {
 		t.Errorf("nothing to remove: %d, %v", id, err)
 	}
 	const noKey = "Vul eerst de App Key en het App Secret van je Saxo-app in bij Instellingen."
-	_, err := f.Login(ctx, bert, back)
+	_, err := f.Login(ctx, bert, back, false)
 	f.refused("signing in without a key", err, noKey)
 
 	f.signedIn(bert, partner)
@@ -786,7 +786,7 @@ func TestRemove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Login(ctx, bert, ""); !errors.Is(err, ErrNoRedirectURL) {
+	if _, err := f.Login(ctx, bert, "", false); !errors.Is(err, ErrNoRedirectURL) {
 		t.Errorf("without an address to return to: %v", err)
 	}
 
@@ -820,7 +820,7 @@ func TestRemove(t *testing.T) {
 	if err != nil || st.State != nil || st.SessionUntil != nil || st.AccountID == nil || *st.AccountID != 7 {
 		t.Errorf("removed: %+v, %v", st, err)
 	}
-	_, err = f.Login(ctx, bert, back)
+	_, err = f.Login(ctx, bert, back, false)
 	f.refused("signing in after it", err, noKey)
 	if _, err := f.Session(ctx, bert); !errors.Is(err, ErrNoSession) {
 		t.Errorf("a session after it: %v", err)

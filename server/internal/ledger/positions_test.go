@@ -229,7 +229,9 @@ func TestTradeChangeAndDelete(t *testing.T) {
 		}
 		_, err := s.UpdateTrade(ctx, bert, trade, buy(ledger.TradeInput{}, "2026-01-15", million, 1, 0), demoNow)
 		wantInvalid(t, "change "+origin, err, "Aankopen op deze rekening komen van Saxo.")
-		wantInvalid(t, "delete "+origin, s.DeleteTrade(ctx, bert, trade, demoNow), "Aankopen op deze rekening komen van Saxo.")
+		if origin != "difference" { // that one the owner typed: TestDeleteOfABroker
+			wantInvalid(t, "delete "+origin, s.DeleteTrade(ctx, bert, trade, demoNow), "Aankopen op deze rekening komen van Saxo.")
+		}
 	}
 	if _, err := d.Exec(`UPDATE trades SET origin = 'typed' WHERE id = ?`, trade); err != nil {
 		t.Fatal(err)

@@ -349,6 +349,73 @@ func TestLookup(t *testing.T) {
 	f.asked("failures", 5)
 }
 
+// What a broker calls ABCD:xams is the listing of that ticker on that exchange, and no
+// other: in euro, with a real ISIN and a price that is not old.
+func TestProposal(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.Proposal(ctx, bert, "ABCD:xams"); !errors.Is(err, ErrNoKey) {
+		t.Errorf("without a key: %v", err)
+	}
+	f.save(bert, testKey)
+	f.asked("saving", 1)
+	on := func(code string) Listing {
+		return Listing{ISIN: isinB, Code: code, Name: "Fonds " + code, Currency: "EUR", Price: 1184000, Date: "2026-11-08"} // 10 days old
+	}
+	f.c.Listings["ABCD"] = []Listing{on("ABCDE.AS"), on("ABCD.LSE"), on("ABCD.MI"), on("ABCD.BR"), on("ABCD.XETRA"), on("ABCD.PA"), on("ABCD.AS")}
+	for symbol, code := range map[string]string{
+		"ABCD:xams": "ABCD.AS", "ABCD:xpar": "ABCD.PA", "ABCD:xetr": "ABCD.XETRA", "ABCD:xbru": "ABCD.BR", "ABCD:xmil": "ABCD.MI",
+	} {
+		if l, err := f.Proposal(ctx, bert, symbol); err != nil || l != on(code) {
+			t.Errorf("%s: %+v, %v", symbol, l, err)
+		}
+		if calls := f.c.Calls(); !slices.Equal(calls, []string{"search ABCD"}) {
+			t.Errorf("%s asked %q", symbol, calls)
+		}
+		f.asked(symbol, 1)
+	}
+	f.now = f.now.Add(59 * time.Minute)
+	if l, err := f.Proposal(ctx, bert, "ABCD:xams"); err != nil || l != on("ABCD.AS") {
+		t.Errorf("again: %+v, %v", l, err)
+	}
+	f.asked("within the hour", 0)
+
+	// No exchange Saldo knows, or no symbol at all: nothing to ask.
+	for _, symbol := range []string{"", "ABCD", "ABCD:", ":xams", "ABCD:xlon", "ABCD:XAMS:x", "AB CD:xams", "AB/CD:xams", "../x:xams", "AB.CD:xams"} {
+		if l, err := f.Proposal(ctx, bert, symbol); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%q: %+v, %v", symbol, l, err)
+		}
+	}
+	f.asked("no symbol", 0)
+
+	bad := func(change func(*Listing)) Listing {
+		l := on("ABCD.AS")
+		change(&l)
+		return l
+	}
+	for what, l := range map[string]Listing{
+		"in dollars":      bad(func(l *Listing) { l.Currency = "USD" }),
+		"no ISIN":         bad(func(l *Listing) { l.ISIN = "" }),
+		"a wrong ISIN":    bad(func(l *Listing) { l.ISIN = "XS0000000008" }),
+		"no price":        bad(func(l *Listing) { l.Price, l.Date = 0, "" }),
+		"an old price":    bad(func(l *Listing) { l.Date = "2026-11-07" }),
+		"elsewhere":       on("ABCD.PA"),
+		"another ticker":  on("ABCDE.AS"),
+		"not in the list": {},
+	} {
+		f.c.Listings["ABCD"] = []Listing{l}
+		f.save(bert, testKey) // forgets what was looked up
+		if got, err := f.Proposal(ctx, bert, "ABCD:xams"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: %+v, %v", what, got, err)
+		}
+	}
+	f.asked("each once, and the key", 16)
+	f.c.Err = ErrLimit
+	if _, err := f.Proposal(ctx, bert, "ABCD:xpar"); !errors.Is(err, ErrLimit) {
+		t.Errorf("past the limit: %v", err)
+	}
+}
+
 // The form asks while the user types and again on saving.
 func TestLookupsAtTheSameMoment(t *testing.T) {
 	f := newFixture(t)

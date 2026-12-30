@@ -30,7 +30,7 @@ CREATE TABLE trades (
     amount INTEGER NOT NULL CHECK (amount >= 0),    -- cents in euro, without costs
     costs INTEGER NOT NULL DEFAULT 0 CHECK (costs >= 0),
     origin TEXT NOT NULL DEFAULT 'typed' CHECK (origin IN ('typed', 'saxo', 'opening', 'difference')),
-    costs_typed INTEGER NOT NULL DEFAULT 0, amount_typed INTEGER NOT NULL DEFAULT 0,
+    amount_typed INTEGER NOT NULL DEFAULT 0,
     broker_ref TEXT,
     UNIQUE (position_id, broker_ref)
 );

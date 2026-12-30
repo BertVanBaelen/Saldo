@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
@@ -26,6 +27,7 @@ const (
 	msgFollowsTrades = "De waarde van deze belegging volgt uit je aankopen."
 	msgNoPositions   = "Deze rekening houdt geen ETF's of aandelen bij."
 	msgFromSaxo      = "Aankopen op deze rekening komen van Saxo."
+	msgOtherFields   = "De gegevens kloppen niet."
 )
 
 // TradeInput is a purchase or sale as typed. A new one names a position of the
@@ -152,6 +154,9 @@ func (s *Store) AddTrade(ctx context.Context, viewer, account int64, in TradeInp
 	if err := canTrade(ctx, tx, viewer, account); err != nil {
 		return Position{}, err
 	}
+	if err := mayType(ctx, tx, account); err != nil {
+		return Position{}, err
+	}
 	if err := in.Check(now); err != nil {
 		return Position{}, err
 	}
@@ -163,7 +168,7 @@ func (s *Store) AddTrade(ctx context.Context, viewer, account int64, in TradeInp
 		position, in.kind(), in.Date, in.Quantity, in.Price, wealth.Amount(in.Quantity, in.Price), in.Costs); err != nil {
 		return Position{}, err
 	}
-	if _, err := checkHeld(ctx, tx, position, now); err != nil {
+	if err := checkHeld(ctx, tx, position, now); err != nil {
 		return Position{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -193,99 +198,121 @@ func positionFor(ctx context.Context, tx *sql.Tx, account int64, in TradeInput, 
 		account, l.ISIN, l.Code, l.Name, now.UTC().Format(time.RFC3339)).Scan(&id); err != nil {
 		return 0, err
 	}
-	for _, c := range in.Closes {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO prices (position_id, date, price) VALUES (?, ?, ?)`, id, c.Date, c.Price); err != nil {
-			return 0, err
+	return id, addCloses(ctx, tx, id, in.Closes)
+}
+
+func addCloses(ctx context.Context, tx *sql.Tx, position int64, closes []wealth.Close) error {
+	for _, c := range closes {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO prices (position_id, date, price) VALUES (?, ?, ?)`, position, c.Date, c.Price); err != nil {
+			return err
 		}
 	}
-	return id, nil
+	return nil
 }
 
-// checkHeld ends every change of a position: it refuses when on any day more
-// is sold than there was, and returns how many trades are left.
-func checkHeld(ctx context.Context, tx *sql.Tx, position int64, now time.Time) (int, error) {
+// checkHeld ends every typed change of a position: it refuses when on any day
+// more is sold than there was.
+func checkHeld(ctx context.Context, tx *sql.Tx, position int64, now time.Time) error {
 	trades, err := loadTrades(ctx, tx, `WHERE t.position_id = ?`, position)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if day, held, bad := (wealth.Holding{Trades: wealthTrades(trades[position])}).Oversold(); bad {
-		return 0, Oversold(day, held, now)
+		return Oversold(day, held, now)
 	}
-	return len(trades[position]), nil
+	return nil
 }
 
-// typedTrade finds a trade the viewer may change, and its account and position.
-// A hidden one is apperr.ErrNotFound.
-func typedTrade(ctx context.Context, tx *sql.Tx, viewer, trade int64) (account, position int64, err error) {
-	var origin string
-	err = tx.QueryRowContext(ctx, `SELECT p.account_id, p.id, t.origin FROM trades t JOIN positions p ON p.id = t.position_id WHERE t.id = ?`,
-		trade).Scan(&account, &position, &origin)
+// storedTrade is a trade that is there, as far as a change needs it.
+type storedTrade struct {
+	account, position int64
+	origin            string
+	TradeInput
+}
+
+// tradeOf finds a trade the viewer may change. A hidden one is apperr.ErrNotFound,
+// one that came from elsewhere than these origins is refused.
+func tradeOf(ctx context.Context, tx *sql.Tx, viewer, trade int64, origins ...string) (storedTrade, error) {
+	var t storedTrade
+	err := tx.QueryRowContext(ctx, `SELECT p.account_id, p.id, t.origin, t.kind = 'sell', t.date, t.quantity, t.price
+		FROM trades t JOIN positions p ON p.id = t.position_id WHERE t.id = ?`, trade).
+		Scan(&t.account, &t.position, &t.origin, &t.Sell, &t.Date, &t.Quantity, &t.Price)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, apperr.ErrNotFound
+		return t, apperr.ErrNotFound
 	}
 	if err != nil {
-		return 0, 0, err
+		return t, err
 	}
-	if err := canTrade(ctx, tx, viewer, account); err != nil {
-		return 0, 0, err
+	if err := canTrade(ctx, tx, viewer, t.account); err != nil {
+		return t, err
 	}
-	if origin != "typed" {
-		return 0, 0, apperr.Invalid(msgFromSaxo)
+	switch {
+	case slices.Contains(origins, t.origin):
+		return t, nil
+	case t.origin == "typed":
+		return t, apperr.Invalid(msgOtherFields)
 	}
-	return account, position, nil
+	return t, apperr.Invalid(msgFromSaxo)
 }
 
-// UpdateTrade replaces everything typed of a purchase or sale; its position,
-// and so its ISIN, stays.
-func (s *Store) UpdateTrade(ctx context.Context, viewer, trade int64, in TradeInput, now time.Time) (Position, error) {
+// changeTrade changes a trade of one of these origins and returns its position.
+func (s *Store) changeTrade(ctx context.Context, viewer, trade int64, now time.Time, change func(*sql.Tx, storedTrade) error, origins ...string) (Position, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Position{}, err
 	}
 	defer tx.Rollback()
-	account, position, err := typedTrade(ctx, tx, viewer, trade)
+	t, err := tradeOf(ctx, tx, viewer, trade, origins...)
 	if err != nil {
 		return Position{}, err
 	}
-	if err := in.Check(now); err != nil {
-		return Position{}, err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE trades SET kind = ?, date = ?, quantity = ?, price = ?, amount = ?, costs = ? WHERE id = ?`,
-		in.kind(), in.Date, in.Quantity, in.Price, wealth.Amount(in.Quantity, in.Price), in.Costs, trade); err != nil {
-		return Position{}, err
-	}
-	if _, err := checkHeld(ctx, tx, position, now); err != nil {
+	if err := change(tx, t); err != nil {
 		return Position{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return Position{}, err
 	}
-	return s.position(ctx, account, position, now)
+	return s.position(ctx, t.account, t.position, now)
 }
 
-// DeleteTrade removes a purchase or sale, and with the last one its position
-// and closing prices.
+// UpdateTrade replaces everything typed of a purchase or sale; its position,
+// and so its ISIN, stays.
+func (s *Store) UpdateTrade(ctx context.Context, viewer, trade int64, in TradeInput, now time.Time) (Position, error) {
+	return s.changeTrade(ctx, viewer, trade, now, func(tx *sql.Tx, t storedTrade) error {
+		if err := in.Check(now); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE trades SET kind = ?, date = ?, quantity = ?, price = ?, amount = ?, costs = ? WHERE id = ?`,
+			in.kind(), in.Date, in.Quantity, in.Price, wealth.Amount(in.Quantity, in.Price), in.Costs, trade); err != nil {
+			return err
+		}
+		return checkHeld(ctx, tx, t.position, now)
+	}, "typed")
+}
+
+// DeleteTrade removes a purchase or sale that was typed, and with the last one its
+// position and closing prices. One of a broker stays: it can still count pieces of it,
+// and the next fetch cleans up. A difference goes whatever is held then, for it is shown again.
 func (s *Store) DeleteTrade(ctx context.Context, viewer, trade int64, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	_, position, err := typedTrade(ctx, tx, viewer, trade)
+	t, err := tradeOf(ctx, tx, viewer, trade, "typed", "difference")
 	if err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM trades WHERE id = ?`, trade); err != nil {
 		return err
 	}
-	left, err := checkHeld(ctx, tx, position, now)
-	if err != nil {
-		return err
-	}
-	if left == 0 {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM positions WHERE id = ?`, position); err != nil {
+	if t.origin == "typed" {
+		if err := checkHeld(ctx, tx, t.position, now); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM positions WHERE id = ? AND broker_ref IS NULL AND id NOT IN (SELECT position_id FROM trades)`, t.position); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

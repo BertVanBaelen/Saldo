@@ -87,7 +87,7 @@ func (f *fetches) Trades(c context.Context, s Sessions, key, from, to string) ([
 // signIn signs the user in; the fetch that starts goes on.
 func (f *fetches) signIn(user int64) {
 	f.t.Helper()
-	page, err := f.Login(ctx, user, back)
+	page, err := f.Login(ctx, user, back, false)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestFetchAfterSigningIn(t *testing.T) {
 	}
 
 	// The browser is gone before it is done: it goes on.
-	page, _ := f.Login(ctx, partner, back)
+	page, _ := f.Login(ctx, partner, back, false)
 	u, _ := url.Parse(page)
 	run, leave := context.WithCancel(ctx)
 	f.fake.Asked = func() error { leave(); return nil }

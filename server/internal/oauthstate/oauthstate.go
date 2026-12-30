@@ -65,6 +65,13 @@ func (s *States) Take(token string, viewer int64) (ref int64, ok bool) {
 	return p.ref, p.viewer == viewer
 }
 
+// Forget drops the sign-ins of a viewer that are under way.
+func (s *States) Forget(viewer int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.list = slices.DeleteFunc(s.list, func(p pendingState) bool { return p.viewer == viewer })
+}
+
 // sweep drops expired states; the caller holds mu.
 func (s *States) sweep() {
 	now := s.now()

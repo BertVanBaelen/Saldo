@@ -63,6 +63,8 @@ type world struct {
 	bertMatchTx                                            int64  // a booked expense of Bert's (8765 cents) without a receipt: what a ticket of that total matches
 	bertETFs, partnerETFs, bertPosition, partnerPosition   int64  // an account with one ETF each (2.0)
 	bertTrade, partnerTrade                                int64  // and its purchase
+	bertSaxo, bertSaxoPosition                             int64  // the account of Bert's link at Saxo, and what he holds there
+	bertSaxoTrade, bertSaxoOpening                         int64  // a trade of it, and its "Beginstand"
 	bertState, bertSaxoState                               string // a pending state of Bert's: linking his bank, signing in at Saxo (2.0)
 }
 
@@ -75,7 +77,7 @@ var (
 		"7193",                                                                                                    // the masked IBAN of the contributor Bert added: the creator and the manager only
 		"Geheimvriend", "vriend-bert@example.com", "7215", "Geheimkassabon", "Geheimbrood", "Geheimkassa-uitgave", // receivables (1.1-5): a person and e-mail of his, and the masked sender learned for the person
 		"2026-03-07", "Geheimfonds", // prices (2.0): the last round of his key, and what he looked up
-		"2026-03-08", "Geheimoptie", // Saxo (2.0): until when his session lives, and what a fetch left out
+		"2026-03-08", "Geheimoptie", "Geheimaandeel", "646464", // Saxo (2.0): until when his session lives, what a fetch left out, what he holds and sold
 		"Geheime effecten", "626262", "626363"} // his ETF: the account, what it is worth and what it cost
 	partnerSecrets = []string{"Eigen rekening", "7061", "Werkgever BV", "246000", "143215", "Potje Partner", "770707", "Partnerbakker",
 		"partner-geheim.csv", "Partnergeheim", "Partnerwinkel", "0082", "Partnerloon", "Partnercat", "Partnerzaak",
@@ -120,9 +122,14 @@ func newWorld(t *testing.T) *world {
 	w.exec(`UPDATE users SET price_day = '2026-03-07', price_outcome = 'limit' WHERE id = ?`, w.bert)
 	// Bert is signed in at Saxo (2.0), Partner never was.
 	e.saveSaxo(w.bert)
-	e.saxo.Report = []ledger.BrokerTrade{{ID: "1", Name: "Geheimoptie", Kind: "buy", Date: "2026-11-17", Unusable: true}}
+	e.saxo.Held = []ledger.BrokerPosition{{Ref: "11/Stock", Name: "Geheimaandeel", Symbol: "GEHM:xams", Opened: "2024-05-06", Quantity: 3000000}}
+	e.saxo.Report = []ledger.BrokerTrade{{ID: "1", Name: "Geheimoptie", Kind: "buy", Date: "2026-11-17", Unusable: true},
+		{ID: "2", Ref: "11/Stock", Name: "Geheimaandeel", Symbol: "GEHM:xams", Kind: "sell", Date: "2026-11-02", Quantity: 1000000, Amount: 646464}}
 	w.ok(w.bert, "POST", "/api/broker/saxo/callback", saxoReturn(e.loginSaxo(w.bert)), 200)
 	w.exec(`UPDATE broker_links SET session_until = '2026-03-08T09:10:11Z'`)
+	w.bertSaxo, w.bertSaxoPosition = w.int(`SELECT account_id FROM broker_links`), w.int(`SELECT id FROM positions`)
+	w.bertSaxoTrade, w.bertSaxoOpening = w.int(`SELECT id FROM trades WHERE origin = 'saxo'`), w.int(`SELECT id FROM trades WHERE origin = 'opening'`)
+	e.prices.Listings["GEHM"] = e.prices.Listings[priceISIN]
 	e.prices.Prices = map[string][]wealth.Close{"GEHM.AS": {{Date: "2026-11-17", Price: 62626200}}}
 	leaks(t, "POST /api/bank/callback", "partner", "baseline", probe{method: "POST", path: "/api/bank/callback"}, response{body: jsonBody(linked)})
 	if len(linked.Offers) != 1 {
@@ -821,6 +828,7 @@ func privacyRows() []privacyRow {
 				read(path(id(w.shared)), 400),
 				hidden("partner", "GET", path(id(w.bertETFs)), "", path(none), "", "bert"),
 				hidden("bert", "GET", path(id(w.partnerETFs)), "", path(none), "", "partner"),
+				hidden("partner", "GET", path(id(w.bertSaxo)), "", path(none), "", "bert"),
 			}
 		}, []string{"TestTradeRoutes"}},
 		{"POST /api/accounts/{id}/trades", "byid", "accessOf before anything is asked, also for an ISIN the other user holds; a position of another account is a missing one", func(w *world) []probe {
@@ -829,26 +837,48 @@ func privacyRows() []privacyRow {
 				return `{` + which + `,"kind":"buy","date":"2026-10-02","quantity":1000000,"price":1000000,"costs":0}`
 			}
 			position := func(id string) string { return body(`"positionId":` + id) }
+			difference := func(id string) string {
+				return `{"positionId":` + id + `,"quantity":1000000,"date":"2026-11-16","amount":0}`
+			}
 			return []probe{
 				hidden("partner", "POST", path(id(w.bertETFs)), body(`"isin":"`+priceISIN+`"`), path(none), body(`"isin":"`+priceISIN+`"`), "bert"),
 				hidden("bert", "POST", path(id(w.partnerETFs)), body(`"isin":"XS0000000017"`), path(none), body(`"isin":"XS0000000017"`), "partner"),
 				hidden("partner", "POST", path(id(w.partnerETFs)), position(id(w.bertPosition)), path(id(w.partnerETFs)), position(none), ""),
 				hidden("bert", "POST", path(id(w.bertETFs)), position(id(w.partnerPosition)), path(id(w.bertETFs)), position(none), ""),
+				// the account of a link, where only a difference can be settled
+				hidden("partner", "POST", path(id(w.bertSaxo)), difference(id(w.bertSaxoPosition)), path(none), difference(none), "bert"),
+				hidden("partner", "POST", path(id(w.bertSaxo)), position(id(w.bertSaxoPosition)), path(none), position(none), "bert"),
+				hidden("partner", "POST", path(id(w.partnerETFs)), difference(id(w.bertSaxoPosition)), path(id(w.partnerETFs)), difference(none), ""),
+				hidden("bert", "POST", path(id(w.bertSaxo)), difference(id(w.partnerPosition)), path(id(w.bertSaxo)), difference(none), ""),
 			}
-		}, []string{"TestTradeRefusedBeforeAnyCall"}},
+		}, []string{"TestTradeRefusedBeforeAnyCall", "TestDifferenceRoutes"}},
 		{"PATCH /api/trades/{id}", "byid", "accessOf of the trade's account before its origin", func(w *world) []probe {
 			const body = `{"kind":"buy","date":"2026-10-02","quantity":1000000,"price":1000000,"costs":0}`
 			return []probe{
 				hidden("partner", "PATCH", "/api/trades/"+id(w.bertTrade), body, "/api/trades/"+none, body, "bert"),
 				hidden("bert", "PATCH", "/api/trades/"+id(w.partnerTrade), body, "/api/trades/"+none, body, "partner"),
+				hidden("bert", "PATCH", "/api/trades/"+id(w.partnerTrade), `{"costs":1}`, "/api/trades/"+none, `{"costs":1}`, "partner"),
+				hidden("partner", "PATCH", "/api/trades/"+id(w.bertSaxoTrade), `{"costs":1}`, "/api/trades/"+none, `{"costs":1}`, "bert"),
+				hidden("partner", "PATCH", "/api/trades/"+id(w.bertSaxoOpening), `{"amount":1}`, "/api/trades/"+none, `{"amount":1}`, "bert"),
 			}
-		}, []string{"TestTradeRoutes"}},
+		}, []string{"TestTradeRoutes", "TestDifferenceRoutes"}},
 		{"DELETE /api/trades/{id}", "byid", "accessOf of the trade's account before its origin", func(w *world) []probe {
 			return []probe{
 				hidden("partner", "DELETE", "/api/trades/"+id(w.bertTrade), "", "/api/trades/"+none, "", "bert"),
 				hidden("bert", "DELETE", "/api/trades/"+id(w.partnerTrade), "", "/api/trades/"+none, "", "partner"),
+				hidden("partner", "DELETE", "/api/trades/"+id(w.bertSaxoTrade), "", "/api/trades/"+none, "", "bert"),
 			}
-		}, []string{"TestTradeRoutes"}},
+		}, []string{"TestTradeRoutes", "TestDifferenceRoutes"}},
+		{"PUT /api/positions/{id}/price", "byid", "accessOf of the position's account before its origin, and before the viewer's key is looked at or anything is asked", func(w *world) []probe {
+			path := func(position string) string { return "/api/positions/" + position + "/price" }
+			const isin = `{"isin":"` + priceISIN + `"}`
+			return []probe{
+				hidden("partner", "PUT", path(id(w.bertSaxoPosition)), `{}`, path(none), `{}`, "bert"),
+				hidden("partner", "PUT", path(id(w.bertSaxoPosition)), isin, path(none), isin, "bert"),
+				hidden("partner", "PUT", path(id(w.bertPosition)), isin, path(none), isin, "bert"), // not from Saxo
+				hidden("bert", "PUT", path(id(w.partnerPosition)), isin, path(none), isin, "partner"),
+			}
+		}, []string{"TestPositionPrice", "TestPositionPriceRefused"}},
 		{"GET /api/wealth", "list", "the viewer's own accounts (the account list) and nothing else: ids and amounts of those, sums over them only", func(w *world) []probe {
 			ps := []probe{}
 			for _, q := range []string{"?period=all", "?period=6m&scope=persoonlijk", "?period=1y&scope=gedeeld"} {
@@ -1314,12 +1344,17 @@ func privacyRows() []privacyRow {
 				}
 			}}}
 		}, []string{"TestPriceKey"}},
-		{"GET /api/prices/lookup", "own", "asked with the viewer's own key and remembered for them only: without a key the answer is the same whatever another user looked up", func(w *world) []probe {
+		{"GET /api/prices/lookup", "byid", "asked with the viewer's own key and remembered for them only: without a key the answer is the same whatever another user looked up; ?position= is accessOf of its account first", func(w *world) []probe {
+			position := func(id string) string { return "/api/prices/lookup?position=" + id }
 			return []probe{
+				{as: "bert", method: "GET", path: position(id(w.bertSaxoPosition)), status: 200},
+				hidden("partner", "GET", position(id(w.bertSaxoPosition)), "", position(none), "", "bert"),
+				hidden("partner", "GET", position(id(w.bertPosition)), "", position(none), "", "bert"),
+				hidden("bert", "GET", position(id(w.partnerPosition)), "", position(none), "", "partner"),
 				{as: "bert", method: "GET", path: "/api/prices/lookup?isin=" + priceISIN, status: 200},
 				{as: "partner", method: "GET", path: "/api/prices/lookup?isin=" + priceISIN, status: 409},
 			}
-		}, []string{"TestPriceLookup"}},
+		}, []string{"TestPriceLookup", "TestPositionPriceRefused"}},
 		{"GET /api/broker/saxo", "own", "the viewer's own link at Saxo, never the key, the secret or the session; someone else's is not mentioned", func(w *world) []probe {
 			return []probe{read("/api/broker/saxo", 200), {as: "anon", method: "GET", path: "/api/broker/saxo", status: 401}}
 		}, []string{"TestBroker", "TestBrokerGoesWithUserAndAccount"}},
@@ -1337,12 +1372,13 @@ func privacyRows() []privacyRow {
 				}
 			}}}
 		}, []string{"TestBroker"}},
-		{"POST /api/broker/saxo/login", "own", "asked with the viewer's own key: without one the answer is the same whoever else has one", func(w *world) []probe {
+		{"POST /api/broker/saxo/login", "own", "asked with the viewer's own key: without one the answer is the same whoever else has one; counts what was typed on the account of the viewer's own link", func(w *world) []probe {
 			return []probe{
+				{as: "partner", method: "POST", path: "/api/broker/saxo/login", body: `{"replaceTyped":true}`, status: 400},
 				{as: "bert", method: "POST", path: "/api/broker/saxo/login", status: 200},
 				{as: "partner", method: "POST", path: "/api/broker/saxo/login", status: 400},
 			}
-		}, []string{"TestBroker", "TestBrokerLimits"}},
+		}, []string{"TestBroker", "TestBrokerLimits", "TestBrokerLinkedAgain"}},
 		{"POST /api/broker/saxo/callback", "byid", "the state must be the viewer's own: another user's state answers as an unknown one", func(w *world) []probe {
 			p := probe{as: "partner", method: "POST", path: "/api/broker/saxo/callback", body: saxoReturn(w.bertSaxoState), status: 400, owner: "bert"}
 			p.missing = &probe{as: "partner", method: "POST", path: "/api/broker/saxo/callback", body: saxoReturn("onbekende-staat"), status: 400}

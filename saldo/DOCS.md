@@ -94,7 +94,7 @@ Everyone who uses Saldo needs their own key: the terms of EODHD forbid sharing o
 **The profit in Saldo is not your taxable gain** (*de winst in Saldo is niet je belastbare meerwaarde*). The tax rules count it in their own way, so take the figures for a tax return from your bank or broker.
 
 ### What leaves your network
-Only for someone who saved a key, and only to `eodhd.com` over https: that key, the ISIN or exchange code of each ETF or share, and your server's internet address. So EODHD can see which ones belong to your key. **Never** how many pieces you have, an amount, a date of purchase, an account or a name. Savings accounts and funds kept by their total value ask nothing of anyone.
+Only for someone who saved a key, and only to `eodhd.com` over https: that key, the ISIN, ticker or exchange code of each ETF or share, and your server's internet address. So EODHD can see which ones belong to your key. **Never** how many pieces you have, an amount, a date of purchase, an account or a name. Savings accounts and funds kept by their total value ask nothing of anyone.
 
 Not checked yet: a whole night with a real key on a real Home Assistant server.
 

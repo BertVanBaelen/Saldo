@@ -224,11 +224,11 @@ func TestBrokerSameFetchTwice(t *testing.T) {
 	)
 	held := []ledger.BrokerPosition{open(etf, "2025-02-03", 100), open(etf, "2026-11-13", 10), open(other, "2026-11-13", 2), open("13/Stock", "2026-11-17", 1), open("14/Fund", "2020-01-02", 3)}
 	f.fetch(today, "", list, held...)
-	f.exec(`UPDATE trades SET costs = 295, costs_typed = 1 WHERE broker_ref = 'T2'`)
+	f.exec(`UPDATE trades SET costs = 295 WHERE broker_ref = 'T2'`)
 	all := func() string {
 		return f.text(`SELECT GROUP_CONCAT(x, '; ') FROM (
 			SELECT CONCAT_WS(' ', 'p', id, account_id, name, broker_ref, broker_symbol, broker_quantity, isin, code) x FROM positions UNION ALL
-			SELECT CONCAT_WS(' ', 't', id, position_id, kind, date, quantity, price, amount, costs, origin, costs_typed, amount_typed, broker_ref) FROM trades UNION ALL
+			SELECT CONCAT_WS(' ', 't', id, position_id, kind, date, quantity, price, amount, costs, origin, amount_typed, broker_ref) FROM trades UNION ALL
 			SELECT CONCAT_WS(' ', 'l', id, account_id, history_from, skipped) FROM broker_links)`)
 	}
 	before := all()
@@ -261,7 +261,7 @@ func TestBrokerOverlap(t *testing.T) {
 			row("buy", "T2", etf, "2026-11-12", 5, 50000),
 			row("buy", "T3", etf, "2026-11-13", 3, 30000),
 		), open(etf, "2026-03-02", 10), open(etf, "2026-11-12", 5), open(etf, "2026-11-13", 3))
-		f.exec(`UPDATE trades SET costs = 295, costs_typed = 1 WHERE broker_ref = 'T2'`)
+		f.exec(`UPDATE trades SET costs = 295 WHERE broker_ref = 'T2'`)
 		return f
 	}
 	t2, t3 := row("buy", "T2", etf, "2026-11-12", 5, 50000), row("buy", "T3", etf, "2026-11-13", 3, 30000)

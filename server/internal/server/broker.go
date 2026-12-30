@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -32,7 +33,14 @@ func (s *Server) brokerFixed(w http.ResponseWriter) bool {
 
 // brokerFail answers an error of package saxo.
 func (s *Server) brokerFail(w http.ResponseWriter, r *http.Request, err error) {
+	var typed saxo.TypedTrades
 	switch {
+	case errors.As(err, &typed):
+		what := "staat 1 aankoop"
+		if typed != 1 {
+			what = fmt.Sprintf("staan %d aankopen", int(typed))
+		}
+		writeError(w, http.StatusConflict, "typed_trades", "Op deze rekening "+what+" die je zelf intikte. Saxo vervangt ze.")
 	case errors.Is(err, saxo.ErrOffline):
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "Saxo is nu niet bereikbaar. Probeer het later opnieuw.")
 	case errors.Is(err, saxo.ErrNoRedirectURL):
@@ -111,11 +119,20 @@ func (s *Server) postBrokerLogin(w http.ResponseWriter, r *http.Request) {
 	if s.brokerFixed(w) {
 		return
 	}
+	var body struct {
+		ReplaceTyped bool `json:"replaceTyped"`
+	}
+	if r.ContentLength != 0 {
+		if err := decodeJSON(w, r, &body); err != nil {
+			s.fail(w, r, err, msgNotFound)
+			return
+		}
+	}
 	viewer := viewerOf(r)
 	if s.limited(w, r, s.limits.brokerLogin, strconv.FormatInt(viewer, 10), "broker_login", viewer) {
 		return
 	}
-	u, err := s.opts.Broker.Login(r.Context(), viewer, s.brokerURL(r))
+	u, err := s.opts.Broker.Login(r.Context(), viewer, s.brokerURL(r), body.ReplaceTyped)
 	if err != nil {
 		s.brokerFail(w, r, err)
 		return

@@ -52,10 +52,26 @@ type Service struct {
 }
 
 // question is per user: nobody learns, not even from the time an answer takes,
-// what somebody else looked up.
+// what somebody else looked up. what is an ISIN, or the code of a listing.
 type question struct {
 	user int64
-	isin string
+	what string
+}
+
+// pick chooses the answer from what a search gave: Saldo's own choice for an ISIN, for
+// a code that listing, when Saldo could have chosen it.
+func (q question) pick(list []Listing, today string) (Listing, bool) {
+	if !codeShape.MatchString(q.what) {
+		return Pick(list, q.what, today)
+	}
+	for _, l := range list {
+		if l.Code == q.what && ValidISIN(l.ISIN) {
+			if l, ok := Pick([]Listing{l}, l.ISIN, today); ok {
+				return l, true
+			}
+		}
+	}
+	return Listing{}, false
 }
 
 type answer struct {
@@ -163,7 +179,27 @@ func (s *Service) Lookup(ctx context.Context, viewer int64, isin string) (Listin
 	if !ValidISIN(isin) {
 		return Listing{}, apperr.Invalid("Dit is geen geldige ISIN. Kijk ze na op je overzicht.")
 	}
-	q := question{viewer, isin}
+	return s.ask(ctx, question{viewer, isin})
+}
+
+// brokerExchanges are the exchanges as Saxo ends a symbol with them, and their code at
+// the price service.
+var brokerExchanges = map[string]string{"xams": "AS", "xpar": "PA", "xetr": "XETRA", "xbru": "BR", "xmil": "MI"}
+
+// Proposal is the listing of what a broker calls by a symbol such as ABCD:xams: that
+// ticker on that exchange. ErrNotFound when there is none like that; for an exchange
+// Saldo does not know without a call. It is remembered as a Lookup is.
+func (s *Service) Proposal(ctx context.Context, viewer int64, symbol string) (Listing, error) {
+	ticker, exchange, _ := strings.Cut(symbol, ":")
+	code := ticker + "." + brokerExchanges[exchange]
+	if !codeShape.MatchString(code) {
+		return Listing{}, ErrNotFound
+	}
+	return s.ask(ctx, question{viewer, code})
+}
+
+// ask gives the answer to q, of the last hour when there is one.
+func (s *Service) ask(ctx context.Context, q question) (Listing, error) {
 	a, err := s.answer(ctx, q)
 	if err != nil {
 		return Listing{}, err
@@ -204,11 +240,12 @@ func (s *Service) answer(ctx context.Context, q question) (*answer, error) {
 	// Goes on when this request is gone: the call is spent and another may wait for it.
 	ctx = context.WithoutCancel(ctx)
 	a := &answer{at: now, get: sync.OnceValues(func() (Listing, error) {
-		list, err := s.search(ctx, key, q.isin)
+		text, _, _ := strings.Cut(q.what, ".") // of a code the ticker
+		list, err := s.search(ctx, key, text)
 		if err != nil {
 			return Listing{}, s.failed("lookup", err)
 		}
-		l, ok := Pick(list, q.isin, day(now))
+		l, ok := q.pick(list, day(now))
 		if !ok {
 			return Listing{}, ErrNotFound
 		}

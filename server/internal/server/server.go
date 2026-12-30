@@ -224,6 +224,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/accounts/{id}/trades", s.postTrade)
 	m.HandleFunc("PATCH /api/trades/{id}", s.patchTrade)
 	m.HandleFunc("DELETE /api/trades/{id}", s.deleteTrade)
+	m.HandleFunc("PUT /api/positions/{id}/price", s.putPositionPrice)
 	m.HandleFunc("GET /api/prices/key", s.getPriceKey)
 	m.HandleFunc("PUT /api/prices/key", s.putPriceKey)
 	m.HandleFunc("DELETE /api/prices/key", s.deletePriceKey)

@@ -327,11 +327,14 @@ describe('Rekening · the ETFs of Saxo', () => {
   it('says no percentage when more was sold than Saldo saw bought, and what is missing', async () => {
     await linkedTo([
       fromSaxo('Fonds Min', { quantity: -500000, brokerQuantity: 0, value: 0, own: 0, growth: 0, percentTenths: 0, oversold: '2026-06-02' }),
-      // After unlinking, or bought again: no difference shows it any more.
+      fromSaxo('Fonds Terug', { quantity: 12500000, own: 128000, oversold: '2026-06-02' }),
+      // After unlinking: no difference shows it any more.
       { ...SOLD, value: 0, own: -2000, growth: 2000, percentTenths: 200, oversold: '2026-06-02' },
     ]);
-    expect(rows()[0]).toMatch(/Saldo −0,5groei onbekend$/);
-    expect(rows()[1]).toMatch(/groei \+€ 20,00 · deels onbekend$/);
+    expect(rows()[1]).toMatch(/Saldo −0,5groei onbekend$/);
+    expect(rows()[2]).toMatch(/groei \+€ 20,00 · deels onbekend$/);
+    fireEvent.click(row('Fonds Terug'));
+    expect(text(detail('Fonds Terug'))).not.toMatch(/ingelegd/i);
     fireEvent.click(row('Fonds Verkocht'));
     expect(text(detail('Fonds Verkocht'))).toContain('Op 2 juni 2026 verkocht je meer stuks dan Saldo had. Tot de ontbrekende aankoop erbij staat');
   });

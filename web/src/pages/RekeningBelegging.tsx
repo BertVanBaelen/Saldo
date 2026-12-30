@@ -263,7 +263,8 @@ function PositionRow({ p, today, quiet, onOpen }: { p: Position; today: string; 
                 </dd>
               </div>
             )}
-            {held && (
+            {/* With pieces missing it would move with the price, without any money going in. */}
+            {held && !p.oversold && (
               <div>
                 <dt>{onlyBought ? 'Zelf ingelegd, met kosten' : 'Ingelegd min verkocht, met kosten'}</dt>
                 <dd className="mono">{eur(p.own)}</dd>

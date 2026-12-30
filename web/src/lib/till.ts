@@ -20,6 +20,26 @@ export function receiptFit(view: Pick<ReceiptView, 'totalCents' | 'transactionCe
 /** The lines the user still has to look at: without a category, or with a suggestion ("gelijkaardig") to confirm. A learned line ("geleerd") is done. */
 export const isOpen = (i: ReceiptItem) => i.categoryId === null || i.source === 'gelijkaardig';
 
+/** A line "Vraag AI voor …" would ask about: nothing known, and AI was not asked yet. */
+export const needsAI = (i: ReceiptItem) => i.categoryId === null && !i.aiAsked;
+
+/** A line with the small AI button: AI found nothing, or the suggestion on it is not AI's. */
+export const canAskAgain = (i: ReceiptItem) => isOpen(i) && i.aiCategoryId === null && (i.aiAsked || i.source === 'gelijkaardig');
+
+const setAI = (i: ReceiptItem, from: ReceiptItem): ReceiptItem => ({ ...i, aiCategoryId: from.aiCategoryId, aiAsked: from.aiAsked });
+
+/** The view with AI's answer on its line. Only the AI fields: the user may have picked a category while AI thought. */
+export const withAnswer = (view: ReceiptView, item: ReceiptItem): ReceiptView => ({ ...view, items: view.items.map((i) => (i.id === item.id ? setAI(i, item) : i)) });
+
+/** `next`, a view the server made before an answer that `prev` already shows: that answer stays. */
+export const keepAI = (next: ReceiptView, prev: ReceiptView): ReceiptView => ({
+  ...next,
+  items: next.items.map((i) => {
+    const was = prev.items.find((p) => p.id === i.id);
+    return was?.aiAsked && !i.aiAsked ? setAI(i, was) : i;
+  }),
+});
+
 /** A line the user has settled in this review. */
 export const isSettled = (i: ReceiptItem) => i.categoryId !== null && i.source === 'zelf';
 

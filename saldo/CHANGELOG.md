@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.4
+- Version 1.4.4 (design in docs/superpowers/specs/2026-12-24-saldo-1-4-4-ai-receipt-lines-design.md): **AI for the unknown lines of a till receipt**. **Take a Home Assistant backup before updating**: the update runs one additive migration (0031: two empty columns on the lines of a receipt); no existing value changes, and Saldo also keeps a database copy in `/data/backups` before it migrates. Rolling back means restoring the backup. No option changes, and it works with the Home AI you have.
+- **Vraag AI voor 7 regels.** While you review a receipt, this button asks Home AI about the lines Saldo does not know yet. The answers come in one by one ("AI denkt na… 3 van 7") and you can keep working meanwhile. A line then says "Voorstel van AI: …" with "Gebruik voorstel", or "AI vond geen voorstel." with "↻ AI" to ask again. A line with a "gelijkaardig" category has "↻ AI" too.
+- **A suggestion is not a choice.** It counts only after "Gebruik voorstel", and Saldo remembers the line for your next receipt once you press "Toepassen". Suggestions stay when you close the receipt.
+- **What leaves your network, and only when you tap:** the text of those lines and the shop name (only the words your bank gives for the payment too), never an amount, a discount, the date or the PDF. Until now nothing of a receipt left Saldo. A sentence beside the button says where the text goes, and Meer says that receipt lines go only when you ask; think of that with a receipt of a pharmacy, because the names of what you bought are sent.
+- Each line is one question of Home AI's daily limit (default 300). At the limit the answers that came stay and the button asks the rest tomorrow.
+- Known limits: a shop that prints a name or a short number inside a line sends it along, and a receipt in the name of a friend you paid back sends that name. Not checked: how well a real model places receipt lines, Home Assistant's own time limit on a request, Safari on an iPhone and Firefox.
+
 ## 1.4.3
 - Version 1.4.3 (design in docs/superpowers/specs/2026-12-22-saldo-1-4-3-ask-ai-design.md): **ask AI about one transaction**. No database migration and no new option. It works with the Home AI you have: nothing changes in what Saldo and Home AI say to each other.
 - **What AI did.** An uncategorised transaction without an AI suggestion now says so in its detail: "AI heeft dit nog niet bekeken.", "AI vond geen voorstel (22 dec)." or "AI stelde Boodschappen voor (22 dec).". You see it only while Home AI is on and ready.

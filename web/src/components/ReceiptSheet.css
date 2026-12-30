@@ -12,7 +12,7 @@
 
 /* One line of the receipt, and the rest: the text and its amount, the category under it */
 .rcp-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.rcp-lines:focus { outline: none; }
+.rcp-lines:focus, .rcp-line:focus { outline: none; }
 .rcp-line { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; border-radius: 14px; background: var(--bg); }
 .rcp-line-head { display: flex; align-items: flex-start; gap: 10px; }
 .rcp-line-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
@@ -24,6 +24,23 @@
 .rcp-del { width: 44px; height: 44px; margin: -10px -10px -10px 0; flex: none; border: none; border-radius: 50%; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .rcp-del:disabled { opacity: 0.5; }
 .rcp-cat { font-size: 14px; }
+
+/* AI (1.4.4): the button for every unknown line, and what it said about one; the dashed edge is the offer of the transaction detail */
+.rcp-ask { display: flex; flex-direction: column; gap: 8px; }
+.rcp-ask .btn[aria-disabled="true"], .rcp-ai-btn[aria-disabled="true"] { opacity: 0.6; }
+.rcp-ai { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px 8px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+/* An offer has one button: a long path takes more lines beside it */
+.rcp-ai--offer { flex-wrap: nowrap; padding: 4px 4px 4px 12px; border-radius: 14px; border: 1px dashed var(--green); background: var(--soft); color: var(--greenText); font-size: 14px; }
+.rcp-ai-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.rcp-ai--offer .rcp-ai-text { padding: 6px 0; font-weight: 600; }
+.rcp-ai-btn {
+  flex: none; min-height: 44px; padding: 0 12px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: none; border-radius: 10px;
+  background: var(--surface); color: var(--greenText); font-size: 14px; font-weight: 600;
+}
+.rcp-ai-btn > span { display: flex; }
+.rcp-ai-btn .spin { animation: sSpin 0.9s linear infinite; }
 
 /* The preview of the parts */
 .rcp-groups { display: flex; flex-direction: column; gap: 8px; }

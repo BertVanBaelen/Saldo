@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BertVanBaelen/Saldo/server/internal/ai"
 	"github.com/BertVanBaelen/Saldo/server/internal/apperr"
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 	"github.com/BertVanBaelen/Saldo/server/internal/till"
@@ -49,6 +50,7 @@ func (s *Server) receiptRoutes() {
 	m.HandleFunc("GET /api/transactions/{id}/receipt/file", s.getReceiptFile)
 	m.HandleFunc("PATCH /api/transactions/{id}/receipt/items/{itemId}", s.patchReceiptItem)
 	m.HandleFunc("DELETE /api/transactions/{id}/receipt/items/{itemId}", s.deleteReceiptItem)
+	m.HandleFunc("POST /api/transactions/{id}/receipt/items/{itemId}/ai", s.postReceiptItemAI)
 	m.HandleFunc("PUT /api/transactions/{id}/receipt/rest", s.putReceiptRest)
 	m.HandleFunc("POST /api/transactions/{id}/receipt/apply", s.postReceiptApply)
 }
@@ -331,6 +333,47 @@ func (s *Server) patchReceiptItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+// postReceiptItemAI asks the add-on about one line now (1.4.4) and answers the
+// line with what it said. It takes no body; an empty JSON object is allowed.
+func (s *Server) postReceiptItemAI(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, msgReceiptNotFound)
+	if !ok {
+		return
+	}
+	item, ok := itemID(w, r)
+	if !ok {
+		return
+	}
+	if r.ContentLength != 0 {
+		if err := decodeJSON(w, r, &struct{}{}); err != nil {
+			s.fail(w, r, err, msgReceiptNotFound)
+			return
+		}
+	}
+	u, err := s.store.ReceiptAIUnit(r.Context(), viewerOf(r), id, item)
+	if err != nil {
+		s.fail(w, r, err, msgReceiptNotFound)
+		return
+	}
+	if s.opts.AI == nil {
+		s.aiAskFailed(w, r, ai.ErrOff)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), aiAskTimeout)
+	defer cancel()
+	category, _, err := (&ai.Service{Store: s.store, C: s.opts.AI}).Pick(ctx, u)
+	if err != nil {
+		s.aiAskFailed(w, r, err)
+		return
+	}
+	line, err := s.store.SaveReceiptItemAI(r.Context(), viewerOf(r), id, item, u.Communication, category)
+	if err != nil {
+		s.fail(w, r, err, msgReceiptNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, line)
 }
 
 func (s *Server) deleteReceiptItem(w http.ResponseWriter, r *http.Request) {

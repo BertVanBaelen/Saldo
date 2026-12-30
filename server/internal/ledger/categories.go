@@ -670,6 +670,7 @@ func mergeRows(ctx context.Context, tx *sql.Tx, from, to int64) error {
 		`UPDATE recurring_items SET category_id = ?2 WHERE category_id = ?1`, // clearUnfitItemCategories drops the ones that do not fit
 		`UPDATE category_mappings SET category_id = ?2 WHERE category_id = ?1`,
 		`UPDATE receipt_items SET category_id = ?2 WHERE category_id = ?1`,
+		`UPDATE receipt_items SET ai_category_id = ?2 WHERE ai_category_id = ?1`,
 		`UPDATE receipts SET rest_category_id = ?2 WHERE rest_category_id = ?1`,
 		`UPDATE receipt_mappings SET category_id = ?2 WHERE category_id = ?1`,
 		`UPDATE OR IGNORE category_suggestions SET category_id = ?2 WHERE category_id = ?1`,
@@ -824,6 +825,7 @@ func (s *Store) RemoveCategory(ctx context.Context, actor, id, moveTo int64, now
 			`UPDATE recurring_items SET category_id = ?2 WHERE category_id = ?1`, // clearUnfitItemCategories below drops the ones that do not fit
 			`UPDATE category_mappings SET category_id = ?2 WHERE category_id = ?1`,
 			`UPDATE receipt_items SET category_id = ?2 WHERE category_id = ?1`, // the foreign keys of the receipt tables do the delete path
+			`UPDATE receipt_items SET ai_category_id = ?2 WHERE ai_category_id = ?1`,
 			`UPDATE receipts SET rest_category_id = ?2 WHERE rest_category_id = ?1`,
 			`UPDATE receipt_mappings SET category_id = ?2 WHERE category_id = ?1`,
 		}

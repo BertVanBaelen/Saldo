@@ -2,7 +2,7 @@
 
 **After this version you can** open an uncategorised transaction and see whether AI looked at it and what it found, and ask it now with one button, also when Saldo already suggests a category itself.
 
-Status: **built** on branch `v1.4.3-ask-ai` (24 December 2026, version 1.4.3 set); it releases when merged to `main` after the owner's say-so.
+Status: **built** (24 December 2026) and merged to `main` as PR #47 (30 December 2026), version 1.4.3.
 
 Design: [2026-12-22-saldo-1-4-3-ask-ai-design.md](../../docs/superpowers/specs/2026-12-22-saldo-1-4-3-ask-ai-design.md). Plan: [2026-12-22-saldo-1-4-3-ask-ai.md](../../docs/superpowers/plans/2026-12-22-saldo-1-4-3-ask-ai.md).
 

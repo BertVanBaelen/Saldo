@@ -40,7 +40,7 @@ describe('Meer · Categoriesuggesties', () => {
     const api = stubApi({ aiStatus: on });
     renderAt('/meer');
     const row = await (await page()).findByRole('link', { name: /^Categoriesuggesties/ });
-    expect(row.querySelector('.mr-row-sub')?.textContent).toBe('via Google Gemini · namen en mededelingen worden naar die dienst gestuurd');
+    expect(row.querySelector('.mr-row-sub')?.textContent).toBe('via Google Gemini · namen en mededelingen worden naar die dienst gestuurd, kassabonregels alleen als je het vraagt');
     expect(row.querySelector('.mr-row-name')?.textContent).toBe('Categoriesuggesties');
     expect(row.getAttribute('href')).toBe('/categorieen?tab=suggesties');
     // Between Categorieën en regels and Importeren.
@@ -67,7 +67,7 @@ describe('Meer · Categoriesuggesties', () => {
     stubApi({ aiStatus: { ...on, provider } });
     renderAt('/meer');
     const row = await (await page()).findByRole('link', { name: /^Categoriesuggesties/ });
-    expect(row.querySelector('.mr-row-sub')?.textContent).toBe('via ' + label + ' · namen en mededelingen worden naar die dienst gestuurd');
+    expect(row.querySelector('.mr-row-sub')?.textContent).toBe('via ' + label + ' · namen en mededelingen worden naar die dienst gestuurd, kassabonregels alleen als je het vraagt');
   });
 
   it('is not there when the add-on is off', async () => {

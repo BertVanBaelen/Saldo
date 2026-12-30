@@ -6,6 +6,7 @@ import { useApp } from '../app/AppContext';
 import { Icon, type IconName } from '../components/Icon';
 import { ROLE_LABEL } from '../components/Shell';
 import { AsyncButton, delay, useTitle } from '../components/ui';
+import { AI_PROVIDER } from '../lib/ai';
 import { api, errorMessage, leave } from '../lib/api';
 import type { AIStatus, Account, Connection, Theme } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
@@ -54,14 +55,11 @@ function accountsSub(list: Account[] | undefined): string {
   return list.length + (list.length === 1 ? ' rekening' : ' rekeningen') + ' · buffer en kleur';
 }
 
-/** home-ai's `provider` as the household reads it; any other text is shown as it is. */
-const AI_PROVIDER: Record<string, string> = { gemini: 'Google Gemini', openai: 'OpenAI', custom: 'eigen server', local: 'lokaal model' };
-
-/** "via Google Gemini · namen en mededelingen worden naar die dienst gestuurd", or "via lokaal model · blijft op je eigen netwerk". */
+/** "via Google Gemini · namen en mededelingen worden naar die dienst gestuurd, …", or "via lokaal model · blijft op je eigen netwerk". */
 function aiSub(st: AIStatus): string {
   const provider = st.provider ?? 'AI';
   // Unknown counts as leaving: the cautious wording.
-  return 'via ' + (AI_PROVIDER[provider] ?? provider) + ' · ' + (st.leavesNetwork === false ? 'blijft op je eigen netwerk' : 'namen en mededelingen worden naar die dienst gestuurd');
+  return 'via ' + (AI_PROVIDER[provider] ?? provider) + ' · ' + (st.leavesNetwork === false ? 'blijft op je eigen netwerk' : 'namen en mededelingen worden naar die dienst gestuurd, kassabonregels alleen als je het vraagt');
 }
 
 /** No successful sync for this long: "Synchronisatie gestopt", as the server's alert and mail. */

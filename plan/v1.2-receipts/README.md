@@ -2,6 +2,8 @@
 
 **After this version you can** upload a PDF receipt on a transaction, extract its selectable text on the Home Assistant server, read and categorise its line items, match them to a bank transaction, and apply the confirmed category totals as a normal Saldo split. Saldo first uses exact/user-learned product rules; only unknown lines go to a small local language model. A low-confidence line is resolved by the user and teaches the local list for next time.
 
+> **Changed on 24 December 2026.** RECEIPT-5 is delivered in [1.4.4](../v1.4.4-ai-receipt-lines/README.md), through Home AI instead of a local model of its own. The promise below that receipt lines never go to an AI service no longer holds for the text of the lines the owner asks about with a tap; with a cloud provider in Home AI that text leaves the house. The PDF, the amounts and the learned list still stay on the server.
+
 ## Revised scope (10 December 2026): learned list first, model later
 
 After the brainstorm of 10 December the user chose **approach A**: this version ships **without any model**. Every line is matched against a per-user learned list (exact, then similar, then "ask the user once"; every explicit choice is remembered), and the user reviews the result before it becomes a split. The model of RECEIPT-5 is **deferred** to a later version, to be decided after a month of real use (the home server has no GPU, and "most things bought are the same as usual"). The seam for it is small and written down: a `source` value `model` and a probability column, added by a later migration, and one nil-able function in the matching step.

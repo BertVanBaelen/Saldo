@@ -114,25 +114,34 @@ func TestReadPages(t *testing.T) {
 		"elsewhere": {302, body()}, "no content": {204, ""}, "another good status": {201, body()}, "no JSON": {200, "<p>geheim</p>"}, "nothing": {200, ""},
 		"something else": {200, `{"Data":{}}`}, "null": {200, "null"}, "a bare list": {200, `[]`}, "text": {200, `"geheim"`},
 		"a message": {200, `{"Message":"geheim"}`}, "a message with an empty list": {200, `{"Data":null,"ErrorCode":"geheim"}`}, "a message and no list": {200, `{"__count":0,"ErrorCode":"geheim"}`},
+		"rows it does not give": {200, `{"__count":3}`}, "rows, and an empty list": {200, `{"Data":null,"__next":null,"__count":3,"MaxRows":100}`},
+		"more to come": {200, `{"__next":"https://geheim.example.com/x"}`}, "more to come, and an empty list": {200, `{"Data":null,"__count":0,"__next":"https://geheim.example.com/x"}`},
 		"cut off": {200, `{"Data":[` + trade(1)}, "too large": {200, body(`"` + strings.Repeat("x", 1<<20) + `"`)},
 	} {
 		for page := 1; page <= 2; page++ {
-			r := newReads(t, func(n int, address string) (int, string) {
+			answer := func(n int, address string) (int, string) {
 				if n == page {
 					return bad.status, bad.body
 				}
 				return three(n, address)
-			})
+			}
+			r := newReads(t, answer)
 			list, err := r.api.Trades(ctx, r.session, clientKey, "2025-11-19", "2026-11-18")
 			if list != nil || !errors.Is(err, ErrOffline) || len(r.asked) != page {
 				t.Errorf("%s on page %d: %d rows, %v, asked %d", name, page, len(list), err, len(r.asked))
+			}
+			noLeak(t, err)
+			r = newReads(t, answer)
+			held, err := r.api.Positions(ctx, r.session)
+			if held != nil || !errors.Is(err, ErrOffline) || len(r.asked) != page {
+				t.Errorf("positions, %s on page %d: %d rows, %v, asked %d", name, page, len(held), err, len(r.asked))
 			}
 			noLeak(t, err)
 		}
 	}
 
 	// Without anything to tell, Saxo may leave the list out: no rows, on any page of both lists.
-	for _, none := range []string{`{}`, `{"Data":null}`, `{"Data":[]}`, `{"__count":0,"MaxRows":100}`, `{"Data":null,"__next":null,"__count":0}`, ` {"MaxRows": 100}`} {
+	for _, none := range []string{`{}`, `{"Data":null}`, `{"Data":[]}`, `{"__count":0,"MaxRows":100}`, `{"Data":null,"__next":null,"__count":0}`, `{"__next":"","__count":null}`, ` {"MaxRows": 100}`} {
 		for page := 1; page <= 2; page++ {
 			answer := func(n int, address string) (int, string) {
 				if n == page {

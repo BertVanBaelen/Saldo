@@ -337,11 +337,12 @@ func (in *instrument) settle(from, begins string, first bool, reported map[strin
 // short reports whether there is evidence that the history does not go back to the
 // first purchase: an open row from before it, or a sale first. Too few pieces alone are
 // none: that can be a split, and a "Beginstand" would make a loss of it. Nor is there one
-// with signs of a split since: a trade for nothing, or more pieces open from the days of
-// the history than were bought in them. Its pieces and its price are then of two sizes.
+// with signs of a split since: a trade for nothing, or pieces open from the days of the
+// history that are more than were bought in them, or fewer than that less what was sold.
+// Its pieces and its price are then of two sizes.
 func (in *instrument) short(begins string) bool {
 	old, saleFirst := false, len(in.report) > 0
-	var held, bought int64
+	var held, bought, sold int64
 	for _, p := range in.open {
 		if p.Opened < begins {
 			old = true
@@ -356,9 +357,11 @@ func (in *instrument) short(begins string) bool {
 		if t.Kind == "buy" {
 			bought += t.Quantity
 			saleFirst = saleFirst && t.Date != in.report[0].Date
+		} else {
+			sold += t.Quantity
 		}
 	}
-	return held <= bought && (old || saleFirst)
+	return bought-sold <= held && held <= bought && (old || saleFirst)
 }
 
 // openingPrice is what a piece of a "Beginstand" was worth on its day: the last

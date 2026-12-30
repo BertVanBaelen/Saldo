@@ -399,6 +399,17 @@ func TestBrokerOpening(t *testing.T) {
 			"11/Etf 101 | buy 2026-02-10 2 90000", 0},
 		"on the first day of the history": {rows(buy("T1", "2026-01-05", 2, 90000)), []ledger.BrokerPosition{open(etf, "2019-05-06", 100), open(etf, "2026-01-05", 20)},
 			"11/Etf 120 | buy 2026-01-05 2 90000", 0},
+		// 1000 old ones and 20 bought, then one for ten: 100 and 2
+		"one for ten": {rows(buy("T1", "2026-02-10", 20, 20000)), []ledger.BrokerPosition{open(etf, "2019-05-06", 100), open(etf, "2026-02-10", 2)},
+			"11/Etf 102 | buy 2026-02-10 20 20000", 0},
+		// No signs of one: what is open lies between bought less sold and bought. There were
+		// 100 old ones each time.
+		"old ones sold": {rows(sell("T1", "2026-02-10", 40, 40000), buy("T2", "2026-03-10", 50, 50000)), []ledger.BrokerPosition{open(etf, "2019-05-06", 60), open(etf, "2026-03-10", 50)},
+			"11/Etf 110 | opening 2026-01-05 100 100000 | sell 2026-02-10 40 40000 | buy 2026-03-10 50 50000", 0},
+		"new ones sold": {rows(buy("T1", "2026-02-10", 50, 50000), sell("T2", "2026-03-10", 40, 40000)), []ledger.BrokerPosition{open(etf, "2019-05-06", 100), open(etf, "2026-02-10", 10)},
+			"11/Etf 110 | opening 2026-01-05 100 100000 | buy 2026-02-10 50 50000 | sell 2026-03-10 40 40000", 0},
+		"more sold than bought": {rows(buy("T1", "2026-02-10", 20, 20000), sell("T2", "2026-03-10", 70, 70000)), []ledger.BrokerPosition{open(etf, "2019-05-06", 50)},
+			"11/Etf 50 | opening 2026-01-05 100 100000 | buy 2026-02-10 20 20000 | sell 2026-03-10 70 70000", 0},
 		"a row that cannot be used": {rows(row("TransferIn", "T1", etf, "2026-02-10", 100, 0)), []ledger.BrokerPosition{open(etf, "2024-05-06", 100)},
 			"11/Etf 100", 0},
 	} {
@@ -666,7 +677,7 @@ func TestBrokerSoldForNothing(t *testing.T) {
 	}
 }
 
-// Both splits without a "Beginstand" (TestBrokerOpening), with a price: what the account
+// Splits without a "Beginstand" (TestBrokerOpening), with a price: what the account
 // shows then, and after the owner says what the old pieces cost.
 func TestBrokerSplitBeforeLinking(t *testing.T) {
 	for what, c := range map[string]struct {
@@ -680,6 +691,8 @@ func TestBrokerSplitBeforeLinking(t *testing.T) {
 		"free pieces": {row("buy", "T1", etf, "2026-05-04", 90, 0), open(etf, "2026-05-04", 90), 1600000, 1440000, 0, 10, 900000, 1600000, 700000},
 		// 2 x € 45 = € 90, bought for € 900, and 118 missing; the old ones cost € 4.500: 120 x 45 - 900 - 4.500 = 0
 		"ten for one": {row("buy", "T1", etf, "2026-02-10", 2, 90000), open(etf, "2026-02-10", 20), 450000, 9000, 90000, 118, 450000, 540000, 0},
+		// 20 x € 100 = € 2.000, bought for € 200, and 82 missing; the old ones cost € 10.000: 102 x 100 - 200 - 10.000 = 0
+		"one for ten": {row("buy", "T1", etf, "2026-02-10", 20, 20000), open(etf, "2026-02-10", 2), 1000000, 200000, 20000, 82, 1000000, 1020000, 0},
 	} {
 		f := newBroker(t)
 		old := open(etf, "2019-05-06", 100)

@@ -84,8 +84,8 @@ type page struct {
 }
 
 // UnmarshalJSON takes an answer without Data as an empty list, but only when nothing in
-// it says that it is something else: whether Saxo leaves Data out of a year without
-// trades is not known.
+// it says that it is something else, or that there are rows: whether Saxo leaves Data
+// out of a year without trades is not known.
 func (p *page) UnmarshalJSON(raw []byte) error {
 	type plain page
 	if err := json.Unmarshal(raw, (*plain)(p)); err != nil || p.Data != nil {
@@ -93,11 +93,15 @@ func (p *page) UnmarshalJSON(raw []byte) error {
 	}
 	var rest map[string]json.RawMessage
 	err := json.Unmarshal(raw, &rest)
+	count := string(rest["__count"])
 	for _, name := range []string{"Data", "__next", "__count", "MaxRows"} {
 		delete(rest, name)
 	}
 	if err != nil || rest == nil || len(rest) > 0 { // nil is null
 		return errors.New("no list")
+	}
+	if p.Next != "" || count != "" && count != "null" && count != "0" {
+		return errors.New("rows, and no list")
 	}
 	return nil
 }

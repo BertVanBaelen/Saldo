@@ -2,7 +2,7 @@
 
 **After this version you can** get a suggestion from AI for every line of a till receipt that Saldo does not know, with one tap per receipt.
 
-Status: **built** on branch `v1.4.4-ai-receipt-lines` (24 December 2026, version 1.4.4 set), cut from `v1.4.3-ask-ai`. It releases when merged to `main` after the owner's say-so, after 1.4.3 and after the trial below.
+Status: **built** (24 December 2026) and merged to `main` as PR #48 (30 December 2026), version 1.4.4, without the trial below.
 
 Design: [2026-12-24-saldo-1-4-4-ai-receipt-lines-design.md](../../docs/superpowers/specs/2026-12-24-saldo-1-4-4-ai-receipt-lines-design.md). Plan: [2026-12-24-saldo-1-4-4-ai-receipt-lines.md](../../docs/superpowers/plans/2026-12-24-saldo-1-4-4-ai-receipt-lines.md).
 
@@ -27,8 +27,8 @@ The six decisions of the design, and these, made while building:
 | D4 | Why a round of questions stopped shows beside the button (or on the line of ↻ AI): with a long receipt the sheet's own error line is off screen. |
 | D5 | The sentence that says where the text goes stays as long as a line can be asked, also only with its own ↻ AI, and the line on Meer names the receipt lines too. |
 
-## Trial with a real model (open)
-Twenty invented lines go to the owner's provider before this version is released. Pass: at least 14 right and at most 3 wrong. Not passed: Home AI needs a profile for receipt lines first (its instruction speaks of a bank transaction). Result: not run yet.
+## Trial with a real model (not done)
+Twenty invented lines were to go to the owner's provider before the release. Pass: at least 14 right and at most 3 wrong. On 30 December the owner chose to release without it and to judge the suggestions on their own receipts: nothing is applied before they confirm it. When the suggestions disappoint, Home AI needs a profile for receipt lines (its instruction speaks of a bank transaction).
 
 ## Known and left
 1. What a shop prints inside a line goes along: a cashier's name, a number of fewer than six digits. A receipt in the name of a friend you paid back sends that name: the bank gives it too.

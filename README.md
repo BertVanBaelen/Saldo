@@ -51,7 +51,7 @@ Every concept and screen file starts with a header line: analysis sections, data
 | [1.0 Release](plan/v1.0-release/README.md) | run it with a full security review, tested backups and an export | 3 S · 1 M | ready as 1.0.0, releases when merged to main |
 | [1.1 Receivables, Throw Deck and monthly budget extras](plan/v1.1-receivables-and-planning/README.md) | track repayments for money advanced to others, categorise transactions quickly, and plan an extra budget for one month | remaining work to size | budget extras implemented locally, not released; other features in analysis |
 | [1.2 Local receipts](plan/v1.2-receipts/README.md) | attach PDF receipts, categorise their lines locally and confirm them as transaction splits | 1 S · 4 M · 1 L | planned; moved from 1.1 on 8 Dec 2026 |
-| [2.0 Savings and investments](plan/v2.0-investments/README.md) | see what you save and invest and how much of it is growth, with a closing price every night for ETFs and shares | 3 S · 5 M · 1 L | in progress: savings, funds and ETFs built, the link with Saxo and the release to do |
+| [2.0 Savings and investments](plan/v2.0-investments/README.md) | see what you save and invest and how much of it is growth, with a closing price every night for ETFs and shares | 3 S · 5 M · 1 L | in progress: savings, funds, ETFs and the link with Saxo built; a real Saxo account and the release to do |
 
 S = a few days of focused work, M = about a week, L = two weeks or more. The order, the release policy and every feature are in [plan/README.md](plan/README.md).
 

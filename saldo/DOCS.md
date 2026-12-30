@@ -67,7 +67,7 @@ Add an account under **Rekeningen → Rekening toevoegen → Handmatige rekening
 For a pension fund, or anything Saldo finds no price for. Type its value today and what you put in until now ("Zelf ingelegd"), then use "Waarde bijwerken" whenever you get a new statement. Leave "Zelf ingelegd" empty when you do not know it: the growth is then "groei onbekend".
 
 ### ETFs and shares
-Type each purchase and sale once: the ISIN, the date, the number of pieces, the price and the costs (with the stock-exchange tax). Saldo fetches the closing price every night and shows what every position is worth and earned since you bought it. Costs count as money you put in.
+Type each purchase and sale once (with an account at Saxo they can come in by themselves, see "Saxo" below): the ISIN, the date, the number of pieces, the price and the costs (with the stock-exchange tax). Saldo fetches the closing price every night and shows what every position is worth and earned since you bought it. Costs count as money you put in.
 
 It works by ISIN and with prices in euro only. When Saldo says "Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde.", add a second account with "Totale waarde" for it. Saldo does not know dividends paid out in cash or crypto, cannot read purchases from a file, and an investment cannot be shared.
 
@@ -93,17 +93,52 @@ Everyone who uses Saldo needs their own key: the terms of EODHD forbid sharing o
 
 **The profit in Saldo is not your taxable gain** (*de winst in Saldo is niet je belastbare meerwaarde*). The tax rules count it in their own way, so take the figures for a tax return from your bank or broker.
 
-### What leaves your network
-Only for someone who saved a key, and only to `eodhd.com` over https: that key, the ISIN, ticker or exchange code of each ETF or share, and your server's internet address. So EODHD can see which ones belong to your key. **Never** how many pieces you have, an amount, a date of purchase, an account or a name. Savings accounts and funds kept by their total value ask nothing of anyone.
+### Saxo
+With an investment account at Saxo your purchases and sales come in by themselves, every night after 04:00. **Saldo can only read there: it never buys or sells anything.** You sign in on Saxo's own page, so Saldo never sees your password. Everyone links their own account, with an app of their own at Saxo: a key and a secret by which Saxo knows your Saldo.
 
-Not checked yet: a whole night with a real key on a real Home Assistant server.
+**Before you start.** The app is free. You must be a client of Saxo itself, not through another firm, with money on the account. Saldo needs its `public_url` (see "Public access"), and a key for prices as above, because Saxo gives no prices. Do it without a VPN: Saxo may refuse one.
+
+**Request the app at Saxo.** Saxo wants a round in its test environment (SIM) first. Its pages are in English and a button may have another name by now.
+1. Make a free [test account](https://www.developer.saxo/accounts/sim/signup). Your normal sign-in does not work there.
+2. Open [the page with your apps](https://www.developer.saxo/openapi/appmanagement) and make an app. Grant type: **Code**. Trading: **off**. Redirect URL: the address that stands in Saldo under Instellingen → Saxo, `<public_url>/instellingen/saxo/terug`, on one line and without a slash at the end.
+3. On the same page open **Live Apps**, connect your real account and press **Request LIVE app**. Fill in the same. Trading off cannot be changed later, so this app can never place an order.
+4. The page of the live app must say **NOT enabled for trading**. If it does not, do not use that app.
+
+**Link it in Saldo.**
+1. Open Instellingen → Saxo and paste the App Key and the App Secret of the **live** app; those of the test app are different and do not work. "Opslaan en testen" asks Saxo whether it knows them. Saldo stores them encrypted and never shows them again.
+2. Press "Aanmelden bij Saxo" and sign in there. Back in Saldo your purchases and sales come in, the first time in at most a few minutes, on a new account "Saxo".
+3. Open that account and press "Koers kiezen" once for each ETF or share. Saldo proposes a price where it can; compare the name and the exchange with Saxo. Otherwise type the ISIN. Until then it counts for what you paid, without growth.
+
+**What comes in.** Purchases and sales of shares, ETFs and funds, for the amount in euro that Saxo booked: costs and stock-exchange tax are in it, also for a purchase in dollars. Did you pay costs apart? Tap the purchase and add them. Everything else stands under "Niet overgenomen", by name. Saxo makes its list once a day, so a purchase can come a day later, and after a sale you can see a difference for a day.
+
+| Message | What it means, and what to do |
+|---|---|
+| "Saxo telt 25 stuks, Saldo 10" | Saxo has another number of pieces, for instance after a split or when you moved pieces from another broker. Saldo changes nothing by itself: press "Verschil toevoegen" and say what it was. You can delete that line again. |
+| "Beginstand … geschat" | What Saxo passes on does not go back to your first purchase. Saldo puts the older pieces on one line with an estimate. Press "Betaald bedrag invullen" and type what you really paid; without it your growth since the beginning is an estimate too. |
+| "Saxo vraagt om je opnieuw aan te melden" | The session ended. Nothing is lost: after signing in Saldo fetches what you missed. |
+| "Saxo was niet bereikbaar" | Saldo tries again by itself. Saxo does maintenance at weekends. |
+| "Dit is de sleutel van je testapp. …" | Copy the key and the secret of the live app instead. |
+| "Saxo kent deze sleutel niet. …" | Copy the App Key again. For a live app that was approved: try again after the weekend. |
+
+**Staying signed in.** A session at Saxo lasts about an hour and Saldo renews it every 10 minutes. When the add-on is off for longer, or Saxo cannot be reached for that long, you sign in again.
+
+**A split from before what Saxo passes on** can make your own money and growth wrong without a message. Compare the pieces and the amount of each ETF with Saxo once, after linking.
+
+**Stopping.** "Ontkoppelen" wipes your key, secret and session from Saldo; the account stays, and from then on you type new purchases yourself. Linking again goes on with the same account, and Saldo asks before it replaces what you typed. Deleting the account removes the link too. At Saxo you withdraw the access of the app in the trading platform: Account → Other → Application Access → Remove.
+
+### What leaves your network
+Savings accounts and funds kept by their total value ask nothing of anyone. The rest goes over https, and only for someone who saved a key:
+- **To EODHD** (`eodhd.com`): your key for prices, the ISIN, ticker or exchange code of each ETF or share, and your server's internet address. So EODHD can see which ones belong to your key. **Never** how many pieces you have, an amount, a date of purchase, an account or a name.
+- **To Saxo** (`logonvalidation.net` and `gateway.saxobank.com`), when you link it: your App Key and App Secret, the session, the address of your Saldo, your client number at Saxo and the period Saldo asks about, and your server's internet address. A key that Saxo does not know is also tried in its test environment, without the secret. Nothing of what else is in Saldo: no other account, transaction or ETF.
+
+Not checked yet: a whole night with a real key for prices, and the link with a real account at Saxo, on a real Home Assistant server.
 
 ## Export of your data
 Instellingen → Gegevens downloads your own data: choose what to include (accounts and balances, transactions, categories, rules, recurring items, planned items, budgets, receivables) and a format. **CSV** is a zip with one file per kind of data, with `;` as separator, which opens correctly in a Belgian Excel; **JSON** is one file. It holds only the accounts you can see, with IBANs masked as in the app. The part "Rekeningen en saldi" also has the saldo history of manual accounts with what you put in yourself, and your positions, purchases and sales.
 
 All numbers are whole, in the CSV too: an amount is in cents, a price per piece in hundredths of a cent (€ 104,25 is `1042500`) and a number of pieces in millionths (57,5 pieces is `57500000`).
 
-It does not hold the closing prices, your sign-in data, your devices, push subscriptions, the Enable Banking key, the key for prices or the files you imported. Each export is written to Saldo's audit log (what was exported, never the content).
+It does not hold the closing prices, your sign-in data, your devices, push subscriptions, the Enable Banking key, the key for prices, your key, secret and session at Saxo, or the files you imported. Each export is written to Saldo's audit log (what was exported, never the content).
 
 ## AI category suggestions (optional)
 Saldo can suggest a category for a counterparty it has not seen before: one with no rule and no earlier choices to learn from. A second add-on, **Home AI**, does the asking. Home AI is a separate add-on in a separate repository, `https://github.com/BertVanBaelen/home-ai`, not part of this one: it passes the question to the AI provider **you** choose (Gemini, OpenAI or any OpenAI-compatible server, also one on your own network). It is optional and **off by default**: while `ai_secret` is empty Saldo does not contact it and logs nothing about it. Saldo itself never holds an AI key or the address of a provider: it only knows a secret and the host name of Home AI, and it does not check what `ai_host` names, so type it with care: whatever host it names receives the secret and the masked questions.
@@ -161,7 +196,7 @@ Known limits: the host name Home AI shows and the **Configuration** tab's list o
 ## Backups and recovery
 Home Assistant backs up Saldo with the add-on stopped (a cold backup), so the database is never copied mid-write. Everything Saldo keeps is in the add-on's `/data` folder, and so in that backup:
 - `saldo.db`, the database;
-- `secret.key`, the key that encrypts your bank credentials and everyone's key for prices. It sits in the same backup as the database, so **encrypt your Home Assistant backups**: only an encrypted backup keeps both safe;
+- `secret.key`, the key that encrypts your bank credentials, everyone's key for prices and everyone's link with Saxo. It sits in the same backup as the database, so **encrypt your Home Assistant backups**: only an encrypted backup keeps both safe;
 - `options.json`, the add-on options as Home Assistant wrote them;
 - `backups/`, the last five copies of the database that Saldo made before an update changed it.
 
@@ -172,12 +207,12 @@ Do this once, on a test system (a second Home Assistant, a virtual machine or a 
 3. It starts: the **Log** tab says Saldo is listening and shows no error.
 4. You can sign in: the code arrives by e-mail.
 5. Your rows show: Rekeningen and Transacties list your accounts and transactions.
-6. The Enable Banking key is there: Instellingen → Enable Banking shows your app as set up, not "Nog niet ingesteld". The same for Instellingen → Koersen, when you use it.
+6. The Enable Banking key is there: Instellingen → Enable Banking shows your app as set up, not "Nog niet ingesteld". The same for Instellingen → Koersen, when you use it. Instellingen → Saxo, when you use it, shows "Aangemeld" or "Meld je opnieuw aan", not "Nog niet ingesteld". A copy restored within the hour can take over your session at Saxo; your own Saldo then asks you to sign in again.
 7. A sync runs: Bankkoppelingen → Nu synchroniseren finishes without an error.
 8. Remove the test copy. It has your `public_url`, your mail settings and your bank link, so it can send e-mail and ask your bank for data.
 
 ### When something is lost
-- **The key.** A database restored without `secret.key` cannot open the stored bank key: store the Enable Banking key again under Instellingen and re-authorise the link at Bankkoppelingen. The keys for prices cannot be opened either: everyone fills in their own again under Instellingen → Koersen.
+- **The key.** A database restored without `secret.key` cannot open the stored bank key: store the Enable Banking key again under Instellingen and re-authorise the link at Bankkoppelingen. The keys for prices cannot be opened either: everyone fills in their own again under Instellingen → Koersen. The same for Saxo: fill in the App Key and App Secret again under Instellingen → Saxo and sign in.
 - **Lapsed consents.** A bank consent lasts up to 180 days. After a restore from an old backup or a long stop it may have ended: re-authorise under Bankkoppelingen. A bank only returns so much history; if Saldo was off for longer than that, fill the gap with the CSV import (Profiel en beheer → Importeren).
 - **Locked out as the only admin.** See "Admin recovery" under "Public access".
 

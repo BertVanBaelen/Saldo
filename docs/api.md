@@ -1488,7 +1488,7 @@ These errors are the same on every route:
 | `503 unavailable` | "Saxo is nu niet bereikbaar. Probeer het later opnieuw." | no connection, too slow (15 seconds, 8 for a session), an unusable answer, or Saldo is stopping |
 | `503 unavailable` | "Vul eerst het publieke adres (public_url) in bij de add-on." | `PUT` and `login` without `public_url` |
 | `503 unavailable` | "De koppeling met Saxo is nog niet beschikbaar." | the server runs without it |
-| `400 invalid` | "Niet beschikbaar in de demo." | `PUT`, `DELETE` and `login` in demo mode, which has no link and sends nothing |
+| `400 invalid` | "Niet beschikbaar in de demo." | `PUT` and `DELETE` in demo mode, which has a key of its own |
 
 #### `GET`, `PUT` and `DELETE /api/broker/saxo`
 `GET` answers the viewer's own link:
@@ -1522,7 +1522,7 @@ These errors are the same on every route:
 `DELETE` unlinks: it wipes the key, the secret and the session and keeps the account with its purchases and sales (their `brokerQuantity` becomes `null`); `204`, also when there was no link. A renewal under way ends first, so this can take some seconds; it is done, and in the audit log, also when the browser does not wait for it. A sign-in that was under way no longer works. Audit event `broker_link_removed`.
 
 #### `POST /api/broker/saxo/login`
-No body, or `{"replaceTyped": true}`. Answers `200 {"url": "https://…"}`, Saxo's sign-in page, with a random `state` that is kept as that of a bank link: for this viewer only, once, within 15 minutes, gone after a restart. `400 invalid` "Vul eerst de App Key en het App Secret van je Saxo-app in bij Instellingen." without a key. Limit: 10 per user per hour.
+No body, or `{"replaceTyped": true}`. Answers `200 {"url": "https://…"}`, Saxo's sign-in page, with a random `state` that is kept as that of a bank link: for this viewer only, once, within 15 minutes, gone after a restart. In demo mode it is the page to return to itself, with `code=demo`: nothing leaves, and the purchases are invented. `400 invalid` "Vul eerst de App Key en het App Secret van je Saxo-app in bij Instellingen." without a key. Limit: 10 per user per hour.
 
 When the user typed purchases or sales on the account while there was no link, the first good fetch replaces them. So without `replaceTyped` the answer is `409 typed_trades` "Op deze rekening staan 3 aankopen die je zelf intikte. Saxo vervangt ze." ("staat 1 aankoop" for one; sales count too). Nothing is removed by the yes itself, nor by a fetch that fails; until a good one, every new `login` asks again.
 

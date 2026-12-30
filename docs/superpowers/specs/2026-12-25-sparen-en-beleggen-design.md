@@ -164,10 +164,11 @@ Writing needs Bewerken, as for every account. Every route gets its rows in the p
 - The missing pieces (held now, or sold later without a purchase) become one line "Beginstand" on the first day of the history, at the closing price of that day, or without one at the price of the first trade after it. So growth counts from that day, and nothing from before is claimed.
 - The owner can type what they really paid. The gain from before then counts in "Alles" only, as for a fund.
 - Trades from before that day are never added afterwards: "Beginstand" already holds them.
+- Only when it is sure that the history is too short, and never with signs of a split: the pieces would agree while the amount is wrong. Then it is a difference, which the owner settles.
 
 **When the quantities differ**
 - After every fetch Saldo compares with the positions at Saxo. A difference is shown ("Saxo telt 120 stuks, Saldo 60") and never repaired by itself.
-- "Verschil toevoegen" makes a line for it: at € 0 for a split or free shares, or with what the owner paid for shares moved in from elsewhere. That line, the costs and what was paid for a "Beginstand" are the only things that can be typed on this account.
+- "Verschil toevoegen" makes a line for it: at € 0 for a split or free shares, or with what the owner paid for shares moved in from elsewhere. What was paid is not what they were worth: the line takes the price of its day, and the gain from before counts in "Alles" only. That line, the costs and what was paid for a "Beginstand" are the only things that can be typed on this account.
 
 **Rules**
 - Linking makes a new account, "Saxo": an investment per ETF or share like any other, with a row in `broker_links` (`accounts.source` allows only bank and manual, and stays manual). It does not merge with an account typed before.

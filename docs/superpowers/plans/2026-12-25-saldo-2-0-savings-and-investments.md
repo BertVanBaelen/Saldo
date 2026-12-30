@@ -395,7 +395,7 @@ func TestTyped(t *testing.T) {
         amount INTEGER NOT NULL CHECK (amount >= 0),    -- cents in euro, without costs
         costs INTEGER NOT NULL DEFAULT 0 CHECK (costs >= 0),
         origin TEXT NOT NULL DEFAULT 'typed' CHECK (origin IN ('typed', 'saxo', 'opening', 'difference')),
-        costs_typed INTEGER NOT NULL DEFAULT 0, amount_typed INTEGER NOT NULL DEFAULT 0,
+        amount_typed INTEGER NOT NULL DEFAULT 0,
         broker_ref TEXT,
         UNIQUE (position_id, broker_ref)
     );
@@ -565,7 +565,7 @@ func TestTyped(t *testing.T) {
   - `PUT /api/positions/{id}/price` (`{isin}`, or `{}` to accept the proposal); `GET /api/prices/lookup?position=` gives the proposal, or `404`.
   - On the Saxo account `POST …/trades` takes only `{positionId, date, amount}` and makes the line for the present difference; `PATCH /api/trades/{id}` takes only `costs`, and `amount` for the lines "Beginstand" and "Verschil".
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - First fetch: one account "Saxo" of type investment, tracking `positions`, source `manual`; a position per ETF; buying 10 for a booked € 918,37 in dollars gives own money 91837.
   - The same fetch twice changes nothing. Inside the week of overlap a changed amount is taken over and a trade that is gone is removed; typed costs stay; outside it nothing changes.
   - History too short: 200 held and 100 bought in it gives "Beginstand" of 100 on `history_from`; bought before and since sold completely gives one too, so no sale is refused; a trade from before `history_from` in a later fetch is ignored.
@@ -575,14 +575,36 @@ func TestTyped(t *testing.T) {
   - An option is skipped and its name is in `skipped`; the same ETF on two exchanges is two positions.
   - After weeks signed out, a fetch asks from the last successful one, minus 7 days. A fetch that fails halfway leaves the account as it was and `last_fetch` too.
   - Linking again after unlinking uses the same account; with typed trades on it `Login` is `409` "Op deze rekening staan 3 aankopen die je zelf intikte. Saxo vervangt ze." until `replaceTyped` is true. Between the two, purchases can be typed on it. Deleting the account deletes the link.
-- [ ] **Step 2: Run** `cd server && go test ./internal/saxo ./internal/ledger -run 'TestFetch|TestBroker|TestDifference|TestRelink' -count=1`. Expected: FAIL.
-- [ ] **Step 3: Implement.** `history_from` is the date of the oldest trade of the first fetch, or that day itself without trades. The size of "Beginstand" is the larger of (held now − bought + sold) and the deepest shortage on any day, made once, at the first fetch. The proposal searches the price service by Saxo's ticker and takes a listing in euro on the matching exchange; the map of exchanges and the list of types come from the trial's table (g). The nightly round uses the hour and the tries of `prices.Nightly`.
-- [ ] **Step 4: Run** the same command, `go test ./internal/prices ./internal/wealth -count=1`, and the route tests `-run 'TestTrade|TestPositions|TestEveryRoute|TestPrivacy'`. Expected: PASS.
-- [ ] **Step 5: Commit** `saxo: purchases and sales arrive by themselves, and every difference is shown`.
+- [x] **Step 2: Run** `cd server && go test ./internal/saxo ./internal/ledger -run 'TestFetch|TestBroker|TestDifference|TestRelink' -count=1`. Expected: FAIL.
+- [x] **Step 3: Implement.** `history_from` is the date of the oldest trade of the first fetch, or that day itself without trades. The size of "Beginstand" is the larger of (held now − bought + sold) and the deepest shortage on any day, made once, at the first fetch. The proposal searches the price service by Saxo's ticker and takes a listing in euro on the matching exchange; the map of exchanges and the list of types come from the trial's table (g). The nightly round uses the hour and the tries of `prices.Nightly`.
+- [x] **Step 4: Run** the same command, `go test ./internal/prices ./internal/wealth -count=1`, and the route tests `-run 'TestTrade|TestPositions|TestEveryRoute|TestPrivacy'`. Expected: PASS.
+- [x] **Step 5: Commit** `saxo: purchases and sales arrive by themselves, and every difference is shown`.
+
+**Outcome, 30 December 2026: done on the server**, tried with an imitated Saxo only. `docs/api.md` ("Positions", "Saxo") says how it works. Where it differs from the text above, and why:
+
+- **The price per piece** is the booked euro amount divided by the pieces, for every trade: right for a purchase in dollars, without another call. An account in another currency uses the euro amount booked for the client; without any the row is skipped and named.
+- **"Beginstand" only with evidence** that Saxo's report is too short: something was bought before it begins, or the first trade is a sale. Never with signs of a split, for its pieces and its price would then be of two sizes: a total that is wrong while the pieces agree. It shows as a difference then.
+- **A difference** is posted with its number of pieces (`{positionId, quantity, date, amount}`), so an amount never lands on other pieces than the owner saw. What was paid is never a price: the line gets the price of its day, as a "Beginstand", and the gain from before counts in "Alles" only.
+- **A purchase of the last 3 days** that is not in Saxo's report yet does not count yet: the report is made once a day. **A trade that is gone** stays while Saxo still counts its pieces. **A sale for € 0** on its own, such as a merger, is not taken over.
+- Linking a price again keeps the closes that are there when the listing is the same: a free key gives no more than a year.
+- Also changed: migration 0034 (`fetch_tried_at`, `positions.broker_symbol`, no `fetch_day`) and 0033 (no `costs_typed`). A local database with a real link has to be made anew.
+
+**Known limits:** a history that is too short together with a split in the last year that is not in the report puts "6 mnd" and "1 jaar" off, never the value of today, own money or "Alles". A history that is too short with a split in it that gives no sign (the pieces were not traded since, or some were sold as well) still gets a "Beginstand" of the wrong amount: own money and growth are then wrong while the pieces agree, until the owner types what they paid. After a sale a difference can show for a day.
 
 ### Task 19: Saxo on the screens
 
 **From Task 17:** the return page posts too when Saxo sends `error=` in place of a code. `PUT` can take about 30 seconds and `DELETE` and the callback some seconds, so the buttons say that they are busy. `accountId` is also there with `state` null. Deleting the Saxo account takes the link, key and session along: the text has to say so.
+
+**From Task 18:**
+- After the return page `fetching` is true: ask `GET /api/broker/saxo` again until it is not; `accountId` is null until the first good fetch. `skipped` names what was left out.
+- A difference is `brokerQuantity` that is not null and not `quantity`. Post it with its sign as it was shown; on `409 conflict` read the positions again. The form asks first what it was: "splitsing of gratis stukken" (amount 0, the day of the split) or "gekocht of overgebracht" (what was paid, the day they came in; before the split when Saxo gave one). Just sold: the difference can go away by itself the next day. The line can be deleted and made again.
+- A "Beginstand" is an estimate: say so on its line, and ask what was really paid. That also puts right the one case in which it can be wrong without a sign (see the known limits of Task 18).
+- `price` is 0 for a split, for free pieces and for what went away: never show it as "€ 0 per stuk".
+- "Nog geen koers": `GET /api/prices/lookup?position=`, show it, then `PUT /api/positions/{id}/price` with `{}`; on `404` the field for the ISIN. A wrong choice is put right by linking another ISIN.
+- What Saxo booked holds costs and tax already: say so beside the field for costs, or they count twice.
+- Linking again: `409 typed_trades` is a question; after a yes post `{"replaceTyped": true}`.
+- A position does not say that it is from Saxo, nor that an amount was typed: add a field when a screen needs it.
+- When the owner links their own account (step 6), look in the log at how the first fetch went. Not seen at Saxo yet: the answer for a year without trades, `$top` with `$skip`, a sale, and that the price service finds an ETF by Saxo's ticker.
 
 **Files:**
 - Create: `web/src/pages/Saxo.tsx` (`SaxoSection`, `SaxoTerug`)

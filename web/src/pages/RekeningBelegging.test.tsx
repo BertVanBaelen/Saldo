@@ -308,7 +308,7 @@ describe('Rekening · the ETFs of Saxo', () => {
     await linkedTo([
       sixty(120000000),
       fromSaxo('Fonds Nieuw', { quantity: 0, brokerQuantity: 10000000, value: 0, own: 0, growth: 0, percentTenths: null, trades: [] }),
-      fromSaxo('Fonds Min', { quantity: -500000, brokerQuantity: 1000000, value: 0, own: -5000, growth: 5000, percentTenths: null, trades: [line({ kind: 'sell', quantity: 500000 })] }),
+      fromSaxo('Fonds Min', { quantity: -500000, brokerQuantity: 1000000, value: 0, own: 0, growth: 0, percentTenths: null, oversold: '2026-02-02', trades: [line({ kind: 'sell', quantity: 500000 })] }),
       fromSaxo('Fonds Gelijk'),
       { ...SOLD, brokerQuantity: 0 },
     ]);
@@ -322,6 +322,18 @@ describe('Rekening · the ETFs of Saxo', () => {
     expect(within(detail('Fonds Nieuw')).getByRole('button', { name: 'Verschil toevoegen' })).toBeTruthy();
     fireEvent.click(row('Fonds Gelijk'));
     expect(within(detail('Fonds Gelijk')).queryByRole('button', { name: 'Verschil toevoegen' })).toBeNull();
+  });
+
+  it('says no percentage when more was sold than Saldo saw bought, and what is missing', async () => {
+    await linkedTo([
+      fromSaxo('Fonds Min', { quantity: -500000, brokerQuantity: 0, value: 0, own: 0, growth: 0, percentTenths: 0, oversold: '2026-06-02' }),
+      // After unlinking, or bought again: no difference shows it any more.
+      { ...SOLD, value: 0, own: -2000, growth: 2000, percentTenths: 200, oversold: '2026-06-02' },
+    ]);
+    expect(rows()[0]).toMatch(/Saldo −0,5groei onbekend$/);
+    expect(rows()[1]).toMatch(/groei \+€ 20,00 · deels onbekend$/);
+    fireEvent.click(row('Fonds Verkocht'));
+    expect(text(detail('Fonds Verkocht'))).toContain('Op 2 juni 2026 verkocht je meer stuks dan Saldo had. Tot de ontbrekende aankoop erbij staat');
   });
 
   it('names each line, and never says that a piece cost € 0', async () => {

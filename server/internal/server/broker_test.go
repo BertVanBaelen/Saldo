@@ -311,7 +311,7 @@ func TestBrokerPositions(t *testing.T) {
 	for _, count := range []string{"12000000", "null"} {
 		equalJSON(t, e.as(e.bert, "GET", path, "").body, `{"prices": {"configured": false, "outcome": null, "newest": null, "since": null}, "positions": [
 			{"id": 1, "isin": null, "name": "Fonds Wereld", "exchange": "", "quantity": 12000000, "price": null, "priceDate": null, "closeDate": null,
-			"value": 150000, "own": 150000, "growth": 0, "percentTenths": 0, "priced": false, "brokerQuantity": `+count+`, "trades": [
+			"value": 150000, "own": 150000, "growth": 0, "percentTenths": 0, "priced": false, "brokerQuantity": `+count+`, "oversold": null, "trades": [
 			{"id": 2, "kind": "buy", "date": "2026-03-02", "quantity": 16000000, "price": 1250000, "amount": 200000, "costs": 0, "origin": "opening"},
 			{"id": 1, "kind": "sell", "date": "2026-03-02", "quantity": 4000000, "price": 1250000, "amount": 50000, "costs": 0, "origin": "saxo"}]}]}`)
 		expectError(t, e.as(e.partner, "GET", path, ""), http.StatusNotFound, "not_found")

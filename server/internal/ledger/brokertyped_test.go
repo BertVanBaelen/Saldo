@@ -298,13 +298,17 @@ func TestDifferencePieces(t *testing.T) {
 	f.wants("held then", "11/Etf 5 | buy 2026-03-02 10 100000 | difference 2026-03-02 5 60000 | sell 2026-05-04 10 110000 | buy 2026-06-01 10 120000",
 		"12/Etf 0 | buy 2026-03-02 10 100000 | sell 2026-05-04 15 180000")
 
-	// 15 sold of 10: a purchase of the other 5 puts that right, whatever its day.
+	// 15 sold of 10: a purchase of the other 5 puts that right, but not one after the sale.
 	short := f.at(id, other)
-	if short.Quantity != -5*million {
+	if short.Quantity != -5*million || short.Growth != 0 || short.Oversold == nil || *short.Oversold != "2026-05-04" {
 		t.Fatalf("not short: %+v", short)
 	}
-	f.differs("short", id, ledger.DifferenceInput{PositionID: short.ID, Quantity: 5 * million, Date: "2026-11-17", Amount: 50000}, "")
-	if got := f.at(id, other); got.Quantity != 0 || got.Growth != 180000-100000-50000 {
+	missing := func(date string) ledger.DifferenceInput {
+		return ledger.DifferenceInput{PositionID: short.ID, Quantity: 5 * million, Date: date, Amount: 50000}
+	}
+	f.differs("after the sale", id, missing("2026-05-05"), "Kies 4 mei of een vroegere dag: toen verkocht je meer dan Saldo had.")
+	f.differs("short", id, missing("2026-05-04"), "")
+	if got := f.at(id, other); got.Quantity != 0 || got.Growth != 180000-100000-50000 || got.Oversold != nil {
 		t.Errorf("put right: %+v", got)
 	}
 }

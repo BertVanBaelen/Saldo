@@ -264,7 +264,7 @@ export function DifferenceForm({ account, position, today, onClose, onDone, onSt
           // No difference, or no number from Saxo to compare with: the server says the same for both.
           if (codeOf(x) === 'conflict' || message.startsWith('Er is nu geen verschil met Saxo')) return lookAgain(message);
           if (oversold(message)) return fail({ date: message + ' Kies een andere dag.' });
-          if (message.startsWith('Kies vandaag')) return fail({ date: message });
+          if (message.startsWith('Kies ')) return fail({ date: message });
           const lost = answerLost(x);
           if (lost || (x instanceof ApiError && x.status === 404)) onStale();
           setRefusal(lost ? 'Saldo kreeg geen antwoord. Misschien is het verschil toch toegevoegd. Sluit dit venster en kijk bij Posities of het er nog staat voor je het opnieuw toevoegt.' : message);

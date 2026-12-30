@@ -6,7 +6,7 @@ Built in 2.0 (26 December 2026, the link with Saxo 30 December 2026). Reasons an
 
 ## Growth
 - An account has a **value** and **own money** on every day. Growth is value minus own money; over a period, what that difference became bigger or smaller. Nothing of it is stored.
-- **In doubt an amount is own money, never growth.** When a part is not known, the screen says "rente onbekend", "groei onbekend" or "deels onbekend", without a percentage. So it is too when more pieces were sold than Saldo saw bought: what came in for the others is not growth.
+- **In doubt an amount is own money, never growth.** When a part is not known, the screen says "rente onbekend", "groei onbekend" or "deels onbekend", without a percentage. So it is too when more pieces were sold than Saldo saw bought: from that day on the growth of that ETF stands still, until the missing purchase is added.
 - The percentage is the growth since the beginning against the most own money that was ever in. It is not a return per year.
 - On savings growth is called "rente", on investments "groei" or "koerswinst".
 - Savings and investments never enter the forecast, a buffer, a budget or a notification, and their sum carries no verdict ([scope](scope.md)).

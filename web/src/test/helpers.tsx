@@ -297,7 +297,7 @@ export const NEW_MANUAL: Account = { ...SPAAR, id: 7, name: 'Vakantiepot', iban:
 export const FONDS: Account = { ...SPAAR, id: 6, name: 'Pensioenfonds', type: 'investment', tracking: 'total', colour: 'blue', iban: null, balance: 120000, estimate: null };
 /** An investment kept per ETF or share, with 12,5 pieces of one ETF and one that was sold; all invented. */
 export const ETFS: Account = { ...FONDS, id: 8, name: 'Effectenrekening', tracking: 'positions', balance: 148000, balanceDate: '2026-11-17' };
-const holding = { exchange: 'Euronext Amsterdam', price: 1184000, priceDate: '2026-11-17', closeDate: '2026-11-17', priced: true, brokerQuantity: null };
+const holding = { exchange: 'Euronext Amsterdam', price: 1184000, priceDate: '2026-11-17', closeDate: '2026-11-17', priced: true, brokerQuantity: null, oversold: null };
 export const POSITION: Position = {
   ...holding,
   id: 1,

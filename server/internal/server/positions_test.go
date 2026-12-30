@@ -67,7 +67,7 @@ func TestTradeRoutes(t *testing.T) {
 	}
 	// 4 pieces at € 118,40; in 25000 + 295 + 11000 - (6000 - 100)
 	position := `{"id":` + id(p.ID) + `,"isin":"XS0000000009","name":"Fonds Wereld","exchange":"Euronext Amsterdam","quantity":4000000,"price":1184000,"priceDate":"2026-11-17","closeDate":"2026-11-17",
-		"value":47360,"own":30395,"growth":16965,"percentTenths":467,"priced":true,"brokerQuantity":null,"trades":[
+		"value":47360,"own":30395,"growth":16965,"percentTenths":467,"priced":true,"brokerQuantity":null,"oversold":null,"trades":[
 		{"id":` + id(p.Trades[0].ID) + `,"kind":"buy","date":"2025-06-02","quantity":2500000,"price":1000000,"amount":25000,"costs":295,"origin":"typed"},
 		{"id":` + id(p.Trades[1].ID) + `,"kind":"buy","date":"2026-02-02","quantity":1000000,"price":1100000,"amount":11000,"costs":0,"origin":"typed"},
 		{"id":` + id(p.Trades[2].ID) + `,"kind":"buy","date":"2026-02-03","quantity":1000000,"price":0,"amount":0,"costs":0,"origin":"typed"},

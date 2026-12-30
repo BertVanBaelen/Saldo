@@ -35,6 +35,9 @@ type Holding struct {
 	Closes []Close
 	// Unpriced: no price is linked yet, so its value is its own money.
 	Unpriced bool
+	// Short is the first day more was sold than held, as Oversold says, "" for none.
+	// It is worked out once, for a chart asks the value of many days.
+	Short string
 }
 
 // Holdings is an account whose value follows from its pieces.
@@ -171,15 +174,25 @@ func (hs Holdings) At(day string) (value, own int64) {
 }
 
 func (h Holding) at(day string) (value, own int64) {
+	value, own = h.known(day)
+	if h.Short == "" || day < h.Short {
+		return value, own
+	}
+	// What the pieces cost that Saldo never saw bought is not known, so what was earned
+	// stays that of the day before.
+	d, _ := time.Parse(time.DateOnly, h.Short)
+	v, o := h.known(d.AddDate(0, 0, -1).Format(time.DateOnly))
+	return value, value - (v - o)
+}
+
+// known is the value and own money by the trades alone.
+func (h Holding) known(day string) (value, own int64) {
 	for _, t := range h.Trades {
 		if t.Date <= day {
 			own += t.own()
 		}
 	}
-	if held := h.Quantity(day); held < 0 {
-		// pieces Saldo never saw bought were sold: what came in for them is not growth
-		return 0, max(own, 0)
-	} else if held == 0 {
+	if h.Quantity(day) <= 0 {
 		return 0, own
 	}
 	price, from, ok := h.PriceOn(day)
@@ -202,6 +215,9 @@ func (hs Holdings) Opening(from, to string) int64 {
 			continue // worth its own money, also on that day
 		}
 		for _, t := range h.Trades {
+			if h.Short != "" && t.Date >= h.Short {
+				continue // the growth does not move any more
+			}
 			// without a price what was paid would be a loss from before
 			if t.Opening && t.Price > 0 && t.Date > from && t.Date <= to {
 				gain += Amount(t.Quantity, t.Price) - t.Amount
@@ -225,8 +241,5 @@ func (hs Holdings) OwnDays() []string {
 // Unknown: what an unpriced holding earned is not known for any period, nor what one
 // did of which more was sold than Saldo saw bought.
 func (hs Holdings) Unknown(string) bool {
-	return slices.ContainsFunc(hs, func(h Holding) bool {
-		_, _, short := h.Oversold()
-		return short || h.Unpriced && len(h.Trades) > 0
-	})
+	return slices.ContainsFunc(hs, func(h Holding) bool { return h.Short != "" || h.Unpriced && len(h.Trades) > 0 })
 }

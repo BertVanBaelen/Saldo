@@ -107,7 +107,7 @@ func TestPositionPrice(t *testing.T) {
 	}
 	position := func(isin, exchange string, close, amount, price, value, own, growth, percent int64) string {
 		return fmt.Sprintf(`{"id": %d, "isin": %q, "name": "Fonds van Saxo", "exchange": %q, "quantity": 12000000, "price": %d, "priceDate": "2026-11-17", "closeDate": "2026-11-17",
-			"value": %d, "own": %d, "growth": %d, "percentTenths": %d, "priced": true, "brokerQuantity": 12000000, "trades": [
+			"value": %d, "own": %d, "growth": %d, "percentTenths": %d, "priced": true, "brokerQuantity": 12000000, "oversold": null, "trades": [
 			{"id": %d, "kind": "buy", "date": "2026-03-02", "quantity": 16000000, "price": %d, "amount": %d, "costs": 0, "origin": "opening"},
 			{"id": %d, "kind": "sell", "date": "2026-03-02", "quantity": 4000000, "price": 1250000, "amount": 50000, "costs": 0, "origin": "saxo"}]}`,
 			p.ID, isin, exchange, close, value, own, growth, percent, p.Trades[0].ID, price, amount, p.Trades[1].ID)

@@ -59,7 +59,8 @@ type Position struct {
 	PercentTenths  *int64  `json:"percentTenths"`
 	Priced         bool    `json:"priced"`
 	BrokerQuantity *int64  `json:"brokerQuantity"`
-	Trades         []Trade `json:"trades"` // oldest first
+	Oversold       *string `json:"oversold"` // the first day more was sold than Saldo saw bought
+	Trades         []Trade `json:"trades"`   // oldest first
 
 	holding wealth.Holding
 }
@@ -377,6 +378,9 @@ func (p *Position) figures(day string) {
 	if _, last := p.Closes(); last != "" {
 		p.CloseDate = &last
 	}
+	if short := p.holding.Short; short != "" {
+		p.Oversold = &short
+	}
 }
 
 // loadPositions reads the positions of accounts the caller has checked, oldest
@@ -412,6 +416,7 @@ func (s *Store) loadPositions(ctx context.Context, accounts []int64, day string,
 		p.Exchange, p.Priced = prices.Exchange(code), code != ""
 		p.Trades = append([]Trade{}, trades[p.ID]...)
 		p.holding = wealth.Holding{Trades: wealthTrades(p.Trades), Closes: closes[p.ID], Unpriced: !p.Priced}
+		p.holding.Short, _, _ = p.holding.Oversold()
 		out[account] = append(out[account], p)
 	}
 	return out, rows.Err()

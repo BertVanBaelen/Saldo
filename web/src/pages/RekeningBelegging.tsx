@@ -215,8 +215,8 @@ function PositionRow({ p, today, quiet, onOpen }: { p: Position; today: string; 
             {/* Without a price it counts for its own money: that it earned nothing would not be true. What was sold did earn this. */}
             {(p.priced || !listed) && (
               <span className={'mono rkb-gain' + (p.growth > 0 ? ' pos' : p.growth < 0 ? ' neg' : ' muted')}>
-                <span className="visually-hidden">groei </span>
-                {totalText(p.growth, p.percentTenths, 'investment', false)}
+                {(p.growth !== 0 || !p.oversold) && <span className="visually-hidden">groei </span>}
+                {totalText(p.growth, p.percentTenths, 'investment', p.oversold !== null)}
               </span>
             )}
           </span>
@@ -227,6 +227,7 @@ function PositionRow({ p, today, quiet, onOpen }: { p: Position; today: string; 
       </button>
       {open && (
         <div className="rkb-detail" id={id}>
+          {p.oversold && <p>{'Op ' + dateYear(p.oversold) + ' verkocht je meer stuks dan Saldo had. Tot de ontbrekende aankoop erbij staat, op die dag of vroeger, is de groei niet helemaal bekend.'}</p>}
           {differs && onOpen && (
             <button type="button" className="btn btn--secondary" aria-haspopup="dialog" onClick={() => start('difference')}>
               Verschil toevoegen

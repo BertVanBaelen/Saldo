@@ -92,6 +92,6 @@ describe('helpers', () => {
   });
 
   it('refuses a space that may stand for a comma, instead of making the amount a hundred times larger', () => {
-    for (const s of ['7 50', '12 5', '1 25', '12,5 0', '12, 50', '1 2500', '5  000', '']) expect(parseMoney(s), s).toBeNaN();
+    for (const s of ['7 50', '12 5', '1 25', '12,5 0', '12, 50', '1 2500', '5  000', '7€50', '12 € 5', '']) expect(parseMoney(s), s).toBeNaN();
   });
 });

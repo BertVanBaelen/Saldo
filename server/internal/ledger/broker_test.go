@@ -384,8 +384,7 @@ func TestBrokerOpening(t *testing.T) {
 		"a split": {rows(buy("T1", "2026-02-10", 60, 600000)), []ledger.BrokerPosition{open(etf, "2026-02-10", 120)},
 			"11/Etf 120 | buy 2026-02-10 60 600000", 0},
 		"a split, and sold more than was bought": {rows(buy("T1", "2026-02-10", 60, 600000), sell("T2", "2026-04-10", 100, 550000)), []ledger.BrokerPosition{open(etf, "2026-02-10", 20)},
-			"11/Etf 20 | buy 2026-02-10 60 600000 | sell 2026-04-10 100 550000", -50000},
-		// what came in for the 10 pieces nobody saw bought is not growth
+			"11/Etf 20 | buy 2026-02-10 60 600000 | sell 2026-04-10 100 550000", 0},
 		"bought and sold on the first day": {rows(sell("T1", "2026-02-10", 70, 70000), buy("T2", "2026-02-10", 60, 60000)), nil,
 			"11/Etf 0 | buy 2026-02-10 60 60000 | sell 2026-02-10 70 70000", 0},
 		// Signs of a split: then the pieces agree with a "Beginstand" at a wrong price, and
@@ -417,7 +416,7 @@ func TestBrokerOpening(t *testing.T) {
 		f := newBroker(t)
 		id := f.fetch(today, "", append(c.trades, old), append(c.held, open(other, "2026-01-05", 1))...)
 		f.wants(what, c.want, oldLine)
-		// Without a price nothing grows. Less than no pieces are worth 0: that shows, as the difference does.
+		// Without a price nothing grows, also not by selling pieces that Saldo never saw bought.
 		if got := f.growth(id, today); got != c.growth {
 			t.Errorf("%s: a growth of %d, want %d", what, got, c.growth)
 		}

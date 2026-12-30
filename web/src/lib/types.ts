@@ -312,6 +312,8 @@ export interface Position {
   priced: boolean;
   /** What Saxo counted; `null` for what was typed and after unlinking. Another number than `quantity`, which can be below 0, is a difference. */
   brokerQuantity: number | null;
+  /** The first day more was sold than Saldo saw bought, else `null`: from then on its growth stands still and is not fully known. */
+  oversold: string | null;
   /** Oldest first. */
   trades: Trade[];
 }

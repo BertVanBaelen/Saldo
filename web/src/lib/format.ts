@@ -146,10 +146,10 @@ export function names(list: string[]): string {
 
 /**
  * Parse a typed euro amount to cents: "12.900,00", "1 250", "€ 900", "−25,5", "64.92". NaN when it is not an amount.
- * A space counts only before a group of three digits: "7 50" may be € 7,50 with a slip, so it is refused, not € 750.
+ * A space counts only before a group of three digits: "7 50" may be € 7,50 with a slip, so it is refused, not € 750. So is "7€50".
  */
 export function parseMoney(s: string): number {
-  let t = String(s).replace(/\u2212/g, '-').replace(/€/g, '').trim().replace(/^-\s+/, '-').replace(/(\d)\s(?=\d{3}(?!\d))/g, '$1');
+  let t = String(s).replace(/\u2212/g, '-').replace(/^([-\s]*)€/, '$1').replace(/€\s*$/, '').trim().replace(/^-\s+/, '-').replace(/(\d)\s(?=\d{3}(?!\d))/g, '$1');
   if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
   else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
   return /^-?\d+(\.\d{1,2})?$/.test(t) ? Math.round(parseFloat(t) * 100) : NaN;

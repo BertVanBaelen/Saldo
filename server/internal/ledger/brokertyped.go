@@ -142,9 +142,9 @@ type DifferenceInput struct {
 	Date                         string
 }
 
-// AddDifference stores the line that makes the pieces equal to those of the broker. The
-// pieces are only looked at on the day of a sale: some can be missing already, and this
-// is how the owner puts that right.
+// AddDifference stores the line that makes the pieces equal to those of the broker. For
+// fewer pieces only the day itself is looked at: some can be missing already, and this is
+// how the owner puts that right. For more, that is on or before the first day of it.
 func (s *Store) AddDifference(ctx context.Context, viewer, account int64, in DifferenceInput, now time.Time) (Position, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -179,6 +179,10 @@ func (s *Store) AddDifference(ctx context.Context, viewer, account int64, in Dif
 	t, err := settling(TradeInput{Sell: difference < 0, Date: in.Date, Quantity: max(difference, -difference)}, in.Amount, trades, closes, now)
 	if err != nil {
 		return Position{}, err
+	}
+	// after the sale it would leave the growth unknown for good
+	if short, _, bad := h.Oversold(); bad && !t.Sell && t.Date > short {
+		return Position{}, apperr.Invalid("Kies " + dayDutch(short, now) + " of een vroegere dag: toen verkocht je meer dan Saldo had.")
 	}
 	if left := h.Quantity(t.Date); t.Sell && left < t.Quantity {
 		for _, o := range h.Trades {

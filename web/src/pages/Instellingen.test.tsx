@@ -28,7 +28,7 @@ it('says what the export holds of savings and investments, and that no key is in
     'Rekeningen en saldiMet de saldogeschiedenis van je manuele rekeningen, wat je zelf stortte, en je posities, aankopen en verkopen',
   );
   expect(screen.getByText(/^Niet in de export:/).textContent).toBe(
-    'Niet in de export: je aanmeldgegevens, toestellen, pushmeldingen, de sleutel van Enable Banking, de sleutel voor koersen en de bestanden die je importeerde.',
+    'Niet in de export: je aanmeldgegevens, toestellen, pushmeldingen, de sleutel van Enable Banking, de sleutel voor koersen, je sleutel en aanmelding bij Saxo en de bestanden die je importeerde.',
   );
 });
 
@@ -74,7 +74,7 @@ describe('Instellingen · Vorderingen uit (1.3-3)', () => {
     expect(screen.queryByText('Wekelijkse herinnering')).toBeNull();
     expect(screen.queryByLabelText('Dag')).toBeNull();
     expect(document.querySelector('.in-layout--index')).toBeTruthy();
-    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, koersen, gegevens en gebruikers');
+    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, koersen, Saxo, gegevens en gebruikers');
     // The other sections are still there.
     expect(within(nav()).getByRole('link', { name: /Gegevens/ })).toBeTruthy();
   });
@@ -84,7 +84,7 @@ describe('Instellingen · Vorderingen uit (1.3-3)', () => {
     stubNotifications();
     renderAt('/instellingen');
     expect(await within(nav()).findByRole('link', { name: /Vorderingen/ })).toBeTruthy();
-    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, koersen, vorderingen, gegevens en gebruikers');
+    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, koersen, Saxo, vorderingen, gegevens en gebruikers');
   });
 });
 

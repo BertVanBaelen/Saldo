@@ -156,6 +156,14 @@ describe('Rekeningen · add an account', () => {
     await waitFor(() => expect(api.createAccount).toHaveBeenCalledWith(expect.objectContaining({ name: 'Pot', colour: 'violet' })));
   });
 
+  it('leads to the link with Saxo as a third way', async () => {
+    stubApi();
+    renderAt('/rekeningen');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Rekening toevoegen' }))[0]);
+    const choice = within(await screen.findByRole('dialog', { name: 'Rekening toevoegen' })).getByRole('link', { name: /^Saxo koppelen/ });
+    expect([choice.textContent, choice.getAttribute('href')]).toEqual(['Saxo koppelenJe aankopen en verkopen bij Saxo komen vanzelf binnen.', '/instellingen/saxo']);
+  });
+
   it('offers both ways in the empty state of a user without accounts ([])', async () => {
     stubApi({ accounts: [] });
     renderAt('/rekeningen');

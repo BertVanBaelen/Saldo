@@ -329,6 +329,23 @@ export interface PriceKey {
   day: string | null;
 }
 
+/** GET /api/broker/saxo: the viewer's own link with the broker Saxo, never its key, secret or session. */
+export interface SaxoLink {
+  /** `null` without a key, `new` before the first sign-in with it, `ended` when Saxo asks to sign in again. */
+  state: 'new' | 'on' | 'ended' | null;
+  /** The account its purchases land on; it stays after unlinking (`linked` in lib/accounts.ts). */
+  accountId: number | null;
+  sessionUntil: string | null;
+  /** The last good fetch; `null` before the first. */
+  lastFetch: string | null;
+  fetching: boolean;
+  fetchError: 'offline' | null;
+  /** What Saldo left out, by name. */
+  skipped: string[];
+  /** `<public_url>/instellingen/saxo/terug`; `null` while no `public_url` is set. */
+  redirectUrl: string | null;
+}
+
 /** GET /api/prices/lookup: what an ISIN is; `price` in hundredths of a cent. */
 export interface PriceLookup {
   isin: string;

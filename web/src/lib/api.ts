@@ -70,6 +70,7 @@ import type {
   RuleApplyResult,
   RuleInput,
   RulePreview,
+  SaxoLink,
   Scope,
   SimilarPreview,
   SimilarResult,
@@ -306,6 +307,15 @@ export const api = {
   removePriceKey: () => request<null>('DELETE', '/api/prices/key'),
   /** Costs one of the 20 calls a day of a free key. */
   lookup: (isin: string) => request<PriceLookup>('GET', '/api/prices/lookup?isin=' + encodeURIComponent(isin)),
+  saxo: (signal?: AbortSignal) => request<SaxoLink>('GET', '/api/broker/saxo', { signal }),
+  /** Asks Saxo whether it knows the key before both are stored, which can take 30 seconds. A sign-in with the key before it ends. */
+  saveSaxo: (key: string, secret: string) => request<SaxoLink>('PUT', '/api/broker/saxo', { body: { key, secret } }),
+  /** Wipes key, secret and sign-in; the account stays. */
+  removeSaxo: () => request<null>('DELETE', '/api/broker/saxo'),
+  /** Saxo's sign-in page. `409 typed_trades` when typed purchases would go: only `replaceTyped`, the user's yes, lets them. */
+  saxoLogin: (replaceTyped?: boolean) => request<{ url: string }>('POST', '/api/broker/saxo/login', replaceTyped ? { body: { replaceTyped } } : {}),
+  /** What Saxo put in the address; works once. */
+  saxoCallback: (code: string, state: string) => request<SaxoLink>('POST', '/api/broker/saxo/callback', { body: { code, state } }),
   /** Manager only. A single-member manual account needs no `confirm`; one with more members is deleted for everyone and needs its exact name. */
   deleteAccount: (id: number, confirm?: string) => request<null>('DELETE', '/api/accounts/' + id + (confirm === undefined ? '' : '?confirm=' + encodeURIComponent(confirm))),
   /** A member of a shared account leaves it (the manager hands the role over); the last member is refused. */

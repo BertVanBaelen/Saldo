@@ -55,7 +55,7 @@ function Items({ list, numbered }: { list: ItemDef[]; numbered?: boolean }) {
 }
 
 
-function Mark({ tone, icon }: { tone?: 'warn' | 'muted'; icon: IconName }) {
+export function Mark({ tone, icon }: { tone?: 'warn' | 'muted'; icon: IconName }) {
   return (
     <span className={'bk-mark' + (tone ? ' bk-mark--' + tone : '')} aria-hidden="true">
       <Icon name={icon} size={30} stroke={2.6} />
@@ -454,8 +454,8 @@ export function Bankkoppelingen() {
 
 // ---------- Wizard: explanation, then to the bank ----------
 
-/** The frame of the wizard and the return page: a full page on the phone, a centred card on desktop. */
-function Wizard({ kicker, sub, close = true, children }: { kicker: string; sub?: string; close?: boolean; children: ReactNode }) {
+/** The frame of the wizard and of the return pages (the bank's, and Saxo's): a full page on the phone, a centred card on desktop. */
+export function Wizard({ kicker, sub, close = true, children }: { kicker: string; sub?: string; close?: boolean; children: ReactNode }) {
   return (
     <div className="page bk-page">
       <div className="bk-wiz anim-fade">

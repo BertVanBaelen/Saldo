@@ -1,6 +1,6 @@
 // Account helpers shared by the screens: scope filter, icon, colour, states and sync lines.
 // Every current account is judged on its own buffer; sums are information only (analysis/concepts/scope.md).
-import type { Account, AccountColour, AccountState, Member, Scope, SyncReport } from './types';
+import type { Account, AccountColour, AccountState, Member, SaxoLink, Scope, SyncReport } from './types';
 import type { IconName } from '../components/Icon';
 import { plural } from './categories';
 import { dateShort, momentLabel, MONTHS, toDate } from './format';
@@ -30,6 +30,9 @@ export const isShared = (a: Account) => a.kind === 'shared';
 export const isCurrent = (a: Account) => a.type === 'current';
 /** Savings and investments kept by hand: Saldo tells what they earned from what you put in (2.0). A bank's savings account has its balance only. */
 export const grows = (a: Account) => a.source === 'manual' && !isCurrent(a);
+
+/** Whether purchases on this account come from Saxo (2.0). After unlinking its `accountId` stays: an account like any other then. */
+export const linked = (link: SaxoLink | undefined, accountId: number) => link?.accountId === accountId && link.state !== null;
 
 export function accountIcon(a: Account): IconName {
   if (a.kind === 'shared') return 'people';

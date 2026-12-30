@@ -1,4 +1,4 @@
-// "Rekening toevoegen": link a bank account (the existing wizard) or add a manual account (POST /api/accounts).
+// "Rekening toevoegen": link a bank account (the existing wizard), add a manual account (POST /api/accounts), or link Saxo (Instellingen).
 // Design: finance-mockup/js/screens/rekeningen.js (addChooser, addForm); analysis 6.3 (manual accounts are private,
 // their IBAN only recognises transfers).
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
@@ -148,6 +148,18 @@ export function AddAccount({ step: first, used, onClose, onCreated }: Props) {
                 <Icon name="chevron" size={18} stroke={2.2} />
               </span>
             </button>
+            <Link className="rk-choice" to="/instellingen/saxo">
+              <span className="rk-choice-icon">
+                <Icon name="chart" size={22} stroke={2} />
+              </span>
+              <span className="rk-choice-main">
+                <span className="rk-choice-title">Saxo koppelen</span>
+                <span className="rk-choice-sub">Je aankopen en verkopen bij Saxo komen vanzelf binnen.</span>
+              </span>
+              <span className="rk-chev">
+                <Icon name="chevron" size={18} stroke={2.2} />
+              </span>
+            </Link>
           </div>
           <p className="rk-note">Een gedeelde rekening voeg je toe door ze te koppelen. Staat ze al in Saldo bij een mede-houder, dan krijg je daarna de vraag of je wilt aansluiten.</p>
         </>

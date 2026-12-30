@@ -1,5 +1,5 @@
 // Instellingen: Profiel (name, password), Toestellen (trusted devices), Enable Banking (the viewer's own app for
-// the bank link), Koersen (the viewer's own key for closing prices), Vorderingen (when the weekly receivables reminder comes), Gegevens (the export) and, for admins, Gebruikers.
+// the bank link), Koersen (the viewer's own key for closing prices), Saxo (the link with the broker), Vorderingen (when the weekly receivables reminder comes), Gegevens (the export) and, for admins, Gebruikers.
 // Phone: an index list (Meer style) that opens one section per path
 // (/instellingen/toestellen); desktop: a section nav left of the content, /instellingen shows Profiel.
 // Design: finance-mockup/js/screens/instellingen.js; spec: analysis/screens/instellingen.md.
@@ -16,12 +16,13 @@ import { DAYS, dateYear, isoDate, momentLabel } from '../lib/format';
 import type { Device, EnableBanking, Invitation, ReceivableReminder, User, UserList } from '../lib/types';
 import { useAsync, type AsyncState } from '../lib/useAsync';
 import { SegmentedControl, Select } from '../ui';
-import { Steps, type Step } from './InstellingenParts';
+import { RedirectUrl, Steps, type Step } from './InstellingenParts';
 import { Koersen } from './Koersen';
 import { useNotificationSettings } from './MeldingenSettings';
+import { SaxoSection, saxoStatus } from './Saxo';
 import './Instellingen.css';
 
-type SectionId = 'profiel' | 'toestellen' | 'enable-banking' | 'koersen' | 'vorderingen' | 'gegevens' | 'gebruikers';
+type SectionId = 'profiel' | 'toestellen' | 'enable-banking' | 'koersen' | 'saxo' | 'vorderingen' | 'gegevens' | 'gebruikers';
 
 interface Section {
   id: SectionId;
@@ -47,6 +48,7 @@ const SECTIONS: Section[] = [
     intro: 'Je eigen app bij Enable Banking. Daarmee leest Saldo je bank.',
   },
   { id: 'koersen', group: 'jij', title: 'Koersen', icon: 'chart', tile: 'var(--c6)', intro: "Je eigen sleutel voor de koersen van je ETF's en aandelen." },
+  { id: 'saxo', group: 'jij', title: 'Saxo', icon: 'coins', tile: 'var(--c4)', intro: 'Je aankopen en verkopen bij Saxo, vanzelf in Saldo.' },
   { id: 'vorderingen', group: 'jij', title: 'Vorderingen', icon: 'people', tile: 'var(--c3)', intro: 'Wanneer Saldo je herinnert aan geld dat nog openstaat.' },
   { id: 'gegevens', group: 'jij', title: 'Gegevens', icon: 'download', tile: 'var(--c5)', intro: 'Download je eigen gegevens als CSV of JSON.' },
   { id: 'gebruikers', group: 'beheer', title: 'Gebruikers', icon: 'people', tile: 'var(--c4)', admin: true, intro: 'Wie mag inloggen op deze Saldo. Alleen beheerders zien dit.' },
@@ -391,33 +393,6 @@ function Toestellen({ devices }: { devices: AsyncState<Device[]> }) {
 
 // ---------- Enable Banking: the viewer's own app (application id and private key) ----------
 
-/** The redirect URL to register at Enable Banking, with a copy button; without `public_url`, how to set one. */
-function RedirectUrl({ url }: { url: string | null }) {
-  const { toast } = useApp();
-  if (!url) {
-    return (
-      <InlineNotice tone="warn" icon="warning" title="Saldo kent zijn publieke adres nog niet.">
-        Vul <code>public_url</code> in bij de opties van de Saldo-add-on (in Docker: <code>SALDO_PUBLIC_URL</code>) en herstart Saldo. Daarna staat de redirect-URL hier, en kan je je bank koppelen.
-      </InlineNotice>
-    );
-  }
-  const copy = () =>
-    Promise.resolve()
-      .then(() => navigator.clipboard.writeText(url))
-      .then(
-        () => toast('Redirect-URL gekopieerd'),
-        () => toast('Kopiëren lukt niet. Selecteer het adres en kopieer het zelf.'),
-      );
-  return (
-    <div className="in-copy">
-      <code className="in-copy-text">{url}</code>
-      <button type="button" className="in-copy-btn" aria-label="Redirect-URL kopiëren" onClick={copy}>
-        <Icon name="copy" size={18} />
-      </button>
-    </div>
-  );
-}
-
 /** A PEM key is a few kB; anything much bigger is the wrong file. */
 const MAX_KEY_BYTES = 64 * 1024;
 
@@ -548,7 +523,7 @@ function BankForm({ current, onSaved, onCancel }: { current: EnableBanking; onSa
             </a>
           ),
         },
-        { title: 'Zet deze redirect-URL in je app', text: 'Na je akkoord bij de bank stuurt Enable Banking je naar dit adres terug.', extra: <RedirectUrl url={current.redirectUrl} /> },
+        { title: 'Zet deze redirect-URL in je app', text: 'Na je akkoord bij de bank stuurt Enable Banking je naar dit adres terug.', extra: <RedirectUrl of="bank" url={current.redirectUrl} /> },
         keyStep,
         idStep,
       ];
@@ -637,7 +612,7 @@ function BankStatus({ eb, justSet, onReplace, replaceRef }: { eb: EnableBanking;
           <div className="in-kv-row">
             <dt>Redirect-URL</dt>
             <dd>
-              <RedirectUrl url={eb.redirectUrl} />
+              <RedirectUrl of="bank" url={eb.redirectUrl} />
             </dd>
           </div>
         </dl>
@@ -795,7 +770,7 @@ function Gegevens() {
       </section>
       <InlineNotice icon="info" title="Zo ziet de export eruit.">
         <p>CSV gebruikt ; als scheidingsteken, zodat een Belgische Excel de kolommen meteen goed zet. IBAN's staan gemaskeerd, zoals in de app.</p>
-        <p>Niet in de export: je aanmeldgegevens, toestellen, pushmeldingen, de sleutel van Enable Banking, de sleutel voor koersen en de bestanden die je importeerde.</p>
+        <p>Niet in de export: je aanmeldgegevens, toestellen, pushmeldingen, de sleutel van Enable Banking, de sleutel voor koersen, je sleutel en aanmelding bij Saxo en de bestanden die je importeerde.</p>
       </InlineNotice>
       {parts.length ? (
         <a className="in-btn in-btn--primary in-btn--block" href={href} download>
@@ -1101,6 +1076,7 @@ export function Instellingen() {
   const users = useAsync<UserList | null>((signal) => (admin ? api.users(signal) : Promise.resolve(null)), [admin]);
   const bank = useAsync((signal) => api.enableBanking(signal), []);
   const prices = useAsync((signal) => api.priceKey(signal), []);
+  const saxo = useAsync((signal) => api.saxo(signal), []);
   const [inviting, setInviting] = useState(false);
   const h1 = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
@@ -1120,6 +1096,7 @@ export function Instellingen() {
     if (s.id === 'toestellen') return devices.data ? (devices.data.length === 1 ? 'Alleen dit toestel' : devices.data.length + ' toestellen aangemeld') : 'Waar je aangemeld blijft';
     if (s.id === 'enable-banking') return bank.data ? (bank.data.configured ? 'Ingesteld · sleutel versleuteld' : 'Nog niet ingesteld') : 'Je eigen app voor je bank';
     if (s.id === 'koersen') return prices.data ? (prices.data.configured ? 'Ingesteld · sleutel versleuteld' : 'Nog niet ingesteld') : 'Je eigen sleutel voor koersen';
+    if (s.id === 'saxo') return saxo.data ? saxoStatus(saxo.data) : 'Je aankopen bij Saxo';
     if (s.id === 'vorderingen') return 'Wekelijkse herinnering';
     if (s.id === 'gegevens') return 'Exporteren als CSV of JSON';
     const d = users.data;
@@ -1129,7 +1106,7 @@ export function Instellingen() {
     const n = s.id === 'toestellen' ? devices.data?.length : s.id === 'gebruikers' && users.data ? users.data.users.length + users.data.invitations.length : undefined;
     return n === undefined ? null : <span className="in-nav-meta">{n}</span>;
   };
-  const names = visible.map((s, i) => (i === 0 || s.id === 'enable-banking' ? s.title : s.title.toLowerCase()));
+  const names = visible.map((s, i) => (i === 0 || s.id === 'enable-banking' || s.id === 'saxo' ? s.title : s.title.toLowerCase()));
   const headSub = names.slice(0, -1).join(', ') + ' en ' + names[names.length - 1];
   const groups = GROUPS.map(([g, label]) => ({ g, label, items: visible.filter((s) => s.group === g) })).filter((x) => x.items.length);
 
@@ -1205,6 +1182,7 @@ export function Instellingen() {
           {shown.id === 'toestellen' && <Toestellen devices={devices} />}
           {shown.id === 'enable-banking' && <EnableBankingSection eb={bank} />}
           {shown.id === 'koersen' && <Koersen prices={prices} />}
+          {shown.id === 'saxo' && <SaxoSection link={saxo} />}
           {shown.id === 'vorderingen' && <Vorderingen />}
           {shown.id === 'gegevens' && <Gegevens />}
           {shown.id === 'gebruikers' && <Gebruikers users={users} inviting={inviting} setInviting={setInviting} />}

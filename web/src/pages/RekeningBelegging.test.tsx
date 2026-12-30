@@ -1,9 +1,9 @@
 // The page of an investment kept per ETF or share: what each one is worth and earned, its purchases and sales, and why a price stands still.
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, NETWORK_MESSAGE } from '../lib/api';
+import { ApiError, browser, NETWORK_MESSAGE } from '../lib/api';
 import type { Account, Growth, Position, Positions, Trade } from '../lib/types';
-import { ETFS, HOLDINGS, NO_GROWTH, POSITION, renderAt, SOLD, stubApi } from '../test/helpers';
+import { ETFS, HOLDINGS, NO_GROWTH, POSITION, renderAt, SAXO, SOLD, stubApi } from '../test/helpers';
 
 /** The account of `HOLDINGS`, that began on 2 February: € 1.480,00 now, € 247,05 earned with the ETF that was sold. */
 const growth: Partial<Growth> = {
@@ -157,6 +157,89 @@ describe('Rekening · an investment per ETF', () => {
     expect(screen.getByText('De rekening en al haar aankopen en verkopen worden gewist.')).toBeTruthy();
     tap('Rekening verwijderen');
     expect(text(await screen.findByRole('dialog'))).toContain('De rekening en al haar aankopen en verkopen worden gewist. Dit kan je niet ongedaan maken.');
+  });
+});
+
+describe('Rekening · linked to Saxo', () => {
+  const AGAIN = 'Saxo vraagt om je opnieuw aan te melden';
+  const GOES = 'De koppeling met Saxo gaat ook weg, met je App Key, je App Secret en je aanmelding.';
+  const titles = () => [...document.querySelectorAll('.rkd-head .notice-title')].map(text);
+
+  it('asks to sign in again when the session has ended, right there, before anything else about Saxo', async () => {
+    const go = vi.spyOn(browser, 'go').mockImplementation(() => undefined);
+    const api = await open({ saxo: { ...SAXO, state: 'ended', fetchError: 'offline', fetching: true } });
+    expect(titles()).toEqual([AGAIN]);
+    tap('Aanmelden bij Saxo');
+    await waitFor(() => expect(go).toHaveBeenCalledWith('https://saxo.example.com/aanmelden'));
+    expect(api.saxoLogin.mock.calls).toEqual([[undefined]]);
+  });
+
+  it('asks the same with a new key that was never signed in with: nothing comes in until then', async () => {
+    await open({ saxo: { ...SAXO, state: 'new' } });
+    expect(titles()).toEqual([AGAIN]);
+  });
+
+  it('says that Saxo was not reachable before it says that it fetches, and nothing when all is well', async () => {
+    await open({ saxo: { ...SAXO, fetchError: 'offline', fetching: true } });
+    expect(titles()).toEqual(['Saxo was niet bereikbaar']);
+    cleanup();
+    await open({ saxo: SAXO });
+    expect(titles()).toEqual([]);
+  });
+
+  it('follows a fetch: the rows, the value and the growth come along, and then it stops asking', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = await open({ saxo: { ...SAXO, fetching: true }, holdings: holdings([]) });
+    expect(titles()).toEqual(['Saldo haalt je aankopen en verkopen op bij Saxo']);
+    await waitFor(() => expect(api.growth).toHaveBeenCalledTimes(1));
+    // First the link: once it says that the fetch is over, what that brought is in the rows asked after it.
+    expect(api.saxo.mock.invocationCallOrder[0]).toBeLessThan(api.positions.mock.invocationCallOrder[0]);
+    api.saxo.mockResolvedValue(SAXO);
+    api.positions.mockResolvedValue(holdings([POSITION]));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await waitFor(() => expect(api.growth).toHaveBeenCalledTimes(2));
+    expect(titles()).toEqual([]);
+    const asked = api.saxo.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(9000));
+    expect(api.saxo).toHaveBeenCalledTimes(asked);
+  });
+
+  it('never asks to type a purchase', async () => {
+    await open({ saxo: SAXO });
+    expect(screen.queryByRole('button', { name: 'Aankoop toevoegen' })).toBeNull();
+    cleanup();
+    await open({ saxo: SAXO, holdings: holdings([]) });
+    expect(screen.getByText('Nog geen aankopen. Ze komen vanzelf binnen van Saxo.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /aankoop/i })).toBeNull();
+  });
+
+  it('names what was left out below the positions, closed', async () => {
+    await open({ saxo: { ...SAXO, skipped: ['Fonds Oost (Option)'] } });
+    const details = screen.getByText('Niet overgenomen uit Saxo (1)').closest('details')!;
+    expect(details.open).toBe(false);
+    expect(text(details)).toContain('Fonds Oost (Option)');
+    expect(document.getElementById('posities')!.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says before you delete the account that the link goes too', async () => {
+    await open({ saxo: SAXO });
+    expect(screen.getByText(/^De rekening en al haar/).textContent).toContain(GOES);
+    tap('Rekening verwijderen');
+    expect(text(await screen.findByRole('dialog'))).toContain(GOES);
+  });
+
+  it.each([
+    ['after unlinking', { state: null, skipped: ['Fonds Oost (Option)'], fetchError: 'offline' as const }],
+    ['when the link feeds another account', { state: 'ended' as const, accountId: 99 }],
+  ])('is an account like any other %s', async (_, saxo) => {
+    await open({ saxo: { ...SAXO, ...saxo } });
+    expect(titles()).toEqual([]);
+    expect(screen.queryByText(/^Niet overgenomen/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Aankoop toevoegen' })).toBeTruthy();
+    expect(text(document.querySelector('.rkd-page'))).not.toContain('Saxo');
+    tap('Rekening verwijderen');
+    expect(text(await screen.findByRole('dialog'))).not.toContain('Saxo');
   });
 });
 

@@ -11,11 +11,12 @@ import { AsyncButton, delay, FormError, InlineNotice, OfflineHint, SheetActions,
 import { answerLost, api, ApiError, errorMessage } from '../lib/api';
 import { plural } from '../lib/categories';
 import { cap, dateShort, daysBetween, eur } from '../lib/format';
-import type { Account, Growth, Position, Positions, Trade } from '../lib/types';
+import type { Account, Growth, Position, Positions, SaxoLink, Trade } from '../lib/types';
 import type { AsyncState } from '../lib/useAsync';
 import { useMutationGuard } from '../lib/useMutationGuard';
 import { averageCost, percentText, scaledText, totalText } from '../lib/wealth';
 import { KoersenLink } from './Koersen';
+import { NOTHING_LOST, SaxoSignIn, SIGN_IN_AGAIN, Skipped } from './SaxoParts';
 import { laterSale, TradeForm } from './TradeForm';
 
 const RETRY_MS = 5000;
@@ -102,6 +103,45 @@ export function PricesNotice({ data, today }: { data: Positions; today: string }
       {problem && <p>{stale ? problem.join('. ') : problem[1]}</p>}
       {(!configured || outcome === 'key') && <KoersenLink />}
     </InlineNotice>
+  );
+}
+
+/** Why the purchases may not be the last ones, on an account that Saxo feeds: one thing at a time, what the user can do first. */
+export function SaxoNotice({ link }: { link: SaxoLink }) {
+  // Also with a new key that was not signed in with yet: nothing comes in until then.
+  if (link.state !== 'on') {
+    return (
+      <InlineNotice tone="warn" icon="key" title={SIGN_IN_AGAIN}>
+        <p>{NOTHING_LOST}</p>
+        <SaxoSignIn className="btn btn--primary" />
+      </InlineNotice>
+    );
+  }
+  if (link.fetchError) {
+    return (
+      <InlineNotice tone="warn" icon="clock" title="Saxo was niet bereikbaar">
+        <p>Saldo probeert het later vanzelf opnieuw. Wat je intussen kocht of verkocht, kan hier nog ontbreken.</p>
+      </InlineNotice>
+    );
+  }
+  if (!link.fetching) return null;
+  return (
+    <InlineNotice icon="download" title="Saldo haalt je aankopen en verkopen op bij Saxo">
+      <p>Deze pagina volgt vanzelf.</p>
+    </InlineNotice>
+  );
+}
+
+/** What of Saxo is not in the positions. */
+export function SaxoSkipped({ list }: { list: string[] }) {
+  if (!list.length) return null;
+  return (
+    <div className="card">
+      <details className="rkb-skipped">
+        <summary>Niet overgenomen uit Saxo ({list.length})</summary>
+        <Skipped list={list} />
+      </details>
+    </div>
   );
 }
 
@@ -245,8 +285,11 @@ function DeleteTrade({ trade, position, onClose, onDone, onStale }: { trade: Tra
   );
 }
 
-/** `today`: the day of the server. `onChanged`: something changed or may have, so everything that follows from it is asked again. */
-export function PositionsCard({ a, data, today, onChanged }: { a: Account; data: Positions; today: string; onChanged: () => void }) {
+/**
+ * `today`: the day of the server. `linked`: the purchases come from Saxo, so none is typed. `onChanged`: something changed or may have, so
+ * everything that follows from it is asked again.
+ */
+export function PositionsCard({ a, data, today, linked, onChanged }: { a: Account; data: Positions; today: string; linked: boolean; onChanged: () => void }) {
   // The form, for a new purchase or a stored one, and above it the question whether that may go.
   const [form, setForm] = useState<{ trade?: Trade; position?: Position } | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -283,7 +326,7 @@ export function PositionsCard({ a, data, today, onChanged }: { a: Account; data:
           </h2>
           {data.positions.length > 0 && <span className="rkd-card-meta">Groei sinds je aankoop, met kosten</span>}
         </span>
-        {edits && data.positions.length > 0 && (
+        {edits && !linked && data.positions.length > 0 && (
           <button ref={addButton} type="button" className="btn btn--secondary rkb-add" aria-label="Aankoop toevoegen" aria-haspopup="dialog" onClick={add}>
             <Icon name="plus" size={16} stroke={2.4} />
             Aankoop
@@ -292,8 +335,8 @@ export function PositionsCard({ a, data, today, onChanged }: { a: Account; data:
       </div>
       {!data.positions.length && (
         <div className="rkd-empty">
-          <p>Nog geen aankopen. Zodra er een is, haalt Saldo elke nacht de slotkoers op.</p>
-          {edits && (
+          <p>{linked ? 'Nog geen aankopen. Ze komen vanzelf binnen van Saxo.' : 'Nog geen aankopen. Zodra er een is, haalt Saldo elke nacht de slotkoers op.'}</p>
+          {edits && !linked && (
             <button type="button" className="btn btn--primary" aria-haspopup="dialog" onClick={add}>
               Eerste aankoop toevoegen
             </button>

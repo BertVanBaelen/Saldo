@@ -15,7 +15,7 @@ import { AccountMark } from '../components/AccountMark';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { AsyncButton, delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel, SkelList, useTitle } from '../components/ui';
-import { accColour, accountIcon, accountState, canManage, carrier, contributionLabel, grows, isCurrent, isShared, manager, memberTint, nextManager, others, STATE_CHIP, staleNote, syncLine, syncProblem, syncReportLine } from '../lib/accounts';
+import { accColour, accountIcon, accountState, canManage, carrier, contributionLabel, grows, isCurrent, isShared, linked, manager, memberTint, nextManager, others, STATE_CHIP, staleNote, syncLine, syncProblem, syncReportLine } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { plural } from '../lib/categories';
 import { dayNo } from '../lib/balanceChart';
@@ -25,9 +25,10 @@ import { useAsync } from '../lib/useAsync';
 import { ContributionsCard } from './Bijdragen';
 import { amountClass, catView } from './Transacties';
 import { Editor, patchOf, values, type Draft } from './Rekeningen';
-import { heldText, HoldingsValue, PositionsCard, PricesNotice, useKeepTrying } from './RekeningBelegging';
+import { heldText, HoldingsValue, PositionsCard, PricesNotice, SaxoNotice, SaxoSkipped, useKeepTrying } from './RekeningBelegging';
 import { GrowthCard, UpdateCard, useGrowth } from './RekeningSparen';
 import { SharedCard } from './RekeningUitnodigen';
+import { useFetching } from './SaxoParts';
 import './Rekeningen.css';
 import './Rekening.css';
 
@@ -797,7 +798,10 @@ export function RemoveLink({ conn, accounts, onClose, onDone }: { conn: Connecti
   );
 }
 
-function DeleteManual({ a, updates, onClose, onDone }: { a: Account; updates: number; onClose: () => void; onDone: () => void }) {
+/** What goes with an account that Saxo feeds. */
+const SAXO_GOES = ' De koppeling met Saxo gaat ook weg, met je App Key, je App Secret en je aanmelding.';
+
+function DeleteManual({ a, updates, saxo, onClose, onDone }: { a: Account; updates: number; saxo: boolean; onClose: () => void; onDone: () => void }) {
   const { online, toast, refreshShell } = useApp();
   const [error, setError] = useState<string | null>(null);
   const remove = () =>
@@ -815,6 +819,7 @@ function DeleteManual({ a, updates, onClose, onDone }: { a: Account; updates: nu
       <SheetHeader id="rkd-dlg-title" title={a.name + ' verwijderen?'} lead={<span className="rkd-dlg-icon"><Icon name="trash" size={20} stroke={2.2} /></span>} onClose={onClose} />
       <p className="rkd-dlg-text">
         {a.tracking === 'positions' ? 'De rekening en al haar aankopen en verkopen' : 'De rekening en haar saldogeschiedenis (' + updates + (updates === 1 ? ' update)' : ' updates)')} worden gewist. Dit kan je niet ongedaan maken.
+        {saxo && SAXO_GOES}
         {a.iban && ' Overschrijvingen naar ' + a.iban + ' tellen daarna niet meer als overschrijving tussen je eigen rekeningen.'}
       </p>
       {error && (
@@ -938,15 +943,20 @@ export function Rekening() {
   const id = Number(raw) || 0;
   const { today, toast, dataVersion, refreshShell } = useApp();
   const navigate = useNavigate();
-  // An investment per ETF or share comes with its positions in one load: the value on top and the rows are never of two moments.
+  // An investment per ETF or share comes with its positions in one load: the value on top and the rows are never of two moments. The link with
+  // Saxo goes before the rows: once it says that a fetch is over, what that fetch brought is in them.
   const accounts = useAsync(
     async (signal) => {
       const list = await api.accounts(signal);
-      return { list, positions: list.find((x) => x.id === id)?.tracking === 'positions' ? await api.positions(id, signal) : undefined };
+      if (list.find((x) => x.id === id)?.tracking !== 'positions') return { list };
+      const link = await api.saxo(signal);
+      return { list, link, positions: await api.positions(id, signal) };
     },
     [id, dataVersion],
   );
   const positions = accounts.data?.positions;
+  const link = accounts.data?.link;
+  const saxo = linked(link, id) ? link : undefined;
   const a = accounts.data?.list.find((x) => x.id === id);
   useTitle(a ? a.name : 'Rekening');
   const found = !!a;
@@ -968,6 +978,12 @@ export function Rekening() {
   );
   const { reload: reloadGrowth } = growth;
   const positionsError = useKeepTrying({ ...accounts, data: positions }, reloadGrowth);
+  const traded = useCallback(() => {
+    reloadAccounts();
+    reloadGrowth();
+  }, [reloadAccounts, reloadGrowth]);
+  // The list above was asked before the link, so its value can be of just before the end of the fetch.
+  useFetching({ ...accounts, data: saxo }, traded);
   const conns = useAsync((signal) => (bank ? api.connections(signal) : Promise.resolve([] as Connection[])), [bank, dataVersion]);
   const conn = conns.data?.find((c) => c.accounts.includes(id));
 
@@ -1043,10 +1059,6 @@ export function Rekening() {
     balances.reload();
     growth.reload();
   };
-  const traded = () => {
-    reloadAccounts();
-    reloadGrowth();
-  };
   const removed = (deleted: number[]) => {
     setDialog(null);
     if (deleted.includes(a.id)) navigate('/rekeningen', { replace: true });
@@ -1065,6 +1077,7 @@ export function Rekening() {
         <div className="rkd-head">
           <Hero a={a} today={day} positions={positions} growth={growth.data} />
           <SyncAlert a={a} today={today} />
+          {saxo && <SaxoNotice link={saxo} />}
           {positions && <PricesNotice data={positions} today={day} />}
         </div>
         <div className="rkd-col rkd-col--main">
@@ -1072,7 +1085,8 @@ export function Rekening() {
             <>
               <GrowthCard a={a} growth={growth} />
               {positionsError && <ErrorState title="Je posities bijwerken lukt niet" message={positionsError} onRetry={reloadAccounts} />}
-              {positions && <PositionsCard a={a} data={positions} today={day} onChanged={traded} />}
+              {positions && <PositionsCard a={a} data={positions} today={day} linked={!!saxo} onChanged={traded} />}
+              {saxo && <SaxoSkipped list={saxo.skipped} />}
             </>
           ) : grows(a) ? (
             <>
@@ -1124,7 +1138,7 @@ export function Rekening() {
           {manual && a.role === 'manager' && a.members.length <= 1 && (
             <section className="card rkd-card anim-in" style={delay(110)} aria-labelledby="rkd-h-del">
               <CardHead id="rkd-h-del" title="Rekening verwijderen" />
-              <p className="rkd-help">{perPiece ? 'De rekening en al haar aankopen en verkopen worden gewist.' : 'De rekening en haar saldogeschiedenis worden gewist.'}{a.iban && ' Overschrijvingen ernaar tellen daarna niet meer als overschrijving.'}</p>
+              <p className="rkd-help">{perPiece ? 'De rekening en al haar aankopen en verkopen worden gewist.' : 'De rekening en haar saldogeschiedenis worden gewist.'}{saxo && SAXO_GOES}{a.iban && ' Overschrijvingen ernaar tellen daarna niet meer als overschrijving.'}</p>
               <button type="button" className="btn btn--danger btn--block" aria-haspopup="dialog" onClick={() => setDialog('delete')}>
                 <Icon name="trash" size={18} stroke={2.2} />
                 Rekening verwijderen
@@ -1135,7 +1149,7 @@ export function Rekening() {
       </div>
       {dialog === 'unlink' && conn && <RemoveLink conn={conn} accounts={accounts.data.list} onClose={() => setDialog(null)} onDone={removed} />}
       {dialog === 'delete' && (
-        <DeleteManual a={a} updates={balances.data?.length ?? 0} onClose={() => setDialog(null)} onDone={() => navigate('/rekeningen', { replace: true })} />
+        <DeleteManual a={a} updates={balances.data?.length ?? 0} saxo={!!saxo} onClose={() => setDialog(null)} onDone={() => navigate('/rekeningen', { replace: true })} />
       )}
       {(dialog === 'leave' || dialog === 'deleteAll') && <ExitSheet a={a} all={dialog === 'deleteAll'} onClose={() => setDialog(null)} />}
     </div>

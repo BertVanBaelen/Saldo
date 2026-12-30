@@ -43,6 +43,7 @@ import type {
   ReportQuery,
   Rule,
   RulePreview,
+  SaxoLink,
   Scope,
   SimilarPreview,
   SimilarResult,
@@ -331,6 +332,18 @@ export const LOOKUP: PriceLookup = { isin: 'IE00B4L5Y983', name: 'iShares Core M
 /** GET /api/prices/key without a key, and with one whose last night went well. */
 export const NO_PRICE_KEY: PriceKey = { configured: false, outcome: null, day: null };
 export const PRICE_KEY: PriceKey = { configured: true, outcome: 'ok', day: '2026-12-24' };
+/** GET /api/broker/saxo without a link, and with one that is signed in and feeds `ETFS`. */
+export const NO_SAXO: SaxoLink = {
+  state: null,
+  accountId: null,
+  sessionUntil: null,
+  lastFetch: null,
+  fetching: false,
+  fetchError: null,
+  skipped: [],
+  redirectUrl: 'https://saldo.example.com/instellingen/saxo/terug',
+};
+export const SAXO: SaxoLink = { ...NO_SAXO, state: 'on', accountId: ETFS.id, sessionUntil: '2026-11-18T21:00:00+01:00', lastFetch: '2026-11-18T04:05:00+01:00' };
 /** A bank account whose link was removed with "keep history". */
 export const UNLINKED: Account = { ...ZICHT, syncStatus: 'unlinked', lastSync: null, balanceDate: '2026-11-17', sourceRole: null, carriedBy: null };
 
@@ -555,6 +568,8 @@ interface Stub {
   holdings?: Partial<Positions>;
   /** GET /api/prices/key; default none stored. */
   priceKey?: PriceKey;
+  /** GET /api/broker/saxo; default no link. */
+  saxo?: SaxoLink;
   /** GET /api/users/{id}/removal-preview; default `REMOVAL`. */
   removal?: UserRemovalPreview;
   /** GET /api/join-offers; default none. */
@@ -628,6 +643,7 @@ export function stubApi(s: Stub = {}) {
     const c = (s.categories ?? CATEGORIES).find((x) => x.id === id)!;
     return { id: c.id, name: c.name, colour: c.colour };
   };
+  let saxo = s.saxo ?? NO_SAXO;
   return {
     reportMonths: vi.spyOn(api, 'reportMonths').mockImplementation(async (q = {}) => {
       const r = s.reports ?? { accounts: [], firstMonth: null, firstDate: null, months: [] };
@@ -748,6 +764,15 @@ export function stubApi(s: Stub = {}) {
     priceKey: vi.spyOn(api, 'priceKey').mockImplementation(async () => structuredClone(s.priceKey ?? NO_PRICE_KEY)),
     savePriceKey: vi.spyOn(api, 'savePriceKey').mockResolvedValue({ ...PRICE_KEY, outcome: null, day: null }),
     removePriceKey: vi.spyOn(api, 'removePriceKey').mockResolvedValue(null),
+    // The link with Saxo (2.0) follows what is done with it, as on the server; a sign-in starts a fetch.
+    saxo: vi.spyOn(api, 'saxo').mockImplementation(async () => structuredClone(saxo)),
+    saveSaxo: vi.spyOn(api, 'saveSaxo').mockImplementation(async () => structuredClone((saxo = { ...saxo, state: 'new', sessionUntil: null, fetchError: null }))),
+    removeSaxo: vi.spyOn(api, 'removeSaxo').mockImplementation(async () => {
+      saxo = { ...saxo, state: null, sessionUntil: null, fetchError: null };
+      return null;
+    }),
+    saxoLogin: vi.spyOn(api, 'saxoLogin').mockResolvedValue({ url: 'https://saxo.example.com/aanmelden' }),
+    saxoCallback: vi.spyOn(api, 'saxoCallback').mockImplementation(async () => structuredClone((saxo = { ...saxo, state: 'on', fetching: true }))),
     lookup: vi.spyOn(api, 'lookup').mockImplementation(async (isin) => ({ ...LOOKUP, isin })),
     addTrade: vi.spyOn(api, 'addTrade').mockImplementation(async () => structuredClone(POSITION)),
     updateTrade: vi.spyOn(api, 'updateTrade').mockImplementation(async () => structuredClone(POSITION)),

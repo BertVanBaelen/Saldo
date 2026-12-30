@@ -14,6 +14,7 @@ import { Rekening } from './pages/Rekening';
 import { Meer } from './pages/Meer';
 import { Instellingen } from './pages/Instellingen';
 import { BankKoppelen, Bankkoppelingen, BankTerug } from './pages/Bankkoppelingen';
+import { SaxoTerug } from './pages/Saxo';
 import { NotBuilt } from './pages/NotBuilt';
 import { FeatureOff } from './pages/FeatureOff';
 import { FirstRun } from './pages/FirstRun';
@@ -163,6 +164,7 @@ export function AppRoutes() {
             </Suspense>
           }
         />
+        <Route path="instellingen/saxo/terug" element={<SaxoTerug />} />
         <Route path="instellingen/:section?" element={<Instellingen />} />
         <Route path="*" element={<NotBuilt id={null} />} />
       </Route>

@@ -99,6 +99,21 @@ describe('api client', () => {
     expect(patch.mock.calls[0][1].method).toBe('PATCH');
   });
 
+  it('sends what belongs to Saxo in the body only, and replaces typed purchases only when told to', async () => {
+    const fetch = vi.fn().mockImplementation(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    await api.saveSaxo('k', 's');
+    await api.saxoCallback('c', 't');
+    await api.saxoLogin();
+    await api.saxoLogin(true);
+    expect(fetch.mock.calls.map(([url, init]) => [init.method, url, init.body])).toEqual([
+      ['PUT', '/api/broker/saxo', '{"key":"k","secret":"s"}'],
+      ['POST', '/api/broker/saxo/callback', '{"code":"c","state":"t"}'],
+      ['POST', '/api/broker/saxo/login', undefined],
+      ['POST', '/api/broker/saxo/login', '{"replaceTyped":true}'],
+    ]);
+  });
+
   it('reports a 401 as signed out, except the sign-in routes’ own 401 (a wrong code)', async () => {
     const signedOut = vi.fn();
     const off = onUnauthorized(signedOut);

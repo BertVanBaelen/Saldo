@@ -159,6 +159,11 @@
 
 /* ---------- Posities (2.0, RekeningBelegging.tsx) ---------- */
 
+.rkb-skipped { font-size: 13px; line-height: 1.45; color: var(--muted); }
+/* The padding of the card is part of what you tap. */
+.rkb-skipped summary { margin: -16px 0; padding: 16px 0; font-size: 15px; font-weight: 600; color: var(--text); cursor: pointer; }
+.rkb-skipped[open] summary { margin-bottom: 0; padding-bottom: 8px; }
+
 .rkd-head .notice .btn { margin-top: 10px; }
 .rkb-add { flex: none; }
 .rkb-list { list-style: none; margin: -4px 0; padding: 0; }

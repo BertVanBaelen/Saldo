@@ -317,6 +317,11 @@ a.in-btn { text-decoration: none; }
 .in-actions--stack .in-btn { height: 48px; border-radius: 14px; }
 @media (max-width: 1023.98px) { .in-actions--stack { grid-auto-flow: row; } }
 
+/* ---------- Saxo (the list of what was left out is on the account too) ---------- */
+
+.saxo-skipped { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+@media (min-width: 1024px) { .saxo-btn { align-self: flex-start; } }
+
 /* ---------- Gebruikers ---------- */
 
 .in-user { gap: 12px; }

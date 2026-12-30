@@ -11,7 +11,7 @@ import (
 type Line interface {
 	Start() string                    // the first day, "" while there is nothing
 	At(day string) (value, own int64) // at the end of the day; 0, 0 before Start
-	Opening() int64                   // the gain it already had when it was added
+	Opening(from, to string) int64    // the gain that what was added after from, up to to, already had then
 	OwnDays() []string                // the days its own money changed, oldest first
 	Unknown(from string) bool         // whether growth since the end of from ("" is all) misses a part it does not know
 }
@@ -48,20 +48,12 @@ func At(lines []Line, day string) (value, own int64) {
 func Growth(lines []Line, from, to string) int64 {
 	var total int64
 	for _, l := range lines {
-		start := l.Start()
-		if start == "" || start > to {
-			continue
-		}
 		value, own := l.At(to)
 		total += value - own
-		switch {
-		case from == "":
-		case start > from:
-			// added inside the period: what it had already earned is not this period's
-			total -= l.Opening()
-		default:
+		if from != "" {
 			v, o := l.At(from)
-			total -= v - o
+			// added inside the period: what it had already earned is not this period's
+			total -= v - o + l.Opening(from, to)
 		}
 	}
 	return total

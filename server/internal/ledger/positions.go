@@ -78,6 +78,13 @@ type Trade struct {
 	ref string // the broker's number of it
 }
 
+// priced reports whether the price is what a piece was worth on that day, and the amount
+// what was once paid for them elsewhere: of a "Beginstand", and of a difference that
+// brought pieces for money. Any other difference has no price.
+func (t Trade) priced() bool {
+	return t.Origin == "opening" || t.Origin == "difference" && t.Kind == "buy" && t.Amount > 0
+}
+
 // Closes are the first and the last closing price known, "" without any.
 func (p Position) Closes() (first, last string) {
 	if n := len(p.holding.Closes); n > 0 {
@@ -203,7 +210,8 @@ func positionFor(ctx context.Context, tx *sql.Tx, account int64, in TradeInput, 
 
 func addCloses(ctx context.Context, tx *sql.Tx, position int64, closes []wealth.Close) error {
 	for _, c := range closes {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO prices (position_id, date, price) VALUES (?, ?, ?)`, position, c.Date, c.Price); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO prices (position_id, date, price) VALUES (?, ?, ?)
+			ON CONFLICT (position_id, date) DO UPDATE SET price = excluded.price`, position, c.Date, c.Price); err != nil {
 			return err
 		}
 	}
@@ -459,7 +467,7 @@ func loadTrades(ctx context.Context, q interface {
 func wealthTrades(list []Trade) []wealth.Trade {
 	out := make([]wealth.Trade, len(list))
 	for i, t := range list {
-		out[i] = wealth.Trade{ID: t.ID, Date: t.Date, Sell: t.Kind == "sell", Opening: t.Origin == "opening",
+		out[i] = wealth.Trade{ID: t.ID, Date: t.Date, Sell: t.Kind == "sell", Opening: t.priced(),
 			Quantity: t.Quantity, Price: t.Price, Amount: t.Amount, Costs: t.Costs}
 	}
 	return out

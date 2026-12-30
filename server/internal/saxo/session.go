@@ -327,8 +327,10 @@ func (s *Service) Remove(ctx context.Context, viewer int64) (int64, error) {
 // Login starts a sign-in and returns Saxo's page for it. Saxo sends the browser
 // back to redirect with a code and a state that only this viewer can use, once,
 // within 15 minutes. The first good fetch after it replaces what the user typed on the
-// account while there was no link: TypedTrades without their yes to that.
+// account while there was no link: TypedTrades without their yes to that. It takes the
+// user's lock, so an unlinking comes before it or forgets it.
 func (s *Service) Login(ctx context.Context, viewer int64, redirect string, replaceTyped bool) (string, error) {
+	defer s.lock(viewer)()
 	l, err := s.link(ctx, viewer)
 	if errors.Is(err, errNoKey) {
 		return "", apperr.Invalid("Vul eerst de App Key en het App Secret van je Saxo-app in bij Instellingen.")

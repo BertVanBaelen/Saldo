@@ -841,6 +841,29 @@ func TestRemove(t *testing.T) {
 	}
 }
 
+// A sign-in that begins while the link is being removed waits for that: else it could
+// read the link before and begin after, and go round the question about what was typed.
+func TestLoginWaitsForUnlinking(t *testing.T) {
+	f := newFixture(t)
+	f.signedIn(bert)
+	unlock := f.lock(bert)
+	var page string
+	var err error
+	login := f.beside(func() { page, err = f.Login(ctx, bert, back, false) })
+	f.exec(`UPDATE broker_links SET app_key_enc = NULL, app_secret_enc = NULL, session_enc = NULL, session_until = NULL, renewed_at = NULL, state = 'off' WHERE user_id = 1`)
+	unlock()
+	<-login
+	f.refused("signing in while it is removed", err, "Vul eerst de App Key en het App Secret van je Saxo-app in bij Instellingen.")
+	if page != "" {
+		t.Error("it gave a page to sign in on")
+	}
+
+	// Nobody waits for the lock of somebody else.
+	f.save(bert)
+	defer f.lock(partner)()
+	f.login(bert)
+}
+
 // With another secret.key nothing can be opened: it counts as no key, and Keep
 // does not come back to it every minute.
 func TestOtherSecretKey(t *testing.T) {

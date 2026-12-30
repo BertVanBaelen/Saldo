@@ -59,8 +59,12 @@ func (t Typed) At(day string) (value, own int64) {
 	return value, own
 }
 
-func (t Typed) Opening() int64 {
-	value, own := t.At(t.Start())
+func (t Typed) Opening(from, to string) int64 {
+	start := t.Start()
+	if start <= from || start > to {
+		return 0
+	}
+	value, own := t.At(start)
 	return value - own
 }
 

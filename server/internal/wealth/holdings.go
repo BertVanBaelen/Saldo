@@ -15,8 +15,9 @@ type Trade struct {
 	ID   int64
 	Date string
 	Sell bool
-	// Opening: pieces that were already there on the first day Saldo knows. Its
-	// price is what they were worth then, its amount what was paid for them.
+	// Opening: pieces that were already the owner's before this day, on which Saldo
+	// first knows of them. Its price is what they were worth then, 0 when that is not
+	// known, its amount what was paid for them.
 	Opening         bool
 	Quantity, Price int64
 	Amount, Costs   int64 // cents; the amount is without the costs
@@ -191,14 +192,15 @@ func (h Holding) at(day string) (value, own int64) {
 	return Amount(h.pieces(day, from), price), own
 }
 
-func (hs Holdings) Opening() int64 {
+func (hs Holdings) Opening(from, to string) int64 {
 	var gain int64
 	for _, h := range hs {
 		if h.Unpriced {
 			continue // worth its own money, also on that day
 		}
 		for _, t := range h.Trades {
-			if t.Opening {
+			// without a price what was paid would be a loss from before
+			if t.Opening && t.Price > 0 && t.Date > from && t.Date <= to {
 				gain += Amount(t.Quantity, t.Price) - t.Amount
 			}
 		}

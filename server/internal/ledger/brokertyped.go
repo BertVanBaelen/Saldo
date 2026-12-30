@@ -63,8 +63,10 @@ func linkable(ctx context.Context, q interface {
 }
 
 // LinkPrice gives a position of a broker the listing it follows from now on, in place of
-// the one before, with its closing prices, oldest first. What a "Beginstand" was worth
-// is worked out again, and with it what it cost, unless the owner typed that.
+// the one before, with its closing prices. Those of the same listing add to what is
+// there, for a free key gives no more than a year. What a "Beginstand" and pieces that
+// moved in were worth is worked out again, and with it what a "Beginstand" cost, unless
+// the owner typed that.
 func (s *Store) LinkPrice(ctx context.Context, viewer, position int64, l prices.Listing, closes []wealth.Close, now time.Time) (Position, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -75,25 +77,26 @@ func (s *Store) LinkPrice(ctx context.Context, viewer, position int64, l prices.
 	if err != nil {
 		return Position{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE positions SET isin = ?, code = ?, answered_at = ? WHERE id = ?`,
-		l.ISIN, l.Code, now.UTC().Format(time.RFC3339), position); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM prices WHERE position_id = ?1 AND NOT EXISTS (SELECT 1 FROM positions WHERE id = ?1 AND code = ?2)`,
+		position, l.Code); err != nil {
 		return Position{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM prices WHERE position_id = ?`, position); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE positions SET isin = ?, code = ?, answered_at = ? WHERE id = ?`,
+		l.ISIN, l.Code, now.UTC().Format(time.RFC3339), position); err != nil {
 		return Position{}, err
 	}
 	if err := addCloses(ctx, tx, position, closes); err != nil {
 		return Position{}, err
 	}
-	trades, err := loadTrades(ctx, tx, `WHERE t.position_id = ?`, position)
+	trades, closes, err := pricesOf(ctx, tx, position)
 	if err != nil {
 		return Position{}, err
 	}
-	for _, t := range trades[position] {
-		if t.Origin != "opening" {
+	for _, t := range trades {
+		if !t.priced() {
 			continue
 		}
-		price := openingPrice(t.Date, closes, trades[position])
+		price := openingPrice(t.Date, closes, trades)
 		if err := (TradeInput{Date: t.Date, Quantity: t.Quantity, Price: price}).Check(now); err != nil {
 			return Position{}, err
 		}
@@ -106,6 +109,28 @@ func (s *Store) LinkPrice(ctx context.Context, viewer, position int64, l prices.
 		return Position{}, err
 	}
 	return s.position(ctx, account, position, now)
+}
+
+// pricesOf reads what the price of a "Beginstand" is worked out from, oldest first.
+func pricesOf(ctx context.Context, tx *sql.Tx, position int64) ([]Trade, []wealth.Close, error) {
+	trades, err := loadTrades(ctx, tx, `WHERE t.position_id = ?`, position)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT date, price FROM prices WHERE position_id = ? ORDER BY date`, position)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	var closes []wealth.Close
+	for rows.Next() {
+		var c wealth.Close
+		if err := rows.Scan(&c.Date, &c.Price); err != nil {
+			return nil, nil, err
+		}
+		closes = append(closes, c)
+	}
+	return trades[position], closes, rows.Err()
 }
 
 // DifferenceInput settles what the broker counts more or less than Saldo has. Quantity
@@ -137,11 +162,11 @@ func (s *Store) AddDifference(ctx context.Context, viewer, account int64, in Dif
 	if err != nil {
 		return Position{}, err
 	}
-	trades, err := loadTrades(ctx, tx, `WHERE t.position_id = ?`, in.PositionID)
+	trades, closes, err := pricesOf(ctx, tx, in.PositionID)
 	if err != nil {
 		return Position{}, err
 	}
-	h := wealth.Holding{Trades: wealthTrades(trades[in.PositionID])}
+	h := wealth.Holding{Trades: wealthTrades(trades)}
 	difference := counted.Int64 - h.Quantity(today(now))
 	switch {
 	case !counted.Valid:
@@ -151,7 +176,7 @@ func (s *Store) AddDifference(ctx context.Context, viewer, account int64, in Dif
 	case difference == 0:
 		return Position{}, apperr.Invalid(msgNoDifference)
 	}
-	t, err := settling(TradeInput{Sell: difference < 0, Date: in.Date, Quantity: max(difference, -difference)}, in.Amount, now)
+	t, err := settling(TradeInput{Sell: difference < 0, Date: in.Date, Quantity: max(difference, -difference)}, in.Amount, trades, closes, now)
 	if err != nil {
 		return Position{}, err
 	}
@@ -173,12 +198,17 @@ func (s *Store) AddDifference(ctx context.Context, viewer, account int64, in Dif
 	return s.position(ctx, account, in.PositionID, now)
 }
 
-// settling is the line of a difference with the price that follows from its amount.
-func settling(t TradeInput, amount int64, now time.Time) (TradeInput, error) {
+// settling is the line of a difference with its price. That is never what was paid: the
+// other pieces would be worth that too. Pieces that came for money get the price of a
+// "Beginstand"; a split, free pieces and what went away have none.
+func settling(t TradeInput, amount int64, trades []Trade, closes []wealth.Close, now time.Time) (TradeInput, error) {
 	if err := checkAmount(amount); err != nil {
 		return t, err
 	}
-	t.Price = wealth.PriceOf(t.Quantity, amount)
+	t.Price = 0
+	if !t.Sell && amount > 0 {
+		t.Price = openingPrice(t.Date, closes, trades)
+	}
 	return t, t.Check(now)
 }
 
@@ -200,8 +230,11 @@ func (s *Store) SetTradeAmount(ctx context.Context, viewer, trade, amount int64,
 			return err
 		}
 		if t.origin == "difference" {
-			var err error
-			if t.TradeInput, err = settling(t.TradeInput, amount, now); err != nil {
+			trades, closes, err := pricesOf(ctx, tx, t.position)
+			if err != nil {
+				return err
+			}
+			if t.TradeInput, err = settling(t.TradeInput, amount, trades, closes, now); err != nil {
 				return err
 			}
 		}

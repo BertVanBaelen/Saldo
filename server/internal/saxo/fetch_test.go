@@ -268,6 +268,9 @@ func TestFetchThatFails(t *testing.T) {
 			t.Errorf("call %d fails: %+v", call, st)
 		}
 	}
+	if n := strings.Count(f.log.String(), `outcome=offline try=1 trades=0 positions=0 err="saxo: no usable answer (status 500)"`); n != 2 { // of the first two calls
+		t.Errorf("the log says why %d times: %s", n, f.log)
+	}
 	f.fake.Asked = nil
 	if err := f.Fetch(ctx, bert, f.Service.now()); err != nil {
 		t.Fatal(err)
@@ -277,6 +280,45 @@ func TestFetchThatFails(t *testing.T) {
 	}
 	if got := f.text(`SELECT COUNT(*) FROM trades`); got != "3" {
 		t.Errorf("a good one: %s trades", got)
+	}
+}
+
+// The log says why, and nothing of what Saxo answered.
+func TestFetchSaysWhy(t *testing.T) {
+	for what, c := range map[string]struct {
+		status    int
+		says, why string
+	}{
+		"a server down":         {503, marker, "(status 503)"},
+		"no list":               {200, `{"Message":"` + marker + `"}`, "(status 200)"},
+		"no number of the user": {200, `{"ClientKey":"../` + marker + `"}`, "(status 200)"},
+	} {
+		f := newFixture(t)
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/clients/me") && what == "no list" {
+				fmt.Fprintf(w, `{"ClientKey":%q}`, clientKey)
+				return
+			}
+			w.WriteHeader(c.status)
+			fmt.Fprint(w, c.says)
+		}))
+		defer s.Close()
+		f.c = OpenAPI{SignIn: f.saxo.URL, TestSignIn: f.saxo.URL, API: s.URL, Now: f.Service.now}
+		f.signedIn(bert)
+		if text := f.log.String(); !strings.Contains(text, `outcome=offline`) || !strings.Contains(text, `err="saxo: no usable answer `+c.why+`"`) { // newFixture looks for the rest
+			t.Errorf("%s: %s", what, text)
+		}
+	}
+
+	// One that went well has nothing to explain, nor has one that was cut off.
+	f := newFetches(t)
+	f.signedIn(bert)
+	if text := f.log.String(); !strings.Contains(text, "outcome=ok") || strings.Contains(text, "err=") {
+		t.Errorf("a good one: %s", text)
+	}
+	f.fake.Asked = func() error { f.exec(`UPDATE broker_links SET state = 'ended'`); return ErrNoSession }
+	if err := f.Fetch(ctx, bert, f.Service.now()); !errors.Is(err, ErrNoSession) || !strings.Contains(f.log.String(), `outcome=ended`) || !strings.Contains(f.log.String(), `err="saxo: no session"`) {
+		t.Errorf("a session that ended: %v, %s", err, f.log)
 	}
 }
 
@@ -445,7 +487,7 @@ func TestStopCutsFetch(t *testing.T) {
 	if st := f.state(bert); st.FetchError != nil {
 		t.Errorf("stopping is no outage: %s", *st.FetchError)
 	}
-	if text := f.log.String(); !strings.Contains(text, "outcome=stopped") || strings.Contains(text, "outcome=offline") || strings.Contains(text, "level=ERROR") {
+	if text := f.log.String(); !strings.Contains(text, "outcome=stopped") || strings.Contains(text, "outcome=offline") || strings.Contains(text, "level=ERROR") || strings.Contains(text, "err=") {
 		t.Errorf("the log: %s", text)
 	}
 	if got := f.text(`SELECT fetch_tries || ' ' || fetch_tried_at FROM broker_links WHERE user_id = 1`); got != "1 2026-12-28T09:00:00Z" {

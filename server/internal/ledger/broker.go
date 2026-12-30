@@ -60,11 +60,11 @@ type instrument struct {
 	ref, name, symbol string
 	trades            []Trade
 
-	report  []BrokerTrade // the ones to take over, oldest first
-	count   int64         // the pieces the broker counts
-	opened  string        // the day of its oldest open row
-	unsure  bool          // it has a row Saldo cannot use
-	unknown bool          // one of those is an open row: how many there are is not known
+	report  []BrokerTrade    // the ones to take over, oldest first
+	open    []BrokerPosition // its open rows
+	count   int64            // the pieces the broker counts
+	unsure  bool             // it has a row Saldo cannot use
+	unknown bool             // one of those is an open row: how many there are is not known
 }
 
 // ApplyBroker puts one fetch on the account of the user's link, all of it or nothing,
@@ -213,9 +213,20 @@ func (b BrokerData) sort(list []*instrument, history string, now time.Time) (out
 		}
 		rows = append(rows, t)
 	}
+	bought := map[refDay]bool{}
+	for _, t := range rows {
+		if t.Kind == "buy" && !t.Unusable {
+			bought[refDay{t.Ref, t.Date}] = true
+		}
+	}
 	reported = map[string]string{}
 	var trades []BrokerTrade
 	for _, t := range rows {
+		// Sold for nothing: merged into another ETF, mostly. It would lose all its value while
+		// the pieces agree. With a purchase on that day it is a split.
+		if t.Kind == "sell" && t.Amount == 0 && !bought[refDay{t.Ref, t.Date}] {
+			t.Unusable = true
+		}
 		if !t.Unusable {
 			reported[t.ID] = t.Ref
 			trades = append(trades, t)
@@ -247,9 +258,7 @@ func (b BrokerData) sort(list []*instrument, history string, now time.Time) (out
 		default:
 			in := get(p.Ref, p.Name, p.Symbol)
 			in.count += p.Quantity
-			if in.opened == "" || p.Opened < in.opened {
-				in.opened = p.Opened
-			}
+			in.open = append(in.open, p)
 		}
 	}
 	begins = cmp.Or(history, begins)
@@ -327,20 +336,35 @@ func (in *instrument) settle(from, begins string, first bool, reported map[strin
 
 // short reports whether there is evidence that the history does not go back to the
 // first purchase: an open row from before it, or a sale first. Too few pieces alone are
-// none: that can be a split, and a "Beginstand" would make a loss of it.
+// none: that can be a split, and a "Beginstand" would make a loss of it. Nor is there one
+// with signs of a split since: a trade for nothing, or more pieces open from the days of
+// the history than were bought in them. Its pieces and its price are then of two sizes.
 func (in *instrument) short(begins string) bool {
-	if in.opened != "" && in.opened < begins {
-		return true
+	old, saleFirst := false, len(in.report) > 0
+	var held, bought int64
+	for _, p := range in.open {
+		if p.Opened < begins {
+			old = true
+		} else {
+			held += max(p.Quantity, 0) // a sale that is not settled yet has a row below 0
+		}
 	}
-	return len(in.report) > 0 && !slices.ContainsFunc(in.report, func(t BrokerTrade) bool {
-		return t.Kind == "buy" && t.Date == in.report[0].Date
-	})
+	for _, t := range in.report {
+		if t.Amount == 0 {
+			return false
+		}
+		if t.Kind == "buy" {
+			bought += t.Quantity
+			saleFirst = saleFirst && t.Date != in.report[0].Date
+		}
+	}
+	return held <= bought && (old || saleFirst)
 }
 
 // openingPrice is what a piece of a "Beginstand" was worth on its day: the last
 // closing price, at most 10 days old, else the first price after it, of a close or of
-// one of the trades; 0 when none is known. On one day the close counts, then the
-// trade that was stored first.
+// a real trade; 0 when none is known. On one day the close counts, then the trade that
+// was stored first.
 func openingPrice(day string, closes []wealth.Close, trades []Trade) int64 {
 	d, _ := time.Parse(time.DateOnly, day)
 	oldest := d.AddDate(0, 0, -10).Format(time.DateOnly)
@@ -353,7 +377,7 @@ func openingPrice(day string, closes []wealth.Close, trades []Trade) int64 {
 	}
 	var best Trade
 	for _, t := range trades {
-		if t.Origin != "opening" && t.Price > 0 && t.Date >= day &&
+		if (t.Origin == "saxo" || t.Origin == "typed") && t.Price > 0 && t.Date >= day &&
 			(best.Date == "" || t.Date < best.Date || t.Date == best.Date && t.ID < best.ID) {
 			best = t
 		}

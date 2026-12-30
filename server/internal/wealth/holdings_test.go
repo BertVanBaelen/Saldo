@@ -284,18 +284,35 @@ func TestOpening(t *testing.T) {
 	later := buy("2026-02-02", 1, 60)
 	later.Amount = 5900
 	h := Holding{Trades: []Trade{line, later}, Closes: []Close{{"2026-12-24", 70 * euro}}}
-	if got := (Holdings{h}).Opening(); got != 0 {
-		t.Errorf("Opening = %d, want 0", got)
-	}
+	checkOpening(t, Holdings{h}, map[[2]string]int64{{"", "2026-12-25"}: 0})
 	line.Amount = 400000
 	h.Trades = []Trade{line, later}
-	if got := (Holdings{h}).Opening(); got != 200000 {
-		t.Errorf("Opening = %d, want 200000", got)
-	}
+	checkOpening(t, Holdings{h}, map[[2]string]int64{{"", "2026-12-25"}: 200000, {"2026-01-04", "2026-01-05"}: 200000, {"2026-01-05", "2026-12-25"}: 0, {"", "2026-01-04"}: 0})
 	// 101 × € 70 = 707000, own 400000 + 5900; the 200000 from before is in "all" only
 	checkGrowth(t, []Line{Holdings{h}}, "", "2026-12-25", 301100)
 	checkGrowth(t, []Line{Holdings{h}}, "2025-12-25", "2026-12-25", 101100)
 	// without a price its value is its own money, so there is no opening to take off
 	h.Unpriced = true
 	checkGrowth(t, []Line{Holdings{h}}, "2025-12-25", "2026-12-25", 0)
+}
+
+// Pieces that came from elsewhere long after the first purchase: what they had gained
+// before that day is in "all" only.
+func TestMovedIn(t *testing.T) {
+	// 100 at € 120, and on 14 November 50 more that are worth € 6.000 and were bought for € 2.500
+	moved := Trade{Date: "2026-11-14", Opening: true, Quantity: 50 * piece, Price: 120 * euro, Amount: 250000}
+	h := Holding{Trades: []Trade{buy("2025-03-02", 100, 120), moved}, Closes: []Close{{"2026-11-13", 120 * euro}, {"2026-11-20", 130 * euro}}}
+	l := Holdings{h}
+	checkAt(t, l, map[string][2]int64{"2026-11-13": {1200000, 1200000}, "2026-11-14": {1800000, 1450000}, "2026-11-20": {1950000, 1450000}})
+	checkGrowth(t, []Line{l}, "", "2026-11-14", 350000)
+	checkGrowth(t, []Line{l}, "2026-05-14", "2026-11-14", 0)
+	checkGrowth(t, []Line{l}, "2025-01-01", "2026-11-14", 0) // the account began inside the period too
+	checkGrowth(t, []Line{l}, "2026-05-20", "2026-11-13", 0) // it is still to come
+	checkGrowth(t, []Line{l}, "2026-05-20", "2026-11-20", 150000)
+	checkGrowth(t, []Line{l}, "2026-11-14", "2026-11-20", 150000) // it was there already
+
+	// No price known on that day: the € 2.500 is no loss from before it.
+	moved.Price = 0
+	l = Holdings{{Trades: []Trade{h.Trades[0], moved}, Closes: h.Closes}}
+	checkOpening(t, l, map[[2]string]int64{{"2026-05-20", "2026-11-20"}: 0})
 }

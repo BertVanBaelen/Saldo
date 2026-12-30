@@ -153,8 +153,14 @@ func (s *Service) fetch(ctx context.Context, user int64, tries int, now time.Tim
 	}
 	var b ledger.BrokerData
 	outcome := "error"
+	// A fixed phrase, at most with a status (client.go), or an error of Saldo's own.
+	var why error
 	defer func() { // counts only: what someone holds stays out of the log
-		s.log.Info("saxo: fetch", "user", user, "outcome", outcome, "try", tries, "trades", len(b.Trades), "positions", len(b.Positions))
+		line := []any{"user", user, "outcome", outcome, "try", tries, "trades", len(b.Trades), "positions", len(b.Positions)}
+		if why != nil {
+			line = append(line, "err", why)
+		}
+		s.log.Info("saxo: fetch", line...)
 	}()
 	calls, end := context.WithTimeout(ctx, fetchTime)
 	defer end()
@@ -169,9 +175,10 @@ func (s *Service) fetch(ctx context.Context, user int64, tries int, now time.Tim
 			return nil
 		}
 	}
+	why = err
 	switch {
 	case ctx.Err() != nil || s.ctx.Err() != nil: // of s as well: ctx follows it a moment later
-		outcome = "stopped"
+		outcome, why = "stopped", nil
 		return context.Canceled
 	case errors.Is(err, ErrNoSession):
 		outcome = "ended"

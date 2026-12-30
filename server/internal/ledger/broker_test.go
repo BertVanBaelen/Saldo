@@ -387,6 +387,18 @@ func TestBrokerOpening(t *testing.T) {
 			"11/Etf 20 | buy 2026-02-10 60 600000 | sell 2026-04-10 100 550000", -50000},
 		"bought and sold on the first day": {rows(sell("T1", "2026-02-10", 70, 70000), buy("T2", "2026-02-10", 60, 60000)), nil,
 			"11/Etf 0 | buy 2026-02-10 60 60000 | sell 2026-02-10 70 70000", 10000},
+		// Signs of a split: then the pieces agree with a "Beginstand" at a wrong price, and
+		// nobody sees it. 10 old ones, and 90 more for nothing or outside the report.
+		"free pieces": {rows(buy("T1", "2026-05-04", 90, 0)), []ledger.BrokerPosition{open(etf, "2019-05-06", 10), open(etf, "2026-05-04", 90)},
+			"11/Etf 100 | buy 2026-05-04 90 0", 0},
+		"out and in for nothing": {rows(sell("T1", "2026-05-04", 10, 0), buy("T2", "2026-05-04", 100, 0)), []ledger.BrokerPosition{open(etf, "2019-05-06", 100)},
+			"11/Etf 100 | buy 2026-05-04 100 0 | sell 2026-05-04 10 0", 0},
+		"ten for one": {rows(buy("T1", "2026-02-10", 2, 90000)), []ledger.BrokerPosition{open(etf, "2019-05-06", 100), open(etf, "2026-02-10", 20)},
+			"11/Etf 120 | buy 2026-02-10 2 90000", 0},
+		"ten for one, and a sale that is not in the report": {rows(buy("T1", "2026-02-10", 2, 90000)), []ledger.BrokerPosition{open(etf, "2019-05-06", 100), open(etf, "2026-02-10", 20), open(etf, "2026-11-10", -19)},
+			"11/Etf 101 | buy 2026-02-10 2 90000", 0},
+		"on the first day of the history": {rows(buy("T1", "2026-01-05", 2, 90000)), []ledger.BrokerPosition{open(etf, "2019-05-06", 100), open(etf, "2026-01-05", 20)},
+			"11/Etf 120 | buy 2026-01-05 2 90000", 0},
 		"a row that cannot be used": {rows(row("TransferIn", "T1", etf, "2026-02-10", 100, 0)), []ledger.BrokerPosition{open(etf, "2024-05-06", 100)},
 			"11/Etf 100", 0},
 	} {
@@ -617,5 +629,71 @@ func TestBrokerAllOrNothing(t *testing.T) {
 	}
 	if n := rowCount(t, f.d, `SELECT COUNT(*) FROM accounts`); n != 0 {
 		t.Error("an account without a link")
+	}
+}
+
+// Sold for nothing is a loss of all of it that nobody sees, for the pieces agree: a
+// merger, mostly. Saldo names it and shows the difference. A split that is booked as
+// sold and bought on one day is none.
+func TestBrokerSoldForNothing(t *testing.T) {
+	bought := row("buy", "T1", etf, "2026-03-02", 10, 100000)
+	gone := row("sell", "T2", etf, "2026-11-16", 10, 0)
+	unread := row("buy", "T3", etf, "2026-11-16", 20, 0)
+	unread.Unusable = true
+	const stays = "11/Etf 0 | buy 2026-03-02 10 100000"
+	for what, c := range map[string]struct {
+		list    []ledger.BrokerTrade
+		count   float64
+		skipped string
+		want    string
+	}{
+		"alone":                 {rows(gone), 0, `["Fonds 11/Etf"]`, stays},
+		"into another ETF":      {rows(gone, row("buy", "T3", other, "2026-11-16", 10, 0)), 0, `["Fonds 11/Etf"]`, stays},
+		"bought the day after":  {rows(gone, row("buy", "T3", etf, "2026-11-17", 20, 200000)), 20, `["Fonds 11/Etf"]`, "11/Etf 20 | buy 2026-03-02 10 100000 | buy 2026-11-17 20 200000"},
+		"a purchase unread":     {rows(gone, unread), 20, `["Fonds 11/Etf"]`, "11/Etf 20 | buy 2026-03-02 10 100000"},
+		"a split, for nothing":  {rows(gone, row("buy", "T3", etf, "2026-11-16", 20, 0)), 20, `[]`, "11/Etf 20 | buy 2026-03-02 10 100000 | buy 2026-11-16 20 0 | sell 2026-11-16 10 0"},
+		"for a cent it is sold": {rows(row("sell", "T2", etf, "2026-11-16", 10, 1)), 0, `[]`, "11/Etf 0 | buy 2026-03-02 10 100000 | sell 2026-11-16 10 1"},
+	} {
+		f := newBroker(t)
+		id := f.fetch("2026-11-14", "", rows(bought), open(etf, "2026-03-02", 10))
+		f.fetch(today, "2026-11-07", c.list, open(etf, "2026-11-16", c.count))
+		f.exec(`DELETE FROM positions WHERE broker_ref = '12/Etf'`)
+		f.wants(what, c.want)
+		f.skipped(what, c.skipped)
+		if a := recvMust[ledger.Account](t)(f.s.Account(context.Background(), bert, id, early(today))); c.want == stays && a.Balance != 100000 {
+			t.Errorf("%s: worth %d, want the € 1.000 that went in", what, a.Balance)
+		}
+	}
+}
+
+// Both splits without a "Beginstand" (TestBrokerOpening), with a price: what the account
+// shows then, and after the owner says what the old pieces cost.
+func TestBrokerSplitBeforeLinking(t *testing.T) {
+	for what, c := range map[string]struct {
+		bought                         ledger.BrokerTrade
+		open                           ledger.BrokerPosition
+		price                          int64 // of the first close, on 2 June
+		value, own                     int64
+		missing, paid, settled, growth int64
+	}{
+		// 90 x € 160 = € 14.400 and 10 missing; those cost € 9.000: 100 x 160 - 9.000 = € 7.000
+		"free pieces": {row("buy", "T1", etf, "2026-05-04", 90, 0), open(etf, "2026-05-04", 90), 1600000, 1440000, 0, 10, 900000, 1600000, 700000},
+		// 2 x € 45 = € 90, bought for € 900, and 118 missing; the old ones cost € 4.500: 120 x 45 - 900 - 4.500 = 0
+		"ten for one": {row("buy", "T1", etf, "2026-02-10", 2, 90000), open(etf, "2026-02-10", 20), 450000, 9000, 90000, 118, 450000, 540000, 0},
+	} {
+		f := newBroker(t)
+		old := open(etf, "2019-05-06", 100)
+		if what == "free pieces" {
+			old.Quantity = 10 * million
+		}
+		id := f.fetch(today, "", rows(c.bought), old, c.open)
+		p := f.link(f.at(id, etf).ID, isinA, closeOf("2026-06-02", c.price), closeOf("2026-11-17", c.price))
+		if p.Value != c.value || p.Own != c.own || *p.BrokerQuantity-p.Quantity != c.missing*million {
+			t.Errorf("%s: %+v", what, p)
+		}
+		f.differs(what, id, ledger.DifferenceInput{PositionID: p.ID, Quantity: c.missing * million, Date: "2026-06-02", Amount: c.paid}, "")
+		if got := f.at(id, etf); got.Value != c.settled || got.Own != c.own+c.paid || got.Growth != c.growth || got.Quantity != *got.BrokerQuantity {
+			t.Errorf("%s, settled: %+v", what, got)
+		}
 	}
 }

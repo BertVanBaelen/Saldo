@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -50,7 +51,7 @@ func (o OpenAPI) ClientKey(ctx context.Context, session Sessions) (string, error
 		return "", err
 	}
 	if !clientShape.MatchString(a.ClientKey) {
-		return "", ErrOffline
+		return "", offline(http.StatusOK)
 	}
 	return a.ClientKey, nil
 }
@@ -76,23 +77,42 @@ func (o OpenAPI) get(ctx context.Context, session Sessions, path string, into an
 	return nil
 }
 
+// page is a part of a list.
+type page struct {
+	Data []json.RawMessage
+	Next string `json:"__next"`
+}
+
+// UnmarshalJSON takes an answer without Data as an empty list, but only when nothing in
+// it says that it is something else: whether Saxo leaves Data out of a year without
+// trades is not known.
+func (p *page) UnmarshalJSON(raw []byte) error {
+	type plain page
+	if err := json.Unmarshal(raw, (*plain)(p)); err != nil || p.Data != nil {
+		return err
+	}
+	var rest map[string]json.RawMessage
+	err := json.Unmarshal(raw, &rest)
+	for _, name := range []string{"Data", "__next", "__count", "MaxRows"} {
+		delete(rest, name)
+	}
+	if err != nil || rest == nil || len(rest) > 0 { // nil is null
+		return errors.New("no list")
+	}
+	return nil
+}
+
 // rows reads a list to its end. The address of a page is made here: what __next
 // holds only says that there is one.
 func (o OpenAPI) rows(ctx context.Context, session Sessions, path string) ([]json.RawMessage, error) {
 	var all []json.RawMessage
 	for range maxPages {
-		var page struct {
-			Data []json.RawMessage
-			Next string `json:"__next"`
-		}
-		if err := o.get(ctx, session, fmt.Sprintf("%s&$top=%d&$skip=%d", path, pageSize, len(all)), &page); err != nil {
+		var p page
+		if err := o.get(ctx, session, fmt.Sprintf("%s&$top=%d&$skip=%d", path, pageSize, len(all)), &p); err != nil {
 			return nil, err
 		}
-		if page.Data == nil {
-			return nil, ErrOffline
-		}
-		all = append(all, page.Data...)
-		if len(page.Data) == 0 || len(page.Data) < pageSize && page.Next == "" {
+		all = append(all, p.Data...)
+		if len(p.Data) == 0 || len(p.Data) < pageSize && p.Next == "" {
 			return all, nil
 		}
 	}

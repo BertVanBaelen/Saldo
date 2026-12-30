@@ -112,7 +112,8 @@ func TestReadPages(t *testing.T) {
 	}{
 		"a server down": {500, "geheim"}, "too many": {429, body()}, "a session that is refused": {401, body()}, "forbidden": {403, body()}, "not found": {404, body()},
 		"elsewhere": {302, body()}, "no content": {204, ""}, "another good status": {201, body()}, "no JSON": {200, "<p>geheim</p>"}, "nothing": {200, ""},
-		"no list": {200, `{}`}, "an empty one": {200, `{"Data":null}`}, "something else": {200, `{"Data":{}}`}, "null": {200, "null"}, "a bare list": {200, `[]`},
+		"something else": {200, `{"Data":{}}`}, "null": {200, "null"}, "a bare list": {200, `[]`}, "text": {200, `"geheim"`},
+		"a message": {200, `{"Message":"geheim"}`}, "a message with an empty list": {200, `{"Data":null,"ErrorCode":"geheim"}`}, "a message and no list": {200, `{"__count":0,"ErrorCode":"geheim"}`},
 		"cut off": {200, `{"Data":[` + trade(1)}, "too large": {200, body(`"` + strings.Repeat("x", 1<<20) + `"`)},
 	} {
 		for page := 1; page <= 2; page++ {
@@ -127,6 +128,26 @@ func TestReadPages(t *testing.T) {
 				t.Errorf("%s on page %d: %d rows, %v, asked %d", name, page, len(list), err, len(r.asked))
 			}
 			noLeak(t, err)
+		}
+	}
+
+	// Without anything to tell, Saxo may leave the list out: no rows, on any page of both lists.
+	for _, none := range []string{`{}`, `{"Data":null}`, `{"Data":[]}`, `{"__count":0,"MaxRows":100}`, `{"Data":null,"__next":null,"__count":0}`, ` {"MaxRows": 100}`} {
+		for page := 1; page <= 2; page++ {
+			answer := func(n int, address string) (int, string) {
+				if n == page {
+					return 200, none
+				}
+				return three(n, address)
+			}
+			r := newReads(t, answer)
+			if list, err := r.api.Trades(ctx, r.session, clientKey, "2025-11-19", "2026-11-18"); err != nil || len(list) != (page-1)*pageSize || len(r.asked) != page {
+				t.Errorf("trades, %s on page %d: %d rows, %v, asked %d", none, page, len(list), err, len(r.asked))
+			}
+			r = newReads(t, answer)
+			if list, err := r.api.Positions(ctx, r.session); err != nil || len(list) != (page-1)*pageSize || len(r.asked) != page {
+				t.Errorf("positions, %s on page %d: %d rows, %v, asked %d", none, page, len(list), err, len(r.asked))
+			}
 		}
 	}
 

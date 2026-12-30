@@ -351,7 +351,7 @@ func TestDifferenceRoutes(t *testing.T) {
 	}{
 		{sold, `{"costs":295}`, 1250000, 50000, 295},
 		{opening, `{"amount":160000}`, 1250000, 160000, 0},
-		{settled, `{"amount":120000}`, 1000000, 120000, 0}, // € 1.200 for 12
+		{settled, `{"amount":120000}`, 0, 120000, 0}, // € 1.200 is no price
 	} {
 		r := e.as(e.bert, "PATCH", "/api/trades/"+id(x.trade.ID), x.body)
 		list := decode[ledger.Position](t, r.body).Trades

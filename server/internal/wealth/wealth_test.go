@@ -30,6 +30,15 @@ func checkGrowth(t *testing.T, lines []Line, from, to string, want int64) {
 	}
 }
 
+func checkOpening(t *testing.T, l Line, want map[[2]string]int64) {
+	t.Helper()
+	for days, want := range want {
+		if got := l.Opening(days[0], days[1]); got != want {
+			t.Errorf("Opening(%q, %q) = %d, want %d", days[0], days[1], got, want)
+		}
+	}
+}
+
 func checkPercent(t *testing.T, lines []Line, to string, want int64) {
 	t.Helper()
 	if got := Percent(lines, to); got == nil {
@@ -119,9 +128,7 @@ func TestUnknown(t *testing.T) {
 
 func TestTypedFund(t *testing.T) {
 	l := Typed{Points: []TypedPoint{{"2026-01-10", 1200, c(1000)}, {"2026-02-10", 1300, c(0)}}}
-	if got := l.Opening(); got != 200 {
-		t.Errorf("Opening = %d, want 200", got)
-	}
+	checkOpening(t, l, map[[2]string]int64{{"2026-01-09", "2026-01-10"}: 200, {"2026-01-10", "2026-02-10"}: 0, {"2025-01-01", "2026-01-09"}: 0})
 	lines := []Line{l}
 	checkGrowth(t, lines, "", "2026-02-10", 300)
 	checkGrowth(t, lines, "2026-01-01", "2026-02-10", 100)

@@ -26,7 +26,9 @@ func TestOpeningPrice(t *testing.T) {
 		"on one day":               {[]wealth.Close{c("2026-02-01")}, []Trade{trade("2026-02-01", 9)}, 7},
 		"free pieces are no price": {nil, []Trade{trade("2026-02-01", 0), trade("2026-03-01", 9)}, 9},
 		"its own is none either":   {nil, []Trade{{Date: day, Price: 3, Origin: "opening"}}, 0},
-		"the old price of a split": {nil, []Trade{{ID: 2, Date: "2026-02-01", Price: 50}, {ID: 1, Date: "2026-02-01", Price: 100}}, 100},
+		"the old price of a split": {nil, []Trade{{ID: 2, Date: "2026-02-01", Price: 50, Origin: "saxo"}, {ID: 1, Date: "2026-02-01", Price: 100, Origin: "saxo"}}, 100},
+		"a typed one counts":       {nil, []Trade{{Date: "2026-02-01", Price: 9, Origin: "typed"}}, 9},
+		"what moved in does not":   {nil, []Trade{{Date: "2026-02-01", Price: 3, Origin: "difference"}, trade("2026-03-01", 9)}, 9},
 	} {
 		if got := openingPrice(day, tc.closes, tc.trades); got != tc.want {
 			t.Errorf("%s: %d, want %d", what, got, tc.want)

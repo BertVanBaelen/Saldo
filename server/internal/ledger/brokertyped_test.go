@@ -241,16 +241,16 @@ func TestDifference(t *testing.T) {
 	f.fetch("2026-11-15", "2026-11-07", nil, open(etf, "2026-03-02", 127))
 	f.fetch("2026-11-16", "2026-11-08", nil, open(etf, "2026-03-02", 113))
 	f.changed("seen the night before", id, in(p.ID, 7, "2026-11-13", 10000))
-	// Saxo has 7 fewer: a sale, of € 100 for 7 pieces, € 14,2857 each.
+	// Saxo has 7 fewer: a sale, for € 100. What came in for them is no price.
 	f.differs("fewer", id, in(p.ID, -7, "2026-11-13", 10000), "")
 	f.wants("fewer", "11/Etf 113"+bought+" | difference 2026-11-13 60 0 | difference 2026-11-13 7 10000")
-	if d := f.at(id, etf).Trades[2]; d.Kind != "sell" || d.Price != 142857 || d.Costs != 0 {
+	if d := f.at(id, etf).Trades[2]; d.Kind != "sell" || d.Price != 0 || d.Amount != 10000 || d.Costs != 0 {
 		t.Errorf("fewer: %+v", d)
 	}
-	// Moved in from elsewhere, for € 1.234,56: 5 pieces of € 246,912.
+	// Moved in from elsewhere, for € 1.234,56: what a piece was worth that day is not known.
 	f.fetch("2026-11-17", "2026-11-09", nil, open(etf, "2026-03-02", 118))
 	got := recvMust[ledger.Position](t)(f.s.AddDifference(ctx, bert, id, in(p.ID, 5, today, 123456), early(today)))
-	if d := got.Trades[3]; d.Origin != "difference" || d.Kind != "buy" || d.Date != today || d.Price != 2469120 || d.Amount != 123456 || got.Own != 600000-10000+123456 || got.Quantity != 118*million {
+	if d := got.Trades[3]; d.Origin != "difference" || d.Kind != "buy" || d.Date != today || d.Price != 0 || d.Amount != 123456 || got.Own != 600000-10000+123456 || got.Quantity != 118*million {
 		t.Errorf("moved in: %+v", got)
 	}
 
@@ -406,12 +406,13 @@ func TestChangeTradeByOrigin(t *testing.T) {
 			t.Errorf("%s: refused, and changed\nfrom %s\nto   %s", state, before, after)
 		}
 
-		// € 1.500 for 60 pieces is € 25 each; the "Beginstand" keeps its price.
+		// € 1.500 for 60 pieces is no price: they were worth the € 100 of the purchase a day
+		// later. The "Beginstand" keeps its price.
 		wantInvalid(t, "costs of Saxo", costs("saxo", 295), "")
 		wantInvalid(t, "what the \"Beginstand\" cost", amount("opening", 2000000), "")
 		wantInvalid(t, "what the difference cost", amount("difference", 150000), "")
 		wantInvalid(t, "a typed one", five("typed"), "")
-		if got, want := all(), "saxo sell 2026-03-02 50000000 1200000 600000 295 0; opening buy 2026-03-02 220000000 1200000 2000000 0 1; difference buy 2026-11-16 60000000 250000 150000 0 1; typed buy 2026-11-17 2000000 1000000 20000 0 0"; got != want {
+		if got, want := all(), "saxo sell 2026-03-02 50000000 1200000 600000 295 0; opening buy 2026-03-02 220000000 1200000 2000000 0 1; difference buy 2026-11-16 60000000 1000000 150000 0 1; typed buy 2026-11-17 2000000 1000000 20000 0 0"; got != want {
 			t.Errorf("%s:\n got %s\nwant %s", state, got, want)
 		}
 		wantInvalid(t, "a difference for nothing after all", amount("difference", 0), "")
@@ -509,4 +510,130 @@ func TestTypedOnTheAccountOfABroker(t *testing.T) {
 	f.exec(`UPDATE broker_links SET state = 'on'`)
 	f.fetch(today, "2026-11-07", rows(row("buy", "T2", etf, "2026-11-13", 2, 20100)), open(etf, "2026-03-02", 12))
 	f.wants("replaced", "11/Etf 12 | buy 2026-03-02 10 100000 | buy 2026-11-13 2 20100")
+}
+
+// 100 pieces at a flat € 120, and 50 that came from another broker on a Saturday, where
+// they were bought for € 2.500: what was paid is no price.
+func TestDifferenceMovedIn(t *testing.T) {
+	ctx := context.Background()
+	const saturday = "2026-11-14"
+	flat := func(price int64) (list []wealth.Close) {
+		for _, day := range []string{"2025-11-18", "2026-03-02", "2026-05-14", "2026-08-03", "2026-11-13", "2026-11-16", "2026-11-17"} {
+			list = append(list, closeOf(day, price))
+		}
+		return list
+	}
+	for _, first := range []string{"linked first", "settled first"} {
+		f := newBroker(t)
+		id := f.fetch("2026-11-13", "", rows(row("buy", "T1", etf, "2025-12-01", 100, 1200000)), open(etf, "2025-12-01", 100))
+		p := f.at(id, etf)
+		if first == "linked first" {
+			f.link(p.ID, isinA, flat(1200000)...)
+		}
+		f.fetch("2026-11-15", "2026-11-06", nil, open(etf, "2025-12-01", 150))
+		f.differs(first, id, ledger.DifferenceInput{PositionID: p.ID, Quantity: 50 * million, Date: saturday, Amount: 250000}, "")
+		if first == "settled first" {
+			if d := f.at(id, etf); d.Trades[1].Price != 0 || d.Value != 1450000 || d.Growth != 0 {
+				t.Errorf("without a price it is worth its own money: %+v", d)
+			}
+			f.link(p.ID, isinA, flat(1200000)...)
+		}
+		moved := func() ledger.Trade { return f.at(id, etf).Trades[1] }
+		line := func() []wealth.Line {
+			return []wealth.Line{recvMust[[]ledger.WealthAccount](t)(f.s.Wealth(ctx, bert, id, early(today)))[0].Line}
+		}
+		is := func(what, day string, value, all, half int64) {
+			t.Helper()
+			from, _ := wealth.PeriodStart("6m", day)
+			got, _ := wealth.At(line(), day)
+			if a, h := wealth.Growth(line(), "", day), wealth.Growth(line(), from, day); got != value || a != all || h != half {
+				t.Errorf("%s, %s, on %s: worth %d, growth %d, of 6 months %d; want %d, %d and %d", first, what, day, got, a, h, value, all, half)
+			}
+		}
+		if d := moved(); d.Price != 1200000 || d.Amount != 250000 || d.Origin != "difference" {
+			t.Errorf("%s: %+v", first, d)
+		}
+		// 150 x € 120 = € 18.000, in 12.000 + 2.500: € 3.500 from before that day
+		is("flat", saturday, 1800000, 350000, 0)
+		is("flat", today, 1800000, 350000, 0)
+		for _, end := range []string{saturday, today} {
+			for _, point := range wealth.Chart(line(), "", end) {
+				if want := map[bool]int64{true: 1800000, false: 1200000}[point.Date >= saturday]; point.Value != want {
+					t.Errorf("%s: the chart has %d on %s, want %d", first, point.Value, point.Date, want)
+				}
+			}
+		}
+
+		// For nothing after all, and then for € 2.500 again. Free pieces count from the next price.
+		set := func(cents int64) {
+			t.Helper()
+			recvMust[ledger.Position](t)(f.s.SetTradeAmount(ctx, bert, moved().ID, cents, early(today)))
+		}
+		set(0)
+		if d := moved(); d.Price != 0 || d.Amount != 0 {
+			t.Errorf("%s: for nothing: %+v", first, d)
+		}
+		is("for nothing", saturday, 1200000, 0, 0)
+		f.link(p.ID, isinA, flat(1200000)...)
+		if d := moved(); d.Price != 0 {
+			t.Errorf("%s: linking gave free pieces a price: %+v", first, d)
+		}
+		set(250000)
+		if d := moved(); d.Price != 1200000 || d.Amount != 250000 {
+			t.Errorf("%s: for € 2.500 again: %+v", first, d)
+		}
+		is("again", today, 1800000, 350000, 0)
+
+		// € 10 more a piece is the growth of the period too: 150 x 10 = € 1.500.
+		f.exec(`INSERT INTO prices (position_id, date, price) VALUES (?, ?, 1300000)`, p.ID, today)
+		is("up", today, 1950000, 500000, 150000)
+
+		// It was another ETF, at € 60: 150 x 60 = 9.000, in 14.500; 50 x 60 - 2.500 = 500 from before
+		// that day, and 100 x (60 - 120) from the first one.
+		f.link(p.ID, isinB, flat(600000)...)
+		if d := moved(); d.Price != 600000 || d.Amount != 250000 {
+			t.Errorf("%s: another ETF: %+v", first, d)
+		}
+		is("another ETF", today, 900000, -550000, 0)
+	}
+}
+
+// 10 of 100 pieces moved out, for € 500: what came in is no price either.
+func TestDifferenceMovedOut(t *testing.T) {
+	f := newBroker(t)
+	id := f.fetch("2026-11-13", "", rows(row("buy", "T1", etf, "2026-03-02", 100, 1200000)), open(etf, "2026-03-02", 100))
+	p := f.link(f.at(id, etf).ID, isinA, closeOf("2026-11-13", 1200000))
+	f.fetch("2026-11-15", "2026-11-06", nil, open(etf, "2026-03-02", 90))
+	f.differs("moved out", id, ledger.DifferenceInput{PositionID: p.ID, Quantity: -10 * million, Date: "2026-11-14", Amount: 50000}, "")
+	// 90 x € 120 = € 10.800, in 12.000 - 500: € 700 less than they were worth
+	if got := f.at(id, etf); got.Value != 1080000 || got.Growth != -70000 || *got.Price != 1200000 || got.Trades[1].Price != 0 {
+		t.Errorf("moved out: %+v", got)
+	}
+}
+
+// The same listing again, a year later: a free key gives a year of prices, and the ones
+// from before that must not go, nor what followed from them.
+func TestLinkPriceAgain(t *testing.T) {
+	f := newBroker(t)
+	id := f.fetch(today, "", rows(row("buy", "T0", other, "2026-01-05", 1, 100)), open(other, "2026-01-05", 1), open(etf, "2024-05-06", 100))
+	p := f.at(id, etf)
+	f.link(p.ID, isinA, closeOf("2026-01-05", 800000), closeOf("2026-02-02", 900000), closeOf("2026-11-17", 1290000))
+	f.fetch("2026-11-19", "2026-11-11", nil, open(other, "2026-01-05", 1), open(etf, "2024-05-06", 110))
+	f.differs("moved in", id, ledger.DifferenceInput{PositionID: p.ID, Quantity: 10 * million, Date: "2026-02-03", Amount: 50000}, "")
+
+	// 100 x € 80 = € 8.000 and € 500; worth 110 x € 130 = € 14.300
+	got := f.link(p.ID, isinA, closeOf("2026-06-01", 1250000), closeOf("2026-11-17", 1300000))
+	if got.Trades[0].Price != 800000 || got.Trades[0].Amount != 800000 || got.Trades[1].Price != 900000 || got.Value != 1430000 || got.Own != 850000 {
+		t.Errorf("the same listing: %+v", got)
+	}
+	const prices = `SELECT GROUP_CONCAT(date || ' ' || price) FROM (SELECT * FROM prices ORDER BY date)`
+	if n := f.text(prices); n != "2026-01-05 800000,2026-02-02 900000,2026-06-01 1250000,2026-11-17 1300000" {
+		t.Errorf("the same listing: prices %s", n)
+	}
+
+	// Another one: 100 x € 130 = € 13.000, for that is its first price.
+	got = f.link(p.ID, isinB, closeOf("2026-06-01", 1300000))
+	if n := f.text(prices); n != "2026-06-01 1300000" || got.Trades[0].Amount != 1300000 || got.Trades[1].Price != 1300000 || got.Trades[1].Amount != 50000 {
+		t.Errorf("another listing: prices %s, %+v", n, got)
+	}
 }

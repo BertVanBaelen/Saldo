@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-24-saldo-1-4-4-ai-receipt-lines-design.md`
 
-**Depends on:** 1.4.3 built and merged, with Part A below. Branch `v1.4.4-ai-receipt-lines`, cut from `v1.4.3-ask-ai` on 24 December (the owner asked to start both; merge 1.4.3 first). For the same reason the build starts before the trial of Task 1; the trial still decides whether this version is released as it is.
+**Depends on:** 1.4.3 built and merged, with Part A below. Branch `v1.4.4-ai-receipt-lines`, cut from `v1.4.3-ask-ai` on 24 December (the owner asked to start both; merge 1.4.3 first). For the same reason the build starts before the trial of Task 1; the trial was to decide whether this version is released as it is, but on 30 December the owner chose to release without it.
 
 ## Global Constraints
 

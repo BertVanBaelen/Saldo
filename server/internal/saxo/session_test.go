@@ -627,7 +627,9 @@ func TestSessionEnds(t *testing.T) {
 	}
 	f.at(10)
 	f.round(ctx, started)
+	f.saxo.mu.Lock() // only an answer tells that Saxo is done, and this one never came
 	f.saxo.answer = nil
+	f.saxo.mu.Unlock()
 	for m := int64(11); m < 15; m++ {
 		f.at(m)
 		f.round(ctx, started)

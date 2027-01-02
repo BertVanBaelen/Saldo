@@ -503,7 +503,7 @@ describe('breakdown (the rows of the Inkomen, Uitgaven and Gespaard sheets)', ()
     expect(brief(rows)).toEqual([['Sparen', 1000, '20', [['Sparen zelf', 3000, '20-zelf'], ['Pensioensparen', -2000, '21']]]]);
     expect(sumOf(Object.fromEntries(rows.map((r) => [r.key, r.amount])))).toBe(oct.saved);
     // An account the viewer cannot name still reads as a row.
-    expect(breakdown('gespaard', nov, { ...detail, saved: { 'account-9': 500 } }, TREE, accountName)[0].name).toBe('Naar spaarrekening');
+    expect(breakdown('gespaard', nov, { ...detail, saved: { 'account-9': 500 } }, TREE, accountName)[0].name).toBe('Naar sparen en beleggen');
   });
 
   it('Uitgaven: the rows of Per categorie plus their subcategories; they add up to the tile; only a key with more than one entry has subs', () => {

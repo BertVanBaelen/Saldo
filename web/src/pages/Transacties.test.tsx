@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { ACCOUNTS, CATEGORIES, GEDEELD, renderAt, stubApi, TRANSACTIONS } from '../test/helpers';
+import { ACCOUNTS, CATEGORIES, ETFS, FONDS, GEDEELD, renderAt, stubApi, TRANSACTIONS } from '../test/helpers';
 import { ApiError } from '../lib/api';
 import { SAVED_NOTE } from '../lib/drilldown';
 import { columns, periodParam } from '../lib/reports';
@@ -191,6 +191,26 @@ describe('Transacties · grouping by day', () => {
     expect(screen.getByText('Niets in vorige maand (Oktober 2026).')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Wis filters' })[0]);
     expect(await screen.findByText('Bol.com', { selector: '.tx-name' })).toBeTruthy();
+  });
+
+  it('says why a savings account or an investment has no transactions', async () => {
+    stubApi({ accounts: [...ACCOUNTS, FONDS], transactions: [] });
+    const savings = renderAt('/transacties?rekening=2');
+    expect(await screen.findByText('Geen transacties op Spaarrekening')).toBeTruthy();
+    expect(screen.getByText('Een spaarrekening heeft een handmatig saldo. Overschrijvingen ernaar zie je op de rekening waar ze vertrekken.')).toBeTruthy();
+    savings.unmount();
+    renderAt('/transacties?rekening=6');
+    expect(await screen.findByText('Geen transacties op Pensioenfonds')).toBeTruthy();
+    expect(screen.getByText('Een belegging heeft geen transacties. Overschrijvingen ernaar zie je op de rekening waar ze vertrekken.')).toBeTruthy();
+  });
+
+  it('says in the account dropdown how each account is kept', async () => {
+    stubApi({ accounts: [...ACCOUNTS, ETFS] });
+    renderAt('/transacties');
+    fireEvent.click(await screen.findByRole('button', { name: /^Rekening: / }));
+    const dialog = await screen.findByRole('dialog');
+    const sub = (name: string) => within(dialog).getByText(name, { selector: '.tx-opt-name' }).nextElementSibling!.textContent;
+    expect([sub('Spaarrekening'), sub('Effectenrekening')]).toEqual(['Persoonlijk · handmatig saldo', 'Persoonlijk · per ETF of aandeel']);
   });
 
   it('offers the top categories in the category dropdown, grouped, and "Niet gecategoriseerd" last', async () => {

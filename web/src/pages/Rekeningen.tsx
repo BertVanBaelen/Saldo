@@ -198,7 +198,7 @@ export function Editor({ a, detail, bare, draft, setDraft, mode, saving, error, 
       {!bare && <SheetHeader id={id('title')} title={v.name} description={<Sub a={a} today={today} className="" />} lead={<AccountMark colour={v.colour || a.colour} icon={accountIcon(a)} size={48} />} onClose={inSheet ? onClose : undefined} />}
       {detail && (
         <Link className="rk-detail" to={'/rekeningen/' + a.id}>
-          <span>{a.source === 'manual' ? 'Details en saldo bijwerken' : 'Details en synchronisatie'}</span>
+          <span>{a.tracking === 'positions' ? 'Details en posities' : a.source === 'manual' ? 'Details en saldo bijwerken' : 'Details en synchronisatie'}</span>
           <Icon name="chevron" size={18} stroke={2.2} />
         </Link>
       )}
@@ -301,7 +301,7 @@ export function Editor({ a, detail, bare, draft, setDraft, mode, saving, error, 
           )}
         </div>
       ) : (
-        <p className="rk-note">Spaarrekeningen tellen niet mee als beschikbaar geld in je planning. Daarom hebben ze geen buffer.</p>
+        <p className="rk-note">Spaarrekeningen en beleggingen tellen niet mee als beschikbaar geld in je planning. Daarom hebben ze geen buffer.</p>
       )}
 
       {a.source === 'manual' && (
@@ -406,7 +406,7 @@ function Empty({ onManual }: { onManual: () => void }) {
     <EmptyState
       visual={<StackedCards icon="card" />}
       title="Nog geen rekeningen"
-      description="Koppel je zichtrekening bij de bank, dan komen saldo en transacties vanzelf binnen. Spaargeld of een rekening zonder koppeling voeg je met de hand toe."
+      description="Koppel je zichtrekening bij de bank, dan komen saldo en transacties vanzelf binnen. Spaargeld, een belegging of een rekening zonder koppeling voeg je met de hand toe."
       actions={
         <>
           <Link className="btn btn--primary" to="/bankkoppelingen">
@@ -462,7 +462,16 @@ export function Rekeningen() {
   const [params, setParams] = useSearchParams();
   const inviteId = Number(params.get('uitnodiging')) || 0;
   const invite = inviteId && alerts ? alerts.find((x) => x.type === 'invite' && x.invitationId === inviteId) : undefined;
-  const closeInvite = () => setParams({}, { replace: true });
+  /** Takes a parameter out of the address, so that going back or reloading does not open its dialog again. */
+  const drop = (name: string) =>
+    setParams(
+      (p) => {
+        p.delete(name);
+        return p;
+      },
+      { replace: true },
+    );
+  const closeInvite = () => drop('uitnodiging');
   useEffect(() => {
     if (inviteId && alerts && !invite) {
       toast('Deze uitnodiging bestaat niet meer.');
@@ -510,10 +519,15 @@ export function Rekeningen() {
     setDraft(d);
     setError(null);
   };
-  const [adding, setAdding] = useState<'kies' | 'handmatig' | null>(null);
+  // Vermogen leads here for a new account (/rekeningen?toevoegen=handmatig).
+  const [adding, setAdding] = useState<'kies' | 'handmatig' | null>(params.get('toevoegen') === 'handmatig' ? 'handmatig' : null);
+  const closeAdd = () => {
+    setAdding(null);
+    if (params.has('toevoegen')) drop('toevoegen');
+  };
   const created = (a: Account) => {
     accounts.setData([...(list || []), a]);
-    setAdding(null);
+    closeAdd();
     choose(a.id);
   };
 
@@ -547,7 +561,7 @@ export function Rekeningen() {
 
   const header = (
     <div className="rk-head anim-fade">
-      <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Meer">
+      <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Profiel en beheer">
         <Icon name="back" size={22} stroke={2.4} />
       </Link>
       <div className="rk-head-title">
@@ -671,7 +685,8 @@ export function Rekeningen() {
           <Editor a={cur} detail draft={draft} setDraft={changeDraft} mode="p" saving={saving} error={error} onSave={save} onClose={closeSheet} onShare={share} />
         </Sheet>
       )}
-      {adding && <AddAccount step={adding} used={(list || []).map((a) => a.colour)} onClose={() => setAdding(null)} onCreated={created} />}
+      {/* It waits for the list: a new account gets a colour that is not in use. */}
+      {adding && list && <AddAccount step={adding} used={list.map((a) => a.colour)} onClose={closeAdd} onCreated={created} />}
       {invite && (
         <InviteeDialog
           id={inviteId}

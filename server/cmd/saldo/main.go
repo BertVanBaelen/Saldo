@@ -34,13 +34,15 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 	"github.com/BertVanBaelen/Saldo/server/internal/mail"
 	"github.com/BertVanBaelen/Saldo/server/internal/notify"
+	"github.com/BertVanBaelen/Saldo/server/internal/prices"
 	"github.com/BertVanBaelen/Saldo/server/internal/push"
+	"github.com/BertVanBaelen/Saldo/server/internal/saxo"
 	"github.com/BertVanBaelen/Saldo/server/internal/secrets"
 	"github.com/BertVanBaelen/Saldo/server/internal/server"
 )
 
-// version is set at build time: -ldflags "-X main.version=1.4.4".
-var version = "1.4.4"
+// version is set at build time: -ldflags "-X main.version=2.0.0".
+var version = "2.0.0"
 
 func main() {
 	cmd := "serve"
@@ -123,9 +125,17 @@ func serve() error {
 		open = demo.Bank
 	}
 	links := banklink.New(database, box, open, nil, log)
+	var priceClient prices.Client = prices.EODHD{}
+	var brokerClient saxo.Client = saxo.OpenAPI{}
+	brokerNow := time.Now
+	if cfg.Demo { // nothing leaves the demo
+		priceClient, brokerClient, brokerNow = demo.Prices(), demo.Saxo(clk.Now), clk.Now
+	}
+	broker := saxo.New(database, box, brokerClient, brokerNow, log)
 
 	opts := server.Options{DB: database, Version: version, Demo: cfg.Demo, Clock: clk, WebDir: cfg.WebDir, Logger: log,
-		PublicURL: cfg.PublicURL, Bank: links, Syncer: links, ReceiptDir: filepath.Join(cfg.StateDir, "receipts")}
+		PublicURL: cfg.PublicURL, Bank: links, Syncer: links,
+		Prices: prices.New(database, box, priceClient, clk.Now, log), Broker: broker, ReceiptDir: filepath.Join(cfg.StateDir, "receipts")}
 	switch {
 	case cfg.MailLog:
 		opts.Mailer = mail.Log{Logger: log}
@@ -174,6 +184,12 @@ func serve() error {
 			return err
 		}
 		if _, err := demo.SeedAI(ctx, database, log); err != nil {
+			return err
+		}
+		if _, err := demo.SeedInvestments(ctx, database, opts.Prices, log); err != nil {
+			return err
+		}
+		if err := demo.SeedSaxo(ctx, broker); err != nil {
 			return err
 		}
 		// The seeded demo connections hold no session to fetch with, and the
@@ -251,12 +267,11 @@ func serve() error {
 		errc <- srv.ListenAndServe()
 	}()
 
-	// Demo mode has no real connections to sync at night.
-	if cfg.Demo {
-		close(jobsDone)
-	} else {
-		sched := jobs.New(clk.Now, log)
+	sched := jobs.New(clk.Now, log)
+	// Demo mode has no real connections to sync at night, and tells nobody.
+	if !cfg.Demo {
 		sched.Every(10*time.Minute, "bank-sync", links.Nightly)
+		sched.Every(10*time.Minute, "saxo", broker.Nightly) // before prices: those are asked for what is held
 		// Every 15 minutes the dispatcher's triggers (bank reminders, the 07:00
 		// planning warnings, joins, invitations, contributions, the 19:00
 		// digest, ...) decide what is due at now; the log keeps every message
@@ -268,14 +283,19 @@ func serve() error {
 			_, err := pushes.Prune(ctx, now.Add(-auth.DeviceIdle))
 			return err
 		})
-		go func() {
-			defer close(jobsDone)
-			sched.Run(jobsCtx)
-		}()
+	}
+	sched.Every(10*time.Minute, "prices", opts.Prices.Nightly) // in demo mode on its invented prices
+	go func() {
+		defer close(jobsDone)
+		sched.Run(jobsCtx)
+	}()
+	if !cfg.Demo {
+		go broker.Keep(jobsCtx) // beside the jobs: one of those can take ten minutes
 	}
 	defer func() {
 		stopJobs()
-		<-jobsDone // before the database closes
+		broker.Wait() // a session on its way from Saxo is stored: the one before it is worth nothing any more; a fetch is cut off
+		<-jobsDone    // before the database closes
 		if aiStep != nil {
 			aiStep.Wait()
 		}

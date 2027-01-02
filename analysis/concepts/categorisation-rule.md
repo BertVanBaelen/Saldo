@@ -32,6 +32,6 @@ Analysis: 4.2, risk 9 · Data: `rule`, `category_suggestion` · Screens: [transa
 ## In the design
 - Start alert (green): tag icon, "4 transacties te categoriseren", links to Transacties filtered on "Niet gecategoriseerd". Desktop sidebar shows a count badge "4" on Transacties.
 - Categorieën en regels (mockup `categorieen.html`): tree, rules by priority with an editor and live preview, suggestions with confidence ([categorieen](../screens/categorieen.md)).
-- Meer: "Categorieën en regels · 3 suggesties om te bevestigen".
+- Profiel en beheer: "Categorieën en regels · 3 suggesties om te bevestigen".
 - Notification type "Te categoriseren": at most once a day at 19:00.
 - Transacties detail: checkbox "Toepassen op vergelijkbare en regel maken" with "Ook N andere transacties van X krijgen deze categorie." (or "Nieuwe transacties van X krijgen deze categorie."), unchecked each time; toast "Regel gemaakt · N andere bijgewerkt". The "Niet gecategoriseerd" filter chip carries the count. Built differently: N counts only the rows that change (skipped rows are reported apart), and when the rule already exists it is reused, so "Regel gemaakt" does not fit that case (wording to settle in 0.4-3).

@@ -94,7 +94,7 @@ func TestAccountsForBert(t *testing.T) {
 		zicht.Permission != "edit" || zicht.Role != "manager" || len(zicht.Members) != 0 {
 		t.Errorf("Zichtrekening: %+v", zicht)
 	}
-	if spaar.Type != "savings" || spaar.Source != "manual" || spaar.Balance != 1250000 || *spaar.BalanceDate != "2026-10-02" ||
+	if spaar.Type != "savings" || spaar.Source != "manual" || spaar.Balance != 1290000 || *spaar.BalanceDate != "2026-10-02" || // typed € 12.500, and € 200 on 16 October and 16 November
 		spaar.State != nil || spaar.Bank != nil || spaar.LastSync != nil || spaar.SyncStatus != nil || spaar.Buffer != 0 ||
 		spaar.Colour != "orange" || *spaar.IBAN != "BE41 •••• •••• 1196" {
 		t.Errorf("Spaarrekening: %+v", spaar)

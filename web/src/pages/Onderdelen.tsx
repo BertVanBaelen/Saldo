@@ -88,11 +88,15 @@ export function Onderdelen() {
     return () => cancelAnimationFrame(id);
   });
 
+  const change = (what: string, next: Tabs) => {
+    setSaid(what);
+    setTabs(next);
+  };
+
   const toggle = (id: FeatureId, on: boolean) => {
     const label = navItem(id)!.label;
     refocus.current = { label, on };
-    setSaid(label + (on ? ' staat aan' : ' staat uit'));
-    setTabs({
+    change(label + (on ? ' staat aan' : ' staat uit'), {
       order,
       disabled: on ? disabled.filter((d) => d !== id) : [...disabled, id],
     });
@@ -102,8 +106,9 @@ export function Onderdelen() {
     getItems: (keys) => [...keys].map((key) => ({ 'text/plain': navItem(key as TabId)!.label })),
     onReorder: (e) => {
       if (e.target.dropPosition === 'on') return;
-      setTabs({
-        order: reorder(resolved, [...e.keys] as TabId[], e.target.key as TabId, e.target.dropPosition),
+      const moved = [...e.keys] as TabId[];
+      change(moved.map((id) => navItem(id)!.label).join(', ') + ' verplaatst', {
+        order: reorder(resolved, moved, e.target.key as TabId, e.target.dropPosition),
         disabled,
       });
     },
@@ -113,7 +118,7 @@ export function Onderdelen() {
   return (
     <div className="page od-page" ref={page}>
       <div className="od-head anim-fade">
-        <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Meer">
+        <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Profiel en beheer">
           <Icon name="back" size={22} stroke={2.4} />
         </Link>
         <h1>Onderdelen</h1>
@@ -159,7 +164,6 @@ export function Onderdelen() {
         {said}
       </p>
       <div className="od-foot anim-in" style={delay(60)}>
-        <p className="od-note">Meer staat altijd onderaan</p>
         <button type="button" className="btn btn--ghost" disabled={!online} onClick={() => setTabs(DEFAULT_TABS)}>
           Standaard herstellen
         </button>

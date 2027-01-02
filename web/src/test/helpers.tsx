@@ -20,11 +20,17 @@ import type {
   Contributions,
   Device,
   EnableBanking,
+  Growth,
+  GrowthPeriod,
   InvitableUser,
   JoinOffer,
   Me,
   PendingJoinOffer,
   Permission,
+  Position,
+  Positions,
+  PriceKey,
+  PriceLookup,
   ReceiptItem,
   ReceiptView,
   Receivable,
@@ -37,6 +43,7 @@ import type {
   ReportQuery,
   Rule,
   RulePreview,
+  SaxoLink,
   Scope,
   SimilarPreview,
   SimilarResult,
@@ -47,6 +54,7 @@ import type {
   TreeCategory,
   UserList,
   UserRemovalPreview,
+  Wealth,
 } from '../lib/types';
 
 export const ME: Me = {
@@ -69,9 +77,12 @@ const base: Omit<Account, 'id' | 'name' | 'type' | 'iban' | 'colour' | 'buffer' 
   sourceRole: 'primary',
   carriedBy: { name: 'Bert', me: true },
   viaReserve: false,
+  tracking: null,
+  estimate: null,
 };
 
 export const ZICHT: Account = { ...base, id: 1, name: 'Zichtrekening', type: 'current', iban: 'BE68 •••• •••• 4821', colour: 'green', buffer: 90000, balance: 196882, state: 'ok' };
+/** Typed € 12.500,00 on 2 October, with two transfers of € 200,00 recognised since. */
 export const SPAAR: Account = {
   ...base,
   id: 2,
@@ -81,8 +92,9 @@ export const SPAAR: Account = {
   iban: 'BE41 •••• •••• 1196',
   colour: 'orange',
   buffer: 0,
-  balance: 1250000,
+  balance: 1290000,
   balanceDate: '2026-10-02',
+  estimate: { since: '2026-10-02', transfers: 2 },
   state: null,
   bank: null,
   lastSync: null,
@@ -280,20 +292,112 @@ export const CONNECTIONS: Connection[] = [
 /** Credentials stored, consent not given: no dates, no accounts. */
 export const PENDING: Connection = { id: 3, bank: 'Argenta', since: null, validUntil: null, daysLeft: null, lastSync: null, status: 'pending', accounts: [] };
 /** A manual account without a balance yet. */
-export const NEW_MANUAL: Account = { ...SPAAR, id: 7, name: 'Vakantiepot', iban: null, balance: 0, balanceDate: null };
+export const NEW_MANUAL: Account = { ...SPAAR, id: 7, name: 'Vakantiepot', iban: null, balance: 0, balanceDate: null, estimate: null };
+/** An investment kept by its total value: € 1.200,00 typed on 2 October. */
+export const FONDS: Account = { ...SPAAR, id: 6, name: 'Pensioenfonds', type: 'investment', tracking: 'total', colour: 'blue', iban: null, balance: 120000, estimate: null };
+/** An investment kept per ETF or share, with 12,5 pieces of one ETF and one that was sold; all invented. */
+export const ETFS: Account = { ...FONDS, id: 8, name: 'Effectenrekening', tracking: 'positions', balance: 148000, balanceDate: '2026-11-17' };
+const holding = { exchange: 'Euronext Amsterdam', price: 1184000, priceDate: '2026-11-17', closeDate: '2026-11-17', priced: true, brokerQuantity: null, oversold: null };
+export const POSITION: Position = {
+  ...holding,
+  id: 1,
+  isin: 'XS0000000009',
+  name: 'Fonds Wereld',
+  quantity: 12500000,
+  value: 148000,
+  own: 125295,
+  growth: 22705,
+  percentTenths: 181,
+  trades: [{ id: 11, kind: 'buy', date: '2026-02-02', quantity: 12500000, price: 1000000, amount: 125000, costs: 295, origin: 'typed' }],
+};
+export const SOLD: Position = {
+  ...holding,
+  id: 2,
+  isin: 'XS0000000017',
+  name: 'Fonds Verkocht',
+  quantity: 0,
+  value: 0,
+  own: -2000,
+  growth: 2000,
+  percentTenths: 200,
+  trades: [
+    { id: 12, kind: 'buy', date: '2026-03-02', quantity: 1000000, price: 1000000, amount: 10000, costs: 0, origin: 'typed' },
+    { id: 13, kind: 'sell', date: '2026-06-02', quantity: 1000000, price: 1200000, amount: 12000, costs: 0, origin: 'typed' },
+  ],
+};
+/** GET /api/accounts/8/positions: both of them, with a key and last night's prices. */
+export const HOLDINGS: Positions = { prices: { configured: true, outcome: 'ok', newest: '2026-11-17', since: '2025-11-17' }, positions: [POSITION, SOLD] };
+/** GET /api/prices/lookup. */
+export const LOOKUP: PriceLookup = { isin: 'IE00B4L5Y983', name: 'iShares Core MSCI World', exchange: 'Euronext Amsterdam', price: 1184000, date: '2026-11-17' };
+/** GET /api/prices/key without a key, and with one whose last night went well. */
+export const NO_PRICE_KEY: PriceKey = { configured: false, outcome: null, day: null };
+export const PRICE_KEY: PriceKey = { configured: true, outcome: 'ok', day: '2026-12-24' };
+/** GET /api/broker/saxo without a link, and with one that is signed in and feeds `ETFS`. */
+export const NO_SAXO: SaxoLink = {
+  state: null,
+  accountId: null,
+  sessionUntil: null,
+  lastFetch: null,
+  fetching: false,
+  fetchError: null,
+  skipped: [],
+  redirectUrl: 'https://saldo.example.com/instellingen/saxo/terug',
+};
+export const SAXO: SaxoLink = { ...NO_SAXO, state: 'on', accountId: ETFS.id, sessionUntil: '2026-11-18T21:00:00+01:00', lastFetch: '2026-11-18T04:05:00+01:00' };
 /** A bank account whose link was removed with "keep history". */
 export const UNLINKED: Account = { ...ZICHT, syncStatus: 'unlinked', lastSync: null, balanceDate: '2026-11-17', sourceRole: null, carriedBy: null };
 
 export const BALANCES: Record<number, BalancePoint[]> = {
   1: [
-    { date: '2026-11-16', balance: 210000, origin: 'bank' },
-    { date: '2026-11-17', balance: 85000, origin: 'bank' },
-    { date: '2026-11-18', balance: 196882, origin: 'bank' },
+    { date: '2026-11-16', balance: 210000, origin: 'bank', ownIn: null },
+    { date: '2026-11-17', balance: 85000, origin: 'bank', ownIn: null },
+    { date: '2026-11-18', balance: 196882, origin: 'bank', ownIn: null },
   ],
   2: [
-    { date: '2026-09-02', balance: 1230000, origin: 'manual' },
-    { date: '2026-10-02', balance: 1250000, origin: 'manual' },
+    { date: '2026-09-02', balance: 1230000, origin: 'manual', ownIn: null },
+    { date: '2026-10-02', balance: 1250000, origin: 'manual', ownIn: null },
   ],
+};
+
+/** GET /api/accounts/2/growth: both balances were typed before 2.0, so all of it is own money. */
+export const GROWTH: Growth = {
+  period: '1y',
+  from: '2026-09-02',
+  value: 1290000,
+  own: 1290000,
+  growth: 0,
+  total: 0,
+  unknown: true,
+  totalUnknown: true,
+  today: '2026-11-18',
+  points: [
+    { date: '2026-09-02', value: 1230000, own: 1230000 },
+    { date: '2026-10-07', value: 1270000, own: 1270000 },
+    { date: '2026-11-18', value: 1290000, own: 1290000 },
+  ],
+  percentTenths: null,
+  transfers: [
+    { date: '2026-10-05', amount: 20000, count: 1 },
+    { date: '2026-11-05', amount: 20000, count: 1 },
+  ],
+  pricesFrom: null,
+};
+/** The same for an account without a balance. */
+export const NO_GROWTH: Growth = { ...GROWTH, from: null, value: 0, own: 0, unknown: false, totalUnknown: false, points: [], transfers: [] };
+/** GET /api/wealth without a savings or investment account in the scope. */
+export const NO_WEALTH: Wealth = {
+  period: '1y',
+  from: null,
+  value: 0,
+  own: 0,
+  growth: 0,
+  total: 0,
+  unknown: false,
+  totalUnknown: false,
+  points: [],
+  investments: { value: 0, growth: 0, total: 0, unknown: false, totalUnknown: false, percentTenths: null },
+  savings: { value: 0, growth: 0, total: 0, unknown: false, totalUnknown: false },
+  accounts: [],
 };
 
 /**
@@ -454,8 +558,18 @@ interface Stub {
   alerts?: Alert[] | ((scope: Scope) => Alert[]);
   connections?: Connection[];
   balances?: Record<number, BalancePoint[]>;
+  /** GET /api/accounts/{id}/growth, over what `GROWTH` (account 2) or `NO_GROWTH` (any other) says. */
+  growth?: Partial<Growth>;
+  /** GET /api/wealth, per scope and period; default nothing saved or invested. */
+  wealth?: (scope: Scope, period: GrowthPeriod) => Wealth;
   devices?: Device[];
   enableBanking?: EnableBanking;
+  /** GET /api/accounts/{id}/positions, over what `HOLDINGS` says. */
+  holdings?: Partial<Positions>;
+  /** GET /api/prices/key; default none stored. */
+  priceKey?: PriceKey;
+  /** GET /api/broker/saxo; default no link. */
+  saxo?: SaxoLink;
   /** GET /api/users/{id}/removal-preview; default `REMOVAL`. */
   removal?: UserRemovalPreview;
   /** GET /api/join-offers; default none. */
@@ -529,6 +643,7 @@ export function stubApi(s: Stub = {}) {
     const c = (s.categories ?? CATEGORIES).find((x) => x.id === id)!;
     return { id: c.id, name: c.name, colour: c.colour };
   };
+  let saxo = s.saxo ?? NO_SAXO;
   return {
     reportMonths: vi.spyOn(api, 'reportMonths').mockImplementation(async (q = {}) => {
       const r = s.reports ?? { accounts: [], firstMonth: null, firstDate: null, months: [] };
@@ -646,7 +761,29 @@ export function stubApi(s: Stub = {}) {
     devices: vi.spyOn(api, 'devices').mockImplementation(async () => structuredClone(s.devices ?? DEVICES)),
     users: vi.spyOn(api, 'users').mockImplementation(async () => structuredClone(USERS)),
     enableBanking: vi.spyOn(api, 'enableBanking').mockImplementation(async () => structuredClone(s.enableBanking ?? EB_ON)),
+    priceKey: vi.spyOn(api, 'priceKey').mockImplementation(async () => structuredClone(s.priceKey ?? NO_PRICE_KEY)),
+    savePriceKey: vi.spyOn(api, 'savePriceKey').mockResolvedValue({ ...PRICE_KEY, outcome: null, day: null }),
+    removePriceKey: vi.spyOn(api, 'removePriceKey').mockResolvedValue(null),
+    // The link with Saxo (2.0) follows what is done with it, as on the server; a sign-in starts a fetch.
+    saxo: vi.spyOn(api, 'saxo').mockImplementation(async () => structuredClone(saxo)),
+    saveSaxo: vi.spyOn(api, 'saveSaxo').mockImplementation(async () => structuredClone((saxo = { ...saxo, state: 'new', sessionUntil: null, fetchError: null }))),
+    removeSaxo: vi.spyOn(api, 'removeSaxo').mockImplementation(async () => {
+      saxo = { ...saxo, state: null, sessionUntil: null, fetchError: null };
+      return null;
+    }),
+    saxoLogin: vi.spyOn(api, 'saxoLogin').mockResolvedValue({ url: 'https://saxo.example.com/aanmelden' }),
+    saxoCallback: vi.spyOn(api, 'saxoCallback').mockImplementation(async () => structuredClone((saxo = { ...saxo, state: 'on', fetching: true }))),
+    lookup: vi.spyOn(api, 'lookup').mockImplementation(async (isin) => ({ ...LOOKUP, isin })),
+    lookupPosition: vi.spyOn(api, 'lookupPosition').mockImplementation(async () => structuredClone(LOOKUP)),
+    linkPrice: vi.spyOn(api, 'linkPrice').mockImplementation(async () => structuredClone(POSITION)),
+    addDifference: vi.spyOn(api, 'addDifference').mockImplementation(async () => structuredClone(POSITION)),
+    addTrade: vi.spyOn(api, 'addTrade').mockImplementation(async () => structuredClone(POSITION)),
+    updateTrade: vi.spyOn(api, 'updateTrade').mockImplementation(async () => structuredClone(POSITION)),
+    deleteTrade: vi.spyOn(api, 'deleteTrade').mockResolvedValue(null),
+    positions: vi.spyOn(api, 'positions').mockImplementation(async () => structuredClone({ ...HOLDINGS, ...s.holdings })),
     balances: vi.spyOn(api, 'balances').mockImplementation(async (id) => structuredClone((s.balances ?? BALANCES)[id] ?? [])),
+    growth: vi.spyOn(api, 'growth').mockImplementation(async (id, period) => structuredClone({ ...(id === SPAAR.id ? GROWTH : NO_GROWTH), ...s.growth, period })),
+    wealth: vi.spyOn(api, 'wealth').mockImplementation(async (scope, period) => structuredClone(s.wealth?.(scope, period) ?? { ...NO_WEALTH, period })),
     createAccount: vi.spyOn(api, 'createAccount').mockImplementation(async (b) => ({
       ...NEW_MANUAL,
       id: 9,
@@ -657,8 +794,9 @@ export function stubApi(s: Stub = {}) {
       balance: b.balance ?? 0,
       balanceDate: b.balance === undefined ? null : ME.today,
       state: b.type === 'current' ? 'ok' : null,
+      tracking: b.tracking ?? null,
     })),
-    setBalance: vi.spyOn(api, 'setBalance').mockImplementation(async (id, balance, date) => ({ ...(s.accounts ?? ACCOUNTS).find((a) => a.id === id)!, balance, balanceDate: date ?? ME.today })),
+    setBalance: vi.spyOn(api, 'setBalance').mockImplementation(async (id, { balance, date }) => ({ ...(s.accounts ?? ACCOUNTS).find((a) => a.id === id)!, balance, balanceDate: date, estimate: null })),
     deleteAccount: vi.spyOn(api, 'deleteAccount').mockResolvedValue(null),
     // Joining (0.6-1a): accepting answers the shared account, like the server.
     joinOffers: vi.spyOn(api, 'joinOffers').mockImplementation(async () => structuredClone(s.joinOffers ?? [])),

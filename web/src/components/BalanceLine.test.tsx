@@ -88,6 +88,32 @@ describe('BalanceLine', () => {
     expect(zero.q('bl-zone--neg')).not.toBeNull();
   });
 
+  it('draws a second, dashed line with the band between the two, on one scale that holds both', () => {
+    const own = [
+      { date: '2026-11-01', balance: 100000 },
+      { date: '2026-11-18', balance: 200000 },
+    ];
+    const { q, d } = draw({ points: [own[0], { date: '2026-11-18', balance: 300000 }], compare: own, buffer: null });
+    const ends = (cls: string) => [...d(cls).matchAll(/[ML]([\d.]+) ([\d.]+)/g)].map((m) => [Number(m[1]), Math.round(Number(m[2]) * 10) / 10]);
+    // From 100.000 to 300.000 with 8 % (16.000) of room at both ends: 150 px for 232.000 cents.
+    expect(ends('bl-line')).toEqual([[4, 139.7], [596, 10.3]]);
+    expect(ends('bl-compare')).toEqual([[4, 139.7], [596, 75]]);
+    // The band runs along the value and back along the own money.
+    expect(ends('bl-gap')).toEqual([[4, 139.7], [596, 10.3], [596, 75], [4, 139.7]]);
+    // Told apart without colour: dashed against solid.
+    expect(q('bl-compare')!.getAttribute('style')).toContain('var(--muted)');
+    expect(q('bl-compare')!.getAttribute('style')).toContain('stroke-dasharray');
+    expect(q('bl-line')!.getAttribute('style')).not.toContain('stroke-dasharray');
+    // The band is the difference, so no wash down to the bottom.
+    expect(q('bl-area')).toBeNull();
+  });
+
+  it('has neither without a second line', () => {
+    const { q } = draw();
+    expect(q('bl-compare')).toBeNull();
+    expect(q('bl-gap')).toBeNull();
+  });
+
   it('draws nothing without points', () => {
     const { container } = render(<BalanceLine points={[]} start="2026-11-01" end="2026-11-18" buffer={0} />);
     expect(container.querySelector('svg')).toBeNull();

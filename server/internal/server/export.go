@@ -33,6 +33,21 @@ type exportBalance struct {
 	ledger.Balance
 }
 
+// exportPosition is one ETF or share, with its account. Its trades are rows of their own.
+type exportPosition struct {
+	AccountID int64 `json:"accountId"`
+	ledger.Position
+	Trades []ledger.Trade `json:"trades,omitempty"` // never set: hides that of Position
+}
+
+// exportTrade is one purchase or sale, with its account and the ETF or share it is of.
+type exportTrade struct {
+	AccountID  int64  `json:"accountId"`
+	PositionID int64  `json:"positionId"`
+	Name       string `json:"name"`
+	ledger.Trade
+}
+
 // getExport answers ?format=csv|json&parts=...: a zip of ';'-delimited CSV files or one JSON object.
 // shortcut: the rows are held in memory (tens of MB for tens of thousands of transactions), stream them if a household outgrows that.
 func (s *Server) getExport(w http.ResponseWriter, r *http.Request) {
@@ -62,6 +77,9 @@ func (s *Server) getExport(w http.ResponseWriter, r *http.Request) {
 			if accounts, err = s.store.Accounts(ctx, viewer, now); err == nil {
 				out[p] = accounts
 				out["balances"], err = s.exportBalances(ctx, viewer, accounts)
+			}
+			if err == nil {
+				out["positions"], out["trades"], err = s.exportPositions(ctx, viewer, accounts, now)
 			}
 		case "transactions":
 			out[p], err = s.exportTransactions(ctx, viewer)
@@ -131,6 +149,27 @@ func (s *Server) exportBalances(ctx context.Context, viewer int64, accounts []le
 		}
 	}
 	return out, nil
+}
+
+// exportPositions is what was bought and sold on the investments kept per ETF or share, those sold completely included.
+func (s *Server) exportPositions(ctx context.Context, viewer int64, accounts []ledger.Account, now time.Time) ([]exportPosition, []exportTrade, error) {
+	positions, trades := []exportPosition{}, []exportTrade{}
+	for _, a := range accounts {
+		if a.Tracking == nil || *a.Tracking != "positions" {
+			continue
+		}
+		list, err := s.store.Positions(ctx, viewer, a.ID, now)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, p := range list {
+			positions = append(positions, exportPosition{AccountID: a.ID, Position: p})
+			for _, t := range p.Trades {
+				trades = append(trades, exportTrade{a.ID, p.ID, p.Name, t})
+			}
+		}
+	}
+	return positions, trades, nil
 }
 
 // exportReceivableLink is one repayment link of the receivableLinks array, flat: the share and its person, the anchor

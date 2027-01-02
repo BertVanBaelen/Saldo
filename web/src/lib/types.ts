@@ -73,11 +73,11 @@ export interface User {
   initial: string;
 }
 
-/** The five main tabs (Meer is always last and not in the list). Keep in step with `TabIDs` in server/internal/users/users.go. */
-export type TabId = 'start' | 'transacties' | 'overzicht' | 'planning' | 'vorderingen';
+/** The six main tabs. Keep in step with `TabIDs` in server/internal/users/users.go. */
+export type TabId = 'start' | 'transacties' | 'overzicht' | 'planning' | 'vorderingen' | 'vermogen';
 /** The tabs a user can switch off. Keep in step with `FeatureIDs` in server/internal/users/users.go. */
-export type FeatureId = 'overzicht' | 'planning' | 'vorderingen';
-/** `order` is all five tabs; `disabled` is a subset of the features. */
+export type FeatureId = 'overzicht' | 'planning' | 'vorderingen' | 'vermogen';
+/** `order` is all six tabs; `disabled` is a subset of the features. */
 export interface Tabs {
   order: TabId[];
   disabled: FeatureId[];
@@ -131,7 +131,7 @@ export interface SyncReport {
 export interface Account {
   id: number;
   name: string;
-  type: 'current' | 'savings';
+  type: 'current' | 'savings' | 'investment';
   source: 'bank' | 'manual';
   kind: 'personal' | 'shared';
   /** Masked: `BE68 •••• •••• 4821`. */
@@ -139,7 +139,7 @@ export interface Account {
   colour: AccountColour;
   /** Cents; current accounts only (`0` for savings). */
   buffer: number;
-  /** Cents. */
+  /** Cents; an estimate while `estimate` is set. */
   balance: number;
   balanceDate: string | null;
   /** Current accounts only, else `null`. */
@@ -167,6 +167,10 @@ export interface Account {
   convertibleRules: number;
   /** The open invitations of the account for its manager, oldest first; `[]` for everyone else. Always sent; optional here so older fixtures compile. */
   invitations?: AccountInvitation[];
+  /** How an investment is kept, per ETF or share or by its total value; `null` for the other types (2.0). */
+  tracking: 'positions' | 'total' | null;
+  /** While `balance` is the amount typed on `since` plus this many recognised transfers, else `null` (2.0; savings and investments kept by hand). */
+  estimate: { since: string; transfers: number } | null;
 }
 
 /** An open invitation to an account (0.8-0b), as the manager sees it. */
@@ -201,7 +205,9 @@ export interface AccountPatch {
 /** POST /api/accounts: a manual account. */
 export interface NewAccount {
   name: string;
-  type: 'current' | 'savings';
+  type: Account['type'];
+  /** An investment needs it, the other types may not have it; `positions` goes without `balance` and `ownIn`. */
+  tracking?: 'positions' | 'total';
   colour?: AccountColour;
   /** Cents, current accounts only. */
   buffer?: number;
@@ -209,6 +215,8 @@ export interface NewAccount {
   iban?: string;
   /** Cents: today's balance. */
   balance?: number;
+  /** Cents: what of `balance` you put in yourself; never on a current account, nor without a balance. */
+  ownIn?: number;
 }
 
 /** A point of GET /api/accounts/{id}/balances. */
@@ -217,6 +225,137 @@ export interface BalancePoint {
   /** Cents. */
   balance: number;
   origin: 'bank' | 'manual';
+  /** Cents of your own put in since the previous point; `null`: unknown, which counts as own money. */
+  ownIn: number | null;
+}
+
+export type GrowthPeriod = '6m' | '1y' | 'all';
+
+/** The recognised transfers of one day, net; positive is into the account. */
+export interface DayTransfers {
+  date: string;
+  /** Cents. */
+  amount: number;
+  count: number;
+}
+
+/** Value against own money (2.0, docs/api.md "Savings and investments"); cents. `growth` is over the period, `total` since the beginning. */
+interface WealthFigures {
+  period: GrowthPeriod;
+  /** The first day; `null` while there is nothing. */
+  from: string | null;
+  value: number;
+  own: number;
+  growth: number;
+  total: number;
+  /** A balance has no own money filled in, so what it earned is not in `growth`: a 0 is not known, anything else only partly. */
+  unknown: boolean;
+  /** The same for `total`. */
+  totalUnknown: boolean;
+  points: { date: string; value: number; own: number }[];
+}
+
+/** GET /api/accounts/{id}/growth. */
+export interface Growth extends WealthFigures {
+  /** The day the figures are of, on the server; an app left open past midnight has an older one. */
+  today: string;
+  /** `total` in tenths of a percent; `null` for savings. */
+  percentTenths: number | null;
+  /** Every recognised transfer, whatever the period. */
+  transfers: DayTransfers[];
+  pricesFrom: string | null;
+}
+
+/** GET /api/wealth. */
+export interface Wealth extends WealthFigures {
+  investments: { value: number; growth: number; total: number; unknown: boolean; totalUnknown: boolean; percentTenths: number | null };
+  savings: { value: number; growth: number; total: number; unknown: boolean; totalUnknown: boolean };
+  accounts: { id: number; value: number; total: number; totalUnknown: boolean; percentTenths: number | null }[];
+}
+
+/** A purchase or sale as it is typed, whole: a quantity in millionths of a piece, a price in hundredths of a cent, the costs in cents. */
+export interface TradeInput {
+  kind: 'buy' | 'sell';
+  date: string;
+  quantity: number;
+  price: number;
+  costs: number;
+}
+
+/** A stored purchase or sale; `amount` (cents) is without the costs. */
+export interface Trade extends TradeInput {
+  id: number;
+  amount: number;
+  /** `opening`: a "Beginstand", what was held before the first day Saxo tells about. `difference`: settled by the user. */
+  origin: 'typed' | 'saxo' | 'opening' | 'difference';
+}
+
+/** One ETF or share of an account over its whole life (docs/api.md "Positions"); sold when `quantity` is 0. */
+export interface Position {
+  id: number;
+  /** With `price` and `priceDate` `null` while no price is linked. */
+  isin: string | null;
+  name: string;
+  exchange: string;
+  /** Millionths of a piece. */
+  quantity: number;
+  /** Hundredths of a cent, the last known one, only to show: `value` is not always `quantity` at this price. */
+  price: number | null;
+  priceDate: string | null;
+  /** The day of its newest closing price. */
+  closeDate: string | null;
+  /** Cents, as `own` and `growth`. */
+  value: number;
+  own: number;
+  growth: number;
+  percentTenths: number | null;
+  priced: boolean;
+  /** What Saxo counted; `null` for what was typed and after unlinking. Another number than `quantity`, which can be below 0, is a difference. */
+  brokerQuantity: number | null;
+  /** The first day more was sold than Saldo saw bought, else `null`: from then on its growth stands still and is not fully known. */
+  oversold: string | null;
+  /** Oldest first. */
+  trades: Trade[];
+}
+
+/** GET /api/accounts/{id}/positions. */
+export interface Positions {
+  prices: { configured: boolean; outcome: PriceKey['outcome']; newest: string | null; since: string | null };
+  positions: Position[];
+}
+
+/** GET /api/prices/key: the state of the viewer's own key, never the key. */
+export interface PriceKey {
+  configured: boolean;
+  /** How the last night went, and which one; `null` before the first one with this key. */
+  outcome: 'ok' | 'key' | 'limit' | 'offline' | null;
+  day: string | null;
+}
+
+/** GET /api/broker/saxo: the viewer's own link with the broker Saxo, never its key, secret or session. */
+export interface SaxoLink {
+  /** `null` without a key, `new` before the first sign-in with it, `ended` when Saxo asks to sign in again. */
+  state: 'new' | 'on' | 'ended' | null;
+  /** The account its purchases land on; it stays after unlinking (`linked` in lib/accounts.ts). */
+  accountId: number | null;
+  sessionUntil: string | null;
+  /** The last good fetch; `null` before the first. */
+  lastFetch: string | null;
+  fetching: boolean;
+  fetchError: 'offline' | null;
+  /** What Saldo left out, by name. */
+  skipped: string[];
+  /** `<public_url>/instellingen/saxo/terug`; `null` while no `public_url` is set. */
+  redirectUrl: string | null;
+}
+
+/** GET /api/prices/lookup: what an ISIN is; `price` in hundredths of a cent. */
+export interface PriceLookup {
+  isin: string;
+  name: string;
+  exchange: string;
+  price: number;
+  date: string;
 }
 
 /** Answer of DELETE /api/connections/{id}: account ids. */

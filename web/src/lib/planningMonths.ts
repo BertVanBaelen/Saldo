@@ -104,7 +104,7 @@ export function breakdownLines(m: PlanMonth, p: PlanAccount, accountName: string
     if (pending) rows.push(line('pending', 'In behandeling', labelsOf(m, 'pending'), pending));
     if (planned) rows.push(line('planned', 'Eenmalig en gepland', labelsOf(m, 'planned'), planned));
     rows.push(line('variable', 'Variabele uitgaven', 'Rest van de maand', lineAmount(m, 'variable')));
-    if (saving) rows.push(line('saving', 'Naar spaarrekening', 'Gespaard', saving));
+    if (saving) rows.push(line('saving', 'Naar sparen en beleggen', 'Gespaard', saving));
     const missed = p.missed ?? [];
     if (missed.length) rows.push({ key: 'missed', label: 'Verwacht, niet gezien', note: missed.map((x) => x.label).join(', '), amount: 'Niet meegeteld', quiet: true });
   } else {
@@ -114,7 +114,7 @@ export function breakdownLines(m: PlanMonth, p: PlanAccount, accountName: string
     if (pending) rows.push(line('pending', 'In behandeling', labelsOf(m, 'pending'), pending));
     rows.push(line('variable', 'Variabele uitgaven', 'Budgetten en gemiddelden', lineAmount(m, 'variable')));
     if (planned) rows.push(line('planned', 'Eenmalig en gepland', labelsOf(m, 'planned'), planned));
-    if (saving) rows.push(line('saving', 'Naar spaarrekening', 'Gespaard', saving));
+    if (saving) rows.push(line('saving', 'Naar sparen en beleggen', 'Gespaard', saving));
   }
   return rows;
 }
@@ -256,7 +256,7 @@ export function budgetView(p: PlanAccount, m: PlanMonth, accountName: string, ca
       rows.push({ key: 'b' + b.categoryId, label: c.name, note: budgetNote(b, running), amount: eur(-b.rest, true), sq: c.colour, sub: true });
     }
   }
-  if (saved) rows.push({ key: 'saving', label: 'Naar spaarrekening', note: 'Gespaard', amount: eur(-saved, true), sq: 'var(--c5)' });
+  if (saved) rows.push({ key: 'saving', label: 'Naar sparen en beleggen', note: 'Gespaard', amount: eur(-saved, true), sq: 'var(--c5)' });
   rows.push({ key: 'buffer', label: 'Buffer', note: 'Blijft altijd staan', amount: eur(-buffer, true), sq: HATCH });
 
   // The bar: fixed, each budget, one-off, savings, buffer, free; the scale is the larger of what there is and what is spoken for.

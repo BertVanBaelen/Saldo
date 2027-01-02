@@ -1,0 +1,103 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-25T09:54:30Z"
+ },
+ "title": "Saldo – sparen en beleggen",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 300,
+   "w": 390,
+   "h": 1340,
+   "title": "Telefoon · Vermogen",
+   "is_interactive": true
+  },
+  "Telefoon-Belegging.dc.html": {
+   "x": 470,
+   "y": 300,
+   "w": 390,
+   "h": 1580,
+   "title": "Telefoon · Belegging",
+   "is_interactive": true
+  },
+  "Telefoon-Spaarrekening.dc.html": {
+   "x": 940,
+   "y": 300,
+   "w": 390,
+   "h": 1450,
+   "title": "Telefoon · Spaarrekening",
+   "is_interactive": true
+  },
+  "Telefoon-Rekening-Toevoegen.dc.html": {
+   "x": 1410,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "Telefoon · Rekening toevoegen",
+   "is_interactive": true
+  },
+  "Telefoon-Aankoop.dc.html": {
+   "x": 1880,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "Telefoon · Aankoop toevoegen",
+   "is_interactive": true
+  },
+  "Start-Kaart.dc.html": {
+   "x": 2350,
+   "y": 300,
+   "w": 390,
+   "h": 220,
+   "title": "Start · kaart Sparen en beleggen",
+   "is_interactive": true
+  },
+  "Desktop-Vermogen.dc.html": {
+   "x": 0,
+   "y": 2400,
+   "w": 1280,
+   "h": 900,
+   "title": "Desktop · Vermogen",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Telefoon-Belegging.dc.html",
+  "Telefoon-Spaarrekening.dc.html",
+  "Telefoon-Rekening-Toevoegen.dc.html",
+  "Telefoon-Aankoop.dc.html",
+  "Start-Kaart.dc.html",
+  "Desktop-Vermogen.dc.html"
+ ],
+ "notes": {
+  "t-phone": {
+   "x": 0,
+   "y": 0,
+   "text": "Telefoon",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "t-desk": {
+   "x": 0,
+   "y": 2100,
+   "text": "Desktop",
+   "kind": "title1",
+   "maxW": 1280
+  },
+  "n-1": {
+   "x": 2350,
+   "y": 620,
+   "w": 390,
+   "text": "Voorstel, nog niet gebouwd. Cijfers en koersen zijn verzonnen (demo).\n\nGroei = waarde nu min wat je zelf inlegde.",
+   "fill": "blue"
+  }
+ },
+ "designSystems": []
+}

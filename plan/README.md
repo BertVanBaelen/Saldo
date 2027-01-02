@@ -18,14 +18,14 @@ Set on 3 Nov 2026 (analysis 10 and 11), extended on 30 Nov 2026 with local recei
 12. **Import run fix** (1.4.2, 22 Dec 2026, version 1.4.2 set): a rare bug found through a flaky test in CI. An import of one file over several accounts could be split into two runs when the clock moved to the next second between two batches, so the history showed two runs and "Alles ongedaan maken" removed only part of the file. An import now reads its creation time once. No migration. See [v1.4.2-import-run-fix](v1.4.2-import-run-fix/README.md).
 13. **Vraag AI** (1.4.3, built 24 Dec 2026, version 1.4.3 set): an uncategorised transaction says what Home AI did for it and has a button to ask it now, also beside a suggestion of Saldo itself. No migration. See [v1.4.3-ask-ai](v1.4.3-ask-ai/README.md).
 14. **AI on receipt lines** (1.4.4, built 24 Dec 2026, version 1.4.4 set): the review of a till receipt asks Home AI about the lines Saldo does not know, on a tap. Migration 0031. See [v1.4.4-ai-receipt-lines](v1.4.4-ai-receipt-lines/README.md).
-15. Then investments (2.0).
+15. **Savings and investments** (2.0, built 25 to 30 Dec 2026, version 2.0.0 set): what you save and invest and how much of it is growth, on the page Vermogen, with closing prices every night and a read-only link with Saxo. All six main tabs stand in the bar of a phone. Migrations 0032 to 0034. See [v2.0-investments](v2.0-investments/README.md).
 
 ```mermaid
 flowchart LR
   v01[0.1 Mockup] --> v02[0.2 Foundation and first bank link]
   v02 --> v03[0.3 Bank sync] --> v04[0.4 Categorisation] --> v05[0.5 Bilance import]
   v05 --> v06[0.6 Shared accounts] --> v07[0.7 Overview] --> v08[0.8 Planning] --> v09[0.9 Notifications] --> v10[1.0 Release]
-  v10 --> v11[1.1 Receivables, Throw Deck and budget extras] --> v12[1.2 Local receipts] --> v13[1.3 App features and clearer transfers] --> v14[1.4 AI category suggestions] --> v141[1.4.1 Suggestions on the transaction] --> v142[1.4.2 Import run fix] --> v143[1.4.3 Vraag AI] --> v144[1.4.4 AI on receipt lines] --> v20[2.0 Investments]
+  v10 --> v11[1.1 Receivables, Throw Deck and budget extras] --> v12[1.2 Local receipts] --> v13[1.3 App features and clearer transfers] --> v14[1.4 AI category suggestions] --> v141[1.4.1 Suggestions on the transaction] --> v142[1.4.2 Import run fix] --> v143[1.4.3 Vraag AI] --> v144[1.4.4 AI on receipt lines] --> v20[2.0 Savings and investments]
 ```
 
 ## Versions at a glance
@@ -54,7 +54,7 @@ flowchart LR
 | [1.4.2](v1.4.2-import-run-fix/README.md) | Fix | one file imported over several accounts is always one run, so undoing the run removes the whole file | a flaky CI test, 22 Dec 2026 | 1 S | merged to `main` as PR #46 (30 Dec 2026), version 1.4.2 |
 | [1.4.3](v1.4.3-ask-ai/README.md) | Vraag AI | see on an uncategorised transaction whether AI looked at it and what it found, and ask it now with one button, also when Saldo already suggests a category itself | user requests, 22 and 24 Dec 2026 | 5 S · 1 M | merged to `main` as PR #47 (30 Dec 2026), version 1.4.3 |
 | [1.4.4](v1.4.4-ai-receipt-lines/README.md) | AI on receipt lines | get a suggestion from AI for every line of a till receipt that Saldo does not know, with one tap per receipt | user request, 24 Dec 2026 (RECEIPT-5 of 1.2) | 4 S · 1 M | merged to `main` as PR #48 (30 Dec 2026), version 1.4.4; the trial with a real model was not done, the owner tries it on their own receipts |
-| [2.0](v2.0-investments/README.md) | Investments | see net worth per platform | v2 | 1 S · 2 M | later |
+| [2.0](v2.0-investments/README.md) | Savings and investments | see what you save and invest and how much of it is growth, with a closing price every night for ETFs and shares | design of 25 Dec 2026 | 3 S · 5 M · 1 L | built on branch `v2.0-savings-and-investments`, version 2.0.0 set (30 Dec 2026); released on merge to `main`; the owner's own Saxo account in the app still to try |
 | [vX](vX-later/README.md) | Later, not scheduled | ask an outside AI about your budget through a read-only MCP server; chat with your budget inside Saldo | user request, 15 Dec 2026 | to size | parked, analysis notes only |
 
 **Sizes** are relative effort, not dates: **S** = a few days of focused work, **M** = about a week, **L** = about two weeks or more. They help to pick the next phase and to see which versions are heavy (0.2 and 0.8).
@@ -287,32 +287,36 @@ Scope confirmed on 8 Dec 2026; the [analysis](v1.1-receivables-and-planning/READ
 | AI-3 | A status line on Meer: which provider is active and whether text leaves the network | 1.4-2 |
 | AI-4 | Local engine (`llama.cpp` with a Qwen model) and a benchmark on the owner's own rows (not built) | 1.4-4 |
 
-### 2.0 · Investments
+### 2.0 · Savings and investments
 | Id | Feature | Phase |
 |---|---|---|
-| INV-1 | Investment accounts with manual or imported values | 2.0-1 |
-| INV-2 | Net worth per platform | 2.0-2 |
-| INV-3 | Price lookups by ISIN [C] | 2.0-3 |
+| SAVE-1 | Interest of a savings account apart from what you put in; its balance follows the transfers Saldo recognises | 2.0-1 |
+| SAVE-2 | A fund by its total value, with its growth | 2.0-1 |
+| WEALTH-1 | The page Vermogen, a main tab, and the card "Sparen en beleggen" on Start | 2.0-2 |
+| PRICE-1 | A key for prices per user (EODHD) and closing prices every night | 2.0-3 |
+| INVEST-1 | ETFs and shares per purchase and sale, by ISIN | 2.0-4 |
+| INVEST-2 | Purchases and sales from Saxo | 2.0-6, 2.0-7 |
 
 ## Concepts per version
-Generated from the "Concepts" row of every phase file. Version 1.1 is being analysed and is not listed here until its phase files are approved; the former receipt column is now 1.2. Versions 1.3 and 1.4 are not listed either.
+From the "Concepts" row of every phase file (2.0 from its design). Version 1.1 is being analysed and is not listed here until its phase files are approved; the former receipt column is now 1.2. Versions 1.3 and 1.4 are not listed either.
 
 <!-- concept-matrix -->
 | Concept | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 | 1.2 | 2.0 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | [account](../analysis/concepts/account.md) | ● | ● | ● |  |  | ● |  |  | ● | ● | ● | ● |
-| [app-shell](../analysis/concepts/app-shell.md) | ● | ● |  |  |  |  |  |  | ● |  | ● |  |
+| [app-shell](../analysis/concepts/app-shell.md) | ● | ● |  |  |  |  |  |  | ● |  | ● | ● |
 | [authentication](../analysis/concepts/authentication.md) | ● | ● |  |  |  |  |  |  | ● | ● | ● |  |
 | [bank-connection](../analysis/concepts/bank-connection.md) | ● | ● | ● |  |  | ● |  |  | ● | ● |  |  |
 | [budget](../analysis/concepts/budget.md) | ● |  |  |  |  |  |  | ● | ● |  |  |  |
 | [buffer-and-states](../analysis/concepts/buffer-and-states.md) | ● |  | ● |  |  | ● |  | ● | ● |  |  |  |
 | [categorisation-rule](../analysis/concepts/categorisation-rule.md) | ● |  |  | ● | ● | ● |  |  | ● |  | ● |  |
 | [category](../analysis/concepts/category.md) | ● |  |  | ● | ● |  | ● | ● |  |  | ● |  |
-| [demo-data](../analysis/concepts/demo-data.md) | ● | ● |  |  |  |  |  |  |  |  |  |  |
+| [demo-data](../analysis/concepts/demo-data.md) | ● | ● |  |  |  |  |  |  |  |  |  | ● |
 | [design-system](../analysis/concepts/design-system.md) | ● | ● |  |  |  |  |  |  | ● |  | ● |  |
 | [forecast](../analysis/concepts/forecast.md) | ● |  |  |  |  |  |  | ● | ● |  |  |  |
 | [import](../analysis/concepts/import.md) | ● |  | ● |  | ● |  |  |  |  |  | ● |  |
-| [internal-transfer](../analysis/concepts/internal-transfer.md) | ● |  |  |  |  | ● | ● | ● |  |  |  |  |
+| [internal-transfer](../analysis/concepts/internal-transfer.md) | ● |  |  |  |  | ● | ● | ● |  |  |  | ● |
+| [investment](../analysis/concepts/investment.md) |  |  |  |  |  |  |  |  |  |  |  | ● |
 | [money-and-format](../analysis/concepts/money-and-format.md) | ● | ● |  |  |  |  |  |  |  |  | ● |  |
 | [notification](../analysis/concepts/notification.md) | ● | ● | ● |  |  |  |  |  | ● |  |  |  |
 | [period-overview](../analysis/concepts/period-overview.md) | ● |  |  |  |  |  | ● | ● | ● |  |  |  |

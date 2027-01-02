@@ -47,5 +47,4 @@
 .od-list .react-aria-DropIndicator[data-drop-target] { outline: 1px solid var(--green); }
 
 .od-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0 4px; }
-.od-note { margin: 0; font-size: 13px; color: var(--muted); }
 .od-foot .btn:disabled { opacity: 0.4; }

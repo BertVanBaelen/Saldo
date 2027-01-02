@@ -20,6 +20,18 @@ it('exports ordinary budgets and monthly extras as an explicit selectable part',
   expect(link.getAttribute('href')).not.toContain('budgets');
 });
 
+it('says what the export holds of savings and investments, and that no key is in it', async () => {
+  stubApi();
+  renderAt('/instellingen/gegevens');
+  const accounts = await screen.findByRole('checkbox', { name: /Rekeningen en saldi/ });
+  expect(accounts.closest('label')?.textContent).toBe(
+    'Rekeningen en saldiMet de saldogeschiedenis van je manuele rekeningen, wat je zelf stortte, en je posities, aankopen en verkopen',
+  );
+  expect(screen.getByText(/^Niet in de export:/).textContent).toBe(
+    'Niet in de export: je aanmeldgegevens, toestellen, pushmeldingen, de sleutel van Enable Banking, de sleutel voor koersen, je sleutel en aanmelding bij Saxo en de bestanden die je importeerde.',
+  );
+});
+
 describe('Instellingen · Vorderingen', () => {
   it('shows the weekly reminder and saves a changed day and time together', async () => {
     stubApi();
@@ -62,9 +74,16 @@ describe('Instellingen · Vorderingen uit (1.3-3)', () => {
     expect(screen.queryByText('Wekelijkse herinnering')).toBeNull();
     expect(screen.queryByLabelText('Dag')).toBeNull();
     expect(document.querySelector('.in-layout--index')).toBeTruthy();
-    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, gegevens en gebruikers');
+    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, koersen, Saxo, gegevens en gebruikers');
     // The other sections are still there.
     expect(within(nav()).getByRole('link', { name: /Gegevens/ })).toBeTruthy();
+  });
+
+  it('says in the list that the price service refuses the key', async () => {
+    stubApi({ priceKey: { configured: true, outcome: 'key', day: null } });
+    stubNotifications();
+    renderAt('/instellingen');
+    expect(await screen.findByRole('link', { name: /Koersen\s*Sleutel geweigerd/ })).toBeTruthy();
   });
 
   it('keeps the section when Vorderingen is on', async () => {
@@ -72,7 +91,7 @@ describe('Instellingen · Vorderingen uit (1.3-3)', () => {
     stubNotifications();
     renderAt('/instellingen');
     expect(await within(nav()).findByRole('link', { name: /Vorderingen/ })).toBeTruthy();
-    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, vorderingen, gegevens en gebruikers');
+    expect(document.querySelector('.in-head-sub')?.textContent).toBe('Profiel, toestellen, Enable Banking, koersen, Saxo, vorderingen, gegevens en gebruikers');
   });
 });
 

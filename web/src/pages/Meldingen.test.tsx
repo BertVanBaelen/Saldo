@@ -87,10 +87,10 @@ describe('Meldingen · page', () => {
     expect(screen.queryByText('Nog niet gebouwd')).toBeNull();
     expect(screen.getByTestId('location').textContent).toBe('/meldingen');
 
-    const back = screen.getByRole('link', { name: 'Terug naar Meer' });
+    const back = screen.getByRole('link', { name: 'Terug naar Profiel en beheer' });
     expect(back.getAttribute('href')).toBe('/meer');
     fireEvent.click(back);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Meer' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Profiel en beheer' })).toBeTruthy();
   });
 });
 

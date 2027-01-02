@@ -3,13 +3,14 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
 import type { AIStatus } from '../lib/types';
-import { renderAt, stubApi } from '../test/helpers';
+import { DEFAULT_TABS } from '../app/nav';
+import { ME, renderAt, stubApi } from '../test/helpers';
 
 describe('Meer · Onderdelen', () => {
   it('is a link row with its sub line, after Meldingen and before Weergave, without an inline panel', async () => {
     stubApi();
     renderAt('/meer');
-    await screen.findByRole('heading', { name: 'Meer' });
+    await screen.findByRole('heading', { name: 'Profiel en beheer' });
     // The sidebar links to Onderdelen too (Beheer): look in the page.
     const page = within(document.querySelector('.mr-page') as HTMLElement);
     const row = page.getByRole('link', { name: /Onderdelen/ });
@@ -25,16 +26,26 @@ describe('Meer · Onderdelen', () => {
   it('opens the Onderdelen screen', async () => {
     stubApi();
     renderAt('/meer');
-    await screen.findByRole('heading', { name: 'Meer' });
+    await screen.findByRole('heading', { name: 'Profiel en beheer' });
     fireEvent.click(within(document.querySelector('.mr-page') as HTMLElement).getByRole('link', { name: /Onderdelen/ }));
     expect(await screen.findByRole('heading', { name: 'Onderdelen' }, { timeout: 5000 })).toBeTruthy();
+  });
+});
+
+describe('Meer · Instellingen', () => {
+  it('names the prices too, in the order of the page itself', async () => {
+    stubApi();
+    renderAt('/meer');
+    await screen.findByRole('heading', { name: 'Profiel en beheer' });
+    const row = within(document.querySelector('.mr-page') as HTMLElement).getByRole('link', { name: /^Instellingen/ });
+    expect(row.textContent).toContain('Profiel, toestellen, Enable Banking, koersen, Saxo, gebruikers');
   });
 });
 
 // home-ai (1.4): the one line that says which provider makes the suggestions and whether text leaves the network (GET /api/ai/status).
 describe('Meer · Categoriesuggesties', () => {
   const on: AIStatus = { enabled: true, provider: 'gemini', model: 'gemini-2.5-flash', leavesNetwork: true, ready: true };
-  const page = async () => within(((await screen.findByRole('heading', { name: 'Meer' })).closest('.mr-page') as HTMLElement) ?? document.body);
+  const page = async () => within(((await screen.findByRole('heading', { name: 'Profiel en beheer' })).closest('.mr-page') as HTMLElement) ?? document.body);
 
   it('names the provider and says that names and communications are sent to it', async () => {
     const api = stubApi({ aiStatus: on });

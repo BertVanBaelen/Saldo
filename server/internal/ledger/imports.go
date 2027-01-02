@@ -199,6 +199,9 @@ func importIn(ctx context.Context, tx *sql.Tx, viewer int64, f ImportFile, withP
 	if err := a.edit(); err != nil {
 		return Batch{}, nil, err
 	}
+	if a.typ == "investment" {
+		return Batch{}, nil, apperr.Invalid("In een belegging kun je geen CSV-bestand importeren.")
+	}
 	var iban string
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(iban, '') FROM accounts WHERE id = ?`, f.AccountID).Scan(&iban); err != nil {
 		return Batch{}, nil, err

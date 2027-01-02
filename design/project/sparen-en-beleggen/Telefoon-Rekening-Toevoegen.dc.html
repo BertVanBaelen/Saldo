@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="nl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Telefoon · Rekening toevoegen</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="saldo-app.css">
+<link rel="stylesheet" href="vermogen.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&amp;family=Geist+Mono:wght@100..900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="t-{{theme}} demo-frame" data-theme="{{theme}}" style="position: relative; width: 390px; min-height: 844px; overflow: hidden; transform: translateZ(0)">
+<div id="root"><div class="app"><div class="vm-sheet sheet-backdrop"><div class="sheet" role="dialog" aria-label="Handmatige rekening"><div class="sheet-grip" aria-hidden="true"></div><div class="sheet-head"><div class="sheet-head-text"><h2 class="sheet-title">Handmatige rekening</h2><div class="sheet-desc">Alleen jij ziet ze</div></div><a class="sheet-close" aria-label="Sluiten" href="Main.dc.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"></path></svg></a></div><div class="rk-field rk-field--tight"><label class="rk-label" for="vm-name">Naam</label><input class="input" id="vm-name" value="Trade Republic"></div>
+<div class="rk-field"><span class="rk-label" id="vm-kind">Soort</span><div class="rk-kinds" role="radiogroup" aria-labelledby="vm-kind"><button type="button" class="rk-kind" role="radio" aria-checked="false"><span class="rk-kind-dot" aria-hidden="true"></span><span class="rk-kind-main"><span class="rk-kind-title">Spaarrekening</span><span class="rk-kind-sub">Telt niet mee in de planning. Geen buffer.</span></span></button><button type="button" class="rk-kind" role="radio" aria-checked="true"><span class="rk-kind-dot" aria-hidden="true"></span><span class="rk-kind-main"><span class="rk-kind-title">Belegging</span><span class="rk-kind-sub">ETF&#39;s, aandelen of fondsen. Telt niet mee in de planning.</span></span></button><button type="button" class="rk-kind" role="radio" aria-checked="false"><span class="rk-kind-dot" aria-hidden="true"></span><span class="rk-kind-main"><span class="rk-kind-title">Zichtrekening zonder bankkoppeling</span><span class="rk-kind-sub">Telt mee in de planning, met een eigen buffer.</span></span></button></div></div>
+<div class="rk-field"><span class="rk-label" id="vm-w">Hoe hou je ze bij?</span><div class="vm-seg vm-seg--full" role="radiogroup" aria-labelledby="vm-w"><button type="button" role="radio" aria-checked="{{etf}}" onClick="{{setEtf}}">Per ETF of aandeel</button><button type="button" role="radio" aria-checked="{{tot}}" onClick="{{setTot}}">Totale waarde</button></div></div>
+<sc-if value="{{etf}}" hint-placeholder-val="{{true}}"><p class="rk-note" style="margin: 0">Je vult je aankopen in. Saldo haalt elke nacht de slotkoers op en rekent je winst uit.</p></sc-if>
+<sc-if value="{{tot}}" hint-placeholder-val="{{false}}"><div class="vm-two"><div class="rk-field rk-field--tight"><label class="rk-label" for="vm-v">Waarde vandaag</label><div class="rk-money"><span aria-hidden="true">€</span><input class="input rk-money-input rk-money-input--left" id="vm-v" inputmode="decimal" value="5.460,00"></div></div><div class="rk-field rk-field--tight"><label class="rk-label" for="vm-i">Zelf ingelegd</label><div class="rk-money"><span aria-hidden="true">€</span><input class="input rk-money-input rk-money-input--left" id="vm-i" inputmode="decimal" value="5.000,00"></div></div></div><p class="rk-note" style="margin: 0">Voor fondsen zonder koers. Je werkt de waarde zelf bij, zoals bij een spaarrekening.</p></sc-if>
+<div class="sheet-actions"><a class="btn btn--ghost" style="border: 1px solid var(--line)" href="Main.dc.html">Annuleren</a><a class="btn btn--primary" style="color: var(--onGreen)" href="Main.dc.html">Toevoegen</a></div></div></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"thema": {"editor": "enum", "options": ["licht", "donker"], "default": "licht"}, "$preview": {"width": 390, "height": 844}}'>
+class Component extends DCLogic {
+
+  constructor(p) { super(p); this.state = { per: '1j', at: null, open: true, wijze: 'etf', soort: 'aankoop' }; }
+  eur(c, sign) { const a = Math.abs(Math.round(c)); return (c < 0 ? '−' : sign ? '+' : '') + '€ ' + String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+$)/g, '.') + ',' + String(a % 100).padStart(2, '0'); }
+  chart() {
+    const D = this.D, per = this.state.per, end = D.d.length - 1;
+    const back = { '6m': 26, '1j': 52, alles: end }[per], s0 = end - back;
+    const MO = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+    const v = D.v.slice(s0), n = D.i.slice(s0), d = D.d.slice(s0), last = v.length - 1;
+    const step = [10000, 20000, 25000, 50000, 100000, 200000, 250000, 500000, 1000000].find((x) => (Math.max(...v) - Math.min(...v, ...n)) / x <= 3.4) || 1000000;
+    const lo = Math.max(0, Math.floor((Math.min(...v, ...n) - step * 0.1) / step) * step), hi = Math.max(Math.max(...v) + step * 0.12, lo + step);
+    const X = (k) => (k / last) * 600, Y = (c) => 200 - ((c - lo) / (hi - lo)) * 200;
+    const path = (a) => a.map((c, k) => (k ? 'L' : 'M') + X(k).toFixed(1) + ' ' + Y(c).toFixed(1)).join('');
+    const back2 = n.map((c, k) => [k, c]).reverse().map(([k, c]) => 'L' + X(k).toFixed(1) + ' ' + Y(c).toFixed(1)).join('');
+    const ticks = []; for (let c = lo; c <= hi; c += step) ticks.push({ y: (100 - ((c - lo) / (hi - lo)) * 100).toFixed(2) + '%', label: c ? '€ ' + (c / 100000).toLocaleString('nl-BE', { maximumFractionDigits: 1 }) + 'k' : '€ 0' });
+    const every = per === '6m' ? 1 : per === '1j' ? 2 : 4, xs = []; let count = 0;
+    d.forEach((x, k) => { if (k && x.slice(0, 7) !== d[k - 1].slice(0, 7)) { if (count++ % every === 0 && k / last < 0.96 && k / last > 0.03) { const m = +x.slice(5, 7) - 1; xs.push({ x: (k / last * 100).toFixed(2) + '%', label: MO[m] + (per === 'alles' ? " '" + x.slice(2, 4) : '') }); } } });
+    const at = this.state.at === null ? null : Math.min(last, Math.max(0, Math.round(this.state.at * last))), k = at === null ? last : at;
+    const g = (a, b) => (a[a.length - 1] - b[b.length - 1]) - (a[s0] - b[s0]);
+    const inleg = n[last] - n[0], groei = g(D.v, D.i);
+    const move = (e) => { const r = e.currentTarget.getBoundingClientRect(); this.setState({ at: (e.clientX - r.left) / r.width }); };
+    const pc = (k / last) * 100, t = d[k];
+    return {
+      value: path(v), inleg: path(n), gap: path(v) + back2 + 'Z', ticks, xs, move, leave: () => this.setState({ at: null }),
+      hover: at !== null, cx: pc.toFixed(2) + '%', cy: (Y(v[k]) / 2).toFixed(2) + '%', tx: pc > 50 ? 'max(0px, calc(' + pc.toFixed(1) + '% - 212px))' : 'calc(' + pc.toFixed(1) + '% + 12px)',
+      tDate: +t.slice(8) + ' ' + MO[+t.slice(5, 7) - 1] + ' ' + t.slice(0, 4), tV: this.eur(v[k]), tI: this.eur(n[k]), tG: this.eur(v[k] - n[k], true),
+      groei: this.eur(groei, true), sIn: this.eur(inleg, true), sK: D.k ? this.eur(g(D.k[0], D.k[1]), true) : '', sR: D.r ? this.eur(g(D.r[0], D.r[1]), true) : '',
+      since: { '6m': 'in 6 maanden', '1j': 'in 1 jaar', alles: D.since }[per],
+      is6: per === '6m', is1: per === '1j', isA: per === 'alles', p6: () => this.setState({ per: '6m', at: null }), p1: () => this.setState({ per: '1j', at: null }), pA: () => this.setState({ per: 'alles', at: null }),
+    };
+  }
+  renderVals() {
+    const theme = (this.props.thema ?? 'licht') === 'donker' ? 'dark' : 'light';
+    return { theme, etf: this.state.wijze === 'etf', tot: this.state.wijze === 'tot', setEtf: () => this.setState({ wijze: 'etf' }), setTot: () => this.setState({ wijze: 'tot' }) };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,8 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { ACCOUNTS, asMember, CONNECTIONS, GEDEELD, NEW_MANUAL, renderAt, SPAAR, stubApi, UNLINKED, ZICHT } from '../test/helpers';
+import { describe, expect, it, vi } from 'vitest';
+import { ACCOUNTS, asMember, CONNECTIONS, FONDS, GEDEELD, GROWTH, NEW_MANUAL, renderAt, SPAAR, stubApi, UNLINKED, ZICHT } from '../test/helpers';
 import { ApiError } from '../lib/api';
-import type { Account } from '../lib/types';
+import type { Account, BalancePoint, Growth } from '../lib/types';
 import { removalSplit } from './Rekening';
 
 const card = (title: string) => screen.getByRole('heading', { name: title }).closest('section') as HTMLElement;
@@ -38,12 +38,12 @@ describe('Rekening · a bank account', () => {
     // and from 16 Nov through today, 18 Nov (3 days). Three points are under the buffer, nine days.
     const balances = {
       1: [
-        { date: '2026-11-01', balance: 200000, origin: 'bank' as const },
-        { date: '2026-11-04', balance: 50000, origin: 'bank' as const },
-        { date: '2026-11-08', balance: 200000, origin: 'bank' as const },
-        { date: '2026-11-12', balance: 10000, origin: 'bank' as const },
-        { date: '2026-11-14', balance: 150000, origin: 'bank' as const },
-        { date: '2026-11-16', balance: 40000, origin: 'bank' as const },
+        { date: '2026-11-01', balance: 200000, origin: 'bank' as const, ownIn: null },
+        { date: '2026-11-04', balance: 50000, origin: 'bank' as const, ownIn: null },
+        { date: '2026-11-08', balance: 200000, origin: 'bank' as const, ownIn: null },
+        { date: '2026-11-12', balance: 10000, origin: 'bank' as const, ownIn: null },
+        { date: '2026-11-14', balance: 150000, origin: 'bank' as const, ownIn: null },
+        { date: '2026-11-16', balance: 40000, origin: 'bank' as const, ownIn: null },
       ],
     };
     stubApi({ balances });
@@ -214,21 +214,36 @@ describe('Rekening · a bank account', () => {
 });
 
 describe('Rekening · a manual account', () => {
-  it('updates the balance by hand and lists the history', async () => {
-    const api = stubApi();
-    renderAt('/rekeningen/2');
+  it('updates the balance of a current account as before, without own money', async () => {
+    const contant: Account = { ...ZICHT, id: 3, name: 'Contant', source: 'manual', iban: null, balance: 25000, balanceDate: '2026-10-02', bank: null, lastSync: null, syncStatus: null, sourceRole: null, carriedBy: null };
+    const api = stubApi({
+      accounts: [contant],
+      balances: {
+        3: [
+          { date: '2026-09-02', balance: 5000, origin: 'manual', ownIn: null },
+          { date: '2026-10-02', balance: 25000, origin: 'manual', ownIn: null },
+        ],
+      },
+    });
+    renderAt('/rekeningen/3');
     const upd = (await screen.findByRole('heading', { name: 'Saldo bijwerken' })).closest('section') as HTMLElement;
     expect(within(upd).getByText('Laatst bijgewerkt op 2 oktober 2026')).toBeTruthy();
     expect(await within(upd).findByText('+€ 200,00')).toBeTruthy();
+    expect(within(upd).queryByLabelText(/gestort/)).toBeNull();
+    expect(within(upd).getAllByRole('button').map((b) => b.textContent)).toEqual(['Opslaan']);
+    expect(card('Saldoverloop')).toBeTruthy();
+    expect(api.growth).not.toHaveBeenCalled();
 
     fireEvent.click(within(upd).getByRole('button', { name: 'Opslaan' }));
     expect(within(upd).getByText('Vul het saldo in, bijvoorbeeld 12.900,00.')).toBeTruthy();
     expect(api.setBalance).not.toHaveBeenCalled();
 
-    fireEvent.change(within(upd).getByLabelText('Saldo'), { target: { value: '12.900,00' } });
+    fireEvent.change(within(upd).getByLabelText('Saldo'), { target: { value: '300,00' } });
     // AsyncButton shows "Opslaan…" for the microtask after the first click: wait for the button to be back.
     fireEvent.click(await within(upd).findByRole('button', { name: 'Opslaan' }));
-    await waitFor(() => expect(api.setBalance).toHaveBeenCalledWith(2, 1290000, '2026-11-18'));
+    await waitFor(() => expect(api.setBalance).toHaveBeenCalledTimes(1));
+    // The server refuses own money on a current account.
+    expect(api.setBalance.mock.calls[0]).toStrictEqual([3, { balance: 30000, date: '2026-11-18' }]);
     await waitFor(() => expect(api.balances).toHaveBeenCalledTimes(2));
   });
 
@@ -272,6 +287,486 @@ describe('Rekening · a manual account', () => {
     fireEvent.click(within(set).getByRole('button', { name: 'Opslaan' }));
     await waitFor(() => expect(api.updateAccount).toHaveBeenLastCalledWith(2, { iban: 'BE83 3630 1234 5615' }));
     await waitFor(() => expect(api.alerts).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('Rekening · interest apart from what you put in', () => {
+  const point = (date: string, balance: number, ownIn: number | null = null): BalancePoint => ({ date, balance, origin: 'manual', ownIn });
+  const update = async (title = 'Saldo bijwerken') => within((await screen.findByRole('heading', { name: title })).closest('section') as HTMLElement);
+  type Box = Awaited<ReturnType<typeof update>>;
+  const field = (box: Box, label: string | RegExp) => box.getByLabelText(label) as HTMLInputElement;
+  const type = (box: Box, label: string | RegExp, value: string) => fireEvent.change(field(box, label), { target: { value } });
+  const save = async (box: Box) => fireEvent.click(await box.findByRole('button', { name: 'Opslaan' }));
+  const tap = async (box: Box, date: RegExp) => {
+    fireEvent.click(await box.findByRole('button', { name: date }));
+    return within(await screen.findByRole('dialog'));
+  };
+  /** The page without an estimate and without transfers: € 1.000,00 typed on 2 October. */
+  const plain = { accounts: [{ ...SPAAR, balance: 100000, estimate: null }], balances: { 2: [point('2026-10-02', 100000)] }, growth: { transfers: [] } };
+
+  it('proposes the recognised transfers, follows the date until you type, and saves what stands there', async () => {
+    const api = stubApi();
+    renderAt('/rekeningen/2');
+    const box = await update();
+    expect(field(box, 'Zelf gestort sinds 2 oktober').value).toBe('400,00');
+    type(box, 'Saldo', '12.936,00');
+    expect(box.getByText('Dat geeft € 36,00 rente.')).toBeTruthy();
+    type(box, 'Datum', '2026-10-10');
+    expect(field(box, /Zelf gestort/).value).toBe('200,00');
+    type(box, 'Datum', '2026-11-18');
+    await save(box);
+    // Untouched, and sent all the same: interest once shown does not change when the bank link goes.
+    await waitFor(() => expect(api.setBalance).toHaveBeenCalledWith(2, { balance: 1293600, date: '2026-11-18', ownIn: 40000 }));
+    // What hangs on it loads again: the rows and the growth.
+    await waitFor(() => expect(api.balances).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.growth).toHaveBeenCalledTimes(2));
+
+    // Typed: it stays yours, whatever the date.
+    type(box, 'Saldo', '12.500');
+    type(box, /Zelf gestort/, '−150');
+    type(box, 'Datum', '2026-10-10');
+    expect(field(box, /Zelf gestort/).value).toBe('−150');
+    // Saldo says what it recognised when that is something else.
+    expect(box.getByText(/Saldo herkende € 200,00/)).toBeTruthy();
+    expect(box.getByText('Dat geeft € 150,00 rente.')).toBeTruthy();
+    await save(box);
+    await waitFor(() => expect(api.setBalance).toHaveBeenLastCalledWith(2, { balance: 1250000, date: '2026-10-10', ownIn: -15000 }));
+  });
+
+  it('shows a deposit that has not arrived as interest before you save, and proposes it on the row afterwards', async () => {
+    const api = stubApi(plain);
+    renderAt('/rekeningen/2');
+    const box = await update();
+    type(box, 'Saldo', '1.500');
+    type(box, 'Zelf gestort sinds 2 oktober', '0');
+    expect(box.getByText('Dat geeft € 500,00 rente.')).toBeTruthy();
+
+    // The bank sends yesterday's transfer after this save.
+    api.balances.mockImplementation(async () => [point('2026-10-02', 100000), point('2026-11-18', 150000, 0)]);
+    api.growth.mockImplementation(async (_id, period) => ({ ...GROWTH, period, transfers: [{ date: '2026-11-17', amount: 50000, count: 1 }] }));
+    await save(box);
+    await waitFor(() => expect(api.setBalance).toHaveBeenCalledWith(2, { balance: 150000, date: '2026-11-18', ownIn: 0 }));
+
+    const sheet = await tap(box, /18 nov 2026/);
+    expect(sheet.getByRole('heading', { name: 'Saldo van 18 november 2026' })).toBeTruthy();
+    expect(sheet.queryByLabelText('Datum')).toBeNull();
+    expect(field(sheet, 'Saldo').value).toBe('1.500,00');
+    expect(field(sheet, 'Zelf gestort sinds 2 oktober').value).toBe('500,00');
+    expect(sheet.getByText('Dat geeft geen rente.')).toBeTruthy();
+    await save(sheet);
+    await waitFor(() => expect(api.setBalance).toHaveBeenLastCalledWith(2, { balance: 150000, date: '2026-11-18', ownIn: 50000 }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps own money you typed when Saldo recognises less of it', async () => {
+    // € 600 of your own, of which € 100 came from someone else's bank.
+    stubApi({ ...plain, balances: { 2: [point('2026-10-02', 100000), point('2026-11-02', 163600, 60000)] }, growth: { transfers: [{ date: '2026-10-20', amount: 50000, count: 1 }] } });
+    renderAt('/rekeningen/2');
+    const box = await update();
+    expect(await box.findByText('+€ 36,00')).toBeTruthy();
+    const sheet = await tap(box, /2 nov 2026/);
+    expect(field(sheet, /Zelf gestort/).value).toBe('600,00');
+    expect(sheet.getByText('Dat geeft € 36,00 rente.')).toBeTruthy();
+  });
+
+  it('proposes what Saldo recognised instead of own money that gives a loss on savings', async () => {
+    // Stored as 0; then € 200 went out and arrived later from the bank.
+    stubApi({ ...plain, balances: { 2: [point('2026-10-02', 100000), point('2026-11-18', 80000, 0)] }, growth: { transfers: [{ date: '2026-11-17', amount: -20000, count: 1 }] } });
+    renderAt('/rekeningen/2');
+    const sheet = await tap(await update(), /18 nov 2026/);
+    expect(field(sheet, /Zelf gestort/).value).toBe('−200,00');
+    expect(sheet.getByText('Dat geeft geen rente.')).toBeTruthy();
+  });
+
+  it('keeps own money that gives a loss when what Saldo recognised would turn a part of it into interest', async () => {
+    // € 600 of your own, of which € 500 recognised; the balance is corrected to € 1.550.
+    stubApi({ ...plain, balances: { 2: [point('2026-10-02', 100000), point('2026-11-18', 160000, 60000)] }, growth: { transfers: [{ date: '2026-11-17', amount: 50000, count: 1 }] } });
+    renderAt('/rekeningen/2');
+    const sheet = await tap(await update(), /18 nov 2026/);
+    type(sheet, 'Saldo', '1.550');
+    expect(field(sheet, /Zelf gestort/).value).toBe('600,00');
+    expect(sheet.getByText('Dat is € 50,00 minder dan je zelf stortte.')).toBeTruthy();
+  });
+
+  it('saves under the day of the server when the app stayed open past midnight', async () => {
+    // 23:00 in Brussels.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-18T22:00:00Z') });
+    try {
+      const api = stubApi(plain);
+      renderAt('/rekeningen/2');
+      const box = await update();
+      const comeBack = () => fireEvent(document, new Event('visibilitychange'));
+      comeBack();
+      fireEvent.focus(field(box, 'Saldo'));
+      expect(field(box, 'Datum').value).toBe('2026-11-18');
+      expect(api.growth).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(new Date('2026-11-18T23:30:00Z'));
+      api.growth.mockImplementation(async (_id, period) => ({ ...GROWTH, period, today: '2026-11-19', transfers: [{ date: '2026-11-19', amount: 20000, count: 1 }] }));
+      // A phone that wakes up may have no network yet: the old day is not saved, and the next time it asks again.
+      api.growth.mockRejectedValueOnce(new Error('weg'));
+      comeBack();
+      expect(await within(card('Rente')).findByRole('alert')).toBeTruthy();
+      expect((box.getByRole('button', { name: 'Opslaan' }) as HTMLButtonElement).disabled).toBe(true);
+      // Nor does a window that stayed in front all night come back: a field of the form asks too.
+      const loads = [api.accounts, api.balances].map((f) => f.mock.calls.length);
+      fireEvent.focus(field(box, 'Saldo'));
+      await waitFor(() => expect(field(box, 'Datum').value).toBe('2026-11-19'));
+      // The amount on top and the rows are of the same day as the chart.
+      expect([api.accounts, api.balances].map((f) => f.mock.calls.length)).toEqual(loads.map((n) => n + 1));
+      expect(field(box, 'Datum').max).toBe('2026-11-19');
+      // The transfer of today is in the proposal, and the balance is saved under its day: nothing counts twice.
+      expect(field(box, /Zelf gestort/).value).toBe('200,00');
+      type(box, 'Saldo', '1.200');
+      await save(box);
+      await waitFor(() => expect(api.setBalance).toHaveBeenCalledWith(2, { balance: 120000, date: '2026-11-19', ownIn: 20000 }));
+
+      // A day you chose stays yours.
+      type(box, 'Datum', '2026-11-10');
+      vi.setSystemTime(new Date('2026-11-20T08:00:00Z'));
+      api.growth.mockImplementation(async (_id, period) => ({ ...GROWTH, period, today: '2026-11-20' }));
+      comeBack();
+      await waitFor(() => expect(field(box, 'Datum').max).toBe('2026-11-20'));
+      expect(field(box, 'Datum').value).toBe('2026-11-10');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not save while the history is not the last one, and says when it did not load', async () => {
+    const api = stubApi(plain);
+    renderAt('/rekeningen/2');
+    const box = await update();
+    const button = () => box.getByRole('button', { name: 'Opslaan' }) as HTMLButtonElement;
+    await waitFor(() => expect(button().disabled).toBe(false));
+    type(box, 'Saldo', '1.036');
+    const waits = () => box.getByRole('button', { name: 'Even laden…' }) as HTMLButtonElement;
+    let fail = (_e: Error) => {};
+    api.balances.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)));
+    fireEvent.click(button());
+    // The balance is saved, and the form would still measure from the one before.
+    await waitFor(() => expect(api.balances).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(waits().disabled).toBe(true));
+    await act(async () => fail(new Error('weg')));
+    // Once, in the form.
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Laden lukt niet\. /);
+    expect(box.getByRole('alert')).toBeTruthy();
+    expect(box.getAllByRole('listitem')).toHaveLength(1);
+    expect(button().disabled).toBe(true);
+    fireEvent.click(box.getByRole('button', { name: 'Opnieuw proberen' }));
+    await waitFor(() => expect(button().disabled).toBe(false));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says in the sheet of a row too why it cannot save yet, and keeps what you typed there', async () => {
+    const api = stubApi(plain);
+    renderAt('/rekeningen/2');
+    const sheet = await tap(await update(), /2 okt 2026/);
+    type(sheet, 'Saldo', '1.010');
+    api.balances.mockRejectedValueOnce(new Error('weg'));
+    // The device is on another day than the answer: everything loads again.
+    fireEvent(document, new Event('visibilitychange'));
+    expect(await sheet.findByRole('alert')).toBeTruthy();
+    expect((sheet.getByRole('button', { name: 'Opslaan' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(sheet.getByRole('button', { name: 'Opnieuw proberen' }));
+    await waitFor(() => expect((sheet.getByRole('button', { name: 'Opslaan' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(field(sheet, 'Saldo').value).toBe('1.010');
+  });
+
+  it('gives who may only read the error of the history above the rows', async () => {
+    const api = stubApi({ accounts: [{ ...SPAAR, kind: 'shared', members: GEDEELD.members, role: 'member', permission: 'read' }] });
+    renderAt('/rekeningen/2');
+    await update('Geschiedenis');
+    api.balances.mockRejectedValueOnce(new Error('weg'));
+    fireEvent(document, new Event('visibilitychange'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Opnieuw proberen' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('keeps what you typed while the growth is asked again after an error', async () => {
+    const api = stubApi(plain);
+    api.growth.mockRejectedValueOnce(new Error('weg'));
+    renderAt('/rekeningen/2');
+    const box = await update();
+    type(box, 'Saldo', '1.036');
+    let answer = (_g: Growth) => {};
+    api.growth.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    fireEvent.click(await within(card('Rente')).findByRole('button', { name: /Opnieuw/ }));
+    await waitFor(() => expect(api.growth).toHaveBeenCalledTimes(2));
+    expect(field(box, 'Saldo').value).toBe('1.036');
+    expect(box.getByRole('heading', { name: 'Saldo bijwerken' }).isConnected).toBe(true);
+    // Without the recognised transfers it would ask for the wrong own money.
+    expect((box.getByRole('button', { name: 'Even laden…' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => answer(GROWTH));
+    expect(field(box, /Zelf gestort/).value).toBe('400,00');
+    expect(field(box, 'Saldo').value).toBe('1.036');
+  });
+
+  it('sends unknown when the field stays empty, and says so on the row', async () => {
+    const api = stubApi({ ...plain, balances: { 2: [point('2026-09-02', 90000), point('2026-10-02', 100000)] } });
+    renderAt('/rekeningen/2');
+    const box = await update();
+    const rows = (await box.findAllByRole('listitem')).map((r) => r.textContent);
+    expect(rows[0]).toContain('rente onbekend');
+    expect(rows[1]).toContain('begin');
+    expect(field(box, 'Zelf gestort sinds 2 oktober').value).toBe('');
+    type(box, 'Saldo', '1.500');
+    expect(box.getByText('Zo blijft de rente onbekend: alles telt als zelf gestort.')).toBeTruthy();
+    await save(box);
+    await waitFor(() => expect(api.setBalance).toHaveBeenCalledWith(2, { balance: 150000, date: '2026-11-18', ownIn: null }));
+  });
+
+  it('counts the first balance of a savings account as own money, whatever Saldo recognised before it', async () => {
+    const api = stubApi({ ...plain, growth: { transfers: [{ date: '2026-09-01', amount: 60000, count: 1 }, { date: '2026-10-02', amount: 5000, count: 1 }] } });
+    renderAt('/rekeningen/2');
+    const box = await update();
+    const sheet = await tap(box, /2 okt 2026/);
+    expect(sheet.queryByLabelText(/Zelf gestort/)).toBeNull();
+    type(sheet, 'Saldo', '1.010');
+    expect(sheet.queryByText(/^Dat /)).toBeNull();
+    await save(sheet);
+    await waitFor(() => expect(api.setBalance).toHaveBeenCalledWith(2, { balance: 101000, date: '2026-10-02', ownIn: null }));
+
+    // A date before it makes that the first one.
+    type(box, 'Zelf gestort sinds 2 oktober', '70');
+    type(box, 'Datum', '2026-09-15');
+    expect(box.queryByLabelText(/Zelf gestort/)).toBeNull();
+    type(box, 'Saldo', '800');
+    await save(box);
+    await waitFor(() => expect(api.setBalance).toHaveBeenLastCalledWith(2, { balance: 80000, date: '2026-09-15', ownIn: null }));
+  });
+
+  it('shows at the field that a later balance needs it', async () => {
+    const api = stubApi({ ...plain, balances: { 2: [point('2026-10-02', 100000), point('2026-11-02', 163600, 60000)] } });
+    const message = 'Vul in hoeveel je zelf stortte. Er staat al een later saldo.';
+    api.setBalance.mockRejectedValue(new ApiError(400, 'invalid', message));
+    renderAt('/rekeningen/2');
+    const box = await update();
+    type(box, 'Datum', '2026-10-15');
+    type(box, 'Saldo', '1.200');
+    await save(box);
+    const own = field(box, /Zelf gestort/);
+    await waitFor(() => expect(own.getAttribute('aria-invalid')).toBe('true'));
+    expect(document.getElementById(own.getAttribute('aria-describedby')!)!.textContent).toBe(message);
+  });
+
+  it('goes to the refused field, however late it is drawn', async () => {
+    // A slow phone: the next frame comes before React has drawn the error.
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => (frame(0), 0));
+    const api = stubApi({ ...plain, balances: { 2: [point('2026-10-02', 100000), point('2026-11-02', 163600, 60000)] } });
+    api.setBalance.mockRejectedValue(new ApiError(400, 'invalid', 'Vul in hoeveel je zelf stortte. Er staat al een later saldo.'));
+    renderAt('/rekeningen/2');
+    const box = await update();
+    type(box, 'Datum', '2026-10-15');
+    type(box, 'Saldo', '1.200');
+    await save(box);
+    const own = field(box, /Zelf gestort/);
+    await waitFor(() => expect(own.getAttribute('aria-invalid')).toBe('true'));
+    expect(document.activeElement).toBe(own);
+  });
+
+  it('says a date the server refuses at the date, and in general in a row, which has no date to choose', async () => {
+    const message = 'Kies vandaag of een dag in het verleden.';
+    const api = stubApi(plain);
+    api.setBalance.mockRejectedValue(new ApiError(400, 'invalid', message));
+    renderAt('/rekeningen/2');
+    const box = await update();
+    type(box, 'Saldo', '1.200');
+    await save(box);
+    const date = field(box, 'Datum');
+    await waitFor(() => expect(date.getAttribute('aria-invalid')).toBe('true'));
+    expect(document.getElementById(date.getAttribute('aria-describedby')!)!.textContent).toBe(message);
+    expect(document.activeElement).toBe(date);
+    expect(box.getAllByText(message)).toHaveLength(1);
+
+    const sheet = await tap(box, /2 okt 2026/);
+    type(sheet, 'Saldo', '1.100');
+    await save(sheet);
+    expect(await sheet.findByText(message)).toBeTruthy();
+  });
+
+  it('refuses an amount it cannot read', async () => {
+    const api = stubApi(plain);
+    renderAt('/rekeningen/2');
+    const box = await update();
+    type(box, 'Saldo', '1.500');
+    type(box, /Zelf gestort/, 'vijf');
+    expect(box.queryByText(/^Dat /)).toBeNull();
+    await save(box);
+    expect(box.getByText('Vul een bedrag in, bijvoorbeeld 500,00. Zet een min voor een opname.')).toBeTruthy();
+    expect(api.setBalance).not.toHaveBeenCalled();
+  });
+
+  it('says "Samen gestort" on a shared account, and gives who may only read the rows without a button', async () => {
+    const shared: Account = { ...SPAAR, kind: 'shared', members: GEDEELD.members };
+    stubApi({ accounts: [shared] });
+    const first = renderAt('/rekeningen/2');
+    expect(field(await update(), 'Samen gestort sinds 2 oktober').value).toBe('400,00');
+    first.unmount();
+
+    stubApi({ accounts: [{ ...shared, role: 'member', permission: 'read' }] });
+    renderAt('/rekeningen/2');
+    const box = await update('Geschiedenis');
+    expect(box.getAllByRole('listitem')).toHaveLength(2);
+    expect(box.queryAllByRole('button')).toEqual([]);
+    expect(screen.queryByRole('heading', { name: 'Saldo bijwerken' })).toBeNull();
+  });
+
+  it('shows the interest over a period against what you put in, as a chart that is also text', async () => {
+    const api = stubApi({
+      growth: {
+        from: '2025-11-18',
+        growth: 23500,
+        points: [
+          { date: '2025-11-18', value: 1026500, own: 1020000 },
+          { date: '2026-05-18', value: 1160000, own: 1140000 },
+          { date: '2026-11-18', value: 1290000, own: 1260000 },
+        ],
+      },
+    });
+    renderAt('/rekeningen/2');
+    await screen.findByRole('heading', { level: 1, name: 'Spaarrekening' });
+    expect(screen.queryByRole('heading', { name: 'Saldoverloop' })).toBeNull();
+    const box = within(card('Rente'));
+    expect(await box.findByText('in 1 jaar, boven op wat je zelf spaarde')).toBeTruthy();
+    expect(box.getByText('Laatst bijgewerkt op 2 oktober 2026')).toBeTruthy();
+    expect(box.getAllByText('+€ 235,00')).toHaveLength(2);
+    // Own money at the end minus that at the start.
+    expect(box.getByText('+€ 2.400,00')).toBeTruthy();
+    expect(box.getByRole('img').getAttribute('aria-label')).toBe(
+      'Saldo tegenover wat je zelf spaarde. 18 november 2025: € 10.265,00, waarvan € 10.200,00 zelf gespaard. 18 november 2026: € 12.900,00, waarvan € 12.600,00 zelf gespaard.',
+    );
+    expect(api.growth).toHaveBeenCalledWith(2, '1y', expect.anything());
+
+    fireEvent.click(box.getByRole('radio', { name: '6 mnd' }));
+    expect(await box.findByText('in 6 maanden, boven op wat je zelf spaarde')).toBeTruthy();
+    expect(api.growth).toHaveBeenLastCalledWith(2, '6m', expect.anything());
+  });
+
+  it('says that the interest is unknown while a balance has no own money, and where to fill it in', async () => {
+    stubApi();
+    const first = renderAt('/rekeningen/2');
+    await screen.findByRole('heading', { level: 1, name: 'Spaarrekening' });
+    const box = within(card('Rente'));
+    expect(await box.findByText('rente onbekend')).toBeTruthy();
+    expect(box.getByText('Vul bij Geschiedenis in wat je zelf stortte.')).toBeTruthy();
+    expect([...document.querySelectorAll('.rkd-stat')].map((s) => s.textContent)).toEqual(['Zelf gespaard+€ 12.900,00', 'Renteonbekend']);
+    first.unmount();
+
+    // A fund, and who may not fill it in: no percentage of nothing, and no line that sends you to rows without a button.
+    stubApi({ accounts: [{ ...FONDS, role: 'member', permission: 'read' }], growth: { ...GROWTH, percentTenths: 0 } });
+    renderAt('/rekeningen/6');
+    await screen.findByRole('heading', { level: 1, name: 'Pensioenfonds' });
+    expect(await within(card('Groei')).findByText('groei onbekend')).toBeTruthy();
+    expect(screen.getByText('Sinds het begin: groei onbekend')).toBeTruthy();
+    expect(screen.queryByText(/Vul bij Geschiedenis in|%/)).toBeNull();
+  });
+
+  // € 12.000 on 3 June, € 12.500 on 2 October with nothing filled in, € 12.936 on 18 November with € 400 own.
+  it('says that interest is only partly known, and where to fill in the rest', async () => {
+    const pot: Account = { ...SPAAR, balance: 1293600, balanceDate: '2026-11-18', estimate: null };
+    const growth = {
+      from: '2026-06-03',
+      value: 1293600,
+      own: 1290000,
+      growth: 3600,
+      total: 3600,
+      transfers: [],
+      points: [
+        { date: '2026-06-03', value: 1200000, own: 1200000 },
+        { date: '2026-11-18', value: 1293600, own: 1290000 },
+      ],
+    };
+    stubApi({ accounts: [pot], balances: { 2: [point('2026-06-03', 1200000), point('2026-10-02', 1250000), point('2026-11-18', 1293600, 40000)] }, growth });
+    const first = renderAt('/rekeningen/2');
+    await screen.findByRole('heading', { level: 1, name: 'Spaarrekening' });
+    const box = within(card('Rente'));
+    expect(await box.findByText('sinds 3 juni 2026, boven op wat je zelf spaarde')).toBeTruthy();
+    expect(box.getByText('Deels onbekend. Vul bij Geschiedenis in wat je zelf stortte.')).toBeTruthy();
+    expect([...document.querySelectorAll('.rkd-stat')].map((s) => s.textContent)).toEqual(['Zelf gespaard+€ 12.900,00', 'Rente+€ 36,00deels onbekend']);
+    first.unmount();
+
+    // Who may only read gets the fact, not the way.
+    stubApi({ accounts: [{ ...pot, kind: 'shared', members: GEDEELD.members, role: 'member', permission: 'read' }], growth });
+    renderAt('/rekeningen/2');
+    await screen.findByRole('heading', { level: 1, name: 'Spaarrekening' });
+    expect(await within(card('Rente')).findByText('Deels onbekend.')).toBeTruthy();
+  });
+
+  it('says that a fund without its first own money may have earned something before, on the row too', async () => {
+    stubApi({
+      accounts: [FONDS],
+      balances: { 6: [point('2026-09-02', 120000)] },
+      growth: { from: '2026-09-02', value: 120000, own: 120000, totalUnknown: true, percentTenths: 0, transfers: [], points: [{ date: '2026-09-02', value: 120000, own: 120000 }, { date: '2026-11-18', value: 120000, own: 120000 }] },
+    });
+    renderAt('/rekeningen/6');
+    await screen.findByRole('heading', { level: 1, name: 'Pensioenfonds' });
+    const box = within(card('Groei'));
+    // Since that day it is known: nothing. Since the beginning it is not.
+    expect(await box.findByText('sinds 2 september 2026, boven op wat je zelf inlegde')).toBeTruthy();
+    expect(box.getByText('Sinds het begin: groei onbekend')).toBeTruthy();
+    const form = await update('Waarde bijwerken');
+    expect(form.getByText('Tik op een rij met “groei onbekend” en vul in wat je zelf inlegde.')).toBeTruthy();
+    expect(form.getByRole('listitem').textContent).toBe('2 sep 2026€ 1.200,00groei onbekend');
+    const sheet = await tap(form, /2 sep 2026/);
+    expect(sheet.getByText('Zo blijft de groei onbekend: alles telt als zelf ingelegd.')).toBeTruthy();
+  });
+
+  it('says that a balance is estimated from the transfers since', async () => {
+    stubApi();
+    renderAt('/rekeningen/2');
+    await screen.findByRole('heading', { level: 1, name: 'Spaarrekening' });
+    const hero = document.querySelector('.rkd-hero') as HTMLElement;
+    expect(within(hero).getByText('€ 12.900,00')).toBeTruthy();
+    expect(within(hero).getByText('Geschat · 2 overschrijvingen sinds 2 okt')).toBeTruthy();
+  });
+
+  it('keeps a fund by its value: its growth in euro and percent, no transactions, no Delen', async () => {
+    const points = [point('2026-09-02', 100000, 80000), point('2026-10-02', 90000, 0)];
+    const api = stubApi({
+      accounts: [{ ...FONDS, balance: 90000 }],
+      balances: { 6: points },
+      growth: { from: '2026-09-02', value: 90000, own: 80000, growth: -10000, total: 10000, percentTenths: 125, points: [{ date: '2026-09-02', value: 100000, own: 80000 }, { date: '2026-11-18', value: 90000, own: 80000 }] },
+    });
+    renderAt('/rekeningen/6');
+    await screen.findByRole('heading', { level: 1, name: 'Pensioenfonds' });
+    expect(screen.getByText('Belegging · handmatig')).toBeTruthy();
+    expect(screen.getByText('Telt niet mee in de planning')).toBeTruthy();
+    expect(screen.getByText('Beleggingen hebben geen buffer')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Recente transacties' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Delen' })).toBeNull();
+    expect(api.transactions).not.toHaveBeenCalledWith(expect.objectContaining({ account: 6 }), expect.anything());
+
+    // A loss has a minus and a word, not a colour alone. The account began inside the year.
+    const groei = within(card('Groei'));
+    expect(await groei.findByText('sinds 2 september 2026 verloren, los van wat je zelf inlegde')).toBeTruthy();
+    expect(groei.getAllByText('−€ 100,00')).toHaveLength(2);
+    // Before that day there was nothing, so what was in on it counts too.
+    expect(groei.getByText('+€ 800,00')).toBeTruthy();
+    expect(groei.getByText('Sinds het begin: +€ 100,00 · + 12,5 %')).toBeTruthy();
+    // "Alles" has another amount, with the gain it already had on that day, so it does not name the day.
+    fireEvent.click(groei.getByRole('radio', { name: 'Alles' }));
+    expect(await groei.findByText('sinds het begin verloren, los van wat je zelf inlegde')).toBeTruthy();
+
+    const box = await update('Waarde bijwerken');
+    type(box, 'Waarde', '950');
+    type(box, 'Zelf ingelegd sinds 2 oktober', '100');
+    expect(box.getByText('Dat geeft € 50,00 verlies.')).toBeTruthy();
+    // Its first row has the field: all it cost up to and including that day.
+    const sheet = await tap(box, /2 sep 2026/);
+    expect(field(sheet, 'Zelf ingelegd').value).toBe('800,00');
+    expect(sheet.getByText('Dat geeft € 200,00 winst.')).toBeTruthy();
+  });
+
+  it('leaves the savings account of a bank as it is', async () => {
+    const api = stubApi({ accounts: [{ ...ZICHT, type: 'savings', buffer: 0, state: null }] });
+    renderAt('/rekeningen/1');
+    await screen.findByRole('heading', { level: 1, name: 'Zichtrekening' });
+    expect(card('Saldoverloop')).toBeTruthy();
+    expect(card('Recente transacties')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Rente' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Saldo bijwerken' })).toBeNull();
+    expect(api.growth).not.toHaveBeenCalled();
   });
 });
 

@@ -59,7 +59,7 @@ func checkTwoAccountsSynced(t *testing.T, svc *Service, e *syncEnv, code string,
 	ctx := context.Background()
 	now := at(18, 10, 0)
 
-	state := svc.states.add(1, 1)
+	state := svc.states.Add(1, 1)
 	linked, err := svc.Complete(ctx, 1, code, state, now)
 	if err != nil {
 		t.Fatal(err)

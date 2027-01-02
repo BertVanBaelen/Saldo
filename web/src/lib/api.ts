@@ -23,6 +23,8 @@ import type {
   ContributorPatch,
   Device,
   EnableBanking,
+  Growth,
+  GrowthPeriod,
   Health,
   InvitableUser,
   Invitation,
@@ -36,7 +38,11 @@ import type {
   PaymentIban,
   PendingJoinOffer,
   Permission,
+  Position,
+  Positions,
   Preferences,
+  PriceKey,
+  PriceLookup,
   PushKey,
   PushSubscriptionBody,
   Redeem,
@@ -64,6 +70,7 @@ import type {
   RuleApplyResult,
   RuleInput,
   RulePreview,
+  SaxoLink,
   Scope,
   SimilarPreview,
   SimilarResult,
@@ -72,6 +79,7 @@ import type {
   SuggestionConfirmed,
   SyncStatus,
   TokenInfo,
+  TradeInput,
   Transaction,
   TransactionPage,
   TransactionPatch,
@@ -80,6 +88,7 @@ import type {
   User,
   UserList,
   UserRemovalPreview,
+  Wealth,
 } from './types';
 import type { BudgetExtra, Horizon, NewBudget, NewPlanned, Planning, PlannedItem, PlannedPatch, SavedBudget } from './planning';
 import type { ItemPatch, NewItem, RecurringItem, RecurringSuggestion } from './planningItems';
@@ -277,9 +286,45 @@ export const api = {
   accounts: (signal?: AbortSignal) => request<Account[]>('GET', '/api/accounts', { signal }),
   updateAccount: (id: number, patch: AccountPatch) => request<Account>('PATCH', '/api/accounts/' + id, { body: patch }),
   createAccount: (body: NewAccount) => request<Account>('POST', '/api/accounts', { body }),
-  /** Manual accounts: the balance on `date` (default today). */
-  setBalance: (id: number, balance: number, date?: string) => request<Account>('PUT', '/api/accounts/' + id + '/balance', { body: date ? { balance, date } : { balance } }),
+  /** Manual accounts: the balance on `date`. `ownIn`: your own money since the balance before it, `null` when unknown; not for a current account. */
+  setBalance: (id: number, body: { balance: number; date: string; ownIn?: number | null }) => request<Account>('PUT', '/api/accounts/' + id + '/balance', { body }),
   balances: (id: number, signal?: AbortSignal) => request<BalancePoint[]>('GET', '/api/accounts/' + id + '/balances', { signal }),
+  /** Value against own money of a savings or investment account (2.0). */
+  growth: (id: number, period: GrowthPeriod, signal?: AbortSignal) => request<Growth>('GET', '/api/accounts/' + id + '/growth?period=' + period, { signal }),
+  /** The same for all of them in the scope together. */
+  wealth: (scope: Scope, period: GrowthPeriod, signal?: AbortSignal) => request<Wealth>('GET', '/api/wealth?scope=' + scope + '&period=' + period, { signal }),
+  /** The ETFs and shares of an investment kept per piece, those sold included, and how fresh their prices are. */
+  positions: (id: number, signal?: AbortSignal) => request<Positions>('GET', '/api/accounts/' + id + '/positions', { signal }),
+  /** A purchase or sale; answers its position. An ISIN that is new on the account costs two calls to the price service, a `positionId` none. */
+  addTrade: (id: number, body: TradeInput & ({ isin: string } | { positionId: number })) => request<Position>('POST', '/api/accounts/' + id + '/trades', { body }),
+  /**
+   * Settles what Saxo counts more or less: `quantity` is the difference that was shown, with its sign, `amount` what was paid or received for
+   * all of them. `409 conflict` when it is another one by now; nothing is saved then.
+   */
+  addDifference: (id: number, body: { positionId: number; quantity: number; date: string; amount: number }) => request<Position>('POST', '/api/accounts/' + id + '/trades', { body }),
+  /** A typed one always with all five fields; the ETF stays. One from Saxo only with its `costs`, a "Beginstand" or difference with its `amount`. */
+  updateTrade: (id: number, body: TradeInput | { costs: number } | { amount: number }) => request<Position>('PATCH', '/api/trades/' + id, { body }),
+  /** With its last purchase or sale the position goes too. */
+  deleteTrade: (id: number) => request<null>('DELETE', '/api/trades/' + id),
+  priceKey: (signal?: AbortSignal) => request<PriceKey>('GET', '/api/prices/key', { signal }),
+  /** Tests the key with one call before it is stored; the one before it stays when it is refused. */
+  savePriceKey: (key: string) => request<PriceKey>('PUT', '/api/prices/key', { body: { key } }),
+  removePriceKey: () => request<null>('DELETE', '/api/prices/key'),
+  /** Costs one of the 20 calls a day of a free key. */
+  lookup: (isin: string) => request<PriceLookup>('GET', '/api/prices/lookup?isin=' + encodeURIComponent(isin)),
+  /** The proposal for an ETF or share from Saxo: one call to the price service; `404` without one. */
+  lookupPosition: (id: number) => request<PriceLookup>('GET', '/api/prices/lookup?position=' + id),
+  /** The price an ETF or share from Saxo follows from now on: of this ISIN, or without one the proposal. At most two calls. */
+  linkPrice: (id: number, isin?: string) => request<Position>('PUT', '/api/positions/' + id + '/price', { body: isin ? { isin } : {} }),
+  saxo: (signal?: AbortSignal) => request<SaxoLink>('GET', '/api/broker/saxo', { signal }),
+  /** Asks Saxo whether it knows the key before both are stored, which can take 30 seconds. A sign-in with the key before it ends. */
+  saveSaxo: (key: string, secret: string) => request<SaxoLink>('PUT', '/api/broker/saxo', { body: { key, secret } }),
+  /** Wipes key, secret and sign-in; the account stays. */
+  removeSaxo: () => request<null>('DELETE', '/api/broker/saxo'),
+  /** Saxo's sign-in page. `409 typed_trades` when typed purchases would go: only `replaceTyped`, the user's yes, lets them. */
+  saxoLogin: (replaceTyped?: boolean) => request<{ url: string }>('POST', '/api/broker/saxo/login', replaceTyped ? { body: { replaceTyped } } : {}),
+  /** What Saxo put in the address; works once. */
+  saxoCallback: (code: string, state: string) => request<SaxoLink>('POST', '/api/broker/saxo/callback', { body: { code, state } }),
   /** Manager only. A single-member manual account needs no `confirm`; one with more members is deleted for everyone and needs its exact name. */
   deleteAccount: (id: number, confirm?: string) => request<null>('DELETE', '/api/accounts/' + id + (confirm === undefined ? '' : '?confirm=' + encodeURIComponent(confirm))),
   /** A member of a shared account leaves it (the manager hands the role over); the last member is refused. */
@@ -511,5 +556,8 @@ export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message;
   return 'Er ging iets mis. Probeer het opnieuw.';
 }
+
+/** No answer, or none of Saldo's own: what was asked may have been done all the same. A refusal is an answer, also that of the price service. */
+export const answerLost = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || e.code === 'bad_response' || (e.status >= 500 && e.code !== 'unavailable');
 
 export const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';

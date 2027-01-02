@@ -57,7 +57,7 @@ export function Meldingen() {
 
   const head = (
     <div className="ml-head anim-fade">
-      <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Meer">
+      <Link className="page-back only-phone" to="/meer" aria-label="Terug naar Profiel en beheer">
         <Icon name="back" size={22} stroke={2.4} />
       </Link>
       <div className="ml-head-title">

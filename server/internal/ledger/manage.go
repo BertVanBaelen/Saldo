@@ -23,6 +23,10 @@ type NewAccount struct {
 	Buffer  int64   `json:"buffer"`
 	IBAN    *string `json:"iban"`
 	Balance *int64  `json:"balance"`
+	// Tracking says how an investment is kept, and only that type has it.
+	Tracking *string `json:"tracking"`
+	// OwnIn is what of Balance the owner put in themselves; nil is unknown.
+	OwnIn *int64 `json:"ownIn"`
 }
 
 // CreateAccount adds a manual account (analysis 6.3): private to its creator,
@@ -34,8 +38,15 @@ func (s *Store) CreateAccount(ctx context.Context, viewer int64, n NewAccount, n
 	if err != nil {
 		return Account{}, err
 	}
-	if n.Type != "current" && n.Type != "savings" {
-		return Account{}, apperr.Invalid("Kies een spaarrekening of een zichtrekening.")
+	switch {
+	case n.Type != "current" && n.Type != "savings" && n.Type != "investment":
+		return Account{}, apperr.Invalid("Kies een spaarrekening, een zichtrekening of een belegging.")
+	case n.Type != "investment" && n.Tracking != nil:
+		return Account{}, apperr.Invalid("Alleen bij een belegging kies je hoe je ze bijhoudt.")
+	case n.Type == "investment" && (n.Tracking == nil || *n.Tracking != "total" && *n.Tracking != trackPositions):
+		return Account{}, apperr.Invalid("Kies hoe je de belegging bijhoudt.")
+	case n.Tracking != nil && *n.Tracking == trackPositions && (n.Balance != nil || n.OwnIn != nil):
+		return Account{}, apperr.Invalid(msgFollowsTrades)
 	}
 	if n.Colour == "" {
 		n.Colour = Colours[0]
@@ -54,6 +65,11 @@ func (s *Store) CreateAccount(ctx context.Context, viewer int64, n NewAccount, n
 		if err := validBalance(*n.Balance); err != nil {
 			return Account{}, err
 		}
+	} else if n.OwnIn != nil {
+		return Account{}, apperr.Invalid("Vul het saldo in.")
+	}
+	if err := validOwnIn(n.Type, n.OwnIn); err != nil {
+		return Account{}, err
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -61,21 +77,13 @@ func (s *Store) CreateAccount(ctx context.Context, viewer int64, n NewAccount, n
 		return Account{}, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `INSERT INTO accounts (type, source, iban, name, colour, buffer, created_by)
-		VALUES (?, 'manual', ?, ?, ?, ?, ?)`, n.Type, iban, name, n.Colour, n.Buffer, viewer)
+	n.Name = name
+	id, err := insertAccount(ctx, tx, viewer, n, iban)
 	if err != nil {
-		return Account{}, err
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return Account{}, err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO account_access (account_id, user_id, role, permission)
-		VALUES (?, ?, 'manager', 'edit')`, id, viewer); err != nil {
 		return Account{}, err
 	}
 	if n.Balance != nil {
-		if err := putSnapshot(ctx, tx, id, *n.Balance, now.In(clock.Brussels).Format(time.DateOnly)); err != nil {
+		if err := putSnapshot(ctx, tx, id, *n.Balance, n.OwnIn, now.In(clock.Brussels).Format(time.DateOnly)); err != nil {
 			return Account{}, err
 		}
 	}
@@ -83,6 +91,17 @@ func (s *Store) CreateAccount(ctx context.Context, viewer int64, n NewAccount, n
 		return Account{}, err
 	}
 	return s.Account(ctx, viewer, id, now)
+}
+
+// insertAccount stores a checked manual account, managed by the viewer.
+func insertAccount(ctx context.Context, tx *sql.Tx, viewer int64, n NewAccount, iban any) (int64, error) {
+	var id int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO accounts (type, source, iban, name, colour, buffer, tracking, created_by)
+		VALUES (?, 'manual', ?, ?, ?, ?, ?, ?) RETURNING id`, n.Type, iban, n.Name, n.Colour, n.Buffer, n.Tracking, viewer).Scan(&id); err != nil {
+		return 0, err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO account_access (account_id, user_id, role, permission) VALUES (?, ?, 'manager', 'edit')`, id, viewer)
+	return id, err
 }
 
 // manualIBAN normalises an optional IBAN; nil or blank is none (nil).
@@ -130,20 +149,35 @@ func validBalance(b int64) error {
 	return nil
 }
 
-// putSnapshot stores the manual balance of a day: one per account and day,
-// a later update of the same day replaces it.
-func putSnapshot(ctx context.Context, tx *sql.Tx, account, balance int64, date string) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO balance_snapshots (account_id, balance, date, origin) VALUES (?, ?, ?, 'manual')
-		ON CONFLICT (account_id, date, origin) DO UPDATE SET balance = excluded.balance,
-		    created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, account, balance, date)
+// validOwnIn checks the own money typed with a balance; nil is unknown.
+func validOwnIn(accountType string, own *int64) error {
+	switch {
+	case own == nil:
+		return nil
+	case accountType == "current":
+		return apperr.Invalid("Een zichtrekening houdt niet bij wat je zelf stortte.")
+	case *own > MaxBalance || *own < -MaxBalance:
+		return apperr.Invalid("Dit bedrag is te groot.")
+	}
+	return nil
+}
+
+// putSnapshot stores the manual balance of a day with its own money (nil is
+// unknown): one per account and day, a later update of the same day replaces
+// both.
+func putSnapshot(ctx context.Context, tx *sql.Tx, account, balance int64, ownIn *int64, date string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO balance_snapshots (account_id, balance, own_in, date, origin) VALUES (?, ?, ?, ?, 'manual')
+		ON CONFLICT (account_id, date, origin) DO UPDATE SET balance = excluded.balance, own_in = excluded.own_in,
+		    created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, account, balance, ownIn, date)
 	return err
 }
 
 // access is the viewer's hold on one account.
 type access struct {
 	source, typ, permission, role string
-	members                       int  // people: leave, delete and hand-over rules
-	flag                          bool // accounts.shared; use shared()
+	tracking                      string // of an investment, else ""
+	members                       int    // people: leave, delete and hand-over rules
+	flag                          bool   // accounts.shared; use shared()
 }
 
 // shared is the account's personal-or-shared label (IsShared).
@@ -155,10 +189,10 @@ func accessOf(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, viewer, id int64) (access, error) {
 	var a access
-	err := q.QueryRowContext(ctx, `SELECT a.source, a.type, me.permission, me.role,
+	err := q.QueryRowContext(ctx, `SELECT a.source, a.type, COALESCE(a.tracking, ''), me.permission, me.role,
 		    (SELECT COUNT(*) FROM account_access x WHERE x.account_id = a.id), a.shared = 1
 		FROM account_access me JOIN accounts a ON a.id = me.account_id
-		WHERE me.user_id = ? AND a.id = ?`, viewer, id).Scan(&a.source, &a.typ, &a.permission, &a.role, &a.members, &a.flag)
+		WHERE me.user_id = ? AND a.id = ?`, viewer, id).Scan(&a.source, &a.typ, &a.tracking, &a.permission, &a.role, &a.members, &a.flag)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, apperr.ErrNotFound
 	}
@@ -188,8 +222,11 @@ func (a access) manage() error {
 var ErrNotManager = fmt.Errorf("%w: not the manager", apperr.ErrForbidden)
 
 // SetBalance records a manual account's balance on a date (today when
-// empty, never in the future) and returns the account.
-func (s *Store) SetBalance(ctx context.Context, viewer, id, balance int64, date string, now time.Time) (Account, error) {
+// empty, never in the future) and returns the account. ownIn is what the owner
+// put in themselves since the balance before it, nil when unknown. A new
+// balance before another one takes its own money off that one, so the total
+// stays; correcting a balance changes that balance only.
+func (s *Store) SetBalance(ctx context.Context, viewer, id, balance int64, ownIn *int64, date string, now time.Time) (Account, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Account{}, err
@@ -205,6 +242,9 @@ func (s *Store) SetBalance(ctx context.Context, viewer, id, balance int64, date 
 	if a.source != "manual" {
 		return Account{}, apperr.Invalid("Het saldo van een bankrekening komt van de bank.")
 	}
+	if a.tracking == trackPositions {
+		return Account{}, apperr.Invalid(msgFollowsTrades)
+	}
 	if err := validBalance(balance); err != nil {
 		return Account{}, err
 	}
@@ -215,7 +255,21 @@ func (s *Store) SetBalance(ctx context.Context, viewer, id, balance int64, date 
 	if _, err := time.Parse(time.DateOnly, date); err != nil || date > today {
 		return Account{}, apperr.Invalid("Kies vandaag of een dag in het verleden.")
 	}
-	if err := putSnapshot(ctx, tx, id, balance, date); err != nil {
+	if err := validOwnIn(a.typ, ownIn); err != nil {
+		return Account{}, err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE balance_snapshots SET own_in = own_in - ?1
+		WHERE id = (SELECT id FROM balance_snapshots WHERE account_id = ?2 AND date > ?3 ORDER BY date LIMIT 1) AND own_in IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM balance_snapshots WHERE account_id = ?2 AND date = ?3)`, ownIn, id, date)
+	if err != nil {
+		return Account{}, err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return Account{}, err
+	} else if n > 0 && ownIn == nil {
+		return Account{}, apperr.Invalid("Vul in hoeveel je zelf stortte. Er staat al een later saldo.") // and the rollback keeps the later one
+	}
+	if err := putSnapshot(ctx, tx, id, balance, ownIn, date); err != nil {
 		return Account{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -270,6 +324,8 @@ type Balance struct {
 	Date    string `json:"date"`
 	Balance int64  `json:"balance"`
 	Origin  string `json:"origin"`
+	// OwnIn is the own money put in since the previous point; nil is unknown.
+	OwnIn *int64 `json:"ownIn"`
 }
 
 // Balances returns the balance history of an account the viewer can see,
@@ -278,25 +334,36 @@ func (s *Store) Balances(ctx context.Context, viewer, id int64) ([]Balance, erro
 	if _, err := accessOf(ctx, s.db, viewer, id); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT date, balance, origin FROM balance_snapshots WHERE account_id = ?
-		ORDER BY date, origin = 'manual', id`, id)
+	lists, err := s.balances(ctx, []int64{id})
+	if err != nil {
+		return nil, err
+	}
+	return append([]Balance{}, lists[id]...), nil
+}
+
+// balances is Balances of several accounts, which the caller has checked.
+func (s *Store) balances(ctx context.Context, accounts []int64) (map[int64][]Balance, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT account_id, date, balance, origin, own_in FROM balance_snapshots
+		WHERE account_id IN `+idList(accounts)+` ORDER BY account_id, date, origin = 'manual', id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	list := []Balance{}
+	out := map[int64][]Balance{}
 	for rows.Next() {
+		var id int64
 		var b Balance
-		if err := rows.Scan(&b.Date, &b.Balance, &b.Origin); err != nil {
+		if err := rows.Scan(&id, &b.Date, &b.Balance, &b.Origin, &b.OwnIn); err != nil {
 			return nil, err
 		}
+		list := out[id]
 		if n := len(list); n > 0 && list[n-1].Date == b.Date {
 			list[n-1] = b
 			continue
 		}
-		list = append(list, b)
+		out[id] = append(list, b)
 	}
-	return list, rows.Err()
+	return out, rows.Err()
 }
 
 // OwnConnection is nil when id is a link of the viewer that is not revoked,

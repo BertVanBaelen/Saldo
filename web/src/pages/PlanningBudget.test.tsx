@@ -44,7 +44,7 @@ describe('Planning · Budget', () => {
     expect(texts(zicht, '.pl-bcard-free > span')).toEqual(['Tekort', '€ 2.034,03']);
     expect(zicht.querySelector('.pl-result')!.className).toContain('pl-result--neg');
     const main = Array.from(zicht.querySelectorAll('.pl-brow:not(.pl-brow--sub)'));
-    expect(main.map((r) => r.querySelector('.pl-brow-text > span')!.textContent)).toEqual(['Startsaldo 1 februari', 'Nog te ontvangen', 'Vaste kosten', 'Eenmalig en gepland', 'Budgetten', 'Naar spaarrekening', 'Buffer']);
+    expect(main.map((r) => r.querySelector('.pl-brow-text > span')!.textContent)).toEqual(['Startsaldo 1 februari', 'Nog te ontvangen', 'Vaste kosten', 'Eenmalig en gepland', 'Budgetten', 'Naar sparen en beleggen', 'Buffer']);
     expect(main.reduce((s, r) => s + cents(r.querySelector('.pl-brow-amount')!.textContent!), 0)).toBe(-203403);
     expect(texts(zicht, '.pl-brow--sub .pl-brow-note')[0]).toBe('Volledig budget € 350,00');
     expect(screen.getByRole('button', { name: 'Volgende maand' }).hasAttribute('disabled')).toBe(true);

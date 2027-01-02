@@ -27,6 +27,8 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/bank"
 	"github.com/BertVanBaelen/Saldo/server/internal/categorise"
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
+	"github.com/BertVanBaelen/Saldo/server/internal/prices"
+	"github.com/BertVanBaelen/Saldo/server/internal/wealth"
 )
 
 const (
@@ -59,22 +61,30 @@ type world struct {
 	bertRecvSender                                         int64  // a sender IBAN learned for Bert's person (masked, never in full)
 	bertReceiptItem                                        int64  // a line of the till receipt on Bert's split expense (1.2)
 	bertMatchTx                                            int64  // a booked expense of Bert's (8765 cents) without a receipt: what a ticket of that total matches
-	bertState                                              string // a pending link state of Bert
+	bertETFs, partnerETFs, bertPosition, partnerPosition   int64  // an account with one ETF each (2.0)
+	bertTrade, partnerTrade                                int64  // and its purchase
+	bertSaxo, bertSaxoPosition                             int64  // the account of Bert's link at Saxo, and what he holds there
+	bertSaxoTrade, bertSaxoOpening                         int64  // a trade of it, and its "Beginstand"
+	bertState, bertSaxoState                               string // a pending state of Bert's: linking his bank, signing in at Saxo (2.0)
 }
 
 // Strings only one user's personal data holds; each is rendered somewhere
 // in its owner's own answers (TestPrivacySentinels checks that too).
 var (
-	bertSecrets = []string{"Zichtrekening", "7034", "Koffiebar", "Bakkerij Voorbeeld", "Werkgever NV", "Loon november", "196882",
+	bertSecrets = []string{"Zichtrekening", "7034", "Koffiebar", "Bakkerij Voorbeeld", "Werkgever NV", "Loon november", "196882", "1250000",
 		"Spaarpot", "5615", "Geheimbakker", "bert-geheim.csv", "Geheimnotitie", "Geheimwinkel", "0071", "Geheimloon",
 		"Geheimcat", "Runwinkel Prive", "bert@jouw-domein.be", "Chrome op Windows", "nieuw@example.com", "BERTFOUT_X",
 		"7193",                                                                                                    // the masked IBAN of the contributor Bert added: the creator and the manager only
-		"Geheimvriend", "vriend-bert@example.com", "7215", "Geheimkassabon", "Geheimbrood", "Geheimkassa-uitgave"} // receivables (1.1-5): a person and e-mail of his, and the masked sender learned for the person
-	partnerSecrets = []string{"Eigen rekening", "7061", "Werkgever BV", "246000", "143215", "Potje Partner", "Partnerbakker",
+		"Geheimvriend", "vriend-bert@example.com", "7215", "Geheimkassabon", "Geheimbrood", "Geheimkassa-uitgave", // receivables (1.1-5): a person and e-mail of his, and the masked sender learned for the person
+		"2026-03-07", "Geheimfonds", // prices (2.0): the last round of his key, and what he looked up
+		"2026-03-08", "Geheimoptie", "Geheimaandeel", "646464", // Saxo (2.0): until when his session lives, what a fetch left out, what he holds and sold
+		"Geheime effecten", "626262", "626363"} // his ETF: the account, what it is worth and what it cost
+	partnerSecrets = []string{"Eigen rekening", "7061", "Werkgever BV", "246000", "143215", "Potje Partner", "770707", "Partnerbakker",
 		"partner-geheim.csv", "Partnergeheim", "Partnerwinkel", "0082", "Partnerloon", "Partnercat", "Partnerzaak",
 		"partner@jouw-domein.be", "Safari op iPhone", "Overschrijving Bert", "PARTNERFOUT_Y",
 		"246001", "246002", "246003", "246004", // planning: an item, a budget, a planned item and a monthly extra on her own account
-		"Partnervriend", "vriend-partner@example.com"} // receivables (1.1-5): a person and e-mail of hers
+		"Partnervriend", "vriend-partner@example.com", // receivables (1.1-5): a person and e-mail of hers
+		"Partnereffecten", "Partnerfonds", "XS0000000017", "818181", "818383"} // her ETF (2.0): the account, its name and ISIN, worth, costs
 	derdeSecrets = []string{"Derdes Rekening", "Derdewinkel", "derde@example.com"}
 	// Never rendered at all (full IBANs are masked): checked only for absence, compact and in
 	// groups of four (forbidden); the one exception is the payment-IBAN route in allowed.
@@ -106,6 +116,21 @@ func newWorld(t *testing.T) *world {
 	})
 	linked := e.link(w.partner, "")
 	w.partnerConn = linked.Connection.ID
+	// Bert has a price key (2.0), looked something up and had a round; Partner has none.
+	e.prices.Listings[priceISIN] = []prices.Listing{{ISIN: priceISIN, Code: "GEHM.AS", Name: "Geheimfonds Wereld", Currency: "EUR", Price: 1184000, Date: "2026-11-17"}}
+	w.ok(w.bert, "PUT", "/api/prices/key", `{"key":"`+priceKey+`"}`, 200)
+	w.exec(`UPDATE users SET price_day = '2026-03-07', price_outcome = 'limit' WHERE id = ?`, w.bert)
+	// Bert is signed in at Saxo (2.0), Partner never was.
+	e.saveSaxo(w.bert)
+	e.saxo.Held = []ledger.BrokerPosition{{Ref: "11/Stock", Name: "Geheimaandeel", Symbol: "GEHM:xams", Opened: "2024-05-06", Quantity: 3000000}}
+	e.saxo.Report = []ledger.BrokerTrade{{ID: "1", Name: "Geheimoptie", Kind: "buy", Date: "2026-11-17", Unusable: true},
+		{ID: "2", Ref: "11/Stock", Name: "Geheimaandeel", Symbol: "GEHM:xams", Kind: "sell", Date: "2026-11-02", Quantity: 1000000, Amount: 646464}}
+	w.ok(w.bert, "POST", "/api/broker/saxo/callback", saxoReturn(e.loginSaxo(w.bert)), 200)
+	w.exec(`UPDATE broker_links SET session_until = '2026-03-08T09:10:11Z'`)
+	w.bertSaxo, w.bertSaxoPosition = w.int(`SELECT account_id FROM broker_links`), w.int(`SELECT id FROM positions`)
+	w.bertSaxoTrade, w.bertSaxoOpening = w.int(`SELECT id FROM trades WHERE origin = 'saxo'`), w.int(`SELECT id FROM trades WHERE origin = 'opening'`)
+	e.prices.Listings["GEHM"] = e.prices.Listings[priceISIN]
+	e.prices.Prices = map[string][]wealth.Close{"GEHM.AS": {{Date: "2026-11-17", Price: 62626200}}}
 	leaks(t, "POST /api/bank/callback", "partner", "baseline", probe{method: "POST", path: "/api/bank/callback"}, response{body: jsonBody(linked)})
 	if len(linked.Offers) != 1 {
 		t.Fatalf("Partner's offers: %+v", linked.Offers)
@@ -123,7 +148,19 @@ func newWorld(t *testing.T) *world {
 
 	// Manual accounts.
 	w.bertManual = decode[ledger.Account](t, w.ok(w.bert, "POST", "/api/accounts", `{"name":"Spaarpot","type":"savings","colour":"orange","iban":"BE83 3630 1234 5615","balance":1250000}`, 201).body).ID
-	w.partnerManual = decode[ledger.Account](t, w.ok(w.partner, "POST", "/api/accounts", `{"name":"Potje Partner","type":"savings","colour":"teal","balance":7700}`, 201).body).ID
+	w.partnerManual = decode[ledger.Account](t, w.ok(w.partner, "POST", "/api/accounts", `{"name":"Potje Partner","type":"savings","colour":"teal","balance":770707}`, 201).body).ID
+
+	// An ETF each (2.0). Partner has no key, so hers is stored directly.
+	etfs := func(user int64, name string) int64 {
+		return decode[ledger.Account](t, w.ok(user, "POST", "/api/accounts", `{"name":"`+name+`","type":"investment","tracking":"positions"}`, 201).body).ID
+	}
+	w.bertETFs, w.partnerETFs = etfs(w.bert, "Geheime effecten"), etfs(w.partner, "Partnereffecten")
+	p := decode[ledger.Position](t, w.ok(w.bert, "POST", "/api/accounts/"+id(w.bertETFs)+"/trades",
+		`{"isin":"`+priceISIN+`","kind":"buy","date":"2026-10-01","quantity":1000000,"price":60000000,"costs":626363}`, 201).body)
+	w.bertPosition, w.bertTrade = p.ID, p.Trades[0].ID
+	w.partnerPosition = w.int(`INSERT INTO positions (account_id, isin, code, name) VALUES (?, 'XS0000000017', 'PRTN.AS', 'Partnerfonds') RETURNING id`, w.partnerETFs)
+	w.partnerTrade = w.int(`INSERT INTO trades (position_id, kind, date, quantity, price, amount, costs) VALUES (?, 'buy', '2026-10-01', 1000000, 80000000, 800000, 818383) RETURNING id`, w.partnerPosition)
+	w.exec(`INSERT INTO prices (position_id, date, price) VALUES (?, '2026-11-17', 81818100)`, w.partnerPosition)
 
 	// Rows: categories, notes, a split, a transfer override.
 	row := func(name string) int64 {
@@ -270,6 +307,7 @@ func newWorld(t *testing.T) *world {
 	w.ok(w.bert, "POST", "/api/bank/link", `{"connectionId":`+id(w.bertConn)+`}`, 200)
 	w.bertState = e.bank.lastState()
 	e.now = e.now.Add(20 * time.Minute)
+	w.bertSaxoState = e.loginSaxo(w.bert)
 	return w
 }
 
@@ -603,7 +641,7 @@ func privacyRows() []privacyRow {
 		{"POST /api/accounts", "own", "a manual account of the viewer; another user's IBAN joins nothing and is not refused", func(w *world) []probe {
 			return []probe{{as: "partner", method: "POST", path: "/api/accounts", body: `{"name":"Zijn spaarpot","type":"savings","iban":"BE83 3630 1234 5615"}`, status: 201,
 				verify: func(t *testing.T, w *world) {
-					if n := w.int(`SELECT COUNT(*) FROM account_access WHERE user_id = ?`, w.bert); n != 3 {
+					if n := w.int(`SELECT COUNT(*) FROM account_access WHERE user_id = ?`, w.bert); n != 5 { // with the one of his link at Saxo
 						t.Errorf("Bert holds %d accounts", n)
 					}
 				}}}
@@ -773,6 +811,81 @@ func privacyRows() []privacyRow {
 				hidden("bert", "GET", "/api/accounts/"+id(w.partnerAcc)+"/balances", "", "/api/accounts/"+none+"/balances", "", "partner"),
 			}
 		}, nil},
+		{"GET /api/accounts/{id}/growth", "byid", "accessOf (the account list's): another user's account is a missing one, before its type is looked at; values and recognised transfers from the viewer's own accounts only", func(w *world) []probe {
+			path := func(account string) string { return "/api/accounts/" + account + "/growth?period=all" }
+			return []probe{
+				{as: "bert", method: "GET", path: path(id(w.bertManual)), status: 200},
+				{as: "partner", method: "GET", path: path(id(w.partnerManual)), status: 200},
+				hidden("partner", "GET", path(id(w.bertManual)), "", path(none), "", "bert"),
+				hidden("partner", "GET", path(id(w.bertAcc)), "", path(none), "", ""),
+				hidden("bert", "GET", path(id(w.partnerManual)), "", path(none), "", "partner"),
+				hidden("bert", "GET", path(id(w.partnerETFs)), "", path(none), "", "partner"),
+			}
+		}, []string{"TestGrowthRoute"}},
+		{"GET /api/accounts/{id}/positions", "byid", "accessOf before the kind of account; the state of the viewer's own key only", func(w *world) []probe {
+			path := func(account string) string { return "/api/accounts/" + account + "/positions" }
+			return []probe{
+				read(path(id(w.shared)), 400),
+				hidden("partner", "GET", path(id(w.bertETFs)), "", path(none), "", "bert"),
+				hidden("bert", "GET", path(id(w.partnerETFs)), "", path(none), "", "partner"),
+				hidden("partner", "GET", path(id(w.bertSaxo)), "", path(none), "", "bert"),
+			}
+		}, []string{"TestTradeRoutes"}},
+		{"POST /api/accounts/{id}/trades", "byid", "accessOf before anything is asked, also for an ISIN the other user holds; a position of another account is a missing one", func(w *world) []probe {
+			path := func(account string) string { return "/api/accounts/" + account + "/trades" }
+			body := func(which string) string {
+				return `{` + which + `,"kind":"buy","date":"2026-10-02","quantity":1000000,"price":1000000,"costs":0}`
+			}
+			position := func(id string) string { return body(`"positionId":` + id) }
+			difference := func(id string) string {
+				return `{"positionId":` + id + `,"quantity":1000000,"date":"2026-11-16","amount":0}`
+			}
+			return []probe{
+				hidden("partner", "POST", path(id(w.bertETFs)), body(`"isin":"`+priceISIN+`"`), path(none), body(`"isin":"`+priceISIN+`"`), "bert"),
+				hidden("bert", "POST", path(id(w.partnerETFs)), body(`"isin":"XS0000000017"`), path(none), body(`"isin":"XS0000000017"`), "partner"),
+				hidden("partner", "POST", path(id(w.partnerETFs)), position(id(w.bertPosition)), path(id(w.partnerETFs)), position(none), ""),
+				hidden("bert", "POST", path(id(w.bertETFs)), position(id(w.partnerPosition)), path(id(w.bertETFs)), position(none), ""),
+				// the account of a link, where only a difference can be settled
+				hidden("partner", "POST", path(id(w.bertSaxo)), difference(id(w.bertSaxoPosition)), path(none), difference(none), "bert"),
+				hidden("partner", "POST", path(id(w.bertSaxo)), position(id(w.bertSaxoPosition)), path(none), position(none), "bert"),
+				hidden("partner", "POST", path(id(w.partnerETFs)), difference(id(w.bertSaxoPosition)), path(id(w.partnerETFs)), difference(none), ""),
+				hidden("bert", "POST", path(id(w.bertSaxo)), difference(id(w.partnerPosition)), path(id(w.bertSaxo)), difference(none), ""),
+			}
+		}, []string{"TestTradeRefusedBeforeAnyCall", "TestDifferenceRoutes"}},
+		{"PATCH /api/trades/{id}", "byid", "accessOf of the trade's account before its origin", func(w *world) []probe {
+			const body = `{"kind":"buy","date":"2026-10-02","quantity":1000000,"price":1000000,"costs":0}`
+			return []probe{
+				hidden("partner", "PATCH", "/api/trades/"+id(w.bertTrade), body, "/api/trades/"+none, body, "bert"),
+				hidden("bert", "PATCH", "/api/trades/"+id(w.partnerTrade), body, "/api/trades/"+none, body, "partner"),
+				hidden("bert", "PATCH", "/api/trades/"+id(w.partnerTrade), `{"costs":1}`, "/api/trades/"+none, `{"costs":1}`, "partner"),
+				hidden("partner", "PATCH", "/api/trades/"+id(w.bertSaxoTrade), `{"costs":1}`, "/api/trades/"+none, `{"costs":1}`, "bert"),
+				hidden("partner", "PATCH", "/api/trades/"+id(w.bertSaxoOpening), `{"amount":1}`, "/api/trades/"+none, `{"amount":1}`, "bert"),
+			}
+		}, []string{"TestTradeRoutes", "TestDifferenceRoutes"}},
+		{"DELETE /api/trades/{id}", "byid", "accessOf of the trade's account before its origin", func(w *world) []probe {
+			return []probe{
+				hidden("partner", "DELETE", "/api/trades/"+id(w.bertTrade), "", "/api/trades/"+none, "", "bert"),
+				hidden("bert", "DELETE", "/api/trades/"+id(w.partnerTrade), "", "/api/trades/"+none, "", "partner"),
+				hidden("partner", "DELETE", "/api/trades/"+id(w.bertSaxoTrade), "", "/api/trades/"+none, "", "bert"),
+			}
+		}, []string{"TestTradeRoutes", "TestDifferenceRoutes"}},
+		{"PUT /api/positions/{id}/price", "byid", "accessOf of the position's account before its origin, and before the viewer's key is looked at or anything is asked", func(w *world) []probe {
+			path := func(position string) string { return "/api/positions/" + position + "/price" }
+			const isin = `{"isin":"` + priceISIN + `"}`
+			return []probe{
+				hidden("partner", "PUT", path(id(w.bertSaxoPosition)), `{}`, path(none), `{}`, "bert"),
+				hidden("partner", "PUT", path(id(w.bertSaxoPosition)), isin, path(none), isin, "bert"),
+				hidden("partner", "PUT", path(id(w.bertPosition)), isin, path(none), isin, "bert"), // not from Saxo
+				hidden("bert", "PUT", path(id(w.partnerPosition)), isin, path(none), isin, "partner"),
+			}
+		}, []string{"TestPositionPrice", "TestPositionPriceRefused"}},
+		{"GET /api/wealth", "list", "the viewer's own accounts (the account list) and nothing else: ids and amounts of those, sums over them only", func(w *world) []probe {
+			ps := []probe{}
+			for _, q := range []string{"?period=all", "?period=6m&scope=persoonlijk", "?period=1y&scope=gedeeld"} {
+				ps = append(ps, read("/api/wealth"+q, 200))
+			}
+			return ps
+		}, []string{"TestWealthRoute"}},
 		{"GET /api/accounts/{id}/transfers", "byid", "accessOf; the rows of the viewer's own other accounts only", func(w *world) []probe {
 			return []probe{
 				read("/api/accounts/"+id(w.shared)+"/transfers", 200),
@@ -1214,6 +1327,63 @@ func privacyRows() []privacyRow {
 		{"PUT /api/bank/enablebanking", "own", "the viewer's own credentials", func(w *world) []probe {
 			return []probe{{as: "partner", method: "PUT", path: "/api/bank/enablebanking", body: jsonBody(map[string]string{"applicationId": testAppID, "privateKey": testKeyPEM()}), status: 200}}
 		}, []string{"TestBankCredentials"}},
+		{"GET /api/prices/key", "own", "whether the viewer has a key and how their own last round went, never the key; someone else's key is not mentioned", func(w *world) []probe {
+			return []probe{read("/api/prices/key", 200), {as: "anon", method: "GET", path: "/api/prices/key", status: 401}}
+		}, []string{"TestPriceKey"}},
+		{"PUT /api/prices/key", "own", "the viewer's own key; another user's stays", func(w *world) []probe {
+			return []probe{{as: "partner", method: "PUT", path: "/api/prices/key", body: `{"key":"` + priceKey + `"}`, status: 200, verify: func(t *testing.T, w *world) {
+				if w.int(`SELECT COUNT(*) FROM users WHERE price_key_enc IS NOT NULL`) != 2 || w.int(`SELECT COUNT(*) FROM users WHERE id = ? AND price_day = '2026-03-07'`, w.bert) != 1 {
+					t.Error("Partner's key touched Bert's, or was not stored")
+				}
+			}}}
+		}, []string{"TestPriceKey"}},
+		{"DELETE /api/prices/key", "own", "the viewer's own key; the same answer without one, and another user's stays", func(w *world) []probe {
+			return []probe{{as: "partner", method: "DELETE", path: "/api/prices/key", status: 204, verify: func(t *testing.T, w *world) {
+				if w.int(`SELECT COUNT(*) FROM users WHERE id = ? AND price_key_enc IS NOT NULL`, w.bert) != 1 {
+					t.Error("Partner removed Bert's key")
+				}
+			}}}
+		}, []string{"TestPriceKey"}},
+		{"GET /api/prices/lookup", "byid", "asked with the viewer's own key and remembered for them only: without a key the answer is the same whatever another user looked up; ?position= is accessOf of its account first", func(w *world) []probe {
+			position := func(id string) string { return "/api/prices/lookup?position=" + id }
+			return []probe{
+				{as: "bert", method: "GET", path: position(id(w.bertSaxoPosition)), status: 200},
+				hidden("partner", "GET", position(id(w.bertSaxoPosition)), "", position(none), "", "bert"),
+				hidden("partner", "GET", position(id(w.bertPosition)), "", position(none), "", "bert"),
+				hidden("bert", "GET", position(id(w.partnerPosition)), "", position(none), "", "partner"),
+				{as: "bert", method: "GET", path: "/api/prices/lookup?isin=" + priceISIN, status: 200},
+				{as: "partner", method: "GET", path: "/api/prices/lookup?isin=" + priceISIN, status: 409},
+			}
+		}, []string{"TestPriceLookup", "TestPositionPriceRefused"}},
+		{"GET /api/broker/saxo", "own", "the viewer's own link at Saxo, never the key, the secret or the session; someone else's is not mentioned", func(w *world) []probe {
+			return []probe{read("/api/broker/saxo", 200), {as: "anon", method: "GET", path: "/api/broker/saxo", status: 401}}
+		}, []string{"TestBroker", "TestBrokerGoesWithUserAndAccount"}},
+		{"PUT /api/broker/saxo", "own", "the viewer's own key and secret; another user's stay", func(w *world) []probe {
+			return []probe{{as: "partner", method: "PUT", path: "/api/broker/saxo", body: saxoApp, status: 200, verify: func(t *testing.T, w *world) {
+				if w.int(`SELECT COUNT(*) FROM broker_links`) != 2 || w.int(`SELECT COUNT(*) FROM broker_links WHERE user_id = ? AND state = 'on'`, w.bert) != 1 {
+					t.Error("Partner's key touched Bert's link, or was not stored")
+				}
+			}}}
+		}, []string{"TestBroker", "TestBrokerLimits"}},
+		{"DELETE /api/broker/saxo", "own", "the viewer's own link; the same answer without one, and another user's stays", func(w *world) []probe {
+			return []probe{{as: "partner", method: "DELETE", path: "/api/broker/saxo", status: 204, verify: func(t *testing.T, w *world) {
+				if w.int(`SELECT COUNT(*) FROM broker_links WHERE user_id = ? AND state = 'on'`, w.bert) != 1 {
+					t.Error("Partner removed Bert's link")
+				}
+			}}}
+		}, []string{"TestBroker"}},
+		{"POST /api/broker/saxo/login", "own", "asked with the viewer's own key: without one the answer is the same whoever else has one; counts what was typed on the account of the viewer's own link", func(w *world) []probe {
+			return []probe{
+				{as: "partner", method: "POST", path: "/api/broker/saxo/login", body: `{"replaceTyped":true}`, status: 400},
+				{as: "bert", method: "POST", path: "/api/broker/saxo/login", status: 200},
+				{as: "partner", method: "POST", path: "/api/broker/saxo/login", status: 400},
+			}
+		}, []string{"TestBroker", "TestBrokerLimits", "TestBrokerLinkedAgain"}},
+		{"POST /api/broker/saxo/callback", "byid", "the state must be the viewer's own: another user's state answers as an unknown one", func(w *world) []probe {
+			p := probe{as: "partner", method: "POST", path: "/api/broker/saxo/callback", body: saxoReturn(w.bertSaxoState), status: 400, owner: "bert"}
+			p.missing = &probe{as: "partner", method: "POST", path: "/api/broker/saxo/callback", body: saxoReturn("onbekende-staat"), status: 400}
+			return []probe{p}
+		}, []string{"TestBroker"}},
 		{"POST /api/bank/link", "byid", "connectionId must be the viewer's own", func(w *world) []probe {
 			return []probe{hidden("partner", "POST", "/api/bank/link", `{"connectionId":`+id(w.bertConn)+`}`, "/api/bank/link", `{"connectionId":`+none+`}`, "bert")}
 		}, []string{"TestBankLinkPrivacyAndLimits"}},
@@ -2120,7 +2290,7 @@ func TestPlanningOffIsPerUser(t *testing.T) {
 		t.Fatalf("each user must start with a planning alert on her own account, or this test proves nothing: Bert %+v, Partner %+v", bertBefore, partnerBefore)
 	}
 
-	w.ok(w.partner, "PUT", "/api/me/preferences", `{"tabs":{"order":["start","transacties","overzicht","planning","vorderingen"],"disabled":["planning"]}}`, 200)
+	w.ok(w.partner, "PUT", "/api/me/preferences", `{"tabs":{"order":["start","transacties","overzicht","planning","vorderingen","vermogen"],"disabled":["planning"]}}`, 200)
 
 	if got := planning(w.bert); !reflect.DeepEqual(got, bertBefore) {
 		t.Errorf("Bert's planning alerts changed when Partner switched Planning off:\nbefore %+v\nafter  %+v", bertBefore, got)

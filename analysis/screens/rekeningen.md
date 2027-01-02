@@ -27,7 +27,7 @@ A palette separate from the category pastels (`--a-*` on the boards; defined in 
 Demo: Zichtrekening green, Spaarrekening orange, Reserve yellow, Gedeelde rekening violet.
 
 ### Phone (< 1024 px)
-- Header: back chevron (22, stroke 2.4) to Meer, title "Rekeningen" 26/600. The tab bar shows Meer as active.
+- Header: back chevron (22, stroke 2.4) to Profiel en beheer, title "Rekeningen" 26/600. The tab bar marks no tab.
 - Card **Buffer per rekening** (padding 14 16): title 15/600, sub "Elke rekening heeft een eigen buffer in de planning" 12 muted, total on the right in Mono 18/600 (`€ 1.500,00`). Stacked bar 10 px (gap 2, radius 5) with one segment per current account in its colour, width by share. Legend: 10 px square r3, name, amount in Mono muted (`Zichtrekening € 900,00`, `Gedeelde rekening € 600,00`).
 - Groups: label "PERSOONLIJK" + "· alleen jij ziet ze", "GEDEELD" + "· met Partner" (12 muted).
 - List card padding 0 14. Each row is a button, min-height 66: a 40 px circle in the account colour with the account icon (card, coins, people; 19 px), name 15/500, subline 12 muted, buffer line 12/600 ("Buffer € 900,00" in text colour, "Telt niet mee in de planning" muted for savings). The right column has the balance in Mono 15/500 over a 16 px chevron.
@@ -38,7 +38,7 @@ Demo: Zichtrekening green, Spaarrekening orange, Reserve yellow, Gedeelde rekeni
   - **Naam** (label 14/600): input.
   - **Kleur**: radiogroup of 8 swatches, 40 px circles. The selected one has a 3 px `--text` ring and a check; all have an inset 2 px surface ring. Help: "Deze kleur zie je overal bij deze rekening: in lijsten, grafieken en labels."
   - **Minimumbuffer** (current accounts only): − / + buttons 44 px (step € 50, aria "€ 50 minder" / "€ 50 meer") around an input with a € prefix, Mono 16/500, centred, whole euros. Help: "Komt deze rekening onder dit bedrag, dan kleurt de planning geel. Onder € 0 wordt ze rood." For the shared account it starts "Komt de gedeelde rekening …" and adds "Geldt voor jou en Partner."
-  - Savings get a note on `--bg` instead: "Spaarrekeningen tellen niet mee als beschikbaar geld in je planning. Daarom hebben ze geen buffer."
+  - Savings get a note on `--bg` instead: "Spaarrekeningen en beleggingen tellen niet mee als beschikbaar geld in je planning. Daarom hebben ze geen buffer."
   - **Voorbeeld** strip on `--bg`: account label pill (16 px colour dot + name) and `−€ 86,42` in `--neg`.
   - Buttons Annuleren (ghost) · Opslaan (green), 48 px, radius 14. Saving shows the toast "<naam> opgeslagen". An empty name keeps the old name.
 

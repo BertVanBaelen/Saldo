@@ -1,9 +1,9 @@
 // Account helpers shared by the screens: scope filter, icon, colour, states and sync lines.
 // Every current account is judged on its own buffer; sums are information only (analysis/concepts/scope.md).
-import type { Account, AccountColour, AccountState, Member, Scope, SyncReport } from './types';
+import type { Account, AccountColour, AccountState, Member, SaxoLink, Scope, SyncReport } from './types';
 import type { IconName } from '../components/Icon';
 import { plural } from './categories';
-import { dateShort, momentLabel, MONTHS, toDate } from './format';
+import { dateNear, dateShort, momentLabel, MONTHS, toDate } from './format';
 
 export const COLOURS: { key: AccountColour; label: string }[] = [
   { key: 'green', label: 'Groen' },
@@ -28,10 +28,15 @@ export function inScope(a: Account, scope: Scope): boolean {
 
 export const isShared = (a: Account) => a.kind === 'shared';
 export const isCurrent = (a: Account) => a.type === 'current';
+/** Savings and investments kept by hand: Saldo tells what they earned from what you put in (2.0). A bank's savings account has its balance only. */
+export const grows = (a: Account) => a.source === 'manual' && !isCurrent(a);
+
+/** Whether purchases on this account come from Saxo (2.0). After unlinking its `accountId` stays: an account like any other then. */
+export const linked = (link: SaxoLink | undefined, accountId: number) => link?.accountId === accountId && link.state !== null;
 
 export function accountIcon(a: Account): IconName {
   if (a.kind === 'shared') return 'people';
-  return a.type === 'savings' ? 'coins' : 'card';
+  return a.type === 'savings' ? 'coins' : a.type === 'investment' ? 'chart' : 'card';
 }
 
 /** State of a current account against its own buffer (analysis/concepts/buffer-and-states.md). */
@@ -71,11 +76,14 @@ export type Tone = '' | 'warn' | 'neg';
 
 /**
  * Subline for an account's source: "Argenta · vandaag 04:02", "Argenta · laatst bijgewerkt zondag 04:02",
- * "Argenta · synchronisatie mislukt" or "Handmatig · bijgewerkt 2 okt".
+ * "Argenta · synchronisatie mislukt", "Handmatig · bijgewerkt 2 okt" or, with transfers on top of the typed amount,
+ * "Geschat · 2 overschrijvingen sinds 2 okt". An investment per ETF has the day of its newest price: "Waarde op 17 nov".
  */
 export function syncLine(a: Account, today: string): { text: string; tone: Tone; manual: boolean } {
   if (a.source === 'manual') {
-    return { text: 'Handmatig · bijgewerkt ' + (a.balanceDate ? dateShort(a.balanceDate) : 'nog niet'), tone: '', manual: true };
+    if (a.tracking === 'positions') return { text: a.balanceDate ? 'Waarde op ' + dateNear(a.balanceDate, today) : 'Nog geen aankopen', tone: '', manual: true };
+    if (a.estimate) return { text: 'Geschat · ' + plural(a.estimate.transfers, 'overschrijving', 'overschrijvingen') + ' sinds ' + dateNear(a.estimate.since, today), tone: '', manual: true };
+    return { text: 'Handmatig · bijgewerkt ' + (a.balanceDate ? dateNear(a.balanceDate, today) : 'nog niet'), tone: '', manual: true };
   }
   const bank = a.bank || 'Bank';
   if (a.syncStatus === 'unlinked') return { text: bank + ' · niet meer gekoppeld', tone: 'warn', manual: false };

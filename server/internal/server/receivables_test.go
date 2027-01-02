@@ -572,7 +572,7 @@ func TestReceivableExport(t *testing.T) {
 	}
 	// The part is in the default export, and the transactions file carries the new columns.
 	all := unzip(t, p.bert("GET", "/api/export?format=csv", "").body)
-	if _, ok := all["receivableLinks.csv"]; !ok || len(all) != 12 {
+	if _, ok := all["receivableLinks.csv"]; !ok || len(all) != 14 {
 		t.Errorf("the default export has %d files", len(all))
 	}
 	if head := strings.SplitN(all["transactions.csv"], "\r\n", 2)[0]; !strings.HasSuffix(head, ";contribution;receivable;repayment;hasReceipt") {

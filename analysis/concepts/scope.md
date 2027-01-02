@@ -1,6 +1,6 @@
 # Scope switch, independent accounts and sums
 
-Analysis: 4.4, 4.5, 5.3, risk 16, decisions "Accounts are independent", "Scope switch", "Sums" · Screens: [start](../screens/start.md), [transacties](../screens/transacties.md), [overzicht](../screens/overzicht.md), [planning](../screens/planning.md) · Phases: [0.1-1](../../plan/v0.1-mockup/01-foundation-and-start.md), [0.1-2](../../plan/v0.1-mockup/02-transacties-and-overzicht.md), [0.1-3](../../plan/v0.1-mockup/03-planning.md), [0.1-6](../../plan/v0.1-mockup/06-decisions-in-the-mockup.md), [0.1-8](../../plan/v0.1-mockup/08-review-and-freeze.md), [0.3-5](../../plan/v0.3-bank-sync/05-start-balances.md), [0.6-4](../../plan/v0.6-shared-accounts/04-scope-and-sums.md), [0.7-1](../../plan/v0.7-overview/01-reports-api.md), [0.7-3](../../plan/v0.7-overview/03-overzicht-screen.md), [0.7-5](../../plan/v0.7-overview/05-start-spending.md), [0.8-3](../../plan/v0.8-planning/03-forecast-engine.md), [0.8-4](../../plan/v0.8-planning/04-forecast-api-and-start.md), [0.8-5](../../plan/v0.8-planning/05-planning-kalender.md), [2.0-2](../../plan/v2.0-investments/02-net-worth.md)
+Analysis: 4.4, 4.5, 5.3, risk 16, decisions "Accounts are independent", "Scope switch", "Sums" · Screens: [start](../screens/start.md), [transacties](../screens/transacties.md), [overzicht](../screens/overzicht.md), [planning](../screens/planning.md) · Phases: [0.1-1](../../plan/v0.1-mockup/01-foundation-and-start.md), [0.1-2](../../plan/v0.1-mockup/02-transacties-and-overzicht.md), [0.1-3](../../plan/v0.1-mockup/03-planning.md), [0.1-6](../../plan/v0.1-mockup/06-decisions-in-the-mockup.md), [0.1-8](../../plan/v0.1-mockup/08-review-and-freeze.md), [0.3-5](../../plan/v0.3-bank-sync/05-start-balances.md), [0.6-4](../../plan/v0.6-shared-accounts/04-scope-and-sums.md), [0.7-1](../../plan/v0.7-overview/01-reports-api.md), [0.7-3](../../plan/v0.7-overview/03-overzicht-screen.md), [0.7-5](../../plan/v0.7-overview/05-start-spending.md), [0.8-3](../../plan/v0.8-planning/03-forecast-engine.md), [0.8-4](../../plan/v0.8-planning/04-forecast-api-and-start.md), [0.8-5](../../plan/v0.8-planning/05-planning-kalender.md), [2.0](../../plan/v2.0-investments/README.md)
 
 This file replaces the former concept "account group" (decision of 3 Nov 2026).
 
@@ -9,10 +9,10 @@ This file replaces the former concept "account group" (decision of 3 Nov 2026).
 - There is no merged "Persoonlijk group". A user may hold several personal current accounts, several shared accounts, or none of one kind; every account is calculated on its own.
 - **Personal or shared** (API `kind`): an account is shared ("Gedeeld") when its manager declared it so or it has more than one member, otherwise personal ("Persoonlijk"). Apart from the label and the sharing options (members, permissions, contributions, fallback links) they behave the same ([shared-account](shared-account.md)).
 - Since plan [0.8-0b](../../plan/v0.8-planning/00b-shared-flag-and-invitations.md) the manager can declare an account shared (`accounts.shared`) before anyone else joined: shared = flag **or** more than one member, one derived value (`kind`) for every scope and sum. The web only reads `kind`, so Start, Rekeningen, Transacties, Overzicht and Planning follow at once; where a screen names the other members, an account that is shared but has one member says "nog met niemand" (Rekeningen, Rekening) or just "jij bent beheerder" (Start). Switching the flag, like any membership change, reclassifies history in the sums.
-- Savings and investment accounts have no buffer and no forecast; they are shown, never judged.
+- Savings and investment accounts have no buffer and no forecast; they are shown, never judged. Since 2.0 they have a page of their own, Vermogen, with their sum as information ("Samen, ter info · zonder zichtrekeningen"). An investment cannot be shared, so under Gedeeld that page holds shared savings accounts only ([investment](investment.md)).
 
 ## Scope switch (a filter)
-Segmented control (`role="group"`, label "Welke rekeningen") with three buttons on Start, Transacties, Overzicht and Planning:
+Segmented control (`role="group"`, label "Welke rekeningen") with three buttons on Start, Transacties, Overzicht, Planning and Vermogen (2.0):
 
 | Value | Label | Shows | Icon | Selected background / text |
 |---|---|---|---|---|
@@ -34,4 +34,4 @@ Phone: full width, three equal columns, 40 px buttons. Desktop: inline in the pa
 - Start: tiles, alerts and "Komende maanden" per account; the hero sum and the spending total are labelled as information. Planning: summary, charts, Maanden, buffers and budgets per account. Overzicht: sums with a per-account breakdown.
 
 ## Related
-[account](account.md) · [buffer-and-states](buffer-and-states.md) · [forecast](forecast.md) · [budget](budget.md) · [shared-account](shared-account.md)
+[account](account.md) · [buffer-and-states](buffer-and-states.md) · [forecast](forecast.md) · [budget](budget.md) · [shared-account](shared-account.md) · [investment](investment.md)

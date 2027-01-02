@@ -23,7 +23,7 @@ The web app talks to the Go server over JSON under `/api`. This file is the cont
   "preferences": {
     "scope": "alles",
     "theme": "system",
-    "tabs": { "order": ["start", "transacties", "overzicht", "planning", "vorderingen"], "disabled": [] }
+    "tabs": { "order": ["start", "transacties", "overzicht", "planning", "vorderingen", "vermogen"], "disabled": [] }
   },
   "today": "2026-11-18"
 }
@@ -33,7 +33,7 @@ The web app talks to the Go server over JSON under `/api`. This file is the cont
 ### `PUT /api/me/preferences`
 Body `{"scope": "alles" | "persoonlijk" | "gedeeld"}`, `{"theme": "system" | "light" | "dark"}` and/or `{"tabs": {"order": [...], "disabled": [...]}}`. Answers the new preferences, `tabs` included. A field that is absent leaves the stored value as it is; `tabs: null` counts as absent (the web app never sends it: "Standaard herstellen" writes the default list).
 
-`tabs.order` must hold each of `start`, `transacties`, `overzicht`, `planning`, `vorderingen` exactly once ("Kies elk onderdeel precies één keer."); `tabs.disabled` is a list without duplicates of `overzicht`, `planning` and `vorderingen` only ("Alleen Overzicht, Planning en Vorderingen kunnen uit."); an absent `disabled` means none. Both answer `400` `invalid`, as does an unknown field inside `tabs`. Meer is not in the list: it is always last. An off feature is a display and notification choice: no data is deleted and the API stays reachable.
+`tabs.order` must hold each of `start`, `transacties`, `overzicht`, `planning`, `vorderingen`, `vermogen` exactly once ("Kies elk onderdeel precies één keer."); `tabs.disabled` is a list without duplicates of `overzicht`, `planning`, `vorderingen` and `vermogen` only ("Alleen Overzicht, Planning, Vorderingen en Vermogen kunnen uit."); an absent `disabled` means none. Both answer `400` `invalid`, as does an unknown field inside `tabs`. An off feature is a display and notification choice: no data is deleted and the API stays reachable.
 
 ### `GET /api/accounts`
 Every account the viewer can see.
@@ -72,11 +72,13 @@ Every account the viewer can see.
     "sourceRole": "primary",
     "carriedBy": {"name": "Bert", "me": true},
     "viaReserve": false,
-    "invitations": []
+    "invitations": [],
+    "tracking": null,
+    "estimate": null
   }
 ]
 ```
-- `type`: `current` | `savings`. `source`: `bank` | `manual`. `kind`: `personal` | `shared` (0.8-0b: the account is declared shared with `PATCH /api/accounts/{id}`, or it has more than one member; a flagged account stays `shared` while it has one member).
+- `type`: `current` | `savings` | `investment` (2.0). `source`: `bank` | `manual`. `kind`: `personal` | `shared` (0.8-0b: the account is declared shared with `PATCH /api/accounts/{id}`, or it has more than one member; a flagged account stays `shared` while it has one member).
 - `colour`: one of `green`, `violet`, `blue`, `teal`, `orange`, `pink`, `yellow`, `gray`.
 - `buffer`: cents, current accounts only (`0` for savings).
 - `state` (current accounts only, else `null`): `ok` (balance ≥ buffer), `buffer` (0 ≤ balance < buffer), `neg` (balance < 0).
@@ -88,6 +90,8 @@ Every account the viewer can see.
 - `sourceRole`, `carriedBy`, `viaReserve` (0.6-1d, always present). `sourceRole` is the role of the viewer's own link on this account: `"primary"`, `"reserve"` (a fallback) or `null` (no link of the viewer feeds it, and for manual and unlinked accounts). `carriedBy` is whose link fetches the account now, `{"name": "<display name>", "me": <the viewer's own link>}`, or `null` (manual, unlinked, or no link can). `viaReserve` is `true` while a fallback carries it, else `false`. For an account with more than one link, `syncStatus`, `lastSync`, `syncError` and `syncReport` are the carrier's: an idle fallback, or a fallback whose own row failed (`not_shared`, a broken consent), never makes the account `stale` or `failed` and raises no account alert; its owner sees that failure only on their own connection (`GET /api/connections`, `GET /api/sync`, connection alerts and mails, which go to the owner only), other members never. See "Primary and fallback sources" for which link carries.
 - `convertibleRules` (0.6-1a, always present): for the manager of a shared account, the number of the manager's user rules that have no equal rule of this account yet (equal: the same conditions and category, priority aside). A user rule only applies to an account with one member, so these no longer categorise this account; `POST /api/accounts/{id}/convert-rules` copies them. `0` for everyone else and for personal accounts.
 - `invitations` (0.8-0b, always present): for the account's manager, the open invitations of the account, oldest first, `[{"id": 7, "userId": 2, "name": "Partner", "createdAt": "2026-11-18T20:00:00+01:00"}]` (invitations older than 30 days are not listed); `[]` for everyone else. See "Invitations".
+- `tracking` (2.0, always present): how an investment is kept, `"positions"` (per ETF or share) or `"total"`; `null` for the other types.
+- `estimate` (2.0, always present): for a savings or investment account kept by hand, `balance` is the last typed amount plus the transfers recognised since (booked euro rows on the viewer's other accounts with this account's IBAN). While there are such transfers, `estimate` is `{"since": "2026-10-02", "transfers": 2}` (the date of the typed amount and how many are on top of it), else `null`. An investment kept per ETF or share has no estimate: its `balance` is the value of what is held, and `balanceDate` the day of the newest price of what is still held (a closing price, or a purchase or sale after it; once everything is sold, of all of it; `null` before the first). See "Savings and investments".
 
 ### `POST /api/accounts/{id}/convert-rules` (0.6-1a)
 Manager of a shared account only. Copies the viewer's user rules counted in `convertibleRules` as rules of this account (same conditions, category and priority, in one database transaction) and answers `200 {"converted": 3}`; running it again converts `0`. The user rules stay, for the viewer's personal accounts. It does not apply them: `POST /api/rules/apply` does. A hidden account `404`, a member `403 forbidden`, a personal account (one member) `400 invalid`, more than 200 rules on the account `400 invalid`.
@@ -104,14 +108,18 @@ Every write needs `permission: edit` on the account it changes, checked by one h
 ### `POST /api/accounts` (0.3-4)
 Creates a **manual account**: a savings account or a current account without a bank link. Body `{"name": "Spaarpot", "type": "savings" | "current", "colour": "orange", "buffer": 50000, "iban": "BE83 3630 1234 5615", "balance": 1250000}`; only `name` and `type` are required (`colour` defaults to `green`, `buffer` to 0 and is for `current` only, a multiple of 100). `iban` is optional and checked (shape and check digits); it only recognises transfers to this account (the `transfer` flag of transactions), it never matches, groups or joins a bank account, and several users may register the same one. `balance` (cents) is stored as today's manual balance. The account is private to its creator (`role: manager`, `permission: edit`; never shared in v1). Answers `201` with the account as in `GET /api/accounts`, IBAN masked.
 
+2.0: `type` can also be `investment`, which needs `"tracking": "positions"` or `"total"` (else `400` "Kies hoe je de belegging bijhoudt."; `tracking` on another type: "Alleen bij een belegging kies je hoe je ze bijhoudt."; another type: "Kies een spaarrekening, een zichtrekening of een belegging."). An investment is never shared (`PATCH` `shared: true` and invitations: `400` "Een belegging kun je niet delen.") and takes no CSV import (`400` "In een belegging kun je geen CSV-bestand importeren."). `ownIn` (cents, optional) is what of `balance` the owner put in themselves; absent or `null` is unknown, which counts as own money, never as growth. It is refused on a current account (`400` "Een zichtrekening houdt niet bij wat je zelf stortte.") and above the balance limit ("Dit bedrag is te groot."). With `"tracking": "positions"` the value follows from the purchases (see "Positions"): `balance` or `ownIn` is `400` "De waarde van deze belegging volgt uit je aankopen.".
+
 ### `PUT /api/accounts/{id}/balance` (0.3-4)
 Body `{"balance": 1275000, "date": "2026-11-18"}`; `date` is optional (default today, never in the future). Manual accounts only (a bank account answers `400`); needs `permission: edit` (`403`). One balance per account and day: a second update of the same day replaces it. Answers the account.
 
+2.0: `ownIn` (cents, optional, may be negative) is what the owner put in since the balance before this one (on the first: up to and including its day); `null` or absent is unknown. Its refusals are those of `POST /api/accounts`. A new balance dated before a later one takes its own money off that later one, so the total stays; if that later one has a known `ownIn` and the new one has none, the answer is `400` "Vul in hoeveel je zelf stortte. Er staat al een later saldo." and nothing changes. Correcting the balance of a day that already has one changes that balance only. An investment kept per ETF or share: `400` "De waarde van deze belegging volgt uit je aankopen.".
+
 ### `GET /api/accounts/{id}/balances` (0.3-4)
-The balance history, oldest first, one point per date: `[{"date": "2026-10-02", "balance": 1200000, "origin": "manual"}]` (`origin`: `bank` | `manual`; a manual balance wins over the bank's on the same date). `[]` without history. An account the viewer cannot see answers `404`.
+The balance history, oldest first, one point per date: `[{"date": "2026-10-02", "balance": 1200000, "origin": "manual", "ownIn": null}]` (`origin`: `bank` | `manual`; a manual balance wins over the bank's on the same date; `ownIn` (2.0) is the own money put in since the previous point, `null` when unknown). `[]` without history. An account the viewer cannot see answers `404`.
 
 ### `DELETE /api/accounts/{id}[?confirm=<account name>]` (0.3-4, 0.6-1c)
-Deletes an account for everyone, with its transactions, splits, balances, sources, join offers and notices; `204`. The members' connections keep their other accounts. Only its manager: a member gets `403` "Alleen de beheerder kan dit wijzigen.", someone without access `404`.
+Deletes an account for everyone, with its transactions, splits, balances, positions (their trades and prices too, 2.0), sources, join offers and notices, and the Saxo link that belongs to it with its key, secret and session (2.0); `204`. The members' connections keep their other accounts. Only its manager: a member gets `403` "Alleen de beheerder kan dit wijzigen.", someone without access `404`.
 - **One member**: a manual account goes without confirmation (as in 0.3-4); a bank account answers `400 invalid` "Een bankrekening verwijder je door haar koppeling te verwijderen." (it goes with its link, below).
 - **More than one member** (bank or manual, 0.6-1c): `confirm` must be the account's name (trimmed, any case), else `400 invalid` "Typ de naam van de rekening om te bevestigen." and nothing changes. The other members get a `deleted` notice that outlives the account (see `GET /api/alerts`).
 
@@ -374,11 +382,11 @@ Deletes a user; `204`. A caller who is not an admin gets `403` "Alleen een behee
 - every account where the user is the only member is deleted with its history;
 - every other account the user holds is left as with `POST /api/accounts/{id}/leave` (hand-over, primary promotion, `left` and `manager` notices);
 - the user's connections are revoked and their sealed session, key and application id wiped; their join offers go;
-- the user row goes. Devices, sign-in codes, tokens, preferences, connections (and so their remaining sources), user rules, mappings, suggestions, notification rows, transfer overrides and notices addressed to the user cascade; `audit_log.user_id`, `created_by` columns and notice actors become `NULL`.
+- the user row goes, with the price key on it (2.0). The Saxo link with its key, secret and session (2.0), devices, sign-in codes, tokens, preferences, connections (and so their remaining sources), user rules, mappings, suggestions, notification rows, transfer overrides and notices addressed to the user cascade; `audit_log.user_id`, `created_by` columns and notice actors become `NULL`.
 
 Audit-logged (`user_deleted`, by the admin, `user=<id> deleted=<n> left=<n> connections=<n>`); that line survives the user.
 
-Audit log (`audit_log`): code sent, sign-in ok or failed, new device, device signed out, password changed or a wrong current password, invitation sent and accepted, reset sent, setup done, rate limit hit (once per window), a bank link removed, an account deleted, an account joined (`account_joined`), an account left (`account_left`), a user deleted (`user_deleted`), a member's permission changed (`member_permission`), a CSV import done (`import_done`: account, batch and counts, never file content), an import undone (`import_undone`: batch id and counts), an export of the viewer's data (`data_exported`: `format=… parts=…`, never content), a category removed (`category_removed`: the category's id and `moveTo`, never counts), and since 0.9.2-8 a category merged (`category_merged`: `category=<id> into=<id>`), archived (`category_archived`), restored (`category_unarchived`) and moved (`category_moved`: `category=<id> parent=<id|none>`, written when a `PATCH` names `parentId`), ids only, never names or counts, the user being the actor. Rules, categories set by hand, renames, recolouring and the order of categories, notes and splits are not audit-logged. IP from `CF-Connecting-IP` only when the connection comes from a loopback address or the Supervisor's add-on network `172.30.32.0/23` (the Cloudflared add-on), else the remote address.
+Audit log (`audit_log`): code sent, sign-in ok or failed, new device, device signed out, password changed or a wrong current password, invitation sent and accepted, reset sent, setup done, rate limit hit (once per window), a bank link removed, a Saxo link removed (`broker_link_removed`, 2.0: `link=<id>`), an account deleted, an account joined (`account_joined`), an account left (`account_left`), a user deleted (`user_deleted`), a member's permission changed (`member_permission`), a CSV import done (`import_done`: account, batch and counts, never file content), an import undone (`import_undone`: batch id and counts), an export of the viewer's data (`data_exported`: `format=… parts=…`, never content), a category removed (`category_removed`: the category's id and `moveTo`, never counts), and since 0.9.2-8 a category merged (`category_merged`: `category=<id> into=<id>`), archived (`category_archived`), restored (`category_unarchived`) and moved (`category_moved`: `category=<id> parent=<id|none>`, written when a `PATCH` names `parentId`), ids only, never names or counts, the user being the actor. Rules, categories set by hand, renames, recolouring and the order of categories, notes and splits are not audit-logged. IP from `CF-Connecting-IP` only when the connection comes from a loopback address or the Supervisor's add-on network `172.30.32.0/23` (the Cloudflared add-on), else the remote address.
 
 ## Bank link (phase 0.2-6)
 
@@ -723,7 +731,7 @@ Computed **per viewer at query time** (analysis 5.2); only the override is store
 
 Another user's personal accounts are never looked at, so no flag or kind reveals them; the same row on the family account can be a transfer for one member and not for the other.
 
-`transferKind`, from the other side (the IBAN match, else the matched row's account): `saved` when this row is money leaving a non-savings account (amount below 0) for a `savings` account; else `shared` when it is money leaving a personal account (one member) for a shared account (more than one member): "Naar gedeelde rekening" in Persoonlijk; else `internal` (incoming sides, savings back to current, shared to personal, and an override `true` without an other side).
+`transferKind`, from the other side (the IBAN match, else the matched row's account): `saved` when this row is money leaving a current account (amount below 0) for a savings or investment account; else `shared` when it is money leaving a personal account (one member) for a shared account (more than one member): "Naar gedeelde rekening" in Persoonlijk; else `internal` (incoming sides, savings back to current, savings to an investment, shared to personal, and an override `true` without an other side).
 
 ### `PUT /api/transactions/{id}/transfer` (0.6-3)
 Body `{"transfer": true | false | null}`: `true` / `false` store the viewer's override ("Is een overschrijving" / "Is geen overschrijving"), `null` removes it. Answers `200` with the transaction as in `GET /api/transactions`. Any member who can see the transaction may set it, read-only members too: it is the viewer's own data and nothing shared changes; another user's override is never touched. A transaction the viewer cannot see answers the same `404` as a missing one; a body without `transfer`, with another type or with other fields answers `400`. It changes the `uncategorised` filter and count like the computed flag.
@@ -1075,7 +1083,7 @@ A suggestion (CAT-5) proposes, for a counterparty the viewer has categorised bef
 [ { "counterpartyKey": "bakkerij de graankorrel", "counterparty": "Bakkerij De Graankorrel",
     "categoryId": 2, "confidence": 92, "level": "high", "seen": 11, "open": 1 } ]
 ```
-`counterparty` is the spelling of the newest open row. `level` is `high` or `low`. Order: `confidence` desc, `open` desc, `counterpartyKey`. "N suggesties om te bevestigen" in Meer is the length of this list.
+`counterparty` is the spelling of the newest open row. `level` is `high` or `low`. Order: `confidence` desc, `open` desc, `counterpartyKey`. "N suggesties om te bevestigen" in Profiel en beheer is the length of this list.
 
 **Source and direction (1.4, Home AI).** Every item has `source`: `"frequency"` for the suggestions above, `"ai"` for a stored answer of the Home AI add-on (table `ai_suggestions`, one answer per counterparty key and direction, stored without user or account). AI items follow the frequency ones, newest open row first, and carry `direction`: `"out"` (amount below 0) or `"in"` (above 0); a frequency item has no `direction`. An AI item is offered per viewer, for each key and direction of the open rows (no category, no split part, amount not 0) on the accounts the viewer may **edit**, when the stored answer's category is live (not archived or deleted) and of the direction's type (`expense` for `out`, `income` for `in`), the frequency list holds no item for that key (the frequency item wins), and the viewer has not dismissed that key and category, nor confirmed it with a rule. Its `level` is `low`, `confidence` and `seen` are `0`, `open` the waiting rows of that direction, `counterparty` the spelling of the newest of them. An answer of another model than the add-on's current one is offered until a new answer replaces it. Confirm and dismiss take the same body; confirming an AI item categorises only the open rows of its direction (a refund stays when the purchase is confirmed), with origin `suggestion`, and, when `createRule` is true, makes the viewer's rule as below (that rule has no direction) and stores `confirmed`; without a rule it stores nothing, so the item is offered again for a later row. AI items are never part of the backfill: its preview leaves them out and an apply counts such a pair as `stale`.
 
@@ -1116,7 +1124,7 @@ The apply is always an explicit act over a previewed list, never automatic. It o
 **Stored** in `category_suggestions` with `user_id` = the viewer: one row per user, key and category, with the decision (`confirmed` | `dismissed`; since 1.4.1 `confirmed` is written only by a confirm with `createRule` true, `open` is never written: open suggestions are computed) and the confidence and `seen` at that moment. Migration 0006 merges duplicates (keeping the lowest id) and adds a unique index on (`user_id`, `counterparty_key`, `category_id`) for user rows. Merging a category moves the decisions along (on a clash the target's stays); deleting it (with or without a target, 0.9.2-7) deletes them. Errors never repeat a key or a counterparty, and none is logged.
 
 ### `GET /api/ai/status` (1.4)
-Whether the Home AI add-on is on and which provider makes the AI suggestions (Meer shows one line from it). Needs a signed-in user (`401` otherwise); **every** signed-in user may ask, whoever installed the add-on: it holds nothing personal.
+Whether the Home AI add-on is on and which provider makes the AI suggestions (Profiel en beheer shows one line from it). Needs a signed-in user (`401` otherwise); **every** signed-in user may ask, whoever installed the add-on: it holds nothing personal.
 ```json
 { "enabled": true, "provider": "gemini", "model": "gemini-2.5-flash", "leavesNetwork": true, "ready": true }
 ```
@@ -1313,13 +1321,223 @@ The type `receivables` ("Openstaande vorderingen", group `transacties`; push on 
 - **Push:** title "Nog € 65,00 open", body "Bij 3 personen · tik om te bekijken", `url` `/vorderingen`, tag `receivables`: the **total and the number of people only**, no person's name and no account or counterparty (at the generic lock-screen level the title is "Openstaande vorderingen" with the generic line). The count is the number of distinct people with an open share.
 - **E-mail:** subject "Nog € 65,00 open bij 3 personen", one row per open share ("Anna: € 20,00 · Restaurant De Gans, 2 december"), grouped under a heading row per account when more than one account is involved, with a button "Open Vorderingen" (`/vorderingen`) and the note that Saldo sends nothing to these people itself.
 
+## Savings and investments (2.0)
+
+`growth` and `wealth` read only. An amount for an account is the same here as `balance` in `GET /api/accounts`. All amounts are cents. `value` is what the account is worth today, `own` the owner's own money in it; `growth` is value minus own money earned over the period, `total` the same since the beginning (a gain that an account, or pieces that came from elsewhere, already had when they were added counts in `total` and in `all`, never in `6m` or `1y`). `period` is `6m`, `1y` or `all`, required (`400` "Kies 6 maanden, 1 jaar of alles."). `from` is the first day of the period, or the first day of the earliest account when that is later; `null` while there is nothing. `points` are `{"date", "value", "own"}`: `from`, then every 7 days counted back from today. A savings account of a bank has its bank balances only: no recognised transfers, growth 0.
+
+An amount without own money filled in counts as own money as a whole, so what was earned with it is missing. `unknown` says that of `growth`: such an amount was typed after the first day of the period (after the very first amount for an account that began later). `totalUnknown` says it of `total`: any such amount after the first one, and for an investment the first one too, as the fund may have earned something before (so also in `unknown` when `period` is `all`; the first amount of a savings account is own money). A savings account of a bank never has it filled in. An investment with positions is unknown for every period while one of them has no price linked, or an `oversold` day: from that day on its growth stands still, until the missing purchase is added. A growth of 0 is then not known, any other only partly.
+
+### `GET /api/accounts/{id}/growth?period=6m|1y|all`
+```json
+{"period": "6m", "from": "2026-05-18", "value": 108600, "own": 105000, "growth": 3600, "total": 3600,
+ "unknown": false, "totalUnknown": false, "today": "2026-11-18", "percentTenths": null,
+ "points": [{"date": "2026-05-18", "value": 100000, "own": 100000}],
+ "transfers": [{"date": "2026-11-02", "amount": 5000, "count": 1}], "pricesFrom": null}
+```
+`today` is the day the figures are of, in Brussels. `percentTenths` is `total` against the most own money that was ever in, in tenths of a percent; `null` for savings (and while no own money was in). `transfers` are the recognised ones per day (net, positive is into the account), all of them whatever the period. `pricesFrom` is the first closing price of an investment kept per ETF or share that began before it: until that day the points rest on the prices of its own purchases; else `null`. Such an account has no `transfers`. An account the viewer cannot see answers `404`; a current account `400` "Groei bestaat alleen voor sparen en beleggen.".
+
+### `GET /api/wealth?scope=&period=6m|1y|all`
+The viewer's savings and investment accounts together; `scope` is `alles` (default), `persoonlijk` or `gedeeld` (else `400` "Kies alles, persoonlijk of gedeeld.").
+```json
+{"period": "all", "from": "2026-01-01", "value": 223600, "own": 200000, "growth": 23600, "total": 23600,
+ "unknown": false, "totalUnknown": false, "points": [],
+ "investments": {"value": 120000, "growth": 20000, "total": 20000, "unknown": false, "totalUnknown": false, "percentTenths": 200},
+ "savings": {"value": 103600, "growth": 3600, "total": 3600, "unknown": false, "totalUnknown": false},
+ "accounts": [{"id": 3, "value": 103600, "total": 3600, "totalUnknown": false, "percentTenths": null}]}
+```
+`growth` is over the period everywhere, `total` since the beginning, and `percentTenths` belongs to `total` (`null` for savings). A sum is unknown when a part of it is. Without accounts in the scope: zeros, `from: null` and empty lists.
+
+### Positions
+The purchases and sales of an investment with `"tracking": "positions"`. A quantity is in **millionths of a piece** (2,5 pieces is `2500000`), a price in **hundredths of a cent** (€ 118,40 is `1184000`), an amount in cents. Everything but the typed fields is worked out on every read (`wealth.Holdings`).
+
+#### `GET /api/accounts/{id}/positions`
+```json
+{"prices": {"configured": true, "outcome": "ok", "newest": "2026-11-17", "since": "2025-12-01"},
+ "positions": [{"id": 1, "isin": "XS0000000009", "name": "Fonds Wereld", "exchange": "Euronext Amsterdam",
+   "quantity": 2500000, "price": 1184000, "priceDate": "2026-11-17", "closeDate": "2026-11-17", "value": 29600, "own": 25295, "growth": 4305, "percentTenths": 170,
+   "priced": true, "brokerQuantity": null, "oversold": null,
+   "trades": [{"id": 1, "kind": "buy", "date": "2026-02-02", "quantity": 2500000, "price": 1000000, "amount": 25000, "costs": 295, "origin": "typed"}]}]}
+```
+- `value`, `own`, `growth` and `percentTenths` are over the whole life of the position, whatever was sold: with `quantity` 0 it is sold, worth 0, and `growth` is what it earned. The positions add up to the account's `balance` and to `value`, `own` and `total` of its growth.
+- `price` is the last price known, of `priceDate` (`null` when there is none), only to show: **`value` is not always `quantity` × `price`**. Pieces entered at € 0 (a split) count from the first price of their day or later, so until then the position is worth what it was.
+- `closeDate` is the day of the newest **closing price** of this ETF or share, `null` without one; `priceDate` can be later, that of an own purchase or sale. So it tells how long there has been no new price.
+- `trades` are oldest first, on one day purchases before sales. `kind` is `buy` or `sell`, `amount` the quantity at the price without `costs`. `origin` is `typed`, `saxo` (came in by itself), `opening` (a "Beginstand": what was held before the first day Saxo tells about, see "Saxo") or `difference` (settled by the user, see below).
+- `priced` is `false`, and `isin`, `price` and `priceDate` `null`, while no price is linked; `exchange` is empty then. So it is with what comes from Saxo until its price is linked (`PUT /api/positions/{id}/price`), and `value` is then the own money of what is left. `brokerQuantity` is what Saxo counted at the last good fetch, and shows a difference when it is not `quantity`: `0` when it is no longer there, `null` for what was typed, after unlinking, and when Saxo's count could not be read. `quantity` can be below 0 when a purchase is missing; `value` is 0 then.
+- `oversold` is the first day on which more was sold than Saldo saw bought (pieces from another broker, say), else `null`. What the missing pieces cost is not known, so from that day on `growth` stays what it was the day before, and is not fully known.
+- `prices`: `configured` and `outcome` as `GET /api/prices/key`, of the viewer's own key; `newest` is the newest closing price of what is still held, `since` the first one of the account (both `null` without any).
+
+`404` for an account the viewer cannot see, `400` "Deze rekening houdt geen ETF's of aandelen bij." for another kind.
+
+#### `POST /api/accounts/{id}/trades`
+`{"isin": "XS0000000009", "kind": "buy", "date": "2026-02-02", "quantity": 2500000, "price": 1000000, "costs": 295}`, or `positionId` instead of `isin`. Answers `201` with the position. Needs `permission: edit`. `price` and `costs` must be there, also when 0 (€ 0 is right for free shares and the extra pieces of a split).
+
+An ISIN that is new on the account costs **two calls** to the price service (none for the first when it was looked up within the hour) and brings its closing prices of a year; its errors are those of "Prices" and nothing is saved then. It counts in the 20 requests per hour of the lookup; a purchase of what is already on the account does not. A known ISIN or a `positionId` costs none and needs no key. The calls come last: first who may write (`404`, `403`), then these `400`s:
+
+| Message | When |
+|---|---|
+| "Kies aankoop of verkoop." | another `kind` |
+| "Vul de prijs en de kosten in, ook als ze € 0 zijn." | one of them is missing |
+| "Kies vandaag of een dag in het verleden." | no date, a day after today, or one before 1970 |
+| "Vul in hoeveel stuks het zijn.", "Dit aantal is te groot." | 0 or less; more than 1.000.000.000 pieces |
+| "De prijs en de kosten kunnen niet negatief zijn.", "Deze prijs is te hoog." | below 0; more than € 10.000.000 per piece |
+| "Dit bedrag is te groot." | the amount or the costs above the balance limit |
+| "Op 3 maart had je er 5." | more sold than held on that day (with the year when it is not this one; "geen" for none). Checked over the whole position, purchases before sales on one day |
+
+A `positionId` that is not on the account is `404` "ETF of aandeel niet gevonden.".
+
+**On an account that is linked to Saxo** purchases and sales come in by themselves, so any body but the one below is `400` "Aankopen op deze rekening komen van Saxo.", before a call. After unlinking it is an account like any other, until Saxo is linked again.
+
+**To settle a difference** between `brokerQuantity` and `quantity`, exactly these four fields:
+`{"positionId": 1, "quantity": 12000000, "date": "2026-11-16", "amount": 0}`
+- `quantity` is the difference that was shown, `brokerQuantity` − `quantity`: below 0 when Saxo counts fewer. When it is another one by now: `409 conflict` "Het verschil met Saxo is intussen veranderd. Kijk het opnieuw na.", so an amount never lands on another number of pieces, and a double tap changes nothing.
+- `amount` is what was paid (or received, for fewer pieces) for all of them, in cents, costs included; 0 for a split or free pieces. The line gets `origin` `difference`, that amount and no costs.
+- **What was paid is never a price.** For pieces that came in with an amount, `price` is what a piece was worth on that day, as for a "Beginstand" (see `PUT /api/positions/{id}/price`), 0 when that is not known. What they had gained before that day counts in "Alles" only. With amount 0, and for fewer pieces, `price` is 0.
+- `400` "Er is nu geen verschil met Saxo om toe te voegen." without one or without a `brokerQuantity`, "Het bedrag kan niet negatief zijn.", and those of the table for the date and the bounds. Fewer pieces than there were on that day is refused as a sale ("Op 3 maart had je er 5."); later days are not checked, a difference is shown there. More pieces on a position with an `oversold` day are for that day or before it, else "Kies 4 mei of een vroegere dag: toen verkocht je meer dan Saldo had.".
+- No call, and no key needed.
+
+#### `PATCH` and `DELETE /api/trades/{id}`
+What `PATCH` takes depends on the `origin`, linked or not; it answers `200` with the position:
+
+| `origin` | Body | |
+|---|---|---|
+| `typed` | `kind`, `date`, `quantity`, `price` and `costs`, **all five** | the ISIN stays (delete the purchase and type it again). Refused as above, also when a later sale would then sell more than there was |
+| `saxo` | `{"costs": 295}` and nothing else | **what Saxo booked already holds its costs and the stock-exchange tax**: `costs` is only for what is not in it. A later fetch leaves it |
+| `opening`, `difference` | `{"amount": 160000}` and nothing else | what was paid or received for all its pieces. A "Beginstand" keeps its `price`, the value on that day; that of a difference is worked out again (0 when the amount becomes 0). What was typed stays when another price is linked |
+
+Another body is `400`: "Aankopen op deze rekening komen van Saxo." or "De gegevens kloppen niet.". Amounts have the bounds of the table above.
+
+`DELETE` answers `204`, for what was typed and for a `difference`, which is then shown again; the others are `400` "Aankopen op deze rekening komen van Saxo.". With its last purchase or sale a position that was typed goes too, and its closing prices. One from Saxo stays: the next fetch adds what is missing, or removes it.
+
+`404` "Aankoop of verkoop niet gevonden." for one the viewer cannot see. Neither costs a call.
+
+#### `PUT /api/positions/{id}/price`
+Links a price to an ETF or share from Saxo, which gives no ISIN: `{"isin": "XS0000000009"}`, or `{}` for the proposal of `GET /api/prices/lookup?position=`. Answers `200` with the position. Needs `permission: edit`. Costs **at most two calls**: the listing (none when it was looked up or proposed within the hour) and its closing prices of a year. From then on the nightly round follows it.
+- Another listing replaces the closing prices that were there, so a wrong choice is put right by linking again. The same one adds its prices to them and corrects them: those of more than a year ago stay. Two positions of an account may have the same ISIN. The name stays that of Saxo.
+- A "Beginstand", and a difference that brought pieces with an amount, is priced again from all closing prices stored then: the last one of its day or of the 10 days before it, else the first known price after it, of a closing price or of a purchase or sale. The `amount` of a "Beginstand" follows, unless that was typed; that of a difference stays.
+- Nothing is stored without a full answer; the errors are those of "Prices", with `503 unavailable` too when the year has no price at all. It counts in the 20 requests per hour of the lookup.
+- `404` "ETF of aandeel niet gevonden.", `403`, and `400` "De ISIN van deze ETF of dit aandeel typte je zelf. Verwijder de aankoop en typ ze opnieuw." for one that is not from Saxo: all before a call. `404` without a proposal, as the lookup.
+
+### Prices
+Closing prices come from EODHD (`server/internal/prices`), asked with a key **per user**: its terms forbid sharing one. The key is stored sealed with `internal/secrets`, never returned, logged or put in an error; the service takes it in the address, so no network error is passed on as it is. What goes out is the key and an ISIN, an exchange code or the ticker of an ETF or share from Saxo, never a quantity, an amount, a date of purchase or a name. A free key gives 20 calls a day, so every route says what it costs. Nothing here is shared between users: not the key, not its state, not what somebody looked up.
+
+These errors are the same on every route that asks the service; nothing is stored then:
+
+| Status and code | Message | When |
+|---|---|---|
+| `409 no_price_key` | "Vul eerst je sleutel voor koersen in bij Instellingen." | the viewer has no key, or `secret.key` was replaced and it cannot be opened |
+| `409 price_key_refused` | "De koersdienst weigert je sleutel." | the service refuses the key (`401`, or `403` on a search) |
+| `409 price_limit` | "Daglimiet van de koersdienst bereikt. Probeer het morgen opnieuw." | the daily limit of the key |
+| `503 unavailable` | "De koersdienst is nu niet bereikbaar. Probeer het later opnieuw." | no connection, more than 15 seconds, or an unusable answer |
+
+`503 unavailable` "Koersen zijn nog niet beschikbaar." when the server runs without the price service.
+
+**Nightly.** A job checks every 10 minutes (in demo mode too, on its invented prices: nothing is sent) and does, once it is past 04:00 (Brussels), one round per user with a key: **one call** per different ETF or share they still hold, however many of their accounts have it, the one with the oldest price first. It asks the last 7 days, or from the last stored closing price when that is older, at most a year back (also without any); a price the service corrected replaces the stored one, a day it leaves out stays. The closing price of today is never stored, here nor with a new ISIN: the exchange may still be open. A round without a connection is tried again after 30 minutes and then 1 hour, only for what has no answer yet, at most 3 tries a night (kept in the database, so restarts do not reset them). A refused key or the daily limit ends it until the next night; a new key starts afresh. An ETF that is new today has its prices already and waits for the next night. A round takes at most 2 minutes per user. The log gets one line per round with counts, without an ISIN, a code or a key.
+
+A `401` of the service is a refused key and ends the round. A `403` can be about one ETF that the plan of the key does not have: the round goes on, and that ETF is asked again the next night. Three calls in a row without an answer end the round as `offline`, so an outage does not use up the day.
+
+#### `GET`, `PUT` and `DELETE /api/prices/key`
+`GET` answers the state of the viewer's own key:
+```json
+{"configured": true, "outcome": "ok", "day": "2026-12-24"}
+```
+`outcome` is how the last nightly round went and `day` its night (between midnight and 04:00 still that of the day before):
+
+| `outcome` | The round |
+|---|---|
+| `ok` | reached the end and fetched prices, also when nothing newer came (a weekend, a holiday) or one ETF was refused or gave no answer: that one waits for the next night |
+| `key` | the service refused the key, or fetched nothing and refused at least one ETF |
+| `limit` | the daily limit was reached; what was fetched stays, the rest goes first the next night |
+| `offline` | no connection at the end; what was fetched stays |
+
+Both are `null` without a key, until the first round with this key, when the service knew none of the ETFs, and once there is nothing left to ask after a `limit` or `offline`. A night without anything to ask changes nothing else.
+
+`PUT` takes `{"key": "…"}` (spaces and line ends around it are dropped), checks it with **one call** (a search for a fixed, well-known ISIN, which must be in the answer; else `503`) and answers as `GET`. It counts in the 20 requests per hour of the lookup. `400 invalid` "Vul de sleutel van je EODHD-account in." for an empty key or more than 100 characters, without a call. A key that was not accepted is not stored and the one before it stays. Demo mode: `400 invalid` "Niet beschikbaar in de demo.".
+
+`DELETE` removes it: `204`, also when there was none. The prices already there stay. Demo mode: the same `400` as `PUT`, so the demo keeps the key it has.
+
+#### `GET /api/prices/lookup?isin=`
+What an ISIN is, shown before a purchase is saved:
+```json
+{"isin": "XS0000000009", "name": "Fonds Wereld", "exchange": "Euronext Amsterdam", "price": 1184000, "date": "2026-11-17"}
+```
+`price` is the last closing price in **hundredths of a cent** and `date` its day. `exchange` is a name to show ("Euronext Amsterdam", "Xetra", "Euronext Parijs", "Euronext Brussel", "Borsa Italiana"), or the service's abbreviation for any other. It is the listing in euro with exactly this ISIN and a price of at most 10 days old, the exchanges in that order. Costs **one call**; the answer, also "no listing", is remembered for the viewer for an hour and then costs none, until their key is replaced or removed. `400 invalid` "Dit is geen geldige ISIN. Kijk ze na op je overzicht." for a wrong shape or check digit (no call), `400 invalid` "Voor deze ISIN vond Saldo geen koers in euro. Hou deze belegging bij met de totale waarde." without such a listing; a new purchase answers this too when the service refuses the closing prices of that one ETF. Limit: 20 requests per user per hour, together with saving a key, linking a price and purchases that ask the service (`429 rate_limited`).
+
+#### `GET /api/prices/lookup?position=`
+The proposal for an ETF or share from Saxo, which gives a symbol such as `ABCD:xams` and no ISIN. Answers as the lookup of an ISIN, to show before it is accepted with `PUT /api/positions/{id}/price`. Costs **one call**, a search for the ticker, remembered as above. It is the listing with exactly that ticker on the exchange of the symbol (`xams`, `xpar`, `xetr`, `xbru` or `xmil`), in euro, with an ISIN and a price of at most 10 days old. `404` "Saldo vond zelf geen koers voor deze ETF of dit aandeel. Vul de ISIN in." when there is none, without a call for another exchange or no symbol. A position the viewer cannot see, or that is not from Saxo, is refused as by that `PUT`, before a call; `isin` and `position` together are `400` "De gegevens kloppen niet.". The same limit.
+
+### Saxo
+The user signs in at the broker Saxo once and Saldo keeps that session alive (`server/internal/saxo`), with the user's **own app** at Saxo: a live app that can only read. One link per user. The app's key and secret and the session are stored sealed with `internal/secrets`, never returned, logged or put in an error; only the address of Saxo's sign-in page, which `login` gives to the user's own browser, holds the key. Saldo only reads at Saxo: it has no call of Saxo's order service, and a test guards that. The hosts it asks are `https://live.logonvalidation.net` to sign in, `https://gateway.saxobank.com` for what was bought and sold and, only to say what is wrong with a key, `https://sim.logonvalidation.net`.
+
+**The address to return to** is the web page `<public_url>/instellingen/saxo/terug?code=…&state=…`, for the same reason as with the bank (see "Bank link"); the page calls `POST /api/broker/saxo/callback`. The user registers that address with their app at Saxo.
+
+**Staying signed in.** A session lasts about an hour and every renewal replaces it. Saldo renews each session every 10 minutes (sooner when Saxo gives it less than 20 minutes), and at once after a start, apart from the nightly jobs and for all users at the same time. There is one renewal at a time per link, and never one next to a sign-in or an unlinking; the new session is stored before it is used, and stopping Saldo waits for that. Without an answer (no connection, `429`, a server error, anything that is not Saxo's JSON) it tries again every minute until the session is past its time. A no of Saxo (`400`, `401` or `403` with its JSON error) ends the session at once. Either way the state becomes `ended`: the key stays, and the user signs in again.
+
+**What comes in by itself.** Right after a sign-in, and outside demo mode once a night, Saldo reads the user's open positions and Saxo's report of trades and puts them on an investment account "Saxo" with `"tracking": "positions"`, which the first good fetch makes. All of a fetch is stored, or nothing.
+- **The night** is as that of the bank and the prices: a job checks every 10 minutes and fetches once it is past 04:00 (Brussels), at most 3 times a night without an answer, 30 minutes and an hour apart. A fetch after a sign-in counts as that of the night. There is one fetch at a time per user; one for a link that was removed, or got another key, in the meantime is dropped.
+- **How far back:** the first time a year at a time, at most 30, until two years in a row are empty that began before the oldest thing still held. Later from 7 days before the last good fetch: within those days a trade follows what Saxo changes or cancels (typed `costs` stay). A trade that is missing from the report while Saxo still counts its pieces stays.
+- **Purchases and sales only,** of shares, ETFs, ETCs, ETNs and funds, for the amount **booked in euro**, costs and tax included; `price` is that amount per piece and `costs` is 0, until the user adds what is not in it. Anything else (an option, a transfer of pieces, a row without an amount in euro, a sale for € 0 without a purchase of the same on that day, such as a merger) changes nothing, and its name goes into `skipped`.
+- **"Beginstand"** (`origin` `opening`), only at the first fetch and only when it is sure that Saxo's report does not go back far enough: something held was bought before it begins, or its first trade is a sale. Not with signs of a split since: a row for € 0, or pieces open from the days of the report that are more than it has bought, or fewer than it has bought less sold. Those pieces show as a difference. A "Beginstand" is priced at the first known price after it, or 0.
+- **The report is made once a day.** A purchase of the last 3 days that is not in it yet is left out of `brokerQuantity` too; a sale that is not in it yet shows as a difference until it is.
+- **Another user of Saxo** on the same link is not noticed: what was held stays and is 0 at Saxo. To change user, delete the account "Saxo" (`DELETE /api/accounts/{id}`, which removes the link as well) and start again.
+- **A difference** between `quantity` and `brokerQuantity` (a split, a transfer, a purchase in another currency) is shown and never settled by Saldo itself: the user does, with `POST /api/accounts/{id}/trades`. That line stays, whatever comes in later.
+- What was typed on that account while there was no link is replaced by the next good fetch, after a yes at `login`. While it is linked nothing can be typed on it.
+
+These errors are the same on every route:
+
+| Status and code | Message | When |
+|---|---|---|
+| `503 unavailable` | "Saxo is nu niet bereikbaar. Probeer het later opnieuw." | no connection, too slow (15 seconds, 8 for a session), an unusable answer, or Saldo is stopping |
+| `503 unavailable` | "Vul eerst het publieke adres (public_url) in bij de add-on." | `PUT` and `login` without `public_url` |
+| `503 unavailable` | "De koppeling met Saxo is nog niet beschikbaar." | the server runs without it |
+| `400 invalid` | "Niet beschikbaar in de demo." | `PUT` and `DELETE` in demo mode, which has a key of its own |
+
+#### `GET`, `PUT` and `DELETE /api/broker/saxo`
+`GET` answers the viewer's own link:
+```json
+{"state": "on", "accountId": 9, "sessionUntil": "2026-12-27T11:00:00+01:00", "lastFetch": "2026-12-27T04:00:12+01:00", "fetching": false,
+ "fetchError": null, "skipped": ["Fonds Wereld (TransferIn)"], "redirectUrl": "https://…/instellingen/saxo/terug"}
+```
+
+| `state` | The link |
+|---|---|
+| `null` | no key: never linked, unlinked, or `secret.key` was replaced and the key cannot be opened |
+| `new` | a key, not signed in with it yet |
+| `on` | signed in; `sessionUntil` is when the session would end without a renewal |
+| `ended` | sign in again |
+
+`sessionUntil` is `null` unless `on`. `accountId` is the account of the link, `null` until there is one; it stays after unlinking, as do `lastFetch` and `skipped`.
+- `lastFetch` is the last good fetch, `null` before the first. `fetching` is `true` while one is under way; ask again until it is `false`.
+- `fetchError` is `offline` when the last fetch got no usable answer (the account is as it was, and `lastFetch` that of the one before), else `null`; always `null` unless `on`. A session that ended is no error here: the state says so.
+- `skipped` names what Saldo left out, each name once, at most 50, with Saxo's word for another kind of row; `[]` without any. It only grows, until the account is deleted.
+- `redirectUrl` is `null` without `public_url`.
+
+`PUT` takes `{"key": "…", "secret": "…"}`, the App Key and App Secret (spaces and line ends around them are dropped), asks Saxo whether it knows that key with this address to return to, and answers as `GET` with state `new`. A saved key replaces the one before **and its session**; the account stays. After any refusal nothing is stored and the link that was there goes on. The secret cannot be checked here: a wrong one shows in the callback. It can ask both hosts, one after the other, so the answer can take up to about 30 seconds; a browser that leaves while Saxo is asked has saved nothing. Limit: 10 per user per hour. Each of these is `400 invalid`:
+
+| Message | When |
+|---|---|
+| "Vul de App Key en het App Secret van je Saxo-app in." | one is empty, longer than 100 characters, or holds anything but the printable characters of ASCII (so no space, accent or typographic dash); Saxo is not asked |
+| "Dit is de sleutel van je testapp. Neem de App Key en het App Secret van je Live-app." | only Saxo's test environment knows the key |
+| "Saxo kent deze sleutel niet. Kopieer de App Key van je Live-app opnieuw." | neither knows it, or the test environment gives no answer |
+| "Bij je app staat een ander terugkeeradres. Zet daar precies dit adres: <redirectUrl>" | the app has another address registered |
+
+`DELETE` unlinks: it wipes the key, the secret and the session and keeps the account with its purchases and sales (their `brokerQuantity` becomes `null`); `204`, also when there was no link. A renewal under way ends first, so this can take some seconds; it is done, and in the audit log, also when the browser does not wait for it. A sign-in that was under way no longer works. Audit event `broker_link_removed`.
+
+#### `POST /api/broker/saxo/login`
+No body, or `{"replaceTyped": true}`. Answers `200 {"url": "https://…"}`, Saxo's sign-in page, with a random `state` that is kept as that of a bank link: for this viewer only, once, within 15 minutes, gone after a restart. In demo mode it is the page to return to itself, with `code=demo`: nothing leaves, and the purchases are invented. `400 invalid` "Vul eerst de App Key en het App Secret van je Saxo-app in bij Instellingen." without a key. Limit: 10 per user per hour.
+
+When the user typed purchases or sales on the account while there was no link, the first good fetch replaces them. So without `replaceTyped` the answer is `409 typed_trades` "Op deze rekening staan 3 aankopen die je zelf intikte. Saxo vervangt ze." ("staat 1 aankoop" for one; sales count too). Nothing is removed by the yes itself, nor by a fetch that fails; until a good one, every new `login` asks again.
+
+#### `POST /api/broker/saxo/callback`
+Body `{"code": "…", "state": "…"}`. Answers as `GET`, with state `on`, and starts a fetch (`fetching` is `true`), which goes on when the browser leaves. Two sign-ins at once both work; the last one stays. An unknown, used, expired or someone else's state, no code, or a link that was removed in the meantime: `400 invalid` "Deze aanmelding is verlopen of ongeldig. Begin opnieuw." (posting the same code twice too, and the link stays `on`). When Saxo refuses the code or the secret: `400 invalid` "Saxo aanvaardt deze aanmelding niet. Kijk het App Secret van je app na en begin opnieuw."; a session that was there stays. A state is spent by any attempt.
+
 ## Export (1.0-1)
 
 ### `GET /api/export?format=csv|json[&parts=accounts,transactions,categories,rules,recurring,planned,budgets,receivables]`
 Your own data as a download (Instellingen, Gegevens links to it; no body, no upload). `format` is required; `parts` is a comma-separated subset of the eight names (all when absent). Anything else answers `400 invalid` in Dutch ("Kies het formaat: csv of json." or "Kies onderdelen uit: …"), before anything is read or logged.
 
 **Scope.** The viewer's own accounts (members of a shared account included) and what derives from them, nothing else. Every part is read through the store method behind its list endpoint, so the rows have the API's shapes (amounts in cents, IBANs masked as everywhere, the viewer's own transfer flags and counts) and nothing is scoped a second time:
-- `accounts`: as `GET /api/accounts`. It also brings `balances`: the saldo history of the manual accounts, one row per point (`accountId`, `date`, `balance`, `origin`) as `GET /api/accounts/{id}/balances` (a bank account's balance comes from its bank).
+- `accounts`: as `GET /api/accounts`. It also brings `balances`: the saldo history of the manual accounts, one row per point (`accountId`, `date`, `balance`, `origin`, `ownIn`) as `GET /api/accounts/{id}/balances` (a bank account's balance comes from its bank). `ownIn` (2.0) is the own money put in since the previous point, `null` when unknown.
+  - 2.0: also `positions` and `trades`, of the investments kept per ETF or share, as `GET /api/accounts/{id}/positions`. `positions` has one row per ETF or share, those sold completely (`quantity` 0) included: `accountId` and the fields of that route without the nested `trades`. `trades` has one row per purchase or sale: `accountId`, `positionId`, `name` (of the ETF or share), then `id`, `kind`, `date`, `quantity`, `price`, `amount`, `costs`, `origin`. The units are those of the API, whole numbers in both formats: a `quantity` in **millionths of a piece** (2,5 pieces is `2500000`), a `price` in **hundredths of a cent** (€ 118,40 is `1184000`), every amount (`value`, `own`, `growth`, `amount`, `costs`) in cents. The history of closing prices is not exported, only the last known price per position (`price`, with its date in `priceDate`).
 - `transactions`: every row of the viewer's accounts, pending and booked, with `splits` (the list endpoint, read page by page).
 - `categories`: the shared tree with `archived` and the viewer's own `count`.
 - `rules`: the viewer's rules and those of their accounts, as `GET /api/rules`.
@@ -1327,11 +1545,11 @@ Your own data as a download (Instellingen, Gegevens links to it; no body, no upl
 - `budgets` (1.1): ordinary `budgets` and monthly `budgetExtras` of the viewer's current accounts; extras include past and archived/paused records. Ordinary rows retain their list endpoint's active-category filtering.
 - `receivables` (1.1): three arrays. `receivablePeople`: the people of every account the viewer holds, as `GET /api/accounts/{id}/receivable-people` (phone and e-mail included, they are the viewer's own entries; learned sender IBANs only masked, never in full). `receivables`: every receivable of the viewer's accounts (`state=all`) with its derived figures and nested `shares` (with their `links`), as `GET /api/receivables`. `receivableLinks`: one flat row per repayment link (`id`, `receivableId`, `anchorTransactionId`, `accountId`, `shareId`, `personId`, `person`, `transactionId` of the incoming row, `bookingDate`, `counterparty`, `amount`, `source`).
 
-**JSON** (`application/json`, `Content-Disposition: attachment; filename="saldo-export-YYYY-MM-DD.json"`): one object with `exportedAt` (RFC 3339, UTC) and one array per chosen output: `accounts`, `balances`, `transactions`, `categories`, `rules`, `recurring`, `planned`, `budgets`, `budgetExtras`, `receivablePeople`, `receivables`, `receivableLinks`. An array without rows is `[]`.
+**JSON** (`application/json`, `Content-Disposition: attachment; filename="saldo-export-YYYY-MM-DD.json"`): one object with `exportedAt` (RFC 3339, UTC) and one array per chosen output: `accounts`, `balances`, `positions`, `trades`, `transactions`, `categories`, `rules`, `recurring`, `planned`, `budgets`, `budgetExtras`, `receivablePeople`, `receivables`, `receivableLinks`. An array without rows is `[]`.
 
-**CSV** (`application/zip`, `filename="saldo-export-YYYY-MM-DD.zip"`): one file per array (`accounts.csv`, `balances.csv`, `transactions.csv`, …), `;` as delimiter, CRLF line ends, UTF-8 with a byte order mark (a Belgian Excel opens it correctly). The first row is always the header, the JSON keys in the API's order, so an empty part is a header-only file. A nested value (`splits`, `category`, `members`, `senders`, `shares`, …) is one cell of JSON and `null` an empty cell. **New in 1.1:** `transactions.csv` gained two columns at the end, `receivable` (`{"owed", "ownExpense", "outstanding"}` on an anchor) and `repayment` (`{"linked", "people"}` on a linked incoming row), both empty on every other row; a spreadsheet or macro that reads the columns by position keeps working, one that expects the last column to be `contribution` does not. A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so Excel never runs it as a formula; numbers (a negative amount in cents) are left alone.
+**CSV** (`application/zip`, `filename="saldo-export-YYYY-MM-DD.zip"`): one file per array (`accounts.csv`, `balances.csv`, `positions.csv`, `trades.csv`, `transactions.csv`, …), `;` as delimiter, CRLF line ends, UTF-8 with a byte order mark (a Belgian Excel opens it correctly). The first row is always the header, the JSON keys in the API's order, so an empty part is a header-only file. A nested value (`splits`, `category`, `members`, `senders`, `shares`, …) is one cell of JSON and `null` an empty cell. **New in 1.1:** `transactions.csv` gained two columns at the end, `receivable` (`{"owed", "ownExpense", "outstanding"}` on an anchor) and `repayment` (`{"linked", "people"}` on a linked incoming row), both empty on every other row; a spreadsheet or macro that reads the columns by position keeps working, one that expects the last column to be `contribution` does not. A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so Excel never runs it as a formula; numbers (a negative amount in cents) are left alone.
 
-**Not exported:** `category_notices` (transient: 60 days, names only), sign-in data and the audit log, devices, push subscriptions, secrets (the Enable Banking key, `secret.key`) and raw import rows.
+**Not exported:** `category_notices` (transient: 60 days, names only), sign-in data and the audit log, devices, push subscriptions, secrets (the Enable Banking key, the price key, the Saxo key, secret and session, `secret.key`), raw import rows and the history of closing prices (only the last known price per position, with its date, is in `positions`).
 
 Both formats answer with `Cache-Control: no-store`. The audit event `data_exported` carries `format=csv parts=accounts,transactions` (the parts exported, in output order) and nothing else. Covered by the privacy suite (`TestExportIsPerViewer`).
 

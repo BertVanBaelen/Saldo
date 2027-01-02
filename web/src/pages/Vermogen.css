@@ -1,0 +1,39 @@
+/* Vermogen: the hero of Start, the growth card of Rekening and the rows of Rekeningen; here only what differs.
+   Design boards: Main (phone), Desktop-Vermogen (design/project/sparen-en-beleggen). */
+
+.vm-body, .vm-cols, .vm-accounts { display: flex; flex-direction: column; gap: 14px; }
+.vm-add { border: none; background: var(--soft); color: var(--greenText); }
+
+.vm-hero-total { display: flex; flex-direction: column; gap: 14px; }
+/* Up to € 999.999,99 on one line, also on a phone of 320 px. */
+.vm-hero .hero-amount { font-size: min(46px, 10.9vw); }
+
+.vm-growth { --acc: var(--green); }
+/* One to three figures; a large amount takes the next line instead of leaving its box. */
+.vm-stats { display: flex; flex-wrap: wrap; }
+.vm-stats .rkd-stat { flex: 1 1 0; min-width: max-content; padding: 8px; }
+.vm-stats .rkd-stat-value { font-size: 12px; }
+
+.vm-group-value { margin-left: auto; font-size: 13px; color: var(--muted); }
+.vm-row { text-decoration: none; }
+/* The name beside the amount, and where it comes from beside its growth; what is on the right takes a line of its own when there is no room. */
+.vm-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.vm-row-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.vm-row .rk-chev { margin-left: -4px; }
+.vm-row .rk-row-name { min-width: 0; overflow-wrap: anywhere; }
+.vm-row .rk-row-amount { margin-left: auto; }
+.vm-gain { margin-left: auto; font-size: 12px; font-weight: 500; text-align: right; }
+
+@media (min-width: 1024px) {
+  .vm-body { gap: 18px; }
+  .vm-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; gap: 28px; }
+  .vm-hero .hero-amount { font-size: 50px; }
+  .vm-hero .hero-tiles { gap: 12px; }
+  .vm-hero .hero-tile { padding: 14px 16px; }
+  .vm-hero .hero-tile-amount { font-size: 20px; }
+  .vm-cols { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 18px; align-items: start; }
+  .vm-accounts { gap: 18px; }
+  .vm-growth .gc-plot-in { height: 260px; }
+  .vm-stats .rkd-stat { padding: 10px 12px; }
+  .vm-stats .rkd-stat-value { font-size: 14px; }
+}

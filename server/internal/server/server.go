@@ -19,8 +19,10 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
 	"github.com/BertVanBaelen/Saldo/server/internal/mail"
 	"github.com/BertVanBaelen/Saldo/server/internal/notify"
+	"github.com/BertVanBaelen/Saldo/server/internal/prices"
 	"github.com/BertVanBaelen/Saldo/server/internal/push"
 	"github.com/BertVanBaelen/Saldo/server/internal/ratelimit"
+	"github.com/BertVanBaelen/Saldo/server/internal/saxo"
 	"github.com/BertVanBaelen/Saldo/server/internal/till"
 )
 
@@ -58,6 +60,12 @@ type Options struct {
 	// Bank links bank accounts (docs/api.md, "Bank link"); nil answers 503
 	// on those routes.
 	Bank *banklink.Service
+	// Prices asks closing prices with each user's own key (2.0, docs/api.md,
+	// "Prices"); nil answers 503 on those routes.
+	Prices *prices.Service
+	// Broker signs users in at Saxo with their own app (2.0, docs/api.md, "Saxo");
+	// nil answers 503 on those routes.
+	Broker *saxo.Service
 	// Mailer sends the sign-in mails; nil means mail is not configured and
 	// the endpoints that need it answer 503.
 	Mailer mail.Sender
@@ -210,6 +218,22 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/category-notices/{id}/read", s.postCategoryNoticeRead)
 	m.HandleFunc("GET /api/accounts/{id}/balances", s.listBalances)
 	m.HandleFunc("GET /api/accounts/{id}/transfers", s.listIncomingTransfers)
+	m.HandleFunc("GET /api/accounts/{id}/growth", s.getGrowth)
+	m.HandleFunc("GET /api/wealth", s.getWealth)
+	m.HandleFunc("GET /api/accounts/{id}/positions", s.getPositions)
+	m.HandleFunc("POST /api/accounts/{id}/trades", s.postTrade)
+	m.HandleFunc("PATCH /api/trades/{id}", s.patchTrade)
+	m.HandleFunc("DELETE /api/trades/{id}", s.deleteTrade)
+	m.HandleFunc("PUT /api/positions/{id}/price", s.putPositionPrice)
+	m.HandleFunc("GET /api/prices/key", s.getPriceKey)
+	m.HandleFunc("PUT /api/prices/key", s.putPriceKey)
+	m.HandleFunc("DELETE /api/prices/key", s.deletePriceKey)
+	m.HandleFunc("GET /api/prices/lookup", s.getPriceLookup)
+	m.HandleFunc("GET /api/broker/saxo", s.getBroker)
+	m.HandleFunc("PUT /api/broker/saxo", s.putBroker)
+	m.HandleFunc("DELETE /api/broker/saxo", s.deleteBroker)
+	m.HandleFunc("POST /api/broker/saxo/login", s.postBrokerLogin)
+	m.HandleFunc("POST /api/broker/saxo/callback", s.postBrokerCallback)
 	m.HandleFunc("GET /api/transactions", s.listTransactions)
 	m.HandleFunc("GET /api/export", s.getExport)
 	m.HandleFunc("GET /api/reports/months", s.getReportMonths)

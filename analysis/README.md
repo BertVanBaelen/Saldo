@@ -21,6 +21,7 @@ On 8 Dec 2026 the user assigned receivables, Throw Deck and one-month budget ext
 | User, roles and visibility | [concepts/user-and-visibility.md](concepts/user-and-visibility.md) | 2, 4.8 |
 | Sign-in, trusted devices and security | [concepts/authentication.md](concepts/authentication.md) | 7 |
 | Account (current, savings, manual) | [concepts/account.md](concepts/account.md) | 3, 6.3 |
+| Investment, own money and growth | [concepts/investment.md](concepts/investment.md) | 3 |
 | Scope switch, independent accounts and sums | [concepts/scope.md](concepts/scope.md) | 4.4, 4.5, 5.3 |
 | Shared account membership | [concepts/shared-account.md](concepts/shared-account.md) | 4.3, 4.8, 6.3 |
 | Bank connection, consent and sync | [concepts/bank-connection.md](concepts/bank-connection.md) | 4.1, 6 |

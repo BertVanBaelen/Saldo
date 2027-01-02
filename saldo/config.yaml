@@ -2,7 +2,7 @@
 # installs: the release workflow publishes ghcr.io/<owner>/saldo:<version>
 # for it once CI passes on main (see .github/workflows/release.yml).
 name: Saldo
-version: "1.4.4"
+version: "2.0.0"
 slug: saldo
 description: Weet vandaag hoe je maand eindigt. Je eigen budget- en planningsapp, op je eigen Home Assistant.
 url: https://github.com/BertVanBaelen/Saldo
@@ -29,6 +29,11 @@ environment:
 # never copied mid-write. The encryption key lives in /data too: backups must
 # be encrypted (analysis 7).
 backup: cold
+
+# Seconds to stop in (Home Assistant's own is 10): open requests get 10, and a Saxo
+# session that is being renewed has to be stored, and wiped again for a user who
+# unlinks at that moment: at most 18 more.
+timeout: 30
 
 options:
   log_level: info

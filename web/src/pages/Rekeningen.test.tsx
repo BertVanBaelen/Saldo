@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNTS, asMember, GEDEELD, NEW_MANUAL, renderAt, SPAAR, stubApi, ZICHT } from '../test/helpers';
+import { ACCOUNTS, asMember, ETFS, GEDEELD, NEW_MANUAL, PRICE_KEY, renderAt, SPAAR, stubApi, ZICHT } from '../test/helpers';
 import { patchOf, values } from './Rekeningen';
 import { looksLikeIban } from './AddAccount';
 
@@ -49,6 +49,94 @@ describe('Rekeningen · add an account', () => {
     await waitFor(() => expect(api.createAccount).toHaveBeenCalledWith(expect.objectContaining({ name: 'Contant', type: 'current', buffer: 25000, balance: undefined })));
   });
 
+  it('adds an investment by its total value: what it is worth and what you put in, without a buffer', async () => {
+    const api = stubApi();
+    renderAt('/rekeningen');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Rekening toevoegen' }))[0]);
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('button', { name: /Handmatige rekening/ }));
+    fireEvent.change(await within(sheet).findByLabelText('Naam'), { target: { value: 'Pensioenfonds' } });
+    // The arrows go through the three kinds.
+    fireEvent.keyDown(within(sheet).getByRole('radio', { name: /Spaarrekening/ }), { key: 'ArrowDown' });
+    expect(within(sheet).getByRole('radio', { name: /Belegging/ }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Totale waarde' }));
+    expect(within(sheet).queryByLabelText('Saldo vandaag')).toBeNull();
+    expect(within(sheet).queryByLabelText('Minimumbuffer')).toBeNull();
+
+    // The server refuses own money without a value.
+    fireEvent.change(within(sheet).getByLabelText('Zelf ingelegd'), { target: { value: '1.000' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Toevoegen' }));
+    expect(within(sheet).getByText('Vul ook de waarde van vandaag in.')).toBeTruthy();
+    expect(api.createAccount).not.toHaveBeenCalled();
+
+    fireEvent.change(within(sheet).getByLabelText('Waarde vandaag'), { target: { value: '1.200,50' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Toevoegen' }));
+    await waitFor(() =>
+      expect(api.createAccount).toHaveBeenCalledWith({ name: 'Pensioenfonds', type: 'investment', tracking: 'total', colour: 'blue', buffer: 0, iban: undefined, balance: 120050, ownIn: 100000 }),
+    );
+  });
+
+  it('never sends own money for another kind, also after it was typed for an investment', async () => {
+    const api = stubApi();
+    renderAt('/rekeningen');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Rekening toevoegen' }))[0]);
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('button', { name: /Handmatige rekening/ }));
+    fireEvent.change(await within(sheet).findByLabelText('Naam'), { target: { value: 'Pot' } });
+    fireEvent.click(within(sheet).getByRole('radio', { name: /Belegging/ }));
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Totale waarde' }));
+    fireEvent.change(within(sheet).getByLabelText('Zelf ingelegd'), { target: { value: '1.000' } });
+    fireEvent.click(within(sheet).getByRole('radio', { name: /Spaarrekening/ }));
+    expect(within(sheet).queryByLabelText('Zelf ingelegd')).toBeNull();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Toevoegen' }));
+    await waitFor(() => expect(api.createAccount).toHaveBeenCalledTimes(1));
+    const body = api.createAccount.mock.calls[0][0];
+    expect(body.type).toBe('savings');
+    expect(body.ownIn).toBeUndefined();
+    expect(body.tracking).toBeUndefined();
+  });
+
+  it('adds an investment per ETF or share without an amount: its value follows from the purchases', async () => {
+    const api = stubApi({ priceKey: PRICE_KEY });
+    renderAt('/rekeningen');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Rekening toevoegen' }))[0]);
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('button', { name: /Handmatige rekening/ }));
+    fireEvent.change(await within(sheet).findByLabelText('Naam'), { target: { value: 'Effectenrekening' } });
+    fireEvent.click(within(sheet).getByRole('radio', { name: /Belegging/ }));
+    // Amounts typed for the other way are not sent along; the server refuses them.
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Totale waarde' }));
+    fireEvent.change(within(sheet).getByLabelText('Waarde vandaag'), { target: { value: 'geen bedrag' } });
+    fireEvent.change(within(sheet).getByLabelText('Zelf ingelegd'), { target: { value: '1.000' } });
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Per ETF of aandeel' }));
+    expect(await within(sheet).findByText('Je vult je aankopen in. Saldo haalt elke nacht de slotkoers op en rekent je winst uit.')).toBeTruthy();
+    expect(within(sheet).queryByLabelText('Waarde vandaag')).toBeNull();
+    expect(within(sheet).queryByLabelText('Zelf ingelegd')).toBeNull();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Toevoegen' }));
+    await waitFor(() =>
+      expect(api.createAccount).toHaveBeenCalledWith({ name: 'Effectenrekening', type: 'investment', tracking: 'positions', colour: 'blue', buffer: 0, iban: undefined, balance: undefined, ownIn: undefined }),
+    );
+  });
+
+  it('says that a key is needed per ETF or share, with the way to it; by total value goes without', async () => {
+    const api = stubApi();
+    renderAt('/rekeningen');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Rekening toevoegen' }))[0]);
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('button', { name: /Handmatige rekening/ }));
+    await within(sheet).findByLabelText('Naam');
+    // Nobody else needs to know about the key.
+    expect(api.priceKey).not.toHaveBeenCalled();
+    const add = () => within(sheet).getByRole('button', { name: 'Toevoegen' }) as HTMLButtonElement;
+    fireEvent.click(within(sheet).getByRole('radio', { name: /Belegging/ }));
+    expect(await within(sheet).findByText(/Hiervoor heb je een gratis sleutel voor koersen nodig\./)).toBeTruthy();
+    expect(within(sheet).getByRole('link', { name: 'Naar Koersen in Instellingen' }).getAttribute('href')).toBe('/instellingen/koersen');
+    expect(add().disabled).toBe(true);
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Totale waarde' }));
+    expect(within(sheet).queryByRole('link', { name: 'Naar Koersen in Instellingen' })).toBeNull();
+    expect(add().disabled).toBe(false);
+  });
+
   it('picks the colour with the arrow keys', async () => {
     const api = stubApi();
     renderAt('/rekeningen');
@@ -66,6 +154,14 @@ describe('Rekeningen · add an account', () => {
     expect(within(sheet).getByRole('radio', { name: 'Violet' }).getAttribute('tabindex')).toBe('0');
     fireEvent.click(within(sheet).getByRole('button', { name: 'Toevoegen' }));
     await waitFor(() => expect(api.createAccount).toHaveBeenCalledWith(expect.objectContaining({ name: 'Pot', colour: 'violet' })));
+  });
+
+  it('leads to the link with Saxo as a third way', async () => {
+    stubApi();
+    renderAt('/rekeningen');
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Rekening toevoegen' }))[0]);
+    const choice = within(await screen.findByRole('dialog', { name: 'Rekening toevoegen' })).getByRole('link', { name: /^Saxo koppelen/ });
+    expect([choice.textContent, choice.getAttribute('href')]).toEqual(['Saxo koppelenJe aankopen en verkopen bij Saxo komen vanzelf binnen.', '/instellingen/saxo']);
   });
 
   it('offers both ways in the empty state of a user without accounts ([])', async () => {
@@ -96,10 +192,44 @@ describe('Rekeningen · add an account', () => {
     expect(within(sheet).getByRole('link', { name: /Details en saldo bijwerken/ }).getAttribute('href')).toBe('/rekeningen/2');
   });
 
+  it('leads to the positions of an investment per ETF, which has no balance to type', async () => {
+    stubApi({ accounts: [ETFS] });
+    renderAt('/rekeningen');
+    fireEvent.click((await screen.findByText('Effectenrekening', { selector: '.rk-row-name' })).closest('button')!);
+    expect(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Details en posities' }).getAttribute('href')).toBe('/rekeningen/8');
+  });
+
   it('shows a manual account without a balance as not updated yet', async () => {
     stubApi({ accounts: [...ACCOUNTS, NEW_MANUAL] });
     renderAt('/rekeningen');
     expect(await screen.findByText('Handmatig · bijgewerkt nog niet', { selector: '.rk-row-sub' })).toBeTruthy();
+  });
+});
+
+describe('Rekeningen · /rekeningen?toevoegen=handmatig', () => {
+  const address = () => screen.getByTestId('location').textContent;
+
+  it('opens the form of a manual account, and cleans the address when it closes', async () => {
+    stubApi();
+    renderAt('/rekeningen?toevoegen=handmatig');
+    const sheet = await screen.findByRole('dialog', { name: 'Handmatige rekening' });
+    expect(within(sheet).getByLabelText('Naam')).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Sluiten' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(address()).toBe('/rekeningen'));
+  });
+
+  it('cleans the address when the account was made', async () => {
+    const api = stubApi();
+    renderAt('/rekeningen?toevoegen=handmatig');
+    const sheet = await screen.findByRole('dialog', { name: 'Handmatige rekening' });
+    fireEvent.change(within(sheet).getByLabelText('Naam'), { target: { value: 'Vakantiepot' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Toevoegen' }));
+    expect(await screen.findByText('Vakantiepot', { selector: '.rk-row-name' })).toBeTruthy();
+    // The form waited for the list: its colour is one that is not in use yet.
+    expect(api.createAccount).toHaveBeenCalledWith(expect.objectContaining({ colour: 'blue' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(address()).toBe('/rekeningen'));
   });
 });
 

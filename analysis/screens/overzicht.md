@@ -12,7 +12,7 @@ Analysis: 12 (screen 4), 4.4 · Design: Telefoon-Overzicht, Desktop-Overzicht ·
 From Telefoon-Overzicht and Desktop-Overzicht. Mockup: `js/screens/overzicht.js`, `css/screens/overzicht.css`.
 
 ### Layout
-- **Phone** (top to bottom): header "Overzicht" + avatar (→ Meer); scope switch; **period picker**; chart card; three summary tiles; "Per categorie" list.
+- **Phone** (top to bottom): header "Overzicht" + avatar (→ Profiel en beheer); scope switch; **period picker**; chart card; three summary tiles; "Per categorie" list.
 - **Desktop**: header row = title with subtitle "Al mijn rekeningen · mei – oktober 2026", scope switch (text only, no icons), period picker (buttons min 92 px). Below a 2-column grid 1.2fr / 1fr, gap 20: left the chart card (padding 20) + summary tiles, right the category card.
 
 ### Components
@@ -46,7 +46,7 @@ From Telefoon-Overzicht and Desktop-Overzicht. Mockup: `js/screens/overzicht.js`
 - **Bar sizes** by column count: > 8 `xs`, > 4 `s`, > 2 `m`, else `l` (phone / desktop widths in `overzicht.css`).
 - **Totals head**: several accounts "{Alle rekeningen | Persoonlijke rekeningen | Gedeelde rekeningen} samen · ter info"; one account its dot and name.
 - **Per rekening** (several accounts): one button per account with In / Uit / Gespaard ("–" for 0), aria label "Zichtrekening: in …, uit …, gespaard …. Bekijk de details."; a tap opens that account's sheet (0.8-0c; in 0.7 it filtered at once). Footnote: "Overschrijvingen tussen je eigen rekeningen (€ 450,00) tellen per rekening mee, maar niet in het totaal samen."
-- **Account filter**: chip "Alle rekeningen ▾" (or the account with its dot); desktop popover, phone bottom sheet "Rekening" with "Alle rekeningen" and each current account of the scope; note "Spaarrekeningen staan er niet bij: wat je erheen overschrijft, telt als gespaard."
+- **Account filter**: chip "Alle rekeningen ▾" (or the account with its dot); desktop popover, phone bottom sheet "Rekening" with "Alle rekeningen" and each current account of the scope; note "Spaarrekeningen en beleggingen staan er niet bij: wat je erheen overschrijft, telt als gespaard."
 - **Custom range ("Eigen")**: picker "Eigen periode" with Van / Tot en met, presets (Laatste 3 maanden, Dit jaar, Hele geschiedenis), a month grid per year (months without data disabled: "geen gegevens" / "nog niet"), a status line, Annuleren / Toepassen; in Eigen a range chip reopens it. One column per month; the month before feeds the trend.
 - **Empty state** (no history yet): ghost bars, "Nog geen geschiedenis", "Koppel je bank of importeer een CSV-bestand. …", buttons "Bank koppelen" and "CSV importeren", note about Bilance.
 - **Deep links** (mockup): `?periode=maand|kwartaal|jaar|eigen`, `?van=2026-08&tot=2026-11`, `?rekening=zicht`, `#eigen`, `#rekening`.

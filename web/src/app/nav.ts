@@ -8,6 +8,7 @@ export type ScreenId =
   | 'overzicht'
   | 'planning'
   | 'vorderingen'
+  | 'vermogen'
   | 'meer'
   | 'rekeningen'
   | 'bankkoppelingen'
@@ -26,9 +27,6 @@ export interface NavItem {
   tab?: boolean;
   /** Sidebar group on desktop. */
   side?: 'main' | 'beheer';
-  /** The tab marked current for a sub page (phone). */
-  tabParent?: ScreenId;
-  stroke?: number;
 }
 
 // Main destinations (analysis 12, "Navigation"; analysis/concepts/app-shell.md).
@@ -39,20 +37,22 @@ export const NAV: NavItem[] = [
   { id: 'overzicht', label: 'Overzicht', to: '/overzicht', icon: 'chart', tab: true, side: 'main' },
   { id: 'planning', label: 'Planning', to: '/planning', icon: 'calendar', tab: true, side: 'main' },
   { id: 'vorderingen', label: 'Vorderingen', to: '/vorderingen', icon: 'people', tab: true, side: 'main' },
-  { id: 'meer', label: 'Meer', to: '/meer', icon: 'more', tab: true, stroke: 3 },
-  { id: 'rekeningen', label: 'Rekeningen', to: '/rekeningen', icon: 'card', side: 'beheer', tabParent: 'meer' },
-  { id: 'bankkoppelingen', label: 'Bankkoppelingen', to: '/bankkoppelingen', icon: 'link', side: 'beheer', tabParent: 'meer' },
-  { id: 'categorieen', label: 'Categorieën', to: '/categorieen', icon: 'tag', side: 'beheer', tabParent: 'meer' },
-  { id: 'importeren', label: 'Importeren', to: '/importeren', icon: 'upload', side: 'beheer', tabParent: 'meer' },
-  { id: 'meldingen', label: 'Meldingen', to: '/meldingen', icon: 'bell', side: 'beheer', tabParent: 'meer' },
-  { id: 'onderdelen', label: 'Onderdelen', to: '/onderdelen', icon: 'grid', side: 'beheer', tabParent: 'meer' },
-  { id: 'instellingen', label: 'Instellingen', to: '/instellingen', icon: 'sliders', side: 'beheer', tabParent: 'meer' },
+  { id: 'vermogen', label: 'Vermogen', to: '/vermogen', icon: 'coins', tab: true, side: 'main' },
+  // On a phone behind the profile avatar, on a desktop behind the user in the sidebar.
+  { id: 'meer', label: 'Profiel en beheer', to: '/meer', icon: 'person' },
+  { id: 'rekeningen', label: 'Rekeningen', to: '/rekeningen', icon: 'card', side: 'beheer' },
+  { id: 'bankkoppelingen', label: 'Bankkoppelingen', to: '/bankkoppelingen', icon: 'link', side: 'beheer' },
+  { id: 'categorieen', label: 'Categorieën', to: '/categorieen', icon: 'tag', side: 'beheer' },
+  { id: 'importeren', label: 'Importeren', to: '/importeren', icon: 'upload', side: 'beheer' },
+  { id: 'meldingen', label: 'Meldingen', to: '/meldingen', icon: 'bell', side: 'beheer' },
+  { id: 'onderdelen', label: 'Onderdelen', to: '/onderdelen', icon: 'grid', side: 'beheer' },
+  { id: 'instellingen', label: 'Instellingen', to: '/instellingen', icon: 'sliders', side: 'beheer' },
 ];
 
 export const navItem = (id: ScreenId) => NAV.find((n) => n.id === id);
 
 /** Today's order, nothing off. */
-export const DEFAULT_TABS: Tabs = { order: ['start', 'transacties', 'overzicht', 'planning', 'vorderingen'], disabled: [] };
+export const DEFAULT_TABS: Tabs = { order: ['start', 'transacties', 'overzicht', 'planning', 'vorderingen', 'vermogen'], disabled: [] };
 
 /** A saved list as the app uses it: unknown ids dropped, an id the list lacks appended in default order and on (a feature of a later version is not silently off). */
 export function resolveTabs(tabs: Tabs | null): Tabs {
@@ -64,7 +64,7 @@ export function resolveTabs(tabs: Tabs | null): Tabs {
   };
 }
 
-/** The enabled main tabs in the saved order, without Meer (which is always last). */
+/** The enabled main tabs in the saved order: the phone's tab bar holds them all, and the sidebar. */
 export function orderedTabs(tabs: Tabs | null): NavItem[] {
   const { order, disabled } = resolveTabs(tabs);
   const off: TabId[] = disabled;

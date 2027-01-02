@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,7 +27,9 @@ import (
 	"github.com/BertVanBaelen/Saldo/server/internal/banklink"
 	"github.com/BertVanBaelen/Saldo/server/internal/demo"
 	"github.com/BertVanBaelen/Saldo/server/internal/ledger"
+	"github.com/BertVanBaelen/Saldo/server/internal/prices"
 	"github.com/BertVanBaelen/Saldo/server/internal/push"
+	"github.com/BertVanBaelen/Saldo/server/internal/saxo"
 	"github.com/BertVanBaelen/Saldo/server/internal/secrets"
 )
 
@@ -189,7 +192,9 @@ type bankEnv struct {
 	bank          *testBank
 	box           *secrets.Box
 	logs          *bytes.Buffer
-	push          *push.Fake // the push sender (0.9-2)
+	push          *push.Fake   // the push sender (0.9-2)
+	prices        *prices.Fake // the price service (2.0)
+	saxo          *saxo.Fake   // the broker (2.0)
 	bert, partner int64
 }
 
@@ -202,7 +207,7 @@ func newBankEnv(t *testing.T) *bankEnv {
 	}
 	logs := &bytes.Buffer{}
 	log := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	fake := &push.Fake{}
+	fake, priced, broker := &push.Fake{}, &prices.Fake{Listings: keyCheck()}, &saxo.Fake{}
 	_, pushKey, err := push.GenerateVAPIDKeys()
 	if err != nil {
 		t.Fatal(err)
@@ -222,9 +227,12 @@ func newBankEnv(t *testing.T) *bankEnv {
 		o.Bank = banklink.New(o.DB, box, b.open, func() time.Time { return e.now }, log)
 		o.Syncer = o.Bank
 		o.Push, o.PushKey = fake, pushKey
+		o.Prices = prices.New(o.DB, box, priced, func() time.Time { return e.now }, log)
+		broker.Now = func() time.Time { return e.now }
+		o.Broker = saxo.New(o.DB, box, broker, broker.Now, log)
 		o.ReceiptDir, o.ReadPDF = t.TempDir(), fakeReadPDF // receipts (1.2): no PDF reader needed
 	})
-	be := &bankEnv{env: e, bank: b, box: box, logs: logs, push: fake}
+	be := &bankEnv{env: e, bank: b, box: box, logs: logs, push: fake, prices: priced, saxo: broker}
 	be.bert = e.addUser("bert@jouw-domein.be", "Bert", "admin", bertPass)
 	be.partner = e.addUser("partner@jouw-domein.be", "Partner", "user", partnerPass)
 	return be
@@ -236,12 +244,27 @@ func (e *bankEnv) request(user int64, method, path, body string) response {
 	return e.do(call{method: method, path: path, body: body, header: map[string]string{"X-Test-User": strconv.FormatInt(user, 10)}})
 }
 
-// as calls the API as user and waits for the background syncs it started.
+// as calls the API as user and waits for the background syncs it started, and for the
+// fetch of a sign-in at Saxo.
 func (e *bankEnv) as(user int64, method, path, body string) response {
 	e.t.Helper()
 	r := e.request(user, method, path, body)
 	e.s.syncs.Wait()
+	if path == "/api/broker/saxo/callback" {
+		e.saxoIdle(user)
+	}
 	return r
+}
+
+func (e *bankEnv) saxoIdle(user int64) {
+	e.t.Helper()
+	for ; ; runtime.Gosched() {
+		if st, err := e.s.opts.Broker.State(context.Background(), user); err != nil {
+			e.t.Fatal(err)
+		} else if !st.Fetching {
+			return
+		}
+	}
 }
 
 func (e *bankEnv) saveCredentials(user int64) {
@@ -279,7 +302,7 @@ func (e *bankEnv) count(q string, args ...any) int {
 // noLeaks fails when a secret shows up in the text.
 func (e *bankEnv) noLeaks(where, text string) {
 	e.t.Helper()
-	for _, secret := range []string{testSession, keyChunk(), "PRIVATE KEY", "secret-marker"} {
+	for _, secret := range []string{testSession, keyChunk(), "PRIVATE KEY", "secret-marker", "fake-access", "fake-refresh"} {
 		if strings.Contains(text, secret) {
 			e.t.Errorf("%s leaks %q", where, secret)
 		}
@@ -380,11 +403,11 @@ func TestBankLinkAndSync(t *testing.T) {
 			{"id": 1, "name": "Zichtrekening", "type": "current", "source": "bank", "kind": "personal",
 				"iban": "BE68 •••• •••• 7034", "colour": "green", "buffer": 0, "balance": 0,
 				"balanceDate": null, "state": "ok", "bank": "Argenta", "lastSync": null,
-				"syncStatus": "stale", "syncError": null, "lastAttempt": null, "syncReport": null, "permission": "edit", "role": "manager", "members": [], "convertibleRules": 0, "sourceRole": "primary", "carriedBy": {"name": "Bert", "me": true}, "viaReserve": false, "invitations": []},
+				"syncStatus": "stale", "syncError": null, "lastAttempt": null, "syncReport": null, "permission": "edit", "role": "manager", "members": [], "convertibleRules": 0, "sourceRole": "primary", "carriedBy": {"name": "Bert", "me": true}, "viaReserve": false, "invitations": [], "tracking": null, "estimate": null},
 			{"id": 2, "name": "Gezinsrekening", "type": "current", "source": "bank", "kind": "personal",
 				"iban": "BE71 •••• •••• 6769", "colour": "green", "buffer": 0, "balance": 0,
 				"balanceDate": null, "state": "ok", "bank": "Argenta", "lastSync": null,
-				"syncStatus": "stale", "syncError": null, "lastAttempt": null, "syncReport": null, "permission": "edit", "role": "manager", "members": [], "convertibleRules": 0, "sourceRole": "primary", "carriedBy": {"name": "Bert", "me": true}, "viaReserve": false, "invitations": []}
+				"syncStatus": "stale", "syncError": null, "lastAttempt": null, "syncReport": null, "permission": "edit", "role": "manager", "members": [], "convertibleRules": 0, "sourceRole": "primary", "carriedBy": {"name": "Bert", "me": true}, "viaReserve": false, "invitations": [], "tracking": null, "estimate": null}
 		],
 		"offers": [],
 		"joined": [],
@@ -406,11 +429,11 @@ func TestBankLinkAndSync(t *testing.T) {
 			{"id": 1, "name": "Zichtrekening", "type": "current", "source": "bank", "kind": "personal",
 				"iban": "BE68 •••• •••• 7034", "colour": "green", "buffer": 0, "balance": 196882,
 				"balanceDate": "2026-11-17", "state": "ok", "bank": "Argenta", "lastSync": "2026-11-18T20:00:00+01:00",
-				"syncStatus": "ok", "syncError": null, "lastAttempt": "2026-11-18T20:00:00+01:00", "syncReport": {"at": "2026-11-18T20:00:00+01:00", "from": null, "fetched": 3, "added": 3, "newest": "2026-11-17", "balanceDate": "2026-11-17", "idTail": "id-1"}, "permission": "edit", "role": "manager", "members": [], "convertibleRules": 0, "sourceRole": "primary", "carriedBy": {"name": "Bert", "me": true}, "viaReserve": false, "invitations": []},
+				"syncStatus": "ok", "syncError": null, "lastAttempt": "2026-11-18T20:00:00+01:00", "syncReport": {"at": "2026-11-18T20:00:00+01:00", "from": null, "fetched": 3, "added": 3, "newest": "2026-11-17", "balanceDate": "2026-11-17", "idTail": "id-1"}, "permission": "edit", "role": "manager", "members": [], "convertibleRules": 0, "sourceRole": "primary", "carriedBy": {"name": "Bert", "me": true}, "viaReserve": false, "invitations": [], "tracking": null, "estimate": null},
 			{"id": 2, "name": "Gezinsrekening", "type": "current", "source": "bank", "kind": "personal",
 				"iban": "BE71 •••• •••• 6769", "colour": "green", "buffer": 0, "balance": 94608,
 				"balanceDate": "2026-11-17", "state": "ok", "bank": "Argenta", "lastSync": "2026-11-18T20:00:00+01:00",
-				"syncStatus": "ok", "syncError": null, "lastAttempt": "2026-11-18T20:00:00+01:00", "syncReport": {"at": "2026-11-18T20:00:00+01:00", "from": null, "fetched": 1, "added": 1, "newest": "2026-11-11", "balanceDate": "2026-11-17", "idTail": "id-2"}, "permission": "edit", "role": "manager", "members": [], "convertibleRules": 0, "sourceRole": "primary", "carriedBy": {"name": "Bert", "me": true}, "viaReserve": false, "invitations": []}
+				"syncStatus": "ok", "syncError": null, "lastAttempt": "2026-11-18T20:00:00+01:00", "syncReport": {"at": "2026-11-18T20:00:00+01:00", "from": null, "fetched": 1, "added": 1, "newest": "2026-11-11", "balanceDate": "2026-11-17", "idTail": "id-2"}, "permission": "edit", "role": "manager", "members": [], "convertibleRules": 0, "sourceRole": "primary", "carriedBy": {"name": "Bert", "me": true}, "viaReserve": false, "invitations": [], "tracking": null, "estimate": null}
 		],
 		"skipped": []
 	}`)

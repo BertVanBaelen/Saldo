@@ -3,7 +3,7 @@
 Analysis: 12 (screen 11), 4.9 · Design: Telefoon-Meldingen (desktop derived) · Mockup: `finance-mockup/meldingen.html` · Concepts: [notification](../concepts/notification.md) · Phases: [0.1-4](../../plan/v0.1-mockup/04-rekeningen-meer-meldingen.md), [0.1-6](../../plan/v0.1-mockup/06-decisions-in-the-mockup.md), [0.1-7](../../plan/v0.1-mockup/07-missing-designs.md), [0.1-8](../../plan/v0.1-mockup/08-review-and-freeze.md), [0.9-2](../../plan/v0.9-notifications/02-web-push.md) (the push card), [0.9-3e](../../plan/v0.9-notifications/03e-week-and-month-overview-notifications.md) (the Overzicht group), [0.9-4](../../plan/v0.9-notifications/04-meldingen-screen.md)
 
 ## Layout (phone, < 1024 px)
-- Back chevron (22, stroke 2.4) to Meer, title "Meldingen" 26/600. Page gap 14.
+- Back chevron (22, stroke 2.4) to Profiel en beheer, title "Meldingen" 26/600. Page gap 14.
 - Channel card (padding 4 16): "Pushmeldingen" ("Op dit toestel · Saldo op je startscherm") and "E-mail" (`bert@jouw-domein.be`). Rows min-height 64, name 15/500, sub 13 muted, a `role="switch"` 52×32 on the right. Both on by default.
 - Groups PLANNING, BANK, GEDEELD, TRANSACTIES, **OVERZICHT** (new in the 0.9 refinement, 23 Nov 2026) and **BEVEILIGING** (the mockup has it; the first version of this spec left it out): label 13/600 uppercase with the hint "Push · E-mail" (12 muted) on the right. List card padding 0 16. Each row (min-height 64, padding 8 0): a 10 px state dot, name 15/500, subline 12/1.35 muted, and two 44×36 toggle chips (radius 10, 1.5 px border) with a phone icon and a mail icon, `aria-pressed`, aria-label "<type> als pushmelding" / "<type> per e-mail". On: `--soft` fill, `--green` border, `--greenText` icon. Off: transparent, `--line` border, `--muted` icon.
 - When a channel is off, its chips are `disabled` at 40 % opacity and show off. The stored choice comes back when the channel is turned on again.
@@ -25,7 +25,7 @@ Analysis: 12 (screen 11), 4.9 · Design: Telefoon-Meldingen (desktop derived) ·
 - Dashed button "Stuur een testmelding" (48 px, `--greenText`) shows the toast "Testmelding verstuurd naar dit toestel", or "Pushmeldingen staan uit" when push is off.
 
 ## Desktop (≥ 1024 px, derived)
-Not designed. Title 28/600 with the sub "Push en e-mail, per soort" (the subline from Meer), no back chevron. Page max 1040 px. Two-column grid: a left column of 340 px with the channel card, Stille uren, the always-by-email note and the test button; the four type groups on the right (`1fr`, gap 16). The DOM order matches the phone (grid areas), so reading order stays channels → types → quiet hours.
+Not designed. Title 28/600 with the sub "Push en e-mail, per soort" (the subline from Profiel en beheer), no back chevron. Page max 1040 px. Two-column grid: a left column of 340 px with the channel card, Stille uren, the always-by-email note and the test button; the four type groups on the right (`1fr`, gap 16). The DOM order matches the phone (grid areas), so reading order stays channels → types → quiet hours.
 
 ## Mockup notes
 All choices are saved per viewer in `localStorage` (`saldo.meldingen`); the server replaces that store in 0.9-4. The mockup's type key for a new device is `toestel`; the app's is `device`. The mockup's sidebar has no Meldingen item (the user block is marked current); the app's nav has it in Beheer. 0.9-4 builds the controls on the vendored library components (`web/src/ui`: `Switch`, `SegmentedControl`) and React Aria `ToggleButton` for the chips.

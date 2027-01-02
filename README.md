@@ -9,7 +9,7 @@ Status on 3 Dec 2026: **1.0.0 is ready** (the export, the security review, the b
 | Folder / file | What it holds | Start here |
 |---|---|---|
 | [`analysis.md`](analysis.md) | The analysis document v1.2: requirements, calculation rules, decisions, risks | sections 1, 4, 5, 11 |
-| [`analysis/`](analysis/README.md) | Knowledge base: 22 concept files and 14 screen files, cross-linked to the analysis, the design and the phases | [analysis/README.md](analysis/README.md) |
+| [`analysis/`](analysis/README.md) | Knowledge base: 23 concept files and 14 screen files, cross-linked to the analysis, the design and the phases | [analysis/README.md](analysis/README.md) |
 | [`plan/`](plan/README.md) | Roadmap: 11 versions, 60 features, one file per phase (56), each with a size S, M or L | [plan/README.md](plan/README.md) |
 | [`finance-mockup/`](finance-mockup/README.md) | Clickable mockup of every screen and state, plain HTML/CSS/JS, demo data | [finance-mockup/README.md](finance-mockup/README.md) |
 | [`design/`](design/README.md) | Read-only copy of the design canvas *Saldo – ontwerp* | [design/README.md](design/README.md) |
@@ -51,7 +51,7 @@ Every concept and screen file starts with a header line: analysis sections, data
 | [1.0 Release](plan/v1.0-release/README.md) | run it with a full security review, tested backups and an export | 3 S · 1 M | ready as 1.0.0, releases when merged to main |
 | [1.1 Receivables, Throw Deck and monthly budget extras](plan/v1.1-receivables-and-planning/README.md) | track repayments for money advanced to others, categorise transactions quickly, and plan an extra budget for one month | remaining work to size | budget extras implemented locally, not released; other features in analysis |
 | [1.2 Local receipts](plan/v1.2-receipts/README.md) | attach PDF receipts, categorise their lines locally and confirm them as transaction splits | 1 S · 4 M · 1 L | planned; moved from 1.1 on 8 Dec 2026 |
-| [2.0 Investments](plan/v2.0-investments/README.md) | see net worth per platform | 1 S · 2 M | later |
+| [2.0 Savings and investments](plan/v2.0-investments/README.md) | see what you save and invest and how much of it is growth, with a closing price every night for ETFs and shares | 3 S · 5 M · 1 L | ready as 2.0.0, releases when merged to main; a real Saxo account in the app still to try |
 
 S = a few days of focused work, M = about a week, L = two weeks or more. The order, the release policy and every feature are in [plan/README.md](plan/README.md).
 

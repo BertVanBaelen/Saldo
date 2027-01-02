@@ -37,7 +37,7 @@ export interface CatView {
 // A transfer without a kind (an older answer) counts as between own accounts.
 const TRANSFER_LABEL: Record<TransferKind, string> = { saved: 'Gespaard', shared: 'Naar gedeelde rekening', internal: 'Tussen je eigen rekeningen' };
 const TRANSFER_NOTE: Record<TransferKind, string> = {
-  saved: 'Overschrijving naar je spaarrekening. Telt als gespaard, niet als uitgave.',
+  saved: 'Overschrijving naar je spaarrekening of belegging. Telt als gespaard, niet als uitgave.',
   shared: 'Overschrijving naar de gedeelde rekening. Telt niet als uitgave van je persoonlijke rekening in Alles.',
   internal: 'Je verplaatst eigen geld tussen twee van je rekeningen. Het telt niet mee in het totaal van Overzicht; per rekening zie je het wel.',
 };

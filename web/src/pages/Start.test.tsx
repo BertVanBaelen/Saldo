@@ -1,8 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
-import { asMember, CATEGORISE_ALERT, CATEGORY_ALERT, CONSENT_ALERT, EB_OFF, EB_ON, GEDEELD, ME, MEMBER_ALERT, PENDING, receivable, receivableList, renderAt, repaymentProposal, RULES_ALERT, SPAAR, stubApi, ZICHT } from '../test/helpers';
-import type { Account, Alert, FeatureId, ReceivableList, ReceivableQuery, ReportMonths, ReportQuery, Scope, SyncStatus } from '../lib/types';
+import { asMember, CATEGORISE_ALERT, CATEGORY_ALERT, CONSENT_ALERT, EB_OFF, EB_ON, ETFS, FONDS, GEDEELD, ME, MEMBER_ALERT, NEW_MANUAL, NO_WEALTH, PENDING, receivable, receivableList, renderAt, repaymentProposal, RULES_ALERT, SPAAR, stubApi, ZICHT } from '../test/helpers';
+import type { Account, Alert, FeatureId, GrowthPeriod, ReceivableList, ReceivableQuery, ReportMonths, ReportQuery, Scope, SyncStatus, Wealth } from '../lib/types';
 import { DEFAULT_TABS } from '../app/nav';
 
 const hero = () => document.querySelector('.hero') as HTMLElement;
@@ -19,7 +19,7 @@ describe('Start · Saldo nu', () => {
 
     // The sum: labelled as information, savings left out, no state of its own.
     expect(within(hero()).getByText('€ 2.468,82')).toBeTruthy();
-    expect(within(hero()).getByText('Samen, ter info · zonder spaarrekeningen')).toBeTruthy();
+    expect(within(hero()).getByText('Samen, ter info · zonder sparen en beleggen')).toBeTruthy();
     const top = hero().querySelector('.hero-top') as HTMLElement;
     expect(top.querySelector('.chip')).toBeNull();
     for (const verdict of ['Boven buffer', 'In de buffer', 'Rood']) expect(within(top).queryByText(verdict)).toBeNull();
@@ -383,22 +383,23 @@ describe('Start · sync states', () => {
           finish = () => resolve({ running: false, startedAt: null, finishedAt: null, connections: [] });
         }),
     );
-    renderAt('/');
+    // With Vermogen off the manual savings account stands in the list too.
+    renderAt('/', { ...ME, preferences: { ...ME.preferences, tabs: { ...DEFAULT_TABS, disabled: ['vermogen'] } } });
     await screen.findByText('Saldo nu · alle rekeningen');
-    expect(subs()).toEqual(['Argenta · vandaag 04:02', 'Handmatig · bijgewerkt 2 okt', 'Argenta · vandaag 04:02']);
+    expect(subs()).toEqual(['Argenta · vandaag 04:02', 'Geschat · 2 overschrijvingen sinds 2 okt', 'Argenta · vandaag 04:02']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Nu synchroniseren' }));
     const busy = await screen.findByRole('button', { name: 'Bezig met synchroniseren' });
     expect(busy.querySelector('.spin')).not.toBeNull();
     expect(document.querySelector('.progress')).not.toBeNull();
     // Bank accounts sync; the manual savings account keeps its own line.
-    expect(subs()).toEqual(['Synchroniseren…', 'Handmatig · bijgewerkt 2 okt', 'Synchroniseren…']);
+    expect(subs()).toEqual(['Synchroniseren…', 'Geschat · 2 overschrijvingen sinds 2 okt', 'Synchroniseren…']);
 
     api.accounts.mockImplementation(async () => [{ ...ZICHT, balance: 200000 }, SPAAR, GEDEELD]);
     await act(async () => finish());
     expect(await screen.findByRole('button', { name: 'Nu synchroniseren' })).toBeTruthy();
     expect(document.querySelector('.progress')).toBeNull();
-    expect(subs()).toEqual(['Argenta · vandaag 04:02', 'Handmatig · bijgewerkt 2 okt', 'Argenta · vandaag 04:02']);
+    expect(subs()).toEqual(['Argenta · vandaag 04:02', 'Geschat · 2 overschrijvingen sinds 2 okt', 'Argenta · vandaag 04:02']);
     expect(api.sync).toHaveBeenCalledTimes(1);
     expect(api.accounts).toHaveBeenCalledTimes(2);
     expect(screen.getAllByText('€ 2.000,00').length).toBeGreaterThan(0);
@@ -438,15 +439,16 @@ describe('Start · sync states', () => {
 });
 
 describe('Start · without a current account in view', () => {
-  it('shows a calm card instead of a hero when there are savings accounts only, and still lists them', async () => {
-    stubApi({ accounts: [SPAAR] });
+  it('shows a calm card instead of a hero when there are savings accounts only, and no empty list', async () => {
+    stubApi({ accounts: [SPAAR], wealth: () => ({ ...NO_WEALTH, value: 1290000, savings: { ...NO_WEALTH.savings, value: 1290000 } }) });
     renderAt('/');
     expect(await screen.findByText('Nog geen zichtrekening')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Bank koppelen' }).getAttribute('href')).toBe('/bankkoppelingen');
     expect(document.querySelector('.hero')).toBeNull();
     expect(screen.queryByText('Komende maanden')).toBeNull();
-    expect(screen.getByText('Spaarrekening')).toBeTruthy();
-    expect(screen.getByText('€ 12.500,00')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Sparen en beleggen' })).toBeTruthy();
+    expect((await screen.findAllByText('€ 12.900,00')).length).toBe(2);
+    expect(screen.queryByText('Alleen jij ziet deze rekeningen')).toBeNull();
     // The alerts above it stay.
     expect(await screen.findByText(CONSENT_ALERT.title)).toBeTruthy();
   });
@@ -458,7 +460,7 @@ describe('Start · without a current account in view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Persoonlijk' }));
     expect(screen.getByText('Nog geen zichtrekening')).toBeTruthy();
     expect(document.querySelector('.hero')).toBeNull();
-    expect(screen.getByText('Spaarrekening')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Sparen en beleggen' })).toBeTruthy();
     expect(screen.queryByText('Gedeelde rekening')).toBeNull();
   });
 
@@ -699,7 +701,8 @@ describe('Start · follows the app features (1.3-1)', () => {
     const api = stubApi({ alerts: [PLANNING_ALERT, CONSENT_ALERT] });
     renderAt('/');
     await screen.findByText(PLANNING_ALERT.title);
-    expect(api.planning).toHaveBeenCalled();
+    // Asked in an effect, right after the page with the alert is on screen.
+    await waitFor(() => expect(api.planning).toHaveBeenCalled());
     expect(within(hero()).getByRole('link').getAttribute('href')).toBe('/planning');
     expect(top().classList.contains('start-top--one')).toBe(false);
   });
@@ -735,9 +738,9 @@ describe('Start · follows the app features (1.3-1)', () => {
     expect(bottom().classList.contains('start-bottom--one')).toBe(false);
   });
 
-  it('with all three off still shows the hero and the accounts, and the bottom grid lays out (Review Focus 3)', async () => {
+  it('with all four off still shows the hero and the accounts, and the bottom grid lays out (Review Focus 3)', async () => {
     const api = stubApi({ accounts: [ZICHT, SPAAR] });
-    renderAt('/', off('overzicht', 'planning', 'vorderingen'));
+    renderAt('/', off('overzicht', 'planning', 'vorderingen', 'vermogen'));
     await screen.findByText('Saldo nu · Zichtrekening');
     expect(within(hero()).getByText('€ 1.968,82')).toBeTruthy();
     expect(screen.getByText('Spaarrekening')).toBeTruthy();
@@ -856,5 +859,129 @@ describe('Start · Vorderingen (1.3-5)', () => {
     renderAt('/', off('overzicht'));
     await screen.findByText('Saldo nu · Zichtrekening');
     expect(bottom().classList.contains('start-bottom--one')).toBe(true);
+  });
+});
+
+describe('Start · Sparen en beleggen (2.0)', () => {
+  const off = (...disabled: FeatureId[]) => ({ ...ME, preferences: { ...ME.preferences, tabs: { order: DEFAULT_TABS.order, disabled } } });
+  // The growth over a period is another amount than the one since the beginning.
+  const wealth = (_scope: Scope, period: GrowthPeriod): Wealth => ({
+    ...NO_WEALTH,
+    period,
+    value: 1410000,
+    own: 1370000,
+    growth: 111,
+    total: 40000,
+    investments: { value: 120000, growth: 55, total: 10000, unknown: false, totalUnknown: false, percentTenths: 91 },
+    savings: { value: 1290000, growth: 56, total: 30000, unknown: false, totalUnknown: false },
+    accounts: [
+      { id: 6, value: 120000, total: 10000, totalUnknown: false, percentTenths: 91 },
+      { id: 2, value: 1290000, total: 30000, totalUnknown: false, percentTenths: null },
+    ],
+  });
+  const ALL = [ZICHT, SPAAR, FONDS, GEDEELD];
+  const heading = () => screen.findByRole('heading', { name: 'Sparen en beleggen' });
+  const card = async () => (await heading()).closest('section') as HTMLElement;
+  /** The sum with its growth, then a line per kind, as their texts. */
+  const lines = async () => {
+    const box = await card();
+    await waitFor(() => expect(box.querySelector('a.card')).toBeTruthy());
+    return Array.from(box.querySelectorAll('a.card > span')).map((e) => e.textContent);
+  };
+
+  it('takes them out of the account lists and shows the amounts of Vermogen, with the growth since the beginning', async () => {
+    const api = stubApi({ accounts: ALL, wealth });
+    const start = renderAt('/');
+    expect(await lines()).toEqual(['€ 14.100,00groei +€ 400,00', 'Beleggen€ 1.200,00groei +€ 100,00', 'Sparen€ 12.900,00+€ 300,00 rente']);
+    expect(api.wealth).toHaveBeenCalledTimes(1);
+    expect(api.wealth).toHaveBeenCalledWith('alles', 'all', expect.anything());
+    for (const a of within(await card()).getAllByRole('link')) expect(a.getAttribute('href')).toBe('/vermogen');
+    expect(Array.from(document.querySelectorAll('.row-name')).map((e) => e.textContent)).toEqual(['Zichtrekening', 'Gedeelde rekening']);
+    start.unmount();
+
+    renderAt('/vermogen');
+    const top = within(await screen.findByRole('region', { name: 'Sparen en beleggen' }));
+    for (const amount of ['€ 14.100,00', '€ 1.200,00', '€ 12.900,00']) expect(top.getByText(amount)).toBeTruthy();
+  });
+
+  it('with Vermogen off: no card, no request, and every account in its list', async () => {
+    const api = stubApi({ accounts: ALL, wealth });
+    renderAt('/', off('vermogen'));
+    await screen.findByText('Saldo nu · alle rekeningen');
+    expect(within(hero()).getByText('Samen, ter info · zonder spaarrekeningen')).toBeTruthy();
+    expect(screen.queryByText('Sparen en beleggen')).toBeNull();
+    expect(api.wealth).not.toHaveBeenCalled();
+    expect(Array.from(document.querySelectorAll('.row-name')).map((e) => e.textContent)).toEqual(['Zichtrekening', 'Spaarrekening', 'Pensioenfonds', 'Gedeelde rekening']);
+  });
+
+  it('with Vermogen off: the day of the prices beside an investment per ETF, not a date somebody typed', async () => {
+    stubApi({ accounts: [ZICHT, ETFS] });
+    renderAt('/', off('vermogen'));
+    expect((await screen.findByText('Effectenrekening')).nextElementSibling!.textContent).toBe('Waarde op 17 nov');
+  });
+
+  it('a failed request shows the card with "Opnieuw", and the rest of Start stays', async () => {
+    const api = stubApi({ accounts: ALL, wealth });
+    api.wealth.mockRejectedValueOnce(new Error('weg'));
+    renderAt('/');
+    const box = within(await card());
+    expect(await box.findByRole('alert')).toBeTruthy();
+    expect(within(hero()).getByText('€ 2.914,90')).toBeTruthy();
+    expect(screen.getByText('Alleen jij ziet deze rekeningen')).toBeTruthy();
+    fireEvent.click(box.getByRole('button', { name: /Opnieuw/ }));
+    expect((await lines())[0]).toBe('€ 14.100,00groei +€ 400,00');
+  });
+
+  it('says that the interest is unknown, and never gives a growth of 0 for it', async () => {
+    stubApi({ accounts: [ZICHT, SPAAR], wealth: () => ({ ...NO_WEALTH, value: 1290000, totalUnknown: true, savings: { value: 1290000, growth: 0, total: 0, unknown: true, totalUnknown: true } }) });
+    renderAt('/');
+    // No line for investments either: there are none.
+    expect(await lines()).toEqual(['€ 12.900,00', 'Sparen€ 12.900,00rente onbekend']);
+  });
+
+  it('says that an amount is only partly known, as Vermogen does', async () => {
+    stubApi({ accounts: [ZICHT, SPAAR], wealth: () => ({ ...NO_WEALTH, value: 1293600, total: 3600, totalUnknown: true, savings: { value: 1293600, growth: 3600, total: 3600, unknown: true, totalUnknown: true } }) });
+    renderAt('/');
+    expect((await lines()).map((l) => l!.replaceAll('\u00a0', ' '))).toEqual(['€ 12.936,00groei +€ 36,00 · deels onbekend', 'Sparen€ 12.936,00+€ 36,00 rente · deels onbekend']);
+  });
+
+  it('says nothing about growth while no account has an amount', async () => {
+    stubApi({ accounts: [ZICHT, NEW_MANUAL], wealth: () => NO_WEALTH });
+    renderAt('/');
+    expect(await lines()).toEqual(['€ 0,00', 'Sparen€ 0,00']);
+  });
+
+  it('says nothing about the growth of a savings account of a bank, which has a balance only', async () => {
+    const bank: Account = { ...ZICHT, id: 9, name: 'Bankspaarpot', type: 'savings', buffer: 0, state: null };
+    stubApi({ accounts: [ZICHT, bank], wealth: () => ({ ...NO_WEALTH, value: 196882, savings: { ...NO_WEALTH.savings, value: 196882 } }) });
+    renderAt('/');
+    expect(await lines()).toEqual(['€ 1.968,82', 'Sparen€ 1.968,82']);
+  });
+
+  it('says a loss with a minus and a word', async () => {
+    stubApi({ accounts: [ZICHT, FONDS], wealth: () => ({ ...NO_WEALTH, value: 120000, total: -5000, investments: { value: 120000, growth: 0, total: -5000, unknown: false, totalUnknown: false, percentTenths: -40 } }) });
+    renderAt('/');
+    expect(await lines()).toEqual(['€ 1.200,00groei −€ 50,00 verlies', 'Beleggen€ 1.200,00groei −€ 50,00 verlies']);
+  });
+
+  it('follows the scope: no figures of another one, no card and no request without such an account, no count of them', async () => {
+    const samen: Account = { ...SPAAR, id: 8, name: 'Samen sparen', kind: 'shared', members: GEDEELD.members };
+    const api = stubApi({ accounts: [ZICHT, GEDEELD, samen], wealth });
+    renderAt('/');
+    await lines();
+    // One shared account is left in the list, so it is headed as one.
+    expect(screen.getByText('Met Partner · jij bent beheerder')).toBeTruthy();
+    expect(api.contributions.mock.calls.map((c) => c[0])).toEqual([GEDEELD.id]);
+
+    api.wealth.mockImplementation(() => new Promise<Wealth>(() => {}));
+    fireEvent.click(screen.getByRole('button', { name: 'Gedeeld' }));
+    await waitFor(() => expect(api.wealth).toHaveBeenLastCalledWith('gedeeld', 'all', expect.anything()));
+    expect(screen.getByRole('status', { name: 'Sparen en beleggen laden' })).toBeTruthy();
+    expect(screen.queryByText('€ 14.100,00')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Persoonlijk' }));
+    expect(screen.queryByText('Sparen en beleggen')).toBeNull();
+    expect(screen.queryByRole('status', { name: 'Sparen en beleggen laden' })).toBeNull();
+    expect(api.wealth).toHaveBeenCalledTimes(2);
   });
 });

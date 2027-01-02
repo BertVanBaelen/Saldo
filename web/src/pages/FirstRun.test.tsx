@@ -15,11 +15,11 @@ describe('first sign-in picker', () => {
     stubApi();
     renderAt('/', NEW_VIEWER);
     const heading = await picker();
-    expect(screen.getByText('Kies wat je wilt gebruiken. Later wijzigen kan onder Meer › Onderdelen.')).toBeTruthy();
-    expect(screen.getByText('Altijd aan: Start, Transacties en Meer.')).toBeTruthy();
+    expect(screen.getByText('Kies wat je wilt gebruiken. Later wijzigen kan bij Onderdelen. Op je telefoon tik je daarvoor rechtsboven op je profiel.')).toBeTruthy();
+    expect(screen.getByText('Altijd aan: Start en Transacties.')).toBeTruthy();
 
     const switches = screen.getAllByRole('switch') as HTMLInputElement[];
-    expect(switches).toHaveLength(3);
+    expect(switches).toHaveLength(4);
     expect(switches.every((s) => s.checked)).toBe(true);
     for (const f of FEATURES) {
       expect(screen.getByRole('switch', { name: f.name })).toBeTruthy();
@@ -34,13 +34,13 @@ describe('first sign-in picker', () => {
     expect(document.activeElement).toBe(heading);
   });
 
-  it('keeps the keyboard order: heading focus, the three switches, Doorgaan last', async () => {
+  it('keeps the keyboard order: heading focus, the four switches, Doorgaan last', async () => {
     stubApi();
     renderAt('/', NEW_VIEWER);
     await picker();
     const stops = Array.from(document.querySelectorAll<HTMLElement>('input, button, a[href]'));
-    expect(stops.map((el) => el.getAttribute('role') ?? el.tagName.toLowerCase())).toEqual(['switch', 'switch', 'switch', 'button']);
-    expect(stops[3]).toBe(go());
+    expect(stops.map((el) => el.getAttribute('role') ?? el.tagName.toLowerCase())).toEqual(['switch', 'switch', 'switch', 'switch', 'button']);
+    expect(stops[4]).toBe(go());
   });
 
   it('saves the default list on Doorgaan and shows Start', async () => {
@@ -72,7 +72,7 @@ describe('first sign-in picker', () => {
     fireEvent.click(go());
     expect(api.savePreferences).toHaveBeenCalledWith({ tabs: { order: DEFAULT_TABS.order, disabled: ['planning'] } });
     await screen.findByText(/^Saldo nu/);
-    expect(within(tabbar()!).getAllByRole('link').map((a) => a.textContent)).toEqual(['Start', 'Transacties', 'Overzicht', 'Vorderingen', 'Meer']);
+    expect(within(tabbar()!).getAllByRole('link').map((a) => a.textContent)).toEqual(['Start', 'Transacties', 'Overzicht', 'Vorderingen', 'Vermogen']);
   });
 
   it('opens the page of a deep link after Doorgaan', async () => {

@@ -1,11 +1,12 @@
 // Rekening: the page of one account (/rekeningen/:id). Balance and state against its own buffer, balance history,
-// "Saldo bijwerken" (manual accounts), the transfers recognised into a manual account with an IBAN, recent transactions, Synchronisatie (bank accounts: source, consent,
+// for savings and investments kept by hand their growth instead, and "Saldo bijwerken" (manual accounts; both in RekeningSparen.tsx) or, per ETF
+// or share, the positions with their purchases (RekeningBelegging.tsx), the transfers recognised into a manual account with an IBAN, recent transactions, Synchronisatie (bank accounts: source, consent,
 // re-authorise, remove the link), Leden (shared accounts: the manager sets Lezen or Bewerken per member),
 // Instellen (the Rekeningen form), Delen (manager: declare the account shared and invite people, RekeningUitnodigen.tsx),
 // deleting a manual account, and for a shared account leaving it or (manager) deleting it for everyone.
 // Design: finance-mockup/js/screens/rekening.js; spec: analysis/screens/rekeningen.md, analysis 4.8 and 6.3.
 // Bijdragen (shared accounts, 0.6-5): the month's chips, your own senders and the split (Bijdragen.tsx).
-import { useState, type CSSProperties } from 'react';
+import { useCallback, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../app/AppContext';
 import { BalanceLine } from '../components/BalanceLine';
@@ -14,17 +15,20 @@ import { AccountMark } from '../components/AccountMark';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { AsyncButton, delay, ErrorState, FormError, OfflineHint, SheetActions, SheetHeader, Skel, SkelList, useTitle } from '../components/ui';
-import { accColour, accountIcon, accountState, canManage, carrier, contributionLabel, isCurrent, isShared, manager, memberTint, nextManager, others, STATE_CHIP, staleNote, syncLine, syncProblem, syncReportLine } from '../lib/accounts';
+import { accColour, accountIcon, accountState, canManage, carrier, contributionLabel, grows, isCurrent, isShared, linked, manager, memberTint, nextManager, others, STATE_CHIP, staleNote, syncLine, syncProblem, syncReportLine } from '../lib/accounts';
 import { api, errorMessage } from '../lib/api';
 import { plural } from '../lib/categories';
 import { dayNo } from '../lib/balanceChart';
-import { dateRelative, dateShort, dateYear, eur, momentLabel, names, parseMoney } from '../lib/format';
-import type { Account, BalancePoint, Connection, Member, Permission, Transaction } from '../lib/types';
+import { dateRelative, dateShort, dateYear, eur, momentLabel, names } from '../lib/format';
+import type { Account, BalancePoint, Connection, Growth, Member, Permission, Positions, Transaction } from '../lib/types';
 import { useAsync } from '../lib/useAsync';
 import { ContributionsCard } from './Bijdragen';
 import { amountClass, catView } from './Transacties';
 import { Editor, patchOf, values, type Draft } from './Rekeningen';
+import { heldText, HoldingsValue, PositionsCard, PricesNotice, SaxoNotice, SaxoSkipped, useKeepTrying } from './RekeningBelegging';
+import { GrowthCard, UpdateCard, useGrowth } from './RekeningSparen';
 import { SharedCard } from './RekeningUitnodigen';
+import { useFetching } from './SaxoParts';
 import './Rekeningen.css';
 import './Rekening.css';
 
@@ -37,6 +41,8 @@ export function bufferText(a: Account): string {
 }
 
 const TONE = { ok: 'ok', buffer: 'warn', neg: 'neg' } as const;
+
+const KIND: Record<Account['type'], string> = { current: 'Zichtrekening', savings: 'Spaarrekening', investment: 'Belegging' };
 
 function CardHead({ id, title, meta, extra }: { id: string; title: string; meta?: string; extra?: React.ReactNode }) {
   return (
@@ -54,8 +60,10 @@ function CardHead({ id, title, meta, extra }: { id: string; title: string; meta?
 
 // ---------- Header ----------
 
-function Hero({ a, today }: { a: Account; today: string }) {
+/** `positions` and `growth`: of an investment per ETF or share. */
+function Hero({ a, today, positions, growth }: { a: Account; today: string; positions?: Positions; growth?: Growth }) {
   const manual = a.source === 'manual';
+  const perPiece = a.tracking === 'positions';
   const s = syncLine(a, today);
   const stale = staleNote(a, today);
   const st = isCurrent(a) ? accountState(a) : null;
@@ -67,7 +75,13 @@ function Hero({ a, today }: { a: Account; today: string }) {
           <h1 className="rkd-name" id="rkd-name">
             {a.name}
           </h1>
-          {a.iban ? <span className="mono rkd-iban">{a.iban}</span> : <span className="rkd-iban rkd-iban--none">Geen IBAN</span>}
+          {a.iban ? (
+            <span className="mono rkd-iban">{a.iban}</span>
+          ) : perPiece ? (
+            <span className="rkd-iban">{positions ? heldText(positions) : '\u00a0'}</span>
+          ) : (
+            <span className="rkd-iban rkd-iban--none">Geen IBAN</span>
+          )}
         </span>
       </div>
       <div className="rkd-kinds">
@@ -84,7 +98,7 @@ function Hero({ a, today }: { a: Account; today: string }) {
           </span>
         )}
         <span className="rkd-kind">
-          {(a.type === 'savings' ? 'Spaarrekening' : 'Zichtrekening') + ' · ' + (manual ? 'handmatig' : a.bank || 'bank')}
+          {KIND[a.type] + ' · ' + (perPiece ? 'per ETF of aandeel' : manual ? 'handmatig' : a.bank || 'bank')}
         </span>
         {a.permission === 'read' && (
           <span className="chip chip--readonly rkd-ro-chip">
@@ -93,25 +107,29 @@ function Hero({ a, today }: { a: Account; today: string }) {
           </span>
         )}
       </div>
-      <div className="rkd-hero-bal">
-        <span className="rkd-bal-label">{manual ? 'Saldo · handmatig' : 'Saldo nu'}</span>
-        <span className={'mono rkd-bal' + (a.balance < 0 ? ' neg' : '')}>{eur(a.balance)}</span>
-        {st ? (
-          <span className="rkd-state">
-            <span className={'chip chip--' + TONE[st]}>{STATE_CHIP[st]}</span>
-            <span className="rkd-state-text">{bufferText(a)}</span>
+      {perPiece ? (
+        <HoldingsValue a={a} data={positions} growth={growth} today={today} />
+      ) : (
+        <div className="rkd-hero-bal">
+          <span className="rkd-bal-label">{manual ? (a.type === 'investment' ? 'Waarde' : 'Saldo') + ' · handmatig' : 'Saldo nu'}</span>
+          <span className={'mono rkd-bal' + (a.balance < 0 ? ' neg' : '')}>{eur(a.balance)}</span>
+          {st ? (
+            <span className="rkd-state">
+              <span className={'chip chip--' + TONE[st]}>{STATE_CHIP[st]}</span>
+              <span className="rkd-state-text">{bufferText(a)}</span>
+            </span>
+          ) : (
+            <span className="rkd-state">
+              <span className="chip rkd-chip-plain">Telt niet mee in de planning</span>
+              <span className="rkd-state-text">{a.type === 'investment' ? 'Beleggingen' : 'Spaarrekeningen'} hebben geen buffer</span>
+            </span>
+          )}
+          <span className={'rkd-sync' + (s.tone ? ' rkd-sync--' + s.tone : '')}>
+            <Icon name={manual ? 'edit' : s.tone === 'neg' ? 'warning' : s.tone ? 'clock' : 'sync'} size={14} stroke={2.2} />
+            <span>{a.estimate ? s.text : manual ? 'Handmatig · ' + (a.balanceDate ? 'bijgewerkt op ' + dateYear(a.balanceDate) : 'nog geen ' + (a.type === 'investment' ? 'waarde' : 'saldo')) : stale ? s.text + ' · ' + stale.toLowerCase() : s.text}</span>
           </span>
-        ) : (
-          <span className="rkd-state">
-            <span className="chip rkd-chip-plain">Telt niet mee in de planning</span>
-            <span className="rkd-state-text">Spaarrekeningen hebben geen buffer</span>
-          </span>
-        )}
-        <span className={'rkd-sync' + (s.tone ? ' rkd-sync--' + s.tone : '')}>
-          <Icon name={manual ? 'edit' : s.tone === 'neg' ? 'warning' : s.tone ? 'clock' : 'sync'} size={14} stroke={2.2} />
-          <span>{manual ? 'Handmatig · ' + (a.balanceDate ? 'bijgewerkt op ' + dateYear(a.balanceDate) : 'nog geen saldo') : stale ? s.text + ' · ' + stale.toLowerCase() : s.text}</span>
-        </span>
-      </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -253,114 +271,6 @@ function HistoryCard({ a, points, error, onRetry, today }: { a: Account; points:
         meta={manual ? (a.balanceDate ? 'Handmatig · bijgewerkt op ' + dateYear(a.balanceDate) : 'Handmatig') : 'Laatste 6 maanden · saldo per dag'}
       />
       {body}
-    </section>
-  );
-}
-
-// ---------- Saldo bijwerken (manual accounts) ----------
-
-function UpdateCard({ a, points, onSaved }: { a: Account; points: BalancePoint[]; onSaved: (a: Account) => void }) {
-  const { today, online, toast } = useApp();
-  const ro = a.permission === 'read';
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(today);
-  const [err, setErr] = useState<{ amount?: string; date?: string; save?: string }>({});
-  const save = () => {
-    const v = parseMoney(amount);
-    const e: typeof err = {};
-    if (!amount.trim() || isNaN(v)) e.amount = 'Vul het saldo in, bijvoorbeeld 12.900,00.';
-    if (!date || date > today) e.date = 'Kies vandaag of een dag in het verleden.';
-    setErr(e);
-    if (Object.keys(e).length) return;
-    return api.setBalance(a.id, v, date).then(
-      (x) => {
-        setAmount('');
-        setDate(today);
-        toast('Saldo bijgewerkt · ' + eur(v));
-        onSaved(x);
-      },
-      (x) => setErr({ save: errorMessage(x) }),
-    );
-  };
-  const rows = points.slice().reverse();
-  return (
-    <section className="card rkd-card anim-in" style={delay(80)} id="bijwerken" aria-labelledby="rkd-h-upd">
-      <CardHead id="rkd-h-upd" title="Saldo bijwerken" meta={a.balanceDate ? 'Laatst bijgewerkt op ' + dateYear(a.balanceDate) : 'Nog niet bijgewerkt'} />
-      <div className="rkd-upd-form">
-        <div className="rk-field rk-field--tight">
-          <label className="rk-label" htmlFor="rkd-upd-amount">
-            Saldo
-          </label>
-          <div className="rk-money">
-            <span aria-hidden="true">€</span>
-            <input
-              className={'input rk-money-input rk-money-input--left' + (err.amount ? ' rk-input--err' : '')}
-              id="rkd-upd-amount"
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder={a.balanceDate ? eur(a.balance).replace('€ ', '') : '0,00'}
-              value={amount}
-              disabled={ro}
-              aria-invalid={err.amount ? true : undefined}
-              aria-describedby={err.amount ? 'rkd-upd-amount-err' : undefined}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </div>
-          {err.amount && (
-            <span className="rk-err" id="rkd-upd-amount-err">
-              {err.amount}
-            </span>
-          )}
-        </div>
-        <div className="rk-field rk-field--tight">
-          <label className="rk-label" htmlFor="rkd-upd-date">
-            Datum
-          </label>
-          <input
-            className={'input rkd-date' + (err.date ? ' rk-input--err' : '')}
-            type="date"
-            id="rkd-upd-date"
-            max={today}
-            value={date}
-            disabled={ro}
-            aria-invalid={err.date ? true : undefined}
-            aria-describedby={err.date ? 'rkd-upd-date-err' : undefined}
-            onChange={(e) => setDate(e.target.value)}
-          />
-          {err.date && (
-            <span className="rk-err" id="rkd-upd-date-err">
-              {err.date}
-            </span>
-          )}
-        </div>
-        <AsyncButton className="btn btn--primary rkd-upd-save" disabled={!online || ro} onClick={save}>
-          Opslaan
-        </AsyncButton>
-      </div>
-      {err.save && (
-        <FormError>
-          {err.save}
-        </FormError>
-      )}
-      <OfflineHint action="Bijwerken" />
-      {rows.length > 0 && (
-        <div className="rkd-sub">
-          <h3 className="label rkd-sub-label">Geschiedenis</h3>
-          <ul className="rkd-upd-list">
-            {rows.map((p, i) => {
-              const prev = rows[i + 1];
-              const diff = prev ? p.balance - prev.balance : null;
-              return (
-                <li className="rkd-upd-row" key={p.date}>
-                  <span className="rkd-upd-date">{dateYear(p.date)}</span>
-                  <span className="mono rkd-upd-amount">{eur(p.balance)}</span>
-                  <span className={'mono rkd-upd-diff' + (diff === null ? ' muted' : diff >= 0 ? ' pos' : ' neg')}>{diff === null ? 'begin' : eur(diff, true)}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
     </section>
   );
 }
@@ -888,7 +798,10 @@ export function RemoveLink({ conn, accounts, onClose, onDone }: { conn: Connecti
   );
 }
 
-function DeleteManual({ a, updates, onClose, onDone }: { a: Account; updates: number; onClose: () => void; onDone: () => void }) {
+/** What goes with an account that Saxo feeds. */
+const SAXO_GOES = ' De koppeling met Saxo gaat ook weg, met je App Key, je App Secret en je aanmelding.';
+
+function DeleteManual({ a, updates, saxo, onClose, onDone }: { a: Account; updates: number; saxo: boolean; onClose: () => void; onDone: () => void }) {
   const { online, toast, refreshShell } = useApp();
   const [error, setError] = useState<string | null>(null);
   const remove = () =>
@@ -905,7 +818,8 @@ function DeleteManual({ a, updates, onClose, onDone }: { a: Account; updates: nu
     <Sheet onClose={onClose} labelledBy="rkd-dlg-title" className="rk-sheet rkd-dialog" backdropClassName="rk-backdrop">
       <SheetHeader id="rkd-dlg-title" title={a.name + ' verwijderen?'} lead={<span className="rkd-dlg-icon"><Icon name="trash" size={20} stroke={2.2} /></span>} onClose={onClose} />
       <p className="rkd-dlg-text">
-        De rekening en haar saldogeschiedenis ({updates} {updates === 1 ? 'update' : 'updates'}) worden gewist. Dit kan je niet ongedaan maken.
+        {a.tracking === 'positions' ? 'De rekening en al haar aankopen en verkopen' : 'De rekening en haar saldogeschiedenis (' + updates + (updates === 1 ? ' update)' : ' updates)')} worden gewist. Dit kan je niet ongedaan maken.
+        {saxo && SAXO_GOES}
         {a.iban && ' Overschrijvingen naar ' + a.iban + ' tellen daarna niet meer als overschrijving tussen je eigen rekeningen.'}
       </p>
       {error && (
@@ -1029,13 +943,50 @@ export function Rekening() {
   const id = Number(raw) || 0;
   const { today, toast, dataVersion, refreshShell } = useApp();
   const navigate = useNavigate();
-  const accounts = useAsync((signal) => api.accounts(signal), [dataVersion]);
-  const a = accounts.data?.find((x) => x.id === id);
+  // An investment per ETF or share comes with its positions in one load: the value on top and the rows are never of two moments. The link with
+  // Saxo goes before the rows: once it says that a fetch is over, what that fetch brought is in them.
+  const accounts = useAsync(
+    async (signal) => {
+      const list = await api.accounts(signal);
+      if (list.find((x) => x.id === id)?.tracking !== 'positions') return { list };
+      const link = await api.saxo(signal);
+      const positions = await api.positions(id, signal);
+      // A fetch that ended after the list was asked: the rows are of after it and the value on top is not.
+      const same = list.find((x) => x.id === id)!.balance === positions.positions.reduce((sum, p) => sum + p.value, 0);
+      return { list: same ? list : await api.accounts(signal), link, positions };
+    },
+    [id, dataVersion],
+  );
+  const positions = accounts.data?.positions;
+  const link = accounts.data?.link;
+  const saxo = linked(link, id) ? link : undefined;
+  const a = accounts.data?.list.find((x) => x.id === id);
   useTitle(a ? a.name : 'Rekening');
   const found = !!a;
   const bank = a?.source === 'bank';
-  const balances = useAsync((signal) => (found ? api.balances(id, signal) : Promise.resolve([])), [id, found, dataVersion]);
-  const txs = useAsync((signal) => (found ? api.transactions({ account: id, limit: 5 }, signal).then((p) => p.items) : Promise.resolve([])), [id, found, dataVersion]);
+  // An investment has no transactions of its own.
+  const hasTxs = found && a.type !== 'investment';
+  // Its value follows from its purchases: nothing was ever typed as a balance.
+  const perPiece = a?.tracking === 'positions';
+  const balances = useAsync((signal) => (found && !perPiece ? api.balances(id, signal) : Promise.resolve(undefined)), [id, found, perPiece, dataVersion]);
+  const txs = useAsync((signal) => (hasTxs ? api.transactions({ account: id, limit: 5 }, signal).then((p) => p.items) : Promise.resolve([])), [id, hasTxs, dataVersion]);
+  const { reload: reloadAccounts } = accounts;
+  const { reload: reloadBalances } = balances;
+  const growth = useGrowth(
+    a,
+    useCallback(() => {
+      reloadAccounts();
+      reloadBalances();
+    }, [reloadAccounts, reloadBalances]),
+  );
+  const { reload: reloadGrowth } = growth;
+  const positionsError = useKeepTrying({ ...accounts, data: positions }, reloadGrowth);
+  const traded = useCallback(() => {
+    reloadAccounts();
+    reloadGrowth();
+  }, [reloadAccounts, reloadGrowth]);
+  // The list above was asked before the link, so its value can be of just before the end of the fetch.
+  useFetching({ ...accounts, data: saxo }, traded);
   const conns = useAsync((signal) => (bank ? api.connections(signal) : Promise.resolve([] as Connection[])), [bank, dataVersion]);
   const conn = conns.data?.find((c) => c.accounts.includes(id));
 
@@ -1053,7 +1004,7 @@ export function Rekening() {
     );
   }
   if (!a) {
-    const empty = accounts.data.length === 0;
+    const empty = accounts.data.list.length === 0;
     return (
       <div className="page rkd-page">
         <Back />
@@ -1072,7 +1023,7 @@ export function Rekening() {
     );
   }
 
-  const replace = (x: Account) => accounts.setData(accounts.data!.map((y) => (y.id === x.id ? x : y)));
+  const replace = (x: Account) => accounts.setData({ ...accounts.data!, list: accounts.data!.list.map((y) => (y.id === x.id ? x : y)) });
   const save = () => {
     const v = values(a, draft);
     if (isNaN(v.buffer) || saving) return;
@@ -1098,6 +1049,19 @@ export function Rekening() {
     );
   };
   const manual = a.source === 'manual';
+  const loading = balances.loading || growth.loading;
+  // Growth that never came is no reason to wait: its error stands above the form, which then has no proposal.
+  const failed = balances.error || (growth.data ? growth.error : null);
+  const retry = () => {
+    if (balances.error) balances.reload();
+    if (growth.error) growth.reload();
+  };
+  const wait = loading || failed ? { error: loading ? null : failed, retry } : undefined;
+  const saved = (x: Account) => {
+    replace(x);
+    balances.reload();
+    growth.reload();
+  };
   const removed = (deleted: number[]) => {
     setDialog(null);
     if (deleted.includes(a.id)) navigate('/rekeningen', { replace: true });
@@ -1107,30 +1071,47 @@ export function Rekening() {
     }
   };
 
+  const day = growth.data?.today ?? today;
+
   return (
     <div className="page rkd-page">
       <Back />
       <div className="rkd-layout" style={{ '--acc': accColour(a.colour) } as CSSProperties}>
         <div className="rkd-head">
-          <Hero a={a} today={today} />
+          <Hero a={a} today={day} positions={positions} growth={growth.data} />
           <SyncAlert a={a} today={today} />
+          {saxo && <SaxoNotice link={saxo} />}
+          {positions && <PricesNotice data={positions} today={day} />}
         </div>
         <div className="rkd-col rkd-col--main">
-          <HistoryCard a={a} points={balances.data} error={balances.error} onRetry={balances.reload} today={today} />
-          {manual && canManage(a) && (
-            <UpdateCard
-              a={a}
-              points={balances.data || []}
-              onSaved={(x) => {
-                replace(x);
-                balances.reload();
-              }}
-            />
+          {perPiece ? (
+            <>
+              <GrowthCard a={a} growth={growth} />
+              {positionsError && <ErrorState title="Je posities bijwerken lukt niet" message={positionsError} onRetry={reloadAccounts} />}
+              {positions && <PositionsCard a={a} data={positions} today={day} linked={!!saxo} onChanged={traded} />}
+              {saxo && <SaxoSkipped list={saxo.skipped} />}
+            </>
+          ) : grows(a) ? (
+            <>
+              <GrowthCard a={a} growth={growth} />
+              {/* With older rows on screen the form says it. */}
+              {balances.error && !(balances.data && canManage(a)) && <ErrorState message={balances.error} onRetry={balances.reload} />}
+              {balances.data ? (
+                <UpdateCard a={a} points={balances.data} growth={growth.data} wait={wait} onField={growth.checkDay} onSaved={saved} />
+              ) : (
+                !balances.error && <SkelList rows={2} label="Geschiedenis laden" />
+              )}
+            </>
+          ) : (
+            <>
+              <HistoryCard a={a} points={balances.data} error={balances.error} onRetry={balances.reload} today={today} />
+              {manual && canManage(a) && <UpdateCard a={a} points={balances.data || []} onSaved={saved} />}
+            </>
           )}
           {manual && a.iban && <TransfersCard a={a} today={today} />}
-          <TxCard a={a} page={txs.data} error={txs.error} onRetry={txs.reload} today={today} />
+          {hasTxs && <TxCard a={a} page={txs.data} error={txs.error} onRetry={txs.reload} today={today} />}
           {/* Bijdragen belongs to every shared account (the derived kind), also one whose partner is not on Saldo yet; Leden needs more than one member. */}
-          {isShared(a) && <ContributionsCard a={a} accounts={accounts.data} onChanged={txs.reload} />}
+          {isShared(a) && <ContributionsCard a={a} accounts={accounts.data.list} onChanged={txs.reload} />}
           {a.members.length > 1 && <MembersCard a={a} onChanged={replace} onExit={(all) => setDialog(all ? 'deleteAll' : 'leave')} />}
         </div>
         <div className="rkd-col rkd-col--side">
@@ -1156,11 +1137,11 @@ export function Rekening() {
               onSave={save}
             />
           </section>
-          {canManage(a) && <SharedCard a={a} onAccount={replace} onInvitations={accounts.reload} />}
+          {canManage(a) && a.type !== 'investment' && <SharedCard a={a} onAccount={replace} onInvitations={accounts.reload} />}
           {manual && a.role === 'manager' && a.members.length <= 1 && (
             <section className="card rkd-card anim-in" style={delay(110)} aria-labelledby="rkd-h-del">
               <CardHead id="rkd-h-del" title="Rekening verwijderen" />
-              <p className="rkd-help">De rekening en haar saldogeschiedenis worden gewist.{a.iban && ' Overschrijvingen ernaar tellen daarna niet meer als overschrijving.'}</p>
+              <p className="rkd-help">{perPiece ? 'De rekening en al haar aankopen en verkopen worden gewist.' : 'De rekening en haar saldogeschiedenis worden gewist.'}{saxo && SAXO_GOES}{a.iban && ' Overschrijvingen ernaar tellen daarna niet meer als overschrijving.'}</p>
               <button type="button" className="btn btn--danger btn--block" aria-haspopup="dialog" onClick={() => setDialog('delete')}>
                 <Icon name="trash" size={18} stroke={2.2} />
                 Rekening verwijderen
@@ -1169,9 +1150,9 @@ export function Rekening() {
           )}
         </div>
       </div>
-      {dialog === 'unlink' && conn && <RemoveLink conn={conn} accounts={accounts.data} onClose={() => setDialog(null)} onDone={removed} />}
+      {dialog === 'unlink' && conn && <RemoveLink conn={conn} accounts={accounts.data.list} onClose={() => setDialog(null)} onDone={removed} />}
       {dialog === 'delete' && (
-        <DeleteManual a={a} updates={balances.data?.length ?? 0} onClose={() => setDialog(null)} onDone={() => navigate('/rekeningen', { replace: true })} />
+        <DeleteManual a={a} updates={balances.data?.length ?? 0} saxo={!!saxo} onClose={() => setDialog(null)} onDone={() => navigate('/rekeningen', { replace: true })} />
       )}
       {(dialog === 'leave' || dialog === 'deleteAll') && <ExitSheet a={a} all={dialog === 'deleteAll'} onClose={() => setDialog(null)} />}
     </div>

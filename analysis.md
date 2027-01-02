@@ -388,7 +388,7 @@ Each milestone ends with something you can use. Spikes are short checks, not fea
 
 ## 12. Screens for the mockup
 
-**Navigation:** mobile bottom tabs **Start · Transacties · Overzicht · Planning · Meer**. On desktop the same items in a left sidebar, a "Beheer" group (Rekeningen, Bankkoppelingen, Categorieën, Importeren, Meldingen, Instellingen) and the user at the bottom. On the phone these live under **Meer**, together with Weergave. Sign-in screens have no navigation.
+**Navigation:** mobile bottom tabs **Start · Transacties · Overzicht · Planning · Vorderingen · Vermogen** (2.0; the tab Meer went). On desktop the same items in a left sidebar, a "Beheer" group (Rekeningen, Bankkoppelingen, Categorieën, Importeren, Meldingen, Instellingen) and the user at the bottom. On the phone these live under **Profiel en beheer**, behind the profile avatar, together with Weergave. Sign-in screens have no navigation.
 
 **Look:** mobile first, Dutch labels (glossary in section 14), amounts as `€ 1.234,56`. Personal is green with a person icon, shared is violet with a two-person icon, and every account has its own colour. Yellow means in the buffer, red means below zero. Light and dark mode for every screen. Subtle loading and transition animations that respect "reduce motion". The design canvas **Saldo – ontwerp** holds the style sheet, the app icon, clickable phone and desktop screens, the emails and the notifications. The screens that the canvas does not have were designed directly in the mockup (`finance-mockup/`) in the same style, on 3 Nov 2026. The mockup is the reference for every screen.
 
@@ -405,7 +405,7 @@ Each milestone ends with something you can use. Spikes are short checks, not fea
 | 9 | **Importeren** (wizard) | File (CSV, for example the Bilance export), column mapping, **category mapping table** (source category, transactions, total, target), preview with import cutoff and probable duplicates, result with undo, import history | Mockup (`importeren.html`) |
 | 10 | **Instellingen** | Profile, password, language, trusted devices, Enable Banking application id and key, export. For admins: user management (invite, role, reset link, remove) | Mockup (`instellingen.html`) |
 | 11 | **Meldingen** | Push and email on or off, per type push and email (4.9), planning look-ahead, quiet hours, test notification | Canvas (phone), mockup (desktop, new-device type) |
-| 12 | **Meer** (phone) | Profile, Rekeningen, Bankkoppelingen, Categorieën en regels, Importeren, Instellingen, Meldingen, Weergave, Afmelden (and in the mockup the demo-state picker) | Canvas (phone), mockup (desktop) |
+| 12 | **Profiel en beheer** (phone; until 2.0 Meer) | Profile, Rekeningen, Bankkoppelingen, Categorieën en regels, Importeren, Instellingen, Meldingen, Weergave, Afmelden (and in the mockup the demo-state picker) | Canvas (phone), mockup (desktop) |
 | 13 | **E-mails** | The ten templates from 4.9 | Canvas (nine), mockup (new device) |
 | 14 | **Pushmeldingen** | Lock screen without amounts, notification shade in light and dark, status-bar icon, iPhone | Canvas, mockup (new device, iPhone) |
 

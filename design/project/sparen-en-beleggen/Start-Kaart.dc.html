@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="nl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Start · kaart Sparen en beleggen</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="saldo-app.css">
+<link rel="stylesheet" href="vermogen.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&amp;family=Geist+Mono:wght@100..900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="t-{{theme}} demo-frame" data-theme="{{theme}}" style="position: relative; width: 390px; min-height: 220px; overflow: hidden; transform: translateZ(0)">
+<div class="vm-widget"><section class="section"><div class="section-head"><h2 class="section-title">Sparen en beleggen</h2><a class="section-link" href="Main.dc.html">Vermogen</a></div><a class="card" href="Main.dc.html" style="text-decoration: none"><span class="rkd-readout"><span class="mono" style="font-size: 24px; font-weight: 600">€ 33.699,70</span><span class="chip chip--ok mono">+€ 2.379,70</span></span><span class="vm-w-row"><i style="background: var(--a-blue)"></i>Beleggen<span class="mono">€ 16.599,70</span><span class="vm-gain pos">+€ 1.979,70</span></span><span class="vm-w-row"><i style="background: var(--a-orange)"></i>Sparen<span class="mono">€ 17.100,00</span><span class="vm-gain pos">+€ 400,00</span></span></a></section></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"thema": {"editor": "enum", "options": ["licht", "donker"], "default": "licht"}, "$preview": {"width": 390, "height": 220}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = (this.props.thema ?? 'licht') === 'donker' ? 'dark' : 'light';
+    return { theme };
+  }
+}
+</script>
+</body>
+</html>

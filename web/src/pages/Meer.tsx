@@ -1,4 +1,4 @@
-// Meer: profile, the Geld and App menus (with Onderdelen: features and tab order), Weergave (Systeem · Licht · Donker) and Afmelden (this device).
+// Profiel en beheer (until 2.0 the tab Meer; the address is still /meer), behind the profile avatar on a phone: profile, the Geld and App menus (with Onderdelen: features and tab order), Weergave (Systeem · Licht · Donker) and Afmelden (this device).
 // Design: finance-mockup/js/screens/meer.js; spec: analysis/screens/meer.md. Desktop: a centred column.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -24,7 +24,7 @@ interface Item {
   tile: string;
   ink?: string;
   name: string;
-  sub: string;
+  sub?: string;
   tone?: '' | 'warn' | 'neg';
 }
 
@@ -42,7 +42,7 @@ function Row({ it }: { it: Item }) {
       </span>
       <span className="mr-row-main">
         <span className="mr-row-name">{it.name}</span>
-        <span className={'mr-row-sub' + (it.tone ? ' mr-row-sub--' + it.tone : '')}>{it.sub}</span>
+        {it.sub && <span className={'mr-row-sub' + (it.tone ? ' mr-row-sub--' + it.tone : '')}>{it.sub}</span>}
       </span>
       <Chevron />
     </Link>
@@ -90,7 +90,7 @@ export function connectionsSub(list: Connection[] | undefined, now = Date.now())
 }
 
 export function Meer() {
-  useTitle('Meer');
+  useTitle('Profiel en beheer');
   const { me, theme, setTheme, dataVersion, toast } = useApp();
   const [themeOpen, setThemeOpen] = useState(false);
   const accounts = useAsync((signal) => api.accounts(signal), [dataVersion], 'accounts');
@@ -115,7 +115,7 @@ export function Meer() {
     { to: '/kassabon', icon: 'receipt', tile: 'var(--c2)', name: 'Kassabon koppelen', sub: 'PDF van een kassabon bij een betaling zoeken' },
   ];
   const app: Item[] = [
-    { to: '/instellingen', icon: 'sliders', tile: 'var(--c6)', ink: 'var(--text)', name: 'Instellingen', sub: 'Profiel, toestellen, Enable Banking, gebruikers' },
+    { to: '/instellingen', icon: 'sliders', tile: 'var(--c6)', ink: 'var(--text)', name: 'Instellingen', sub: 'Profiel, toestellen, Enable Banking, koersen, Saxo, gebruikers' },
     { to: '/meldingen', icon: 'bell', tile: 'var(--c5)', name: 'Meldingen', sub: 'Push en e-mail, per soort' },
     { to: '/onderdelen', icon: 'grid', tile: 'var(--c3)', name: 'Onderdelen', sub: 'Wat je gebruikt en in welke volgorde' },
   ];
@@ -123,7 +123,7 @@ export function Meer() {
   return (
     <div className="page mr-page">
       <div className="mr-head anim-fade">
-        <h1>Meer</h1>
+        <h1>Profiel en beheer</h1>
       </div>
       <Link className="mr-profile anim-in" style={delay(30)} to="/instellingen/profiel">
         <span className="avatar mr-profile-avatar" style={{ background: 'var(--c2)' }} aria-hidden="true">

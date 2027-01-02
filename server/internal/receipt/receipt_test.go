@@ -381,6 +381,10 @@ func TestChildren(t *testing.T) {
 	if len(rows) != 2 || rows[0].Key != "2" || rows[0].Amount != 400 || len(rows[0].Children) != 2 || rows[1].Name != "Naar Spaarpot" {
 		t.Errorf("breakdown: %+v", rows)
 	}
+	// An account it does not know may be savings or an investment.
+	if rows := tr.breakdown(map[string]int64{"account-9": 50}, "gespaard", nil); len(rows) != 1 || rows[0].Name != "Naar sparen en beleggen" {
+		t.Errorf("unknown account: %+v", rows)
+	}
 }
 
 // November in Alles: a group's budget is mixed exactly when the accounts'

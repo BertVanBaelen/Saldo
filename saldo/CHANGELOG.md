@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.0.0
+- Version 2.0.0 (design in docs/superpowers/specs/2026-12-25-sparen-en-beleggen-design.md): **savings and investments, with real growth**. **Take a Home Assistant backup before updating**: the update runs three additive migrations (0032 to 0034: empty columns, and new tables for positions, purchases and sales, prices and the link with a broker); no existing value changes, and Saldo also keeps a database copy in `/data/backups` before it migrates. Rolling back means restoring the backup. No option changes.
+- **Growth is value minus what you put in yourself.** A deposit never counts as profit, and in doubt an amount counts as your own money. The new page **Vermogen** shows the total, how much of it is growth over 6 months, 1 year or since the beginning, and every savings and investment account. Start has a card "Sparen en beleggen".
+- **Savings.** The interest stands apart from what you put in. When you update a balance, Saldo proposes what it recognised as your own transfers and you confirm it.
+- **Investments, in two ways.** A fund (a pension savings fund, for example) by its total value, or ETFs and shares per purchase and sale: what each is worth, what you earned on it in euro and percent, and what sold ones brought in.
+- **Closing prices every night**, from EODHD, with a free key that each user requests and saves under Instellingen > Koersen. A free key follows up to 18 ETFs and shares. Only prices in euro.
+- **Saxo, read-only.** With an app of your own at Saxo (free), purchases and sales arrive by themselves every night, with costs and taxes as Saxo booked them. You sign in on Saxo's own page, confirm once per ETF which price belongs to it, and decide yourself what a difference in the number of pieces was. Saldo can never place an order. Investments cannot be shared with somebody else.
+- **All six tabs in the bottom bar of a phone.** The tab Meer is gone: your profile picture at the top right opens what was under it, now called "Profiel en beheer".
+- **What leaves your network, and only once you save a key:** to EODHD your key, and the ISIN or ticker of what you follow, never how much you hold or what you paid; to Saxo your app's key and the sign-in. "What leaves your network" in the Documentation tab has the whole list.
+- **What changes for existing users:**
+  - The balance of a savings account **with an IBAN** now follows the transfers Saldo recognises since you last typed it, and says "Geschat". The balances you typed stay as they are. When the last one is old, the balance can jump: type it again once.
+  - Balances from before this update say "rente onbekend", because Saldo cannot know what you put in yourself. Tap a row and fill it in, once per row.
+  - Savings accounts moved from the list of accounts on Start to the new card, and Vermogen stands at the end of your tabs. Switch it off or move it under Onderdelen.
+  - The contributions of a shared savings account are no longer on Start, only on the account itself.
+  - Stopping the add-on may take up to 30 seconds, so that a Saxo session is saved first.
+  - The export holds your own deposits, positions, purchases and sales too.
+  - Typed amounts, in every form: a space now counts only before a group of three digits. "1 250" is still € 1.250, but "7 50" and "7€50" are refused; they used to become € 750.
+- **Backups with a Saxo link.** Somebody who has a fresh, unencrypted backup of Saldo can read along at Saxo, never trade. Encrypt your Home Assistant backups, and withdraw the app's access at Saxo when you do not trust one.
+- Known limits: no yearly return, no dividends apart, no other currencies for typed purchases, no CSV import from a broker. The growth in Saldo is not your taxable gain. When Saxo's history does not reach back far enough and there was a split before that, the estimated "Beginstand" can be wrong; Saldo asks what you really paid. When Saxo answers the very first fetch with an empty list of trades by mistake, delete the account and link it again. When an ETF at Saxo misses a sold piece and a split at once, one "Verschil toevoegen" has to hold both, so its growth over a period can be off; "Alles" is right.
+- Not checked: a sale, a split and a corrected trade at the real Saxo, a real phone, Safari on an iPhone and Firefox.
+
 ## 1.4.4
 - Version 1.4.4 (design in docs/superpowers/specs/2026-12-24-saldo-1-4-4-ai-receipt-lines-design.md): **AI for the unknown lines of a till receipt**. **Take a Home Assistant backup before updating**: the update runs one additive migration (0031: two empty columns on the lines of a receipt); no existing value changes, and Saldo also keeps a database copy in `/data/backups` before it migrates. Rolling back means restoring the backup. No option changes, and it works with the Home AI you have.
 - **Vraag AI voor 7 regels.** While you review a receipt, this button asks Home AI about the lines Saldo does not know yet. The answers come in one by one ("AI denkt na… 3 van 7") and you can keep working meanwhile. A line then says "Voorstel van AI: …" with "Gebruik voorstel", or "AI vond geen voorstel." with "↻ AI" to ask again. A line with a "gelijkaardig" category has "↻ AI" too.

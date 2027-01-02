@@ -145,6 +145,20 @@
 .vw-note span { flex: 1 1 auto; }
 .vw-undo { flex: 0 0 auto; min-height: 44px; padding: 0 8px; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; cursor: pointer; }
 
+/* Sparen en beleggen (StartWealth.tsx): the sum with its growth, then a line per kind. */
+.start-wealth-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.start-wealth-total > .mono:first-child { font-size: 24px; font-weight: 600; white-space: nowrap; }
+.start-wealth-total .muted { background: var(--track); }
+/* Both names are as wide as the longest, so the growth goes to a line of its own for both kinds when there is no room. */
+.start-wealth-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 14px; }
+.start-wealth-row i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.start-wealth-name { flex: 1 0 4.5em; }
+.start-wealth-row .mono { white-space: nowrap; }
+.start-wealth-gain { min-width: 108px; margin-left: auto; font-size: 12px; font-weight: 500; text-align: right; }
+@media (min-width: 1024px) {
+  .start-bottom .state-card { margin-top: 0; }
+}
+
 /* Sync status in account sublines */
 .start-sub--warn { color: var(--warn); }
 .start-sub--neg { color: var(--negText); }

@@ -32,18 +32,23 @@ const (
 type limits struct {
 	loginIP, loginEmail, verifyIP, tokenIP, password, bankLink *ratelimit.Limiter
 	pushTest                                                   *ratelimit.Limiter // test pushes per user (0.9-2)
+	priceLookup                                                *ratelimit.Limiter // per user (2.0)
+	brokerKey, brokerLogin                                     *ratelimit.Limiter // per user (2.0)
 }
 
 func newLimits(now func() time.Time) limits {
 	const window = 10 * time.Minute
 	return limits{
-		loginIP:    ratelimit.NewLimiter(20, window, now),
-		loginEmail: ratelimit.NewLimiter(5, window, now),
-		verifyIP:   ratelimit.NewLimiter(20, window, now),
-		tokenIP:    ratelimit.NewLimiter(20, window, now),
-		password:   ratelimit.NewLimiter(5, window, now), // wrong current passwords
-		bankLink:   ratelimit.NewLimiter(10, time.Hour, now),
-		pushTest:   ratelimit.NewLimiter(5, time.Hour, now),
+		loginIP:     ratelimit.NewLimiter(20, window, now),
+		loginEmail:  ratelimit.NewLimiter(5, window, now),
+		verifyIP:    ratelimit.NewLimiter(20, window, now),
+		tokenIP:     ratelimit.NewLimiter(20, window, now),
+		password:    ratelimit.NewLimiter(5, window, now), // wrong current passwords
+		bankLink:    ratelimit.NewLimiter(10, time.Hour, now),
+		pushTest:    ratelimit.NewLimiter(5, time.Hour, now),
+		priceLookup: ratelimit.NewLimiter(20, time.Hour, now),
+		brokerKey:   ratelimit.NewLimiter(10, time.Hour, now), // each asks Saxo
+		brokerLogin: ratelimit.NewLimiter(10, time.Hour, now),
 	}
 }
 
@@ -123,7 +128,8 @@ func rateLimited(w http.ResponseWriter, wait time.Duration, message string) {
 
 // audit writes an audit line; a failure is logged, never shown.
 func (s *Server) audit(r *http.Request, event string, user int64, detail string) {
-	if err := s.auth.Audit(r.Context(), event, user, deviceOf(r), clientIP(r), detail); err != nil {
+	// What it tells has happened, also when the browser has left.
+	if err := s.auth.Audit(context.WithoutCancel(r.Context()), event, user, deviceOf(r), clientIP(r), detail); err != nil {
 		s.log.ErrorContext(r.Context(), "audit log", "event", event, "error", err)
 	}
 }

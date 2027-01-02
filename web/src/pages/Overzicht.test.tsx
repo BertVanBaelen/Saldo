@@ -259,7 +259,7 @@ describe('Overzicht · account filter', () => {
     expect(d.getByRole('button', { name: /^Zichtrekening/ })).toBeTruthy();
     expect(d.queryByText('Spaarrekening')).toBeNull();
     expect(d.getAllByRole('button', { pressed: true }).map((b) => b.textContent)).toEqual(['Alle rekeningen2 rekeningen · samen, ter info']);
-    expect(d.getByText('Spaarrekeningen staan er niet bij: wat je erheen overschrijft, telt als gespaard.')).toBeTruthy();
+    expect(d.getByText('Spaarrekeningen en beleggingen staan er niet bij: wat je erheen overschrijft, telt als gespaard.')).toBeTruthy();
     // The pressed option has focus, and the dialog is a modal sheet on the phone.
     expect(document.activeElement).toBe(d.getByRole('button', { pressed: true }));
     expect(dialog('Rekening kiezen').getAttribute('aria-modal')).toBe('true');

@@ -14,6 +14,7 @@ import { Rekening } from './pages/Rekening';
 import { Meer } from './pages/Meer';
 import { Instellingen } from './pages/Instellingen';
 import { BankKoppelen, Bankkoppelingen, BankTerug } from './pages/Bankkoppelingen';
+import { SaxoTerug } from './pages/Saxo';
 import { NotBuilt } from './pages/NotBuilt';
 import { FeatureOff } from './pages/FeatureOff';
 import { FirstRun } from './pages/FirstRun';
@@ -22,6 +23,7 @@ import { Importeren } from './pages/Importeren';
 import { Vorderingen } from './pages/Vorderingen';
 import { Kassabon } from './pages/Kassabon';
 import { Categorieen } from './pages/Categorieen';
+import { Vermogen } from './pages/Vermogen';
 import { LinkPage, SignIn } from './pages/Inloggen';
 
 // Planning brings the UI library (React Aria, ~70 kB gzipped): its own chunk, loaded when the screen opens. The service worker
@@ -77,6 +79,7 @@ export function AppRoutes() {
         <Route path="rekeningen/:id" element={<Rekening />} />
         <Route path="meer" element={<Meer />} />
         <Route element={<FeatureGuard />}>
+          <Route path="vermogen" element={<Vermogen />} />
           <Route path="overzicht" element={<Overzicht />} />
           <Route
             path="overzicht/bon/:periode/:van"
@@ -161,6 +164,7 @@ export function AppRoutes() {
             </Suspense>
           }
         />
+        <Route path="instellingen/saxo/terug" element={<SaxoTerug />} />
         <Route path="instellingen/:section?" element={<Instellingen />} />
         <Route path="*" element={<NotBuilt id={null} />} />
       </Route>

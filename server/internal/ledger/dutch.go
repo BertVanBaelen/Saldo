@@ -42,6 +42,24 @@ func plural(n int, one, many string) string {
 	return many
 }
 
+// dayDutch is a day in Dutch, with its year when that is not this one
+// ("3 maart", "3 maart 2025").
+func dayDutch(day string, now time.Time) string {
+	t, _ := time.Parse(time.DateOnly, day)
+	s := strconv.Itoa(t.Day()) + " " + MonthDutch(t.Month())
+	if t.Year() != now.In(clock.Brussels).Year() {
+		s += " " + strconv.Itoa(t.Year())
+	}
+	return s
+}
+
+// piecesDutch is a quantity in millionths as it is typed: "5", "12,5",
+// "0,333333"; no dot, for that could be read as a comma.
+func piecesDutch(quantity int64) string {
+	s := fmt.Sprintf("%d,%06d", quantity/1_000_000, quantity%1_000_000)
+	return strings.TrimSuffix(strings.TrimRight(s, "0"), ",")
+}
+
 // MonthDutch is the lower-case Dutch name of a month ("februari").
 func MonthDutch(m time.Month) string { return monthNames[m-1] }
 
